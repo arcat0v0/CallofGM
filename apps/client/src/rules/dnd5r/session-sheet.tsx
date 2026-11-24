@@ -25,11 +25,10 @@ import {
 	skillLabel,
 	speciesLabel,
 } from "./labels";
-import { DndEncounterPanel, DndStateActions } from "./runtime-actions";
+import { DndStateActions } from "./runtime-actions";
 
 export function DndSessionSheet({
 	target,
-	characters,
 	isGm,
 	ruleState,
 	canPerform,
@@ -272,11 +271,6 @@ export function DndSessionSheet({
 					</div>
 				</TabsContent>
 				<TabsContent value="actions" className="flex flex-col gap-4">
-					<DndEncounterPanel
-						characters={characters}
-						isGm={isGm}
-						ruleState={ruleState}
-					/>
 					{state && canPerform ? (
 						<DndStateActions character={target} state={state} gm={isGm} />
 					) : (

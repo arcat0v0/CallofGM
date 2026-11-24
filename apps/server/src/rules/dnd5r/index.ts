@@ -1,11 +1,28 @@
-import { dnd5r, type RuleActionCommand } from "@cogm/shared";
+import {
+	dnd5r,
+	type RuleActionCommand,
+	type TurnTrackerView,
+} from "@cogm/shared";
 import { AppError } from "@/platform/errors/app-error";
 import { validationFailed } from "@/platform/errors/validation";
 import type { RandomSource } from "@/platform/ports";
 import {
+	activeCombatant,
+	addCombatant,
+	advanceTurn,
+	encounterForPlayers,
+	encounterTurnView,
+	patchCombatant,
+	removeCombatants,
+	resumeCombatant,
+	setInitiative,
+	sortCombatants,
+} from "./encounter";
+import {
 	type CheckInput,
 	type PermanentFieldEditInput,
 	RULE_API_VERSION,
+	type RuleActionResult,
 	type RuleCheckResult,
 	type RuleRuntime,
 	RuleSystem,
@@ -21,6 +38,12 @@ type Character = RuntimeCharacter<Sheet, State>;
 type Runtime = RuleRuntime<Sheet, State>;
 type Derived = dnd5r.DerivedCharacter;
 const deathSaves = { successes: 0, failures: 0, stable: false, dead: false };
+
+type EncounterAction = Extract<dnd5r.Action, { action: `encounter-${string}` }>;
+
+function isEncounterAction(action: dnd5r.Action): action is EncounterAction {
+	return action.action.startsWith("encounter-");
+}
 
 function ruleError(message: string): never {
 	throw new AppError("VALIDATION_FAILED", message, 400);
@@ -355,7 +378,8 @@ export class Dnd5rRuleSystem extends RuleSystem<Sheet, State> {
 				!runtime.requested &&
 				(!encounter.success ||
 					!encounter.data.combatants.some(
-						({ characterId }) => characterId === input.targetId,
+						({ characterId, hidden }) =>
+							characterId === input.targetId && !hidden,
 					) ||
 					!encounter.data.combatants.some(
 						({ characterId }) => characterId === character.id,
@@ -598,59 +622,18 @@ export class Dnd5rRuleSystem extends RuleSystem<Sheet, State> {
 		};
 	}
 
-	async applyRuleAction(command: RuleActionCommand, runtime: Runtime) {
+	async applyRuleAction(
+		command: RuleActionCommand,
+		runtime: Runtime,
+	): Promise<RuleActionResult<State>> {
 		if (!dnd5r.ACTION_NAMES.includes(command.action)) unsupportedRuleAction();
 		const parsed = dnd5r.Action.safeParse(command);
 		if (!parsed.success) throw validationFailed(parsed.error);
 		const action = parsed.data;
-		const encounter = dnd5r.EncounterState.safeParse(runtime.ruleState);
-		if (!("characterId" in action)) {
-			if (!runtime.isGm)
-				throw new AppError(
-					"FORBIDDEN",
-					"Only the GM can manage an encounter",
-					403,
-				);
-			if (action.action === "encounter-end") return { ruleState: null };
-			if (action.action === "encounter-next") {
-				if (!encounter.success) ruleError("There is no active encounter");
-				const active = encounter.data;
-				const turnIndex = (active.turnIndex + 1) % active.combatants.length;
-				return {
-					ruleState: {
-						...active,
-						turnIndex,
-						round: active.round + (turnIndex === 0 ? 1 : 0),
-					},
-				};
-			}
-			const ids = [...new Set(action.input.characterIds)];
-			const combatants: dnd5r.EncounterState["combatants"] = [];
-			for (const characterId of ids) {
-				const character = await runtime.findCharacter(characterId);
-				if (!character) ruleError("Encounter character is unavailable");
-				const profile = deriveCharacter(character.sheet);
-				const initiative =
-					action.input.initiatives?.[characterId] ??
-					runtime.random.randomInt(1, 20) +
-						profile.initiative -
-						character.state.exhaustion * 2;
-				combatants.push({
-					characterId,
-					name: character.name,
-					kind: character.kind,
-					initiative,
-				});
-			}
-			combatants.sort((a, b) => b.initiative - a.initiative);
-			return {
-				ruleState: {
-					round: 1,
-					turnIndex: 0,
-					combatants,
-				} satisfies dnd5r.EncounterState,
-			};
+		if (isEncounterAction(action)) {
+			return this.applyEncounterAction(action, runtime);
 		}
+		if (!("characterId" in action)) unsupportedRuleAction();
 		const character = await runtime.findCharacter(action.characterId);
 		if (!character) ruleError("Character is unavailable in this session");
 		const { state } = character;
@@ -819,51 +802,161 @@ export class Dnd5rRuleSystem extends RuleSystem<Sheet, State> {
 		};
 	}
 
+	/** 创建参战者；先攻值缺省由服务端掷出（d20 + 先攻调整 - 力竭惩罚） */
+	private async rollCombatant(
+		runtime: Runtime,
+		characterId: string,
+		options: { initiative?: number; hidden?: boolean },
+	): Promise<dnd5r.EncounterCombatant> {
+		const character = await runtime.findCharacter(characterId);
+		if (!character) ruleError("Encounter character is unavailable");
+		const profile = deriveCharacter(character.sheet);
+		const initiative =
+			options.initiative ??
+			runtime.random.randomInt(1, 20) +
+				profile.initiative -
+				character.state.exhaustion * 2;
+		return {
+			characterId,
+			name: character.name,
+			kind: character.kind,
+			initiative,
+			dex: profile.abilities.dex,
+			hidden: options.hidden === true,
+			delayed: false,
+		};
+	}
+
+	/** 遭遇管理（开始、推进、结束、增删、重排、隐藏、延迟）：仅 GM，结果写入团规则运行态 */
+	private async applyEncounterAction(
+		action: EncounterAction,
+		runtime: Runtime,
+	): Promise<RuleActionResult<State>> {
+		if (!runtime.isGm)
+			throw new AppError(
+				"FORBIDDEN",
+				"Only the GM can manage an encounter",
+				403,
+			);
+		if (action.action === "encounter-start") {
+			const ids = [...new Set(action.input.characterIds)];
+			const hiddenIds = new Set(action.input.hiddenCharacterIds ?? []);
+			const combatants: dnd5r.EncounterCombatant[] = [];
+			for (const characterId of ids) {
+				combatants.push(
+					await this.rollCombatant(runtime, characterId, {
+						initiative: action.input.initiatives?.[characterId],
+						hidden: hiddenIds.has(characterId),
+					}),
+				);
+			}
+			return {
+				ruleState: {
+					round: 1,
+					turnIndex: 0,
+					combatants: sortCombatants(combatants),
+				} satisfies dnd5r.EncounterState,
+			};
+		}
+		if (action.action === "encounter-end") return { ruleState: null };
+		const parsed = dnd5r.EncounterState.safeParse(runtime.ruleState);
+		if (!parsed.success) ruleError("There is no active encounter");
+		const encounter = parsed.data;
+		const present = (characterId: string) =>
+			encounter.combatants.find((item) => item.characterId === characterId);
+		switch (action.action) {
+			case "encounter-next": {
+				const next = advanceTurn(encounter);
+				if (!next) ruleError("There is no combatant able to act");
+				return { ruleState: next };
+			}
+			case "encounter-add": {
+				if (present(action.characterId))
+					ruleError("The character is already in the encounter");
+				const combatant = await this.rollCombatant(
+					runtime,
+					action.characterId,
+					action.input ?? {},
+				);
+				return { ruleState: addCombatant(encounter, combatant) };
+			}
+			case "encounter-remove": {
+				if (!present(action.characterId))
+					ruleError("The character is not in the encounter");
+				return {
+					ruleState: removeCombatants(
+						encounter,
+						({ characterId }) => characterId === action.characterId,
+					),
+				};
+			}
+			case "encounter-set-order": {
+				if (!present(action.characterId))
+					ruleError("The character is not in the encounter");
+				return {
+					ruleState: setInitiative(
+						encounter,
+						action.characterId,
+						action.input.initiative,
+					),
+				};
+			}
+			case "encounter-hide": {
+				if (!present(action.characterId))
+					ruleError("The character is not in the encounter");
+				return {
+					ruleState: patchCombatant(encounter, action.characterId, {
+						hidden: action.input.hidden,
+					}),
+				};
+			}
+			case "encounter-delay": {
+				if (activeCombatant(encounter)?.characterId !== action.characterId)
+					ruleError("Only the acting combatant can delay");
+				const delayed = patchCombatant(encounter, action.characterId, {
+					delayed: true,
+				});
+				const next = advanceTurn(delayed);
+				if (!next || next.turnIndex === encounter.turnIndex)
+					ruleError("There is no other combatant able to act");
+				return { ruleState: next };
+			}
+			case "encounter-resume": {
+				if (!present(action.characterId)?.delayed)
+					ruleError("The combatant is not delayed");
+				return { ruleState: resumeCombatant(encounter, action.characterId) };
+			}
+		}
+	}
+
 	reconcileRuleState(
 		state: unknown,
 		isEnrolled: (characterId: string) => boolean,
 	) {
 		const parsed = dnd5r.EncounterState.safeParse(state);
 		if (!parsed.success) return null;
-		const { combatants, round, turnIndex } = parsed.data;
-		const remaining: typeof combatants = [];
-		let nextTurn: number | undefined;
-		for (const [index, combatant] of combatants.entries()) {
-			if (!isEnrolled(combatant.characterId)) continue;
-			if (index >= turnIndex) nextTurn ??= remaining.length;
-			remaining.push(combatant);
-		}
-		if (remaining.length === combatants.length) return state;
-		if (remaining.length === 0) return null;
-		return {
-			combatants: remaining,
-			round: nextTurn === undefined ? round + 1 : round,
-			turnIndex: nextTurn ?? 0,
-		} satisfies dnd5r.EncounterState;
+		const reconciled = removeCombatants(
+			parsed.data,
+			({ characterId }) => !isEnrolled(characterId),
+		);
+		return reconciled === parsed.data ? state : reconciled;
 	}
 
+	/** 非 GM 看到去掉隐藏参战者的遭遇状态；GM 看到完整状态 */
 	viewRuleState(
 		state: unknown,
 		viewer: { isGm: boolean; characterIds: readonly string[] },
 	) {
 		const parsed = dnd5r.EncounterState.safeParse(state);
 		if (!parsed.success) return null;
-		if (viewer.isGm) return parsed.data;
-		const { combatants, turnIndex } = parsed.data;
-		const active = combatants[turnIndex];
-		const visible = combatants.filter(({ characterId }) =>
-			viewer.characterIds.includes(characterId),
-		);
-		if (!visible.length) return null;
-		return {
-			...parsed.data,
-			combatants: visible,
-			turnIndex: Math.max(
-				0,
-				visible.findIndex(
-					({ characterId }) => characterId === active?.characterId,
-				),
-			),
-		};
+		return viewer.isGm ? parsed.data : encounterForPlayers(parsed.data);
+	}
+
+	viewTurnTracker(
+		state: unknown,
+		viewer: { isGm: boolean; characterIds: readonly string[] },
+	): TurnTrackerView | null {
+		const parsed = dnd5r.EncounterState.safeParse(state);
+		return parsed.success ? encounterTurnView(parsed.data, viewer.isGm) : null;
 	}
 }

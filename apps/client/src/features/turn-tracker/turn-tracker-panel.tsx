@@ -83,6 +83,7 @@ function TurnTrackerPanel({ className }: { className?: string }) {
 	const characters = usePlayStore((state) => state.characters);
 	const isGm = usePlayStore((state) => state.viewer.isGm);
 	const ownCharacterIds = useOwnCharacterIds();
+	const ruleState = usePlayStore((state) => state.ruleState);
 	const rule = getRuleComponent(ruleId);
 	const Controls = rule?.turnTrackerControls;
 	if (!rule) return <UnsupportedRule ruleId={ruleId} className={className} />;
@@ -114,6 +115,7 @@ function TurnTrackerPanel({ className }: { className?: string }) {
 					isGm={isGm}
 					characters={characters}
 					ownCharacterIds={ownCharacterIds}
+					ruleState={ruleState}
 				/>
 			) : null}
 		</section>

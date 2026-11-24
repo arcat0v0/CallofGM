@@ -156,6 +156,8 @@ export type RuleTurnTrackerControlsProps = {
 	characters: SnapshotCharacter[];
 	/** 本团所有可见角色里属于当前玩家认领的角色 ID（GM 为空） */
 	ownCharacterIds: readonly string[];
+	/** 规则运行态（GM 为完整状态，其他人为已过滤版本） */
+	ruleState: unknown;
 };
 
 /** 规则专属结算事件（`rule:event`）在聊天区/历史中的展示 */
