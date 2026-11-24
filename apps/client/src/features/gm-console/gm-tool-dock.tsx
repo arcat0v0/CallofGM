@@ -5,6 +5,7 @@ import {
 	Image as ImageIcon,
 	Music2,
 	ScrollText,
+	Swords,
 	Users,
 } from "lucide-react";
 import { useEffect, useSyncExternalStore } from "react";
@@ -13,7 +14,9 @@ import { ToolDock, ToolDockButton } from "@/components/shared/tool-dock";
 import type { VoiceController } from "@/features/voice/voice-controller";
 import { VoicePanelBody } from "@/features/voice/voice-panel";
 import { VoiceSpeakerOverlay } from "@/features/voice/voice-speaker-overlay";
+import { TurnTrackerPanel } from "@/features/turn-tracker/turn-tracker-panel";
 import { t } from "@/i18n";
+import { getRuleComponent } from "@/rules/registry";
 import { usePlayStore } from "@/stores/play-store";
 import { AudioPanel } from "./audio-panel";
 import { CharactersPanel } from "./characters-panel";
@@ -28,6 +31,7 @@ const TOOLS: Array<{ id: GmTool; labelKey: string; icon: LucideIcon }> = [
 	{ id: "characters", labelKey: "gm.workbench.toolCharacters", icon: Users },
 	{ id: "handouts", labelKey: "gm.workbench.toolHandouts", icon: ScrollText },
 	{ id: "check", labelKey: "gm.workbench.toolCheck", icon: Dices },
+	{ id: "turn", labelKey: "turnTracker.title", icon: Swords },
 	{ id: "audio", labelKey: "gm.workbench.toolAudio", icon: Music2 },
 	{ id: "voice", labelKey: "voice.title", icon: Headphones },
 ];
@@ -40,6 +44,13 @@ function GmToolDock({ voice }: { voice: VoiceController }) {
 		voice.getSnapshot,
 	);
 	const voiceJoined = voiceSnapshot.member !== null;
+	const ruleId = usePlayStore((state) => state.ruleId);
+	const supportsTurnTracker = Boolean(
+		getRuleComponent(ruleId)?.turnTrackerControls,
+	);
+	const tools = TOOLS.filter(
+		(tool) => tool.id !== "turn" || supportsTurnTracker,
+	);
 
 	useEffect(() => {
 		if (!activeTool) {
@@ -69,6 +80,14 @@ function GmToolDock({ voice }: { voice: VoiceController }) {
 			<HandoutPanel onClose={closeTool} />
 		) : activeTool === "check" ? (
 			<CheckPanel onClose={closeTool} />
+		) : activeTool === "turn" ? (
+			<GmPanelShell
+				title={t("turnTracker.title")}
+				subtitle={t("turnTracker.description")}
+				onClose={closeTool}
+			>
+				<TurnTrackerPanel />
+			</GmPanelShell>
 		) : activeTool === "audio" ? (
 			<AudioPanel onClose={closeTool} />
 		) : activeTool === "voice" ? (
@@ -99,7 +118,7 @@ function GmToolDock({ voice }: { voice: VoiceController }) {
 					label={t("gm.workbench.tools")}
 					className="shadow-overlay max-w-full overflow-x-auto p-1 [scrollbar-width:none] sm:p-1.5"
 				>
-					{TOOLS.map((tool) => {
+					{tools.map((tool) => {
 						const active =
 							activeTool === tool.id || (tool.id === "voice" && voiceJoined);
 						const label = t(tool.labelKey);

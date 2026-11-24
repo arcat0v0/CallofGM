@@ -4,6 +4,7 @@ import type {
 	CheckRequestDto,
 	RuleMetadata,
 	SnapshotCharacter,
+	TurnTrackerView,
 } from "@cogm/shared";
 import type { ComponentType, ReactNode } from "react";
 import type { ChatCheckView } from "@/features/chat/types";
@@ -147,6 +148,16 @@ export type LuckSpendOption = {
 	success: boolean;
 };
 
+/** 规则提供的回合/战斗顺序操作区；通用 TurnTrackerPanel 把它放在顺序列表下方 */
+export type RuleTurnTrackerControlsProps = {
+	/** 当前请求者可见的回合视图；回合未开始时为 null */
+	view: TurnTrackerView | null;
+	isGm: boolean;
+	characters: SnapshotCharacter[];
+	/** 本团所有可见角色里属于当前玩家认领的角色 ID（GM 为空） */
+	ownCharacterIds: readonly string[];
+};
+
 /** 规则专属结算事件（`rule:event`）在聊天区/历史中的展示 */
 export type RuleEventView = {
 	/** 系统消息发言人（通常是角色名） */
@@ -198,6 +209,11 @@ export type RuleComponent = {
 		result: Record<string, unknown>,
 	) => RuleCheckDiceAnimation | null;
 	renderCheckCardExtra?: ComponentType<RuleCheckCardProps>;
+	/**
+	 * 回合/战斗顺序的操作区（开始、推进、结束、增删参战者等）；声明即表示本规则支持回合追踪，
+	 * 通用 TurnTrackerPanel 负责渲染视图与入口。
+	 */
+	turnTrackerControls?: ComponentType<RuleTurnTrackerControlsProps>;
 	/** 渲染本规则的 `rule:event`；不识别的 kind 返回 null */
 	formatRuleEvent: (event: RuleEventInput) => RuleEventView | null;
 	/** 渲染历史中已不再产生的旧版事件类型（如旧 `luck:recovered`）；不识别返回 null */

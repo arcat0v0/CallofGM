@@ -9,6 +9,7 @@ import {
 	Music2,
 	ScrollText,
 	SlidersHorizontal,
+	Swords,
 	Users,
 	VenetianMask,
 } from "lucide-react";
@@ -37,10 +38,12 @@ import {
 } from "@/features/session-live/dice-tray";
 import { HandoutLibrary } from "@/features/session-live/handout-library";
 import { PresenceList } from "@/features/session-live/presence-list";
+import { TurnTrackerPanel } from "@/features/turn-tracker/turn-tracker-panel";
 import type { VoiceController } from "@/features/voice/voice-controller";
 import { VoiceDockButton } from "@/features/voice/voice-dock-button";
 import { t } from "@/i18n";
 import type { PlayDisplayKey } from "@/lib/storage";
+import { getRuleComponent } from "@/rules/registry";
 import { usePlayDisplayStore } from "@/stores/play-display-store";
 import { usePlayStore } from "@/stores/play-store";
 
@@ -133,6 +136,14 @@ function PlayerActionDock({
 	const [sheetOpen, setSheetOpen] = useState(false);
 	const [handoutsOpen, setHandoutsOpen] = useState(false);
 	const [displayOpen, setDisplayOpen] = useState(false);
+	const [turnOpen, setTurnOpen] = useState(false);
+	const ruleId = usePlayStore((state) => state.ruleId);
+	const turnTrackerActive = usePlayStore(
+		(state) => state.turnTracker?.active === true,
+	);
+	// 规则支持回合追踪且有进行中的回合时才出现入口，避免给不用战斗顺序的团增加噪声
+	const showTurnTracker =
+		turnTrackerActive && Boolean(getRuleComponent(ruleId)?.turnTrackerControls);
 
 	const viewerHolderKind = usePlayStore((state) => state.viewer.holderKind);
 	const viewerHolderId = usePlayStore((state) => state.viewer.holderId);
@@ -235,6 +246,44 @@ function PlayerActionDock({
 				wideOnlyLabel
 				onClick={() => setSheetOpen(true)}
 			/>
+			{showTurnTracker && variant === "desktop" ? (
+				<Popover open={turnOpen} onOpenChange={setTurnOpen}>
+					<PopoverTrigger asChild>
+						<ToolDockButton
+							icon={Swords}
+							label={t("turnTracker.title")}
+							active={turnOpen}
+							showLabel={showLabel}
+							wideOnlyLabel
+						/>
+					</PopoverTrigger>
+					<PopoverContent
+						align="center"
+						side="bottom"
+						sideOffset={12}
+						className="stage-glass shadow-overlay w-[360px] rounded-xl p-4"
+					>
+						<div className="flex flex-col gap-3">
+							<PanelHeading
+								size="sm"
+								className="gap-0.5"
+								title={t("turnTracker.title")}
+								description={t("turnTracker.description")}
+							/>
+							<TurnTrackerPanel />
+						</div>
+					</PopoverContent>
+				</Popover>
+			) : null}
+			{showTurnTracker && variant !== "desktop" ? (
+				<ToolDockButton
+					icon={Swords}
+					label={t("turnTracker.title")}
+					active={turnOpen}
+					showLabel={showLabel}
+					onClick={() => setTurnOpen(true)}
+				/>
+			) : null}
 			<ToolDockButton
 				icon={ScrollText}
 				label={t("chat.handouts")}
@@ -325,6 +374,20 @@ function PlayerActionDock({
 							</DialogDescription>
 						</DialogHeader>
 						<DisplaySettings />
+					</DialogContent>
+				</Dialog>
+			) : null}
+
+			{showTurnTracker && variant !== "desktop" ? (
+				<Dialog open={turnOpen} onOpenChange={setTurnOpen}>
+					<DialogContent className="max-w-sm">
+						<DialogHeader>
+							<DialogTitle>{t("turnTracker.title")}</DialogTitle>
+							<DialogDescription>
+								{t("turnTracker.description")}
+							</DialogDescription>
+						</DialogHeader>
+						<TurnTrackerPanel />
 					</DialogContent>
 				</Dialog>
 			) : null}

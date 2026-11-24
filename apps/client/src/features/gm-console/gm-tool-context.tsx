@@ -12,6 +12,7 @@ const GM_TOOLS = [
 	"characters",
 	"handouts",
 	"check",
+	"turn",
 	"audio",
 	"voice",
 ] as const;

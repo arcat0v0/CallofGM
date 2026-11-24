@@ -69,6 +69,7 @@ export function hydrateSnapshot(
 		},
 		characters: payload.characters,
 		ruleState: payload.ruleState ?? null,
+		turnTracker: payload.turnTracker ?? null,
 		messages: merged,
 		pendingQueue: payload.pendingQueue ?? [],
 		discardedQueue: payload.discardedQueue ?? [],

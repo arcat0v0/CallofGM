@@ -11,6 +11,7 @@ import {
 	RuleActionCommand,
 	type RuleEvent,
 	type RuleId,
+	type RuleStateChangedEvent,
 	type SessionPhase,
 } from "@cogm/shared";
 import { CharacterNotFoundError } from "@/modules/characters";
@@ -662,6 +663,54 @@ export class EditCharacterStateHandler implements CommandHandler {
 }
 
 /**
+ * 规则运行态变更事件。规则声明了视图投影（viewRuleState / viewTurnTracker）时按受众拆成
+ * GM 完整版与玩家过滤版（隐藏的参战者等绝不下发），否则沿用单条公开事件。
+ */
+function ruleStateChangedEvents(
+	rule: RuleSystem<unknown, unknown>,
+	state: unknown,
+): ProducedEvent[] {
+	const gmViewer = { isGm: true, characterIds: [] as string[] };
+	const playerViewer = { isGm: false, characterIds: [] as string[] };
+	const turnTrackerFor = (viewer: typeof gmViewer) =>
+		state === null ? null : (rule.viewTurnTracker?.(state, viewer) ?? null);
+	if (!rule.viewRuleState && !rule.viewTurnTracker) {
+		return [
+			{
+				type: "rule:state-changed",
+				payload: { ruleId: rule.id, state } satisfies RuleStateChangedEvent,
+				visibility: { type: "public" },
+			},
+		];
+	}
+	return [
+		{
+			type: "rule:state-changed",
+			payload: {
+				ruleId: rule.id,
+				state,
+				turnTracker: turnTrackerFor(gmViewer),
+			} satisfies RuleStateChangedEvent,
+			visibility: { type: "gmOnly" },
+		},
+		{
+			type: "rule:state-changed",
+			payload: {
+				ruleId: rule.id,
+				state:
+					state === null
+						? null
+						: rule.viewRuleState
+							? rule.viewRuleState(state, playerViewer)
+							: state,
+				turnTracker: turnTrackerFor(playerViewer),
+			} satisfies RuleStateChangedEvent,
+			visibility: { type: "playerOnly" },
+		},
+	];
+}
+
+/**
  * 规则动作入口：通用层核验席位/阶段并持久化，动作本身由团所属 RuleSystem 校验和执行。
  * allowWhenEnded 由具体动作经 `RuleSystem.ruleActionPolicy` 声明，故处理器自身放行结团后的
  * 命令并在 execute 内部按策略拒绝。
@@ -697,11 +746,7 @@ class RuleActionHandler implements CommandHandler {
 				ctx.sessionId,
 				update.ruleState === null ? null : JSON.stringify(update.ruleState),
 			);
-			events.push({
-				type: "rule:state-changed",
-				payload: { ruleId: rule.id, state: update.ruleState },
-				visibility: { type: "public" },
-			});
+			events.push(...ruleStateChangedEvents(rule, update.ruleState));
 		}
 		return { events, replyPayload: update.replyPayload ?? { ok: true } };
 	}

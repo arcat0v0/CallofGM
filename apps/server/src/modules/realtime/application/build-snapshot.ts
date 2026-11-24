@@ -4,6 +4,7 @@ import type {
 	GrantedHandoutDto,
 	SessionSnapshotPayload,
 	SnapshotCharacter,
+	TurnTrackerView,
 } from "@cogm/shared";
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { buildHandoutGrantOverview } from "@/modules/handouts";
@@ -181,6 +182,16 @@ export class BuildSessionSnapshotUseCase {
 			this.historyPager.latestRewind(sessionId),
 		]);
 
+		// 规则运行态（如遭遇顺序）按请求者投影：既是规则专属 ruleState，也是通用回合视图
+		const ruleView = session.ruleStateJson
+			? this.projectRuleState(
+					ruleId,
+					JSON.parse(session.ruleStateJson),
+					isGm,
+					charactersSnapshot.map(({ characterId }) => characterId),
+				)
+			: null;
+
 		return {
 			viewer: {
 				isGm,
@@ -215,16 +226,8 @@ export class BuildSessionSnapshotUseCase {
 			},
 			currentScene,
 			characters: charactersSnapshot,
-			ruleState: session.ruleStateJson
-				? (this.ruleRegistry
-						.get(ruleId)
-						.viewRuleState?.(JSON.parse(session.ruleStateJson), {
-							isGm,
-							characterIds: charactersSnapshot.map(
-								({ characterId }) => characterId,
-							),
-						}) ?? null)
-				: null,
+			ruleState: ruleView ? ruleView.state : null,
+			turnTracker: ruleView ? ruleView.turnTracker : null,
 			bgm,
 			recentHistory: recentHistory.items,
 			history: {
@@ -677,6 +680,20 @@ export class BuildSessionSnapshotUseCase {
 			});
 		}
 		return visible;
+	}
+
+	private projectRuleState(
+		ruleId: string,
+		state: unknown,
+		isGm: boolean,
+		characterIds: readonly string[],
+	): { state: unknown; turnTracker: TurnTrackerView | null } {
+		const rule = this.ruleRegistry.get(ruleId);
+		const viewer = { isGm, characterIds };
+		return {
+			state: rule.viewRuleState?.(state, viewer) ?? null,
+			turnTracker: rule.viewTurnTracker?.(state, viewer) ?? null,
+		};
 	}
 
 	/** 待响应鉴定请求：GM 全量；玩家仅自己认领 PC 的（含暗骰请求本身）；OB 无 */

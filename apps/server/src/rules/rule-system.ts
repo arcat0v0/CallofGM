@@ -1,4 +1,8 @@
-import type { RuleActionCommand, RuleMetadata } from "@cogm/shared";
+import type {
+	RuleActionCommand,
+	RuleMetadata,
+	TurnTrackerView,
+} from "@cogm/shared";
 import type { z } from "zod";
 import { AppError } from "@/platform/errors/app-error";
 import type { RandomSource } from "@/platform/ports";
@@ -155,6 +159,15 @@ export abstract class RuleSystem<TSheet, TSessionState> {
 		state: unknown,
 		viewer: { isGm: boolean; characterIds: readonly string[] },
 	): unknown;
+	/**
+	 * 把规则运行态（`sessions.rule_state_json`）投影为通用回合视图。
+	 * 对 GM 返回完整视图（含被隐藏的参战者，带 hidden 标记）；对其他人必须在服务端滤掉隐藏者。
+	 * 无进行中的回合时返回 null。
+	 */
+	viewTurnTracker?(
+		state: unknown,
+		viewer: { isGm: boolean; characterIds: readonly string[] },
+	): TurnTrackerView | null;
 	reconcileRuleState?(
 		state: unknown,
 		isEnrolled: (characterId: string) => boolean,

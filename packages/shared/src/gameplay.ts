@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { DiceRollResult } from "./dice";
+import { TurnTrackerView } from "./turn-tracker";
 
 // ---------- commands ----------
 
@@ -45,9 +46,14 @@ export const RuleActionCommand = z.object({
 });
 export type RuleActionCommand = z.infer<typeof RuleActionCommand>;
 
+/**
+ * Event payload: rule:state-changed。同一次变更按受众拆成两条事件：
+ * GM 收到完整状态与 GM 视图，其余连接只收到经规则过滤的状态与玩家视图。
+ */
 export const RuleStateChangedEvent = z.object({
 	ruleId: z.string(),
 	state: z.unknown().nullable(),
+	turnTracker: TurnTrackerView.nullable().optional(),
 });
 export type RuleStateChangedEvent = z.infer<typeof RuleStateChangedEvent>;
 
