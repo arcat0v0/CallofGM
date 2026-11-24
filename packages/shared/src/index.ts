@@ -13,6 +13,7 @@ export * from "./moderation";
 export * from "./music";
 export * from "./pagination";
 export * from "./policy";
+export * from "./preferences";
 export * as coc7e from "./rules/coc7e";
 export * as dnd5r from "./rules/dnd5r";
 export * from "./rules/rule-id";

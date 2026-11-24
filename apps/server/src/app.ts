@@ -9,6 +9,7 @@ import { createCharactersRoutes } from "./modules/characters";
 import { createIdentityRoutes } from "./modules/identity";
 import { createMediaRoutes } from "./modules/media";
 import { createMusicRoutes } from "./modules/music";
+import { createPreferencesRoutes } from "./modules/preferences";
 import { createRealtimeRoutes } from "./modules/realtime";
 import { createRulesRoutes } from "./modules/rules";
 import { createSessionsRoutes } from "./modules/sessions";
@@ -171,6 +172,7 @@ export function createApp(
 		.use(createRulesRoutes(container))
 		.use(createTemplatesRoutes(container))
 		.use(createUiSettingsRoutes(container))
+		.use(createPreferencesRoutes(container))
 		.get("/api/version", ({ set }) => {
 			set.headers["Cache-Control"] = "no-store";
 			return VersionResponseSchema.parse({ server: serverBuildInfo });

@@ -26,6 +26,7 @@ import {
 	DialogTitle,
 } from "@/components/ui/dialog";
 import { ImportCharacterSheetDialog } from "@/features/gm-admin/dialogs/import-character-sheet-dialog";
+import { AccountMenu } from "@/features/preferences/account-menu";
 import { t, useI18nVersion } from "@/i18n";
 import { api, fetchAllPages, isApiError } from "@/lib/api";
 import { errorText } from "@/lib/errors";
@@ -274,6 +275,7 @@ function PlShell({ children }: { children: ReactNode }) {
 								{username}
 							</span>
 						) : null}
+						<AccountMenu size="sm" />
 						<Button
 							type="button"
 							variant="ghost"

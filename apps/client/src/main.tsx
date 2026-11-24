@@ -4,7 +4,10 @@ import { createRoot } from "react-dom/client";
 import { routeTree } from "./routeTree.gen";
 import "./styles/globals.css";
 import "./themes/runtime/bootstrap";
+import { startColorScheme } from "./stores/color-scheme-store";
 import { installThemeSdk } from "./themes/runtime/sdk";
+
+startColorScheme();
 
 const router = createRouter({ routeTree });
 

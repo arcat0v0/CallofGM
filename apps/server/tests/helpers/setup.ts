@@ -16,6 +16,7 @@ import {
 import { createIdentityRoutes } from "@/modules/identity/transport/routes";
 import { createMediaRoutes } from "@/modules/media";
 import { createMusicRoutes, type MusicService } from "@/modules/music";
+import { createPreferencesRoutes } from "@/modules/preferences";
 import type { CommandHandler } from "@/modules/realtime";
 import { routes as realtimeRoutes } from "@/modules/realtime";
 import { createRulesRoutes } from "@/modules/rules";
@@ -439,6 +440,7 @@ export async function setupTestApp(
 		.use(createCatalogRoutes(container))
 		.use(createThemeRoutes(container))
 		.use(createUiSettingsRoutes(container))
+		.use(createPreferencesRoutes(container))
 		.use(createAdminRoutes(container))
 		.use(createTrashRoutes(container))
 		.use(createRulesRoutes(container))

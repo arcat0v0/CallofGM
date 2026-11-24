@@ -326,6 +326,7 @@
   --color-field-border-hover: color-mix(in srgb, var(--color-md-outline) 85%, transparent);
   --color-field-foreground: var(--color-md-on-surface);
   --color-field-placeholder: var(--color-md-outline);
+  --color-field-highlight: #ffffff0a;
 
   --color-segment: var(--color-md-primary-container);
   --color-segment-foreground: var(--color-md-on-primary-container);
@@ -383,6 +384,11 @@
     var(--color-md-outline-variant) 40%,
     transparent
   );
+  --color-stage-glass-solid: color-mix(
+    in srgb,
+    var(--color-md-surface-container-low) 72%,
+    var(--color-md-surface)
+  );
   --blur-stage-glass: 24px;
   --color-dialogue-start: color-mix(
     in srgb,
@@ -427,9 +433,37 @@
   --color-brand-wakatake: #5dac81;
   --color-brand-yamabuki: #ffb11b;
   --color-dossier-gold: #b49b57;
+  --color-dossier-gold-ink: #d8c08a;
   --color-dossier-olive: #2e3324;
   --color-dossier-bone: #e9dfc6;
   --container-charsheet: 67.5rem;
+
+  /* ── 纸张 / 阶段字卡（骰票、鉴定单、阶段横幅；实体隐喻，明暗两种配色取值不变）── */
+  --color-paper: #e9dfc6;
+  --color-paper-2: #dfd2b2;
+  --color-paper-edge: #c9b98f;
+  --color-paper-ink: #2b2620;
+  --color-paper-ink-2: #5c5344;
+  --color-paper-ink-3: #8a7d63;
+  --color-paper-stain: #785a28;
+  --color-paper-sheen: #fffaeb;
+  --color-paper-line: color-mix(
+    in srgb,
+    var(--color-paper-ink) 16%,
+    transparent
+  );
+  --color-ink-olive: #4d6420;
+  --color-ink-red: #8e1f2a;
+  --color-ink-gold: #8a6414;
+  --color-phase-ink: #f1e6cb;
+  --color-phase-ink-2: #cbbd9b;
+  --color-phase-olive: #c7df8c;
+  --color-phase-card: #15130f;
+  --color-phase-chip: #211d15;
+
+  /* ── 封存骰点（跟随明暗：深色为浅描边，浅色由下方 light 块改为墨色描边）── */
+  --color-sealed-line: rgb(214 220 196 / 0.35);
+  --color-sealed-fill: rgb(214 220 196 / 0.03);
 
   /* ── 圆角（MD3 形状阶梯：0/4/8/12/16/20/28/32/48/full）────────────── */
   --radius-xs: 4px;
@@ -482,6 +516,13 @@
     0 4px 8px 3px #00000026, 0 1px 3px 0 #0000004d, inset 0 1px 0 0 #ffffff0f;
   --shadow-modal: 0 6px 10px 4px #00000026, 0 2px 3px 0 #0000004d;
   --shadow-overlay: 0 8px 12px 6px #00000026, 0 4px 4px 0 #0000004d;
+  --shadow-gm-float: 0 18px 40px -24px #000000;
+  --shadow-paper:
+    0 10px 28px 0 rgb(0 0 0 / 0.45), inset 0 0 0 1px rgb(255 250 235 / 0.35);
+  --shadow-phase-card: 0 8px 24px 0 rgb(0 0 0 / 0.35);
+  --shadow-phase-chip: 0 1px 0 0 rgb(255 255 255 / 0.08);
+  --drop-shadow-portrait: 0 18px 40px rgb(0 0 0 / 0.55);
+  --drop-shadow-phase-title: 0 1px 6px rgb(0 0 0 / 0.65);
   --radius-none: 0px;
   --radius-connected: 8px;
   --radius-connected-pressed: 4px;
@@ -837,4 +878,352 @@
     --text-ticket-total: 2.5rem;
     --text-check-roll: 2.375rem;
   }
+}
+
+/*
+ * ── 明暗变体 ───────────────────────────────────────────────────
+ * shadcn 组件里残留的 dark: 工具类按实际明暗（含深色孤岛）生效，而非 prefers-color-scheme。
+ */
+@custom-variant dark (
+  &:where(
+    [data-scheme="dark"],
+    [data-scheme="dark"] *,
+    [data-scheme-island="dark"],
+    [data-scheme-island="dark"] *
+  )
+);
+
+/*
+ * ── 配色方案：浅色「和纸」（docs/superpowers/specs/2026-11-24-light-theme-design.md）──
+ *
+ * 上方 @theme 的默认值即深色方案。浅色只在 <html data-scheme="light"> 下重定义
+ * 颜色角色（md-*）与装饰色；accent / surface / field 等语义别名与 @theme 同在 :root，
+ * 经 var() 自动跟随，不在此重复。*-fixed 角色按 MD3 规定不随明暗变化，亦不重定义。
+ * 色值由 @material/material-color-utilities（TONAL_SPOT，种子 萌黄 #7BA23F，
+ * 中性色相取白练）生成，勿手调。
+ */
+:root[data-scheme="light"] {
+  color-scheme: light;
+
+  --color-md-primary: #4e6629;
+  --color-md-on-primary: #ffffff;
+  --color-md-primary-container: #d0eda1;
+  --color-md-on-primary-container: #374d13;
+
+  --color-md-secondary: #00687b;
+  --color-md-on-secondary: #ffffff;
+  --color-md-secondary-container: #aeecff;
+  --color-md-on-secondary-container: #001f26;
+
+  --color-md-tertiary: #4e5a9a;
+  --color-md-on-tertiary: #ffffff;
+  --color-md-tertiary-container: #dee0ff;
+  --color-md-on-tertiary-container: #051353;
+
+  --color-md-error: #ba1c06;
+  --color-md-on-error: #ffffff;
+  --color-md-error-container: #ffdad4;
+  --color-md-on-error-container: #3f0300;
+
+  --color-md-warning: #745b00;
+  --color-md-on-warning: #ffffff;
+  --color-md-warning-container: #ffe08b;
+  --color-md-on-warning-container: #241a00;
+
+  --color-md-success: #256c2c;
+  --color-md-on-success: #ffffff;
+  --color-md-success-container: #a9f5a5;
+  --color-md-on-success-container: #002205;
+
+  --color-md-surface: #fbf9f1;
+  --color-md-surface-dim: #dcdad2;
+  --color-md-surface-bright: #fbf9f1;
+  --color-md-surface-container-lowest: #ffffff;
+  --color-md-surface-container-low: #f5f4eb;
+  --color-md-surface-container: #f0eee6;
+  --color-md-surface-container-high: #eae8e0;
+  --color-md-surface-container-highest: #e4e3db;
+  --color-md-on-surface: #1b1c17;
+  --color-md-on-surface-variant: #46483c;
+  --color-md-outline: #76786b;
+  --color-md-outline-variant: #c6c8b8;
+  --color-md-inverse-surface: #30312c;
+  --color-md-inverse-on-surface: #f3f1e9;
+  --color-md-inverse-primary: #b4d087;
+  --color-md-scrim: #000000;
+  --color-md-shadow: #000000;
+  --color-md-surface-tint: #4e6629;
+
+  --color-dossier-gold: #a78e4c;
+  --color-dossier-gold-ink: #715c1f;
+
+  --color-sealed-line: color-mix(
+    in srgb,
+    var(--color-md-on-surface-variant) 35%,
+    transparent
+  );
+  --color-sealed-fill: color-mix(
+    in srgb,
+    var(--color-md-on-surface-variant) 3%,
+    transparent
+  );
+  --color-field-highlight: #ffffff99;
+}
+
+/*
+ * ── 深色孤岛（[data-scheme-island="dark"]）──────────────────────────
+ *
+ * 舞台、GM 浮动卡等美术层在两种配色下都保持深色：根节点加 data-scheme-island="dark"，
+ * 子树内颜色角色回到深色值。自定义属性里的 var() 在声明它的元素上就已求值，
+ * 所以别名（accent、surface、stage-glass…）必须在孤岛上重新声明才能跟随深色角色。
+ * 本区段是 @theme 深色值与别名的镜像，由 tests/theme-tokens.test.ts 校验同步：
+ * 修改 @theme 的角色/别名后须同步此处；浅色块里重定义过的 token 也必须在此回到深色值。
+ */
+[data-scheme-island="dark"] {
+  color-scheme: dark;
+  color: var(--color-md-on-surface);
+
+  --color-dossier-gold: #b49b57;
+  --color-dossier-gold-ink: #d8c08a;
+  --color-sealed-line: rgb(214 220 196 / 0.35);
+  --color-sealed-fill: rgb(214 220 196 / 0.03);
+  --color-field-highlight: #ffffff0a;
+
+  --color-md-primary: #b4d087;
+  --color-md-on-primary: #223600;
+  --color-md-primary-container: #374d13;
+  --color-md-on-primary-container: #d0eda1;
+  --color-md-secondary: #56d6f5;
+  --color-md-on-secondary: #003640;
+  --color-md-secondary-container: #004e5d;
+  --color-md-on-secondary-container: #adecff;
+  --color-md-tertiary: #bac3ff;
+  --color-md-on-tertiary: #152778;
+  --color-md-tertiary-container: #2f4090;
+  --color-md-on-tertiary-container: #dee1ff;
+  --color-md-error: #ffb4a6;
+  --color-md-on-error: #660700;
+  --color-md-error-container: #900d00;
+  --color-md-on-error-container: #ffdad4;
+  --color-md-warning: #f0c11c;
+  --color-md-on-warning: #3d2f00;
+  --color-md-warning-container: #584400;
+  --color-md-on-warning-container: #ffe08b;
+  --color-md-success: #8ed88b;
+  --color-md-on-success: #00390c;
+  --color-md-success-container: #035316;
+  --color-md-on-success-container: #a9f5a4;
+  --color-md-surface: #12140e;
+  --color-md-surface-dim: #12140e;
+  --color-md-surface-bright: #383a32;
+  --color-md-surface-container-lowest: #0d0f09;
+  --color-md-surface-container-low: #1a1c16;
+  --color-md-surface-container: #1e2019;
+  --color-md-surface-container-high: #292b23;
+  --color-md-surface-container-highest: #33362e;
+  --color-md-on-surface: #e2e3d8;
+  --color-md-on-surface-variant: #c5c8b9;
+  --color-md-outline: #8f9285;
+  --color-md-outline-variant: #45483d;
+  --color-md-inverse-surface: #e2e3d8;
+  --color-md-inverse-on-surface: #2f312a;
+  --color-md-inverse-primary: #4e6629;
+  --color-md-scrim: #000000;
+  --color-md-shadow: #000000;
+  --color-md-surface-tint: #b4d087;
+  --color-accent: var(--color-md-primary);
+  --color-accent-foreground: var(--color-md-on-primary);
+  --color-accent-hover: color-mix(
+    in srgb,
+    var(--color-md-on-primary) 8%,
+    var(--color-md-primary)
+  );
+  --color-accent-soft: var(--color-md-primary-container);
+  --color-accent-soft-foreground: var(--color-md-on-primary-container);
+  --color-accent-soft-hover: color-mix(
+    in srgb,
+    var(--color-md-on-primary-container) 8%,
+    var(--color-md-primary-container)
+  );
+  --color-danger: var(--color-md-error);
+  --color-danger-foreground: var(--color-md-on-error);
+  --color-danger-hover: color-mix(
+    in srgb,
+    var(--color-md-on-error) 8%,
+    var(--color-md-error)
+  );
+  --color-danger-soft: var(--color-md-error-container);
+  --color-danger-soft-foreground: var(--color-md-on-error-container);
+  --color-danger-soft-hover: color-mix(
+    in srgb,
+    var(--color-md-on-error-container) 8%,
+    var(--color-md-error-container)
+  );
+  --color-warning: var(--color-md-warning);
+  --color-warning-foreground: var(--color-md-on-warning);
+  --color-warning-hover: color-mix(
+    in srgb,
+    var(--color-md-on-warning) 8%,
+    var(--color-md-warning)
+  );
+  --color-warning-soft: var(--color-md-warning-container);
+  --color-warning-soft-foreground: var(--color-md-on-warning-container);
+  --color-warning-soft-hover: color-mix(
+    in srgb,
+    var(--color-md-on-warning-container) 8%,
+    var(--color-md-warning-container)
+  );
+  --color-success: var(--color-md-success);
+  --color-success-foreground: var(--color-md-on-success);
+  --color-success-hover: color-mix(
+    in srgb,
+    var(--color-md-on-success) 8%,
+    var(--color-md-success)
+  );
+  --color-success-soft: var(--color-md-success-container);
+  --color-success-soft-foreground: var(--color-md-on-success-container);
+  --color-success-soft-hover: color-mix(
+    in srgb,
+    var(--color-md-on-success-container) 8%,
+    var(--color-md-success-container)
+  );
+  --color-default: var(--color-md-surface-container-highest);
+  --color-default-foreground: var(--color-md-on-surface);
+  --color-default-hover: color-mix(
+    in srgb,
+    var(--color-md-on-surface) 8%,
+    var(--color-md-surface-container-highest)
+  );
+  --color-background: var(--color-md-surface);
+  --color-background-secondary: var(--color-md-surface-container-low);
+  --color-background-tertiary: var(--color-md-surface-container);
+  --color-background-inverse: var(--color-md-inverse-surface);
+  --color-foreground: var(--color-md-on-surface);
+  --color-foreground-inverse: var(--color-md-inverse-on-surface);
+  --color-foreground-link: var(--color-md-primary);
+  --color-foreground-muted: var(--color-md-on-surface-variant);
+  --color-foreground-overlay: var(--color-md-on-surface);
+  --color-foreground-secondary: var(--color-md-on-surface-variant);
+  --color-foreground-segment: var(--color-md-on-surface);
+  --color-foreground-tertiary: var(--color-md-outline);
+  --color-surface: var(--color-md-surface-container);
+  --color-surface-foreground: var(--color-md-on-surface);
+  --color-surface-hover: color-mix(
+    in srgb,
+    var(--color-md-on-surface) 8%,
+    var(--color-md-surface-container)
+  );
+  --color-surface-secondary: var(--color-md-surface-container-high);
+  --color-surface-secondary-foreground: var(--color-md-on-surface);
+  --color-surface-tertiary: var(--color-md-surface-container-highest);
+  --color-surface-tertiary-foreground: var(--color-md-on-surface);
+  --color-field: var(--color-md-surface-container-high);
+  --color-field-focus: var(--color-md-surface-container-high);
+  --color-field-hover: color-mix(
+    in srgb,
+    var(--color-md-on-surface) 4%,
+    var(--color-md-surface-container-high)
+  );
+  --color-field-border: color-mix(
+    in srgb,
+    var(--color-md-outline) 65%,
+    transparent
+  );
+  --color-field-border-focus: var(--color-md-primary);
+  --color-field-border-hover: color-mix(in srgb, var(--color-md-outline) 85%, transparent);
+  --color-field-foreground: var(--color-md-on-surface);
+  --color-field-placeholder: var(--color-md-outline);
+  --color-segment: var(--color-md-primary-container);
+  --color-segment-foreground: var(--color-md-on-primary-container);
+  --color-focus-ring: var(--color-md-primary);
+  --color-border: var(--color-md-outline-variant);
+  --color-separator: var(--color-md-outline-variant);
+  --color-separator-secondary: color-mix(
+    in srgb,
+    var(--color-md-outline-variant) 60%,
+    var(--color-md-surface)
+  );
+  --color-separator-tertiary: var(--color-md-outline);
+  --color-muted: var(--color-md-on-surface-variant);
+  --color-overlay: var(--color-md-surface-container-high);
+  --color-overlay-shadow: color-mix(
+    in srgb,
+    var(--color-md-on-surface) 30%,
+    transparent
+  );
+  --color-backdrop: color-mix(in srgb, var(--color-md-scrim) 50%, transparent);
+  --color-modal-backdrop: color-mix(
+    in srgb,
+    var(--color-md-scrim) 95%,
+    transparent
+  );
+  --color-scrollbar: var(--color-md-outline);
+  --color-stage-scrim: color-mix(
+    in srgb,
+    var(--color-md-surface) 85%,
+    transparent
+  );
+  --color-stage-scrim-strong: color-mix(
+    in srgb,
+    var(--color-md-surface) 90%,
+    transparent
+  );
+  --color-stage-panel: color-mix(
+    in srgb,
+    var(--color-md-surface) 80%,
+    transparent
+  );
+  --color-stage-glass: color-mix(
+    in srgb,
+    var(--color-md-surface-container-low) 72%,
+    transparent
+  );
+  --color-stage-glass-border: color-mix(
+    in srgb,
+    var(--color-md-outline-variant) 40%,
+    transparent
+  );
+  --color-stage-glass-solid: color-mix(
+    in srgb,
+    var(--color-md-surface-container-low) 72%,
+    var(--color-md-surface)
+  );
+  --color-dialogue-start: color-mix(
+    in srgb,
+    var(--color-md-surface-container-high) 90%,
+    transparent
+  );
+  --color-dialogue-end: color-mix(
+    in srgb,
+    var(--color-md-surface-container-lowest) 96%,
+    transparent
+  );
+  --color-dialogue-text: var(--color-md-on-surface);
+  --color-shadow-inner: color-mix(
+    in srgb,
+    var(--color-md-on-surface) 30%,
+    transparent
+  );
+  --color-shadow-scroll: var(--color-md-surface);
+  --color-shadow-scroll-blur: color-mix(
+    in srgb,
+    var(--color-md-surface) 70%,
+    transparent
+  );
+  --color-shadow-scroll-blur-on-surface: color-mix(
+    in srgb,
+    var(--color-md-surface-container) 70%,
+    transparent
+  );
+  --color-shadow-scroll-on-surface: var(--color-md-surface-container);
+  --color-m3-disabled-container: color-mix(
+    in srgb,
+    var(--color-md-on-surface) 16%,
+    transparent
+  );
+  --color-m3-disabled-content: color-mix(
+    in srgb,
+    var(--color-md-on-surface) 55%,
+    transparent
+  );
 }

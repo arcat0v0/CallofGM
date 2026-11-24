@@ -1,3 +1,7 @@
+import {
+	ColorSchemePreference,
+	DEFAULT_COLOR_SCHEME_PREFERENCE,
+} from "@cogm/shared";
 import { LOCAL_VOLUME_DEFAULT, normalizeLocalVolume } from "./local-volume";
 
 export const PLAYER_ID_KEY = "cogm.playerId";
@@ -8,6 +12,8 @@ export const PLAY_DISPLAY_KEY = "cogm.playDisplay";
 export const GM_LIBRARY_RULE_KEY = "cogm.gmLibraryRule";
 export const GM_MUSIC_MODULE_KEY = "cogm.gmMusicModule";
 export const VOICE_MEMBER_VOLUMES_PREFIX = "cogm.voiceMemberVolumes.";
+/** 与 index.html 首帧脚本共用同一个键，修改须同步。 */
+export const COLOR_SCHEME_KEY = "cogm.colorScheme";
 
 export type PlayDisplayKey =
 	| "sceneInfo"
@@ -194,4 +200,23 @@ export function writeGmMusicModule(moduleId: string): void {
 		return;
 	}
 	localStorage.setItem(GM_MUSIC_MODULE_KEY, moduleId);
+}
+
+export function readColorSchemePreference(): ColorSchemePreference {
+	if (typeof localStorage === "undefined") {
+		return DEFAULT_COLOR_SCHEME_PREFERENCE;
+	}
+	const parsed = ColorSchemePreference.safeParse(
+		localStorage.getItem(COLOR_SCHEME_KEY),
+	);
+	return parsed.success ? parsed.data : DEFAULT_COLOR_SCHEME_PREFERENCE;
+}
+
+export function writeColorSchemePreference(
+	preference: ColorSchemePreference,
+): void {
+	if (typeof localStorage === "undefined") {
+		return;
+	}
+	localStorage.setItem(COLOR_SCHEME_KEY, preference);
 }

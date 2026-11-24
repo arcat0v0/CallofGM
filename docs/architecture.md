@@ -29,6 +29,20 @@ CallofGM/
 - **文案单一来源**：核心 UI 文案集中在 `apps/client/src/i18n/messages/zh-CN.ts`，主题可通过 `messages` 按 key 覆盖；系统消息使用稳定 `ChatMessage.isSystem` 字段，禁止文案匹配。
 - **安全边界**：主题 bundle 是完整权限的浏览器代码，仅 admin 可上传且需同源校验；安装时校验哈希、路径白名单、大小/条目限制并原子落盘。不引入签名校验，admin 上传等同安装可信插件。
 
+## 配色方案与深色孤岛
+
+站点支持 浅色 / 深色 / 跟随系统。偏好与产品规则见 `docs/product.md`「UI · 明暗模式」，主题包的双配色与锁定见 `docs/theme-system.md`「明暗与配色锁定」；本节记录实现约束。
+
+- **Token 切换**：`apps/client/src/styles/theme.css` 的 `@theme` 默认值即深色（零回归）；紧随其后的 `:root[data-scheme="light"]` 只重定义 `--color-md-*` 角色、`dossier-*`、`sealed-*`、`field-highlight` 等随明暗变化的 token。`accent`、`surface`、`field` 等语义别名与 `@theme` 同在 `:root`，经 `var()` 自动跟随，不在浅色块重复。全部 token 仍只定义在 `theme.css`。`@custom-variant dark` 让 shadcn 残留的 `dark:` 类按实际明暗（含孤岛）生效。
+- **解析与落地**：`index.html` 内联首帧脚本读 localStorage 缓存与 `prefers-color-scheme`，在样式加载前写 `<html data-scheme>`、`color-scheme` 与 `theme-color`；`apps/client/src/stores/color-scheme-store.ts` 持有偏好、系统明暗与主题锁定，按「主题锁定 > 用户偏好（system 跟随系统）」解析并写回 `<html>`。`<html data-scheme>` 是明暗的唯一事实来源，不能只靠 CSS token 的第三方组件（如 sonner）经 `useDocumentScheme()` 订阅它。
+- **服务端**：`user_preferences(user_id PK, color_scheme, updated_at)`，`GET/PUT /api/v1/me/preferences`（`packages/shared/src/preferences.ts`），仅登录账号可用，PUT 校验 Origin；无记录时返回 `system`。客户端在登录与账号校验后拉取并回写缓存，切换时本地立即生效再写服务端。
+- **深色孤岛**：舞台（玩家端、GM 控制台与玩家视图预览的 `play.stage` / `gm-console.stage` 槽位外层，由 `SchemeIsland` 包裹，对自定义主题同样生效）、阶段横幅与 GM 浮动卡的根节点带 `data-scheme-island="dark"`，子树内颜色角色回到深色值，并设置 `color-scheme: dark` 与默认文字色。
+  - **别名必须在孤岛上重声明**：自定义属性里的 `var()` 在声明它的元素上就已求值，仅重定义 `--color-md-*` 不会让继承自 `:root` 的 `--color-accent` 等别名变回深色。因此 `theme.css` 的 `[data-scheme-island="dark"]` 块镜像了 `@theme` 中全部引用颜色角色的 token（深色值），浅色块里重定义过的 token 也在其中回到深色值。`apps/client/tests/theme-tokens.test.ts` 校验两者同步：修改 `@theme` 的角色或别名后须同步该块。
+  - 孤岛的限制：Radix 的 Popover / Select / Dialog 等渲染到 `document.body` 的内容不在孤岛子树内，随站点明暗显示。
+  - 窄屏 GM 控制台不显示舞台，GM 浮动卡的毛玻璃后面是页面底色，故在 `< lg` 用不透明的等效深色（`stage-glass-solid`）替代。
+- **阴影**：Tailwind 的 `shadow-*` 工具类会内联阴影值，不会随 CSS 变量变化；需要随明暗变化的内高光改用颜色 token（`inset-shadow-2xs inset-shadow-field-highlight`）。
+- **纸张**：`paper-*`、`ink-*`、`phase-*` token 是实体隐喻，不随明暗变化；骰票、鉴定单、阶段横幅不再在组件里写内联 CSS 变量或颜色字面量。
+
 ## 服务端权威原则
 
 以下判定一律在服务端执行，前端只渲染结果、禁用输入：
@@ -229,6 +243,7 @@ BgmState = { trackId, playing, volume, mode: off|single|list|shuffle, seekOffset
 - 踢出 = 团内禁入：`player:kick` 写入 `session_kicks`（按 `sessionId × 持有者`，`lifted_at` 为空即生效）并关闭该席位在本团的连接；生效期间认领返回 `SESSION_KICKED`（403），WS 握手直接下发 `session:kicked` 后以 4000 关闭。禁入只作用于该团。
 - 拉黑 = 指纹写入黑名单表（含过期时间，NULL 为永久），HTTP 与 WS 握手均校验；无 Origin/Referer 的非浏览器客户端按现有来源策略处理。已通过账号会话鉴权的请求优先于指纹黑名单。
 - 所有写接口（`/api/v1/{gm,pl,admin}/*` 的 POST/PATCH/PUT/DELETE）校验 Origin/Referer；GET 不受影响。
+- 个人偏好：`user_preferences` 以 `user_id` 为主键存放账号级偏好（当前仅 `color_scheme`），`/api/v1/me/preferences` 只服务登录账号本人，匿名 OB 的偏好只存浏览器。
 
 ## 人物版本、提交与团内快照
 

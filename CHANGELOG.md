@@ -7,8 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- 新增浅色「和纸」配色与「浅色 / 深色 / 跟随系统」三档切换（默认跟随系统）。入口在 GM 后台、PL 工作台、admin 控制台的用户菜单，以及玩家「界面显示」浮层与 GM「团设置」弹窗；登录账号的偏好存服务端（`user_preferences` 表、`GET/PUT /api/v1/me/preferences`），未登录存浏览器本地。首帧脚本避免明暗闪烁，同步 `color-scheme` 与浏览器主题色。
+- 沉浸舞台、阶段横幅与 GM 浮动卡通过深色孤岛（`data-scheme-island="dark"`）在浅色下保持深色；骰票与鉴定单的纸张配色迁为 `paper-*` 等 token，不随明暗变化。
+- 主题包 `tokens` 支持 `{ light, dark }` 双配色（旧的扁平 tokens 视为仅适用于 `colorScheme`，缺省深色）；只支持一种配色的主题会锁定明暗开关。`ThemeSummaryDto` 新增 `colorSchemes`，GM 导航槽位新增可选 `accountMenu` 节点。
+
 ### Changed
 
+- 主题 token 改为注入 `<style data-cogm-theme-tokens>`，不再写 `:root` 内联样式；token 值拒绝可跳出声明块的字符。
+- `sonner` 通知的明暗改为跟随站点当前配色；硬编码的 `rgba(...)` / 十六进制颜色与内高光阴影全部迁入 `theme.css` token。
 - 语音深度降噪新增 DeepFilterNet3 模型并设为默认（可在面板切回轻量的 RNNoise）。模型由上游源码自行编译、随客户端自托管，首次使用后台下载约 11 MB，加载完成前由 RNNoise 处理，加载或运行失败时自动回退。
 - 噪声门改为由 RNNoise 人声概率驱动：开启深度降噪时只在检测到人声时放行，压住说话间隙的呼吸声与底噪。
 - 深度降噪、噪声门与压限器改为默认开启；已保存过音频设置的用户会一次性切换到新的默认值，其余偏好保留。

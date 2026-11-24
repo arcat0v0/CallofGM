@@ -47,7 +47,7 @@ import { expressionLabel, initialsOf } from "@/lib/format";
 import { sendSessionCommand } from "@/lib/session-socket";
 import { cn } from "@/lib/utils";
 import { usePlayStore } from "@/stores/play-store";
-import { gmFloatingCard } from "./gm-styles";
+import { gmFloatingCard, gmFloatingCardIsland } from "./gm-styles";
 import { useGmTool } from "./gm-tool-context";
 
 type MessageMode = "roleplay" | "ooc";
@@ -147,6 +147,7 @@ function GmChatPanel({
 
 	return (
 		<div
+			{...gmFloatingCardIsland}
 			className={cn(
 				gmFloatingCard,
 				"animate-in fade-in flex h-full min-h-0 flex-col gap-4 rounded-xl p-3.5 duration-500",

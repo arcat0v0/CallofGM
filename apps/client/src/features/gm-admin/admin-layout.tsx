@@ -11,6 +11,7 @@ import {
 	VenetianMask,
 } from "lucide-react";
 import type { ComponentType, ReactNode } from "react";
+import { AccountMenu } from "@/features/preferences/account-menu";
 import { VersionBadge } from "@/features/version/version-badge";
 import { t } from "@/i18n";
 import { logoutAccount } from "@/lib/identity";
@@ -135,6 +136,13 @@ function AdminLayout({
 				items,
 				onNavigate: (to) => void navigate({ to: to as never }),
 				onLogout: () => void handleLogout(),
+				accountMenu: (
+					<AccountMenu
+						responsive
+						initials={t("common.gmShort")}
+						side="right"
+					/>
+				),
 			}}
 		/>
 	);

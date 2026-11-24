@@ -170,7 +170,7 @@ export function CocStateEditor({ character, onClose }: RuleStateEditorProps) {
 						{STATS.map((stat) => (
 							<div
 								key={stat.key}
-								className="bg-md-surface-container-high border-field-border focus-within:border-field-border-focus focus-within:ring-focus-ring/35 flex flex-col gap-2 rounded-lg border p-3 shadow-[inset_0_1px_0_#ffffff0a] transition-[border-color,box-shadow] duration-200 ease-standard-fast-effects focus-within:ring-4"
+								className="bg-md-surface-container-high border-field-border focus-within:border-field-border-focus focus-within:ring-focus-ring/35 flex flex-col gap-2 rounded-lg border p-3 inset-shadow-2xs inset-shadow-field-highlight transition-[border-color,box-shadow] duration-200 ease-standard-fast-effects focus-within:ring-4"
 							>
 								<span className="text-md-on-surface-variant text-label-medium-emph">
 									{stat.label}
@@ -207,7 +207,7 @@ export function CocStateEditor({ character, onClose }: RuleStateEditorProps) {
 						))}
 					</div>
 
-					<div className="bg-md-surface-container-high border-field-border flex flex-col gap-2 rounded-lg border p-3 shadow-[inset_0_1px_0_#ffffff0a]">
+					<div className="bg-md-surface-container-high border-field-border flex flex-col gap-2 rounded-lg border p-3 inset-shadow-2xs inset-shadow-field-highlight">
 						<div className="flex flex-wrap items-center gap-2">
 							<span className="text-md-on-surface-variant text-label-medium-emph">
 								{t("sheet.luck")}
