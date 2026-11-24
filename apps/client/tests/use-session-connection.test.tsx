@@ -68,7 +68,7 @@ const SNAPSHOT = {
 			phase: "free_discussion",
 			currentSceneId: null,
 			lastEventId: 3,
-			settings: { sharePcSheets: true, obSeePcState: true, diceSkin: "olive" },
+			settings: { sharePcSheets: true, obSeePcState: true, diceSkin: "olive", allowPlayerDrawings: true, shareCursors: true, showMapPortraits: false },
 		},
 		currentScene: null,
 		viewer: { isGm: false, seatRole: "ob" },

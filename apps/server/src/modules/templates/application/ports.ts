@@ -32,6 +32,8 @@ export interface TemplateSceneRecord {
 	name: string;
 	sortOrder: number;
 	bgAssetId: string | null;
+	kind: "stage" | "map";
+	mapJson: string | null;
 	deletedAt: number | null;
 	createdAt: number;
 }
@@ -72,7 +74,13 @@ export interface TemplateCharacterRecord {
 }
 
 export interface TemplateSnapshot {
-	scenes: Array<{ name: string; sortOrder: number; bgAssetId: string | null }>;
+	scenes: Array<{
+		name: string;
+		sortOrder: number;
+		bgAssetId: string | null;
+		kind?: "stage" | "map";
+		mapJson?: string | null;
+	}>;
 	tracks: Array<{
 		name: string;
 		source?: TrackSource;

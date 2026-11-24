@@ -253,6 +253,9 @@ export class DrizzleStageCommandRepository implements StageCommandRepository {
 				sharePcSheets: settings.sharePcSheets ? 1 : 0,
 				obSeePcState: settings.obSeePcState ? 1 : 0,
 				diceSkin: settings.diceSkin,
+				allowPlayerDrawings: settings.allowPlayerDrawings ? 1 : 0,
+				shareCursors: settings.shareCursors ? 1 : 0,
+				showMapPortraits: settings.showMapPortraits ? 1 : 0,
 			})
 			.where(eq(sessions.id, sessionId));
 	}

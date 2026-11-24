@@ -20,6 +20,9 @@ export interface CatalogScene {
 	name: string;
 	sortOrder: number;
 	bgAssetId: string | null;
+	kind: "stage" | "map";
+	/** 地图场景的 MapConfig JSON；舞台场景为 null */
+	mapJson: string | null;
 	deletedAt?: number | null;
 	createdAt: number;
 }

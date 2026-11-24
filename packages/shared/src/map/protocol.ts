@@ -1,0 +1,92 @@
+import { z } from "zod";
+import { MapConfig } from "./config";
+
+const Coordinate = z.number().finite().min(-1_000_000).max(1_000_000);
+
+/** 团内新建地图（不关联模组模板） */
+export const CreateSessionMapCommand = z.object({
+	name: z.string().trim().min(1).max(80),
+	map: MapConfig.optional(),
+	/** 创建后立即切换 */
+	activate: z.boolean().default(true),
+});
+export type CreateSessionMapCommand = z.infer<typeof CreateSessionMapCommand>;
+
+export const UpdateSessionMapCommand = z.object({
+	sceneId: z.string().min(1),
+	name: z.string().trim().min(1).max(80).optional(),
+	map: MapConfig,
+});
+export type UpdateSessionMapCommand = z.infer<typeof UpdateSessionMapCommand>;
+
+export const SceneMapUpdatedEvent = z.object({
+	sceneId: z.string(),
+	name: z.string(),
+	map: MapConfig,
+});
+export type SceneMapUpdatedEvent = z.infer<typeof SceneMapUpdatedEvent>;
+
+// ---------- 临时通道（不分配 eventId、不进日志、不补发） ----------
+
+export const MAP_TEMP_MESSAGE_TYPES = [
+	"map:cursor",
+	"map:ping",
+	"map:ruler",
+	"map:drag-preview",
+] as const;
+export type MapTempMessageType = (typeof MAP_TEMP_MESSAGE_TYPES)[number];
+
+export const MapCursorMessage = z.object({
+	type: z.literal("map:cursor"),
+	sceneId: z.string().min(1),
+	/** null 表示光标离开地图 */
+	position: z.object({ x: Coordinate, y: Coordinate }).nullable(),
+});
+export const MapPingMessage = z.object({
+	type: z.literal("map:ping"),
+	sceneId: z.string().min(1),
+	position: z.object({ x: Coordinate, y: Coordinate }),
+	/** 强调 ping（长按）；GM 可用 pull 把所有人视角拉到该处 */
+	style: z.enum(["ping", "alert", "pull"]).default("ping"),
+});
+export const MapRulerMessage = z.object({
+	type: z.literal("map:ruler"),
+	sceneId: z.string().min(1),
+	/** 空数组表示标尺已清除 */
+	waypoints: z.array(z.object({ x: Coordinate, y: Coordinate })).max(64),
+	/** 仅 GM 可见（GM 私下测量） */
+	gmOnly: z.boolean().optional(),
+});
+export const MapDragPreviewMessage = z.object({
+	type: z.literal("map:drag-preview"),
+	sceneId: z.string().min(1),
+	tokenId: z.string().min(1).max(64),
+	/** null 表示拖动结束或取消 */
+	position: z.object({ x: Coordinate, y: Coordinate }).nullable(),
+	/** 拖动的是 GM 隐藏的 token：只发给 GM，避免经预览泄露其位置 */
+	gmOnly: z.boolean().optional(),
+});
+
+export const MapTempClientMessage = z.discriminatedUnion("type", [
+	MapCursorMessage,
+	MapPingMessage,
+	MapRulerMessage,
+	MapDragPreviewMessage,
+]);
+export type MapTempClientMessage = z.infer<typeof MapTempClientMessage>;
+
+/** 服务端转发：附带发送者信息，不回显给发送者 */
+export const MapTempServerPayload = z.object({
+	from: z.object({
+		holderKey: z.string(),
+		name: z.string(),
+		isGm: z.boolean(),
+		color: z.string(),
+	}),
+	message: MapTempClientMessage,
+});
+export type MapTempServerPayload = z.infer<typeof MapTempServerPayload>;
+
+/** 拖动预览最高频率 */
+export const MAP_DRAG_PREVIEW_HZ = 15;
+export const MAP_CURSOR_HZ = 10;

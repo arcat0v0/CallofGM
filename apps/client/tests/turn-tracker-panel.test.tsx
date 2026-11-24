@@ -57,7 +57,7 @@ function snapshotFor(isGm: boolean, turnTracker: TurnTrackerView | null) {
 				phase: "free_discussion",
 				currentSceneId: null,
 				lastEventId: 0,
-				settings: { sharePcSheets: true, obSeePcState: true, diceSkin: "olive" },
+				settings: { sharePcSheets: true, obSeePcState: true, diceSkin: "olive", allowPlayerDrawings: true, shareCursors: true, showMapPortraits: false },
 			},
 			currentScene: null,
 			characters: [],

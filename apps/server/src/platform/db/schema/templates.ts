@@ -65,6 +65,11 @@ export const templateScenes = sqliteTable(
 		name: text("name").notNull(),
 		sortOrder: integer("sort_order").notNull(),
 		bgAssetId: text("bg_asset_id").references(() => mediaAssets.id),
+		/** 地图场景只保存配置（网格、底图），不含 token 等文档 */
+		kind: text("kind", { enum: ["stage", "map"] })
+			.notNull()
+			.default("stage"),
+		mapJson: text("map_json"),
 		deletedAt: integer("deleted_at"),
 		createdAt: integer("created_at").notNull(),
 	},

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { HandoutDto } from "./handouts";
+import { MapConfig } from "./map/config";
 import { MusicProvider, TrackSource } from "./music";
 import { RuleId } from "./rules/rule-id";
 import { ThemeId } from "./themes";
@@ -19,10 +20,16 @@ export const UpdateModuleRequest = z.object({
 });
 export type UpdateModuleRequest = z.infer<typeof UpdateModuleRequest>;
 
+export const SceneKind = z.enum(["stage", "map"]);
+export type SceneKind = z.infer<typeof SceneKind>;
+
 export const CreateSceneRequest = z.object({
 	name: z.string().min(1),
 	sortOrder: z.number().int(),
 	bgAssetId: z.string().nullable().optional(),
+	kind: SceneKind.default("stage"),
+	/** 地图场景的配置；舞台场景忽略 */
+	map: MapConfig.optional(),
 });
 export type CreateSceneRequest = z.infer<typeof CreateSceneRequest>;
 
@@ -30,6 +37,7 @@ export const UpdateSceneRequest = z.object({
 	name: z.string().min(1).optional(),
 	sortOrder: z.number().int().optional(),
 	bgAssetId: z.string().nullable().optional(),
+	map: MapConfig.optional(),
 });
 export type UpdateSceneRequest = z.infer<typeof UpdateSceneRequest>;
 
@@ -105,6 +113,8 @@ export const SceneDto = z.object({
 	name: z.string(),
 	sortOrder: z.number().int(),
 	bgAssetId: z.string().nullable(),
+	kind: SceneKind.default("stage"),
+	map: MapConfig.nullable().default(null),
 	createdAt: z.number().int(),
 });
 export type SceneDto = z.infer<typeof SceneDto>;

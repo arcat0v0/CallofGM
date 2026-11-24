@@ -26,6 +26,8 @@ export const characters = sqliteTable(
 		version: integer("version").notNull().default(1),
 		originType: text("origin_type"),
 		originRefId: text("origin_ref_id"),
+		/** 原型 token（图片、尺寸、显示、性情、状态条），放置到地图时作为默认值 */
+		prototypeTokenJson: text("prototype_token_json"),
 		deletedAt: integer("deleted_at"),
 		createdAt: integer("created_at").notNull(),
 		updatedAt: integer("updated_at").notNull(),

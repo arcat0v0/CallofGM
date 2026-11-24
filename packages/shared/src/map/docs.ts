@@ -1,0 +1,266 @@
+import { z } from "zod";
+
+const Coordinate = z.number().finite().min(-1_000_000).max(1_000_000);
+const HexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/);
+const AssetId = z.string().min(1).max(64);
+const Degrees = z.number().finite().min(-3600).max(3600);
+
+export const SCENE_DOC_COLLECTIONS = [
+	"tokens",
+	"tiles",
+	"drawings",
+	"templates",
+	"notes",
+	"fogReveals",
+] as const;
+export const SceneDocCollection = z.enum(SCENE_DOC_COLLECTIONS);
+export type SceneDocCollection = z.infer<typeof SceneDocCollection>;
+
+/** 单次命令最多处理的文档数 */
+export const MAX_SCENE_DOCS_PER_COMMAND = 200;
+
+/** FVTT 六档显示级别 */
+export const TokenDisplayMode = z.enum([
+	"none",
+	"control",
+	"owner-hover",
+	"hover",
+	"owner",
+	"always",
+]);
+export type TokenDisplayMode = z.infer<typeof TokenDisplayMode>;
+
+export const TokenDisposition = z.enum([
+	"friendly",
+	"neutral",
+	"hostile",
+	"secret",
+]);
+export type TokenDisposition = z.infer<typeof TokenDisposition>;
+
+// ---------- 各集合的数据字段（不含 id / sort / hidden / createdBy） ----------
+
+export const TokenData = z.object({
+	/** 左上角像素坐标 */
+	x: Coordinate,
+	y: Coordinate,
+	/** 占格数 */
+	width: z.number().min(0.25).max(20).default(1),
+	height: z.number().min(0.25).max(20).default(1),
+	rotation: Degrees.default(0),
+	elevation: z.number().finite().min(-10_000).max(10_000).default(0),
+	img: AssetId.nullable().default(null),
+	name: z.string().trim().max(80).default(""),
+	displayName: TokenDisplayMode.default("owner-hover"),
+	displayBars: TokenDisplayMode.default("owner-hover"),
+	disposition: TokenDisposition.default("neutral"),
+	/** 关联的团内人物；linked=false 的怪物/NPC token 指向 token 专属实例 */
+	characterId: z.string().min(1).max(64).nullable().default(null),
+	linked: z.boolean().default(false),
+	ownerUserIds: z.array(z.string().max(64)).max(32).default([]),
+	/** 要显示在 token 上的规则状态条键（由规则的 tokenBars 提供） */
+	bars: z.array(z.string().max(32)).max(3).default([]),
+	/** 手动状态图标 id（规则 statusEffects 提供的标识） */
+	statusIds: z.array(z.string().max(48)).max(24).default([]),
+	locked: z.boolean().default(false),
+});
+export type TokenData = z.infer<typeof TokenData>;
+
+/** 人物卡上的原型 token：放置怪物/NPC 时作为 token 的默认值 */
+export const PrototypeToken = z.object({
+	img: AssetId.nullable().default(null),
+	width: z.number().min(0.25).max(20).default(1),
+	height: z.number().min(0.25).max(20).default(1),
+	displayName: TokenDisplayMode.default("owner-hover"),
+	displayBars: TokenDisplayMode.default("owner-hover"),
+	disposition: TokenDisposition.default("neutral"),
+	bars: z.array(z.string().max(32)).max(3).default([]),
+});
+export type PrototypeToken = z.infer<typeof PrototypeToken>;
+
+export const TILE_LAYERS = ["below", "overhead"] as const;
+export const TileData = z.object({
+	x: Coordinate,
+	y: Coordinate,
+	width: z.number().finite().min(1).max(100_000),
+	height: z.number().finite().min(1).max(100_000),
+	rotation: Degrees.default(0),
+	img: AssetId,
+	z: z.number().int().min(-1000).max(1000).default(0),
+	layer: z.enum(TILE_LAYERS).default("below"),
+	/** 屋顶：玩家拥有的 token 进入范围时淡出 */
+	roof: z.boolean().default(false),
+	occlusionAlpha: z.number().min(0).max(1).default(0.2),
+	alpha: z.number().min(0).max(1).default(1),
+});
+export type TileData = z.infer<typeof TileData>;
+
+export const DRAWING_TYPES = [
+	"freehand",
+	"rect",
+	"ellipse",
+	"polygon",
+	"text",
+] as const;
+export const DrawingData = z.object({
+	type: z.enum(DRAWING_TYPES),
+	/** 绝对坐标扁平数组：rect/ellipse 为 [x1,y1,x2,y2]，freehand/polygon 为顶点序列，text 为 [x,y] */
+	points: z.array(Coordinate).min(2).max(4000),
+	stroke: z
+		.object({
+			color: HexColor.default("#ffffff"),
+			width: z.number().finite().min(0).max(100).default(4),
+			alpha: z.number().min(0).max(1).default(1),
+		})
+		.default({ color: "#ffffff", width: 4, alpha: 1 }),
+	fill: z
+		.object({ color: HexColor, alpha: z.number().min(0).max(1).default(0.25) })
+		.nullable()
+		.default(null),
+	text: z.string().max(500).optional(),
+	fontSize: z.number().finite().min(8).max(400).default(48),
+});
+export type DrawingData = z.infer<typeof DrawingData>;
+
+export const TemplateData = z.object({
+	shape: z.enum(["circle", "cone", "ray", "rect"]),
+	x: Coordinate,
+	y: Coordinate,
+	/** 场景距离 */
+	distance: z.number().finite().positive().max(100_000),
+	angle: z.number().finite().min(1).max(360).default(90),
+	direction: Degrees.default(0),
+	width: z.number().finite().positive().max(10_000).default(1),
+	color: HexColor.default("#ff6b35"),
+	originTokenId: z.string().max(64).nullable().default(null),
+});
+export type TemplateData = z.infer<typeof TemplateData>;
+
+export const NOTE_ICONS = [
+	"pin",
+	"book",
+	"skull",
+	"key",
+	"star",
+	"flag",
+	"question",
+	"door",
+] as const;
+export const NoteData = z.object({
+	x: Coordinate,
+	y: Coordinate,
+	icon: z.enum(NOTE_ICONS).default("pin"),
+	label: z.string().trim().max(80).default(""),
+	text: z.string().max(2000).default(""),
+	handoutId: z.string().max(64).nullable().default(null),
+});
+export type NoteData = z.infer<typeof NoteData>;
+
+export const FogRevealData = z.object({
+	mode: z.enum(["reveal", "hide"]),
+	/** 绝对坐标扁平多边形顶点 */
+	polygon: z.array(Coordinate).min(6).max(2000),
+});
+export type FogRevealData = z.infer<typeof FogRevealData>;
+
+export const SCENE_DOC_DATA = {
+	tokens: TokenData,
+	tiles: TileData,
+	drawings: DrawingData,
+	templates: TemplateData,
+	notes: NoteData,
+	fogReveals: FogRevealData,
+} as const satisfies Record<SceneDocCollection, z.ZodType>;
+
+export interface SceneDocDataMap {
+	tokens: TokenData;
+	tiles: TileData;
+	drawings: DrawingData;
+	templates: TemplateData;
+	notes: NoteData;
+	fogReveals: FogRevealData;
+}
+
+export const SceneDocEnvelope = z.object({
+	id: z.string().min(1).max(64),
+	sort: z.number().int().default(0),
+	hidden: z.boolean().default(false),
+	createdBy: z.string().nullable().default(null),
+});
+
+/** 传输与客户端使用的完整文档（信封字段与数据字段平铺） */
+export type SceneDoc<C extends SceneDocCollection = SceneDocCollection> = {
+	id: string;
+	sort: number;
+	hidden: boolean;
+	createdBy: string | null;
+} & SceneDocDataMap[C];
+
+export const SceneDocLoose = z
+	.object({
+		id: z.string().min(1).max(64),
+		sort: z.number().int(),
+		hidden: z.boolean(),
+		createdBy: z.string().nullable(),
+	})
+	.passthrough();
+
+export const SceneDocsSnapshot = z.object({
+	sceneId: z.string(),
+	docs: z.object({
+		tokens: z.array(SceneDocLoose),
+		tiles: z.array(SceneDocLoose),
+		drawings: z.array(SceneDocLoose),
+		templates: z.array(SceneDocLoose),
+		notes: z.array(SceneDocLoose),
+		fogReveals: z.array(SceneDocLoose),
+	}),
+});
+export type SceneDocsSnapshot = z.infer<typeof SceneDocsSnapshot>;
+
+export function emptySceneDocs(): SceneDocsSnapshot["docs"] {
+	return {
+		tokens: [],
+		tiles: [],
+		drawings: [],
+		templates: [],
+		notes: [],
+		fogReveals: [],
+	};
+}
+
+// ---------- 命令（payload） ----------
+
+const DocList = z.array(z.record(z.string(), z.unknown())).min(1).max(MAX_SCENE_DOCS_PER_COMMAND);
+
+export const SceneDocCreateCommand = z.object({
+	sceneId: z.string().min(1),
+	collection: SceneDocCollection,
+	docs: DocList,
+});
+export const SceneDocUpdateCommand = SceneDocCreateCommand;
+export const SceneDocDeleteCommand = SceneDocCreateCommand;
+export type SceneDocCommand = z.infer<typeof SceneDocCreateCommand>;
+
+/** 生成 token 时由服务端为 GM 创建怪物/NPC 实例 */
+export const TokenSpawn = z.object({
+	/** 作为原型的 NPC 人物（同规则、GM 自己的库角色） */
+	characterId: z.string().min(1).max(64),
+});
+export type TokenSpawn = z.infer<typeof TokenSpawn>;
+
+// ---------- 事件 ----------
+
+export const SceneDocsChangedEvent = z.object({
+	sceneId: z.string(),
+	collection: SceneDocCollection,
+	docs: z.array(z.record(z.string(), z.unknown())),
+});
+export type SceneDocsChangedEvent = z.infer<typeof SceneDocsChangedEvent>;
+
+export const SceneDocsDeletedEvent = z.object({
+	sceneId: z.string(),
+	collection: SceneDocCollection,
+	ids: z.array(z.string()),
+});
+export type SceneDocsDeletedEvent = z.infer<typeof SceneDocsDeletedEvent>;
