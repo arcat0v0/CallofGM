@@ -136,7 +136,13 @@ function AdminLayout({
 				items,
 				onNavigate: (to) => void navigate({ to: to as never }),
 				onLogout: () => void handleLogout(),
-				accountMenu: <AccountMenu initials={t("common.gmShort")} side="right" />,
+				accountMenu: (
+					<AccountMenu
+						responsive
+						initials={t("common.gmShort")}
+						side="right"
+					/>
+				),
 			}}
 		/>
 	);

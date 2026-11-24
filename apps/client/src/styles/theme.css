@@ -384,6 +384,11 @@
     var(--color-md-outline-variant) 40%,
     transparent
   );
+  --color-stage-glass-solid: color-mix(
+    in srgb,
+    var(--color-md-surface-container-low) 72%,
+    var(--color-md-surface)
+  );
   --blur-stage-glass: 24px;
   --color-dialogue-start: color-mix(
     in srgb,
@@ -1177,6 +1182,11 @@
     in srgb,
     var(--color-md-outline-variant) 40%,
     transparent
+  );
+  --color-stage-glass-solid: color-mix(
+    in srgb,
+    var(--color-md-surface-container-low) 72%,
+    var(--color-md-surface)
   );
   --color-dialogue-start: color-mix(
     in srgb,

@@ -17,12 +17,15 @@ import { ColorSchemeControl } from "./color-scheme-control";
  */
 function AccountMenu({
 	size = "md",
+	responsive = false,
 	initials,
 	side = "bottom",
 	align = "end",
 	className,
 }: {
 	size?: "sm" | "md";
+	/** 同一节点同时放进移动端顶栏与桌面侧栏时使用：头像 sm，从 md 断点起放大为 md。 */
+	responsive?: boolean;
 	/** 头像文字；缺省取用户名首字母，未登录态取角色首字。 */
 	initials?: string;
 	side?: ComponentProps<typeof PopoverContent>["side"];
@@ -46,12 +49,18 @@ function AccountMenu({
 						className,
 					)}
 				>
-					<Avatar size={size} className="bg-md-primary-container">
+					<Avatar
+						size={responsive ? "sm" : size}
+						className={cn(
+							"bg-md-primary-container",
+							responsive && "md:size-10",
+						)}
+					>
 						<AvatarFallback
 							className={cn(
 								"text-md-on-primary-container",
-								size === "sm"
-									? "text-label-medium-emph"
+								responsive
+									? "text-label-medium-emph md:text-label-large-emph"
 									: "text-label-large-emph",
 							)}
 						>
@@ -60,26 +69,24 @@ function AccountMenu({
 					</Avatar>
 				</button>
 			</PopoverTrigger>
-			<PopoverContent
-				side={side}
-				align={align}
-				className="flex w-72 flex-col gap-3 p-4"
-			>
-				{account ? (
-					<div className="flex min-w-0 flex-col">
-						<span className="text-md-on-surface truncate text-title-small-emph">
-							{account.username}
+			<PopoverContent side={side} align={align} className="w-72">
+				<div className="flex flex-col gap-3 p-2">
+					{account ? (
+						<div className="flex min-w-0 flex-col">
+							<span className="text-md-on-surface truncate text-title-small-emph">
+								{account.username}
+							</span>
+							<span className="text-md-on-surface-variant text-label-small">
+								{roleLabel}
+							</span>
+						</div>
+					) : null}
+					<div className="flex flex-col gap-1.5">
+						<span className="text-md-on-surface-variant text-label-medium">
+							{t("colorScheme.label")}
 						</span>
-						<span className="text-md-on-surface-variant text-label-small">
-							{roleLabel}
-						</span>
+						<ColorSchemeControl />
 					</div>
-				) : null}
-				<div className="flex flex-col gap-1.5">
-					<span className="text-md-on-surface-variant text-label-medium">
-						{t("colorScheme.label")}
-					</span>
-					<ColorSchemeControl />
 				</div>
 			</PopoverContent>
 		</Popover>
