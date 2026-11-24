@@ -43,6 +43,10 @@ import {
 	VoiceService,
 } from "@/modules/realtime";
 import {
+	DrizzleUserPreferencesRepository,
+	type UserPreferencesRepository,
+} from "@/modules/preferences";
+import {
 	DrizzleSessionsRepository,
 	type SessionsRepository,
 } from "@/modules/sessions";
@@ -99,6 +103,7 @@ export class Container {
 	readonly moderationRepo: ModerationRepository;
 	readonly templatesRepo: TemplatesRepository;
 	readonly uiSettingsRepo: UiSettingsRepository;
+	readonly userPreferencesRepo: UserPreferencesRepository;
 	readonly mediaStorage: MediaStorage;
 	readonly mediaRepo: MediaRepository;
 	readonly musicTrackAccessRepo: MusicTrackAccessRepository;
@@ -137,6 +142,7 @@ export class Container {
 		this.moderationRepo = new DrizzleModerationRepository(this.db);
 		this.templatesRepo = new DrizzleTemplatesRepository(this.db);
 		this.uiSettingsRepo = new DrizzleUiSettingsRepository(this.db);
+		this.userPreferencesRepo = new DrizzleUserPreferencesRepository(this.db);
 		this.mediaStorage = new LocalMediaStorage(this.config.mediaDir);
 		this.mediaRepo = new DrizzleMediaRepository(this.db);
 		this.musicTrackAccessRepo = new DrizzleMusicTrackAccessRepository(this.db);
