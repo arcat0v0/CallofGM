@@ -82,3 +82,18 @@
 
 - 单测：偏好解析（system 跟随、主题锁定优先级）、theme-dom 注入规则、manifest 两种 tokens 形态的 zod 解析。
 - 截图巡检：大厅、人物卡页、模组编辑器、团内（舞台 + 聊天 + GM 控制台）、管理后台，浅深各一，桌面与手机宽度；检查无深色残留与对比度。
+
+## 实施记录（与原设计的差异）
+
+实现时按代码实际情况做了以下最小调整，设计意图不变：
+
+- **孤岛必须重声明别名**：`var()` 在声明它的元素上求值，只在孤岛上重定义 `--color-md-*` 不能让继承自 `:root` 的 `--color-accent` 等别名变回深色。`[data-scheme-island="dark"]` 因此镜像了 `@theme` 中全部引用颜色角色的 token（含阴影色料、`stage-*`、`dialogue-*`），并设置 `color-scheme: dark` 与默认文字色；`tests/theme-tokens.test.ts` 校验镜像与 `@theme`、浅色块同步。
+- **`@custom-variant dark` 放在 `theme.css`**：CLAUDE.md 规定 `globals.css` 只聚合 `@import` 与 `@layer base`，故与浅色块、孤岛块同放 `theme.css` 的「明暗变体」分区；选择器额外覆盖 `[data-scheme-island=dark]`。
+- **孤岛包在槽位外层**：舞台孤岛由核心 `SchemeIsland`（`display: contents`）包在 `play.stage` / `gm-console.stage` 槽位外层，而不是写在默认主题槽位的根节点上，自定义主题替换舞台时同样保持深色。
+- **阴影**：Tailwind 的 `shadow-*` 工具类内联阴影值，不会随 CSS 变量变化，因此随明暗变化的内高光改为颜色 token `field-highlight` + `inset-shadow-2xs inset-shadow-field-highlight`；不随明暗变化的阴影（`shadow-gm-float`、`shadow-paper`、`shadow-phase-*`）仍是命名阴影 token。
+- **窄屏 GM 浮动卡**：`< lg` 不显示舞台，毛玻璃后面是页面底色，浅色下会发灰，故该宽度改用不透明的等效深色 token `stage-glass-solid`（深色下与原效果一致）。
+- **主题 token 注入**：选择器带 `[data-cogm-theme]` 提高特异性；深色 token 同时写入深色孤岛选择器；token 值拒绝 `;{}<>\@` 与 `/*`（改用 `<style>` 注入后不再有 `setProperty` 的天然隔离）。
+- **`colorScheme` 的推导**：主题支持的配色方案由 `themeColorSchemes()` 推导（`{ light?, dark? }` 取出现的键，空 record 也算声明；否则只有 `colorScheme`，缺省 dark）；`ThemeSummaryDto` 同时保留原 `colorScheme` 与新增的 `colorSchemes`。
+- **切换入口**：三个外壳此前没有用户菜单，新增头像触发的 `AccountMenu`（含账号信息与配色控件），退出按钮保留原位；GM 后台导航槽位新增可选 `accountMenu` 节点，由核心渲染，自定义导航也能放置入口。
+- **`sonner`**：读取 `<html data-scheme>`（`useDocumentScheme`），以便不依赖 store 初始化顺序。
+- **`theme-color`**：由 `--color-md-surface` 的计算值得出，不在 TS 里重复 token 值；`index.html` 的首帧脚本因无法读取尚未加载的 CSS，保留两个字面量，由单测对齐 `theme.css`。
