@@ -1,0 +1,612 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { and, eq, isNull } from "drizzle-orm";
+import {
+	characters,
+	sceneTokens,
+	scenes,
+	sessionCharacters,
+	sessionScenes,
+	sessions,
+} from "@/platform/db/schema";
+import {
+	closeWs,
+	connectWs,
+	gmUserIdRef,
+	listenTestApp,
+	sendCommand,
+	setSessionPhase,
+	setupTestApp,
+	type TestContext,
+	type TestWebSocket,
+} from "../helpers/setup";
+
+const MAP_CONFIG = {
+	grid: { type: "square", size: 100, distance: 5, units: "ft" },
+	background: null,
+	canvas: { width: 2000, height: 1500 },
+	padding: 0,
+};
+
+describe("Map scene documents", () => {
+	let ctx: TestContext;
+	let server: ReturnType<TestContext["app"]["listen"]>;
+	const wsUrl = () =>
+		`ws://localhost:${server.server?.port}/api/v1/sessions/${ctx.sessionId}/ws`;
+
+	beforeAll(async () => {
+		ctx = await setupTestApp({
+			players: ["ob1"],
+			characters: [
+				{ id: "char-pc1", name: "调查员一号", kind: "pc" },
+				{ id: "char-pc2", name: "调查员二号", kind: "pc" },
+				{ id: "npc-goblin", name: "地精", kind: "npc" },
+			],
+			claims: [
+				{ player: "pc1", role: "pc", characterId: "char-pc1" },
+				{ player: "pc2", role: "pc", characterId: "char-pc2" },
+				{ player: "ob1", role: "ob" },
+			],
+		});
+		server = listenTestApp(ctx.app);
+		const db = ctx.container.db;
+		await db.insert(scenes).values([
+			{
+				id: "scene-stage",
+				moduleId: "module-test",
+				name: "舞台",
+				sortOrder: 1,
+				bgAssetId: null,
+				createdAt: Date.now(),
+				deletedAt: null,
+			},
+			{
+				id: "scene-map",
+				moduleId: "module-test",
+				name: "地下城",
+				sortOrder: 2,
+				bgAssetId: null,
+				kind: "map",
+				mapJson: JSON.stringify(MAP_CONFIG),
+				createdAt: Date.now(),
+				deletedAt: null,
+			},
+		]);
+		await setSessionPhase(ctx, "free_discussion");
+	});
+
+	afterAll(async () => {
+		await server.stop(true);
+		ctx.container.dbContext.sqlite.close();
+	});
+
+	async function openAll() {
+		const gm = await connectWs(wsUrl(), ctx.gmToken);
+		const pc1 = await connectWs(wsUrl(), ctx.playerTokens.get("pc1")!);
+		const pc2 = await connectWs(wsUrl(), ctx.playerTokens.get("pc2")!);
+		const ob = await connectWs(wsUrl(), ctx.playerTokens.get("ob1")!);
+		await Promise.all(
+			[gm, pc1, pc2, ob].map((ws) =>
+				ws.waitFor((m) => m.type === "snapshot"),
+			),
+		);
+		return { gm, pc1, pc2, ob };
+	}
+
+	async function closeAll(...sockets: TestWebSocket[]) {
+		for (const ws of sockets) {
+			await closeWs(ws);
+		}
+	}
+
+	async function command(
+		ws: TestWebSocket,
+		type: string,
+		payload: unknown,
+	): Promise<{ type: string; payload: Record<string, any> }> {
+		const commandId = crypto.randomUUID();
+		sendCommand(ws, type, payload, commandId);
+		return ws.waitFor((m) => m.commandId === commandId);
+	}
+
+	let sessionSceneId = "";
+
+	test("切到地图模板：首次使用复制实例，GM 与玩家分别拿到按可见性过滤的快照", async () => {
+		const { gm, pc1, pc2, ob } = await openAll();
+		const reply = await command(gm, "scene:switch", { sceneId: "scene-map" });
+		expect(reply.type).toBe("command:accepted");
+		sessionSceneId = reply.payload.sessionSceneId;
+		expect(sessionSceneId).toBeTruthy();
+
+		const changed = await pc1.waitFor((m) => m.type === "scene:changed");
+		expect(changed.payload.kind).toBe("map");
+		expect(changed.payload.sessionSceneId).toBe(sessionSceneId);
+		expect(changed.payload.sceneId).toBe("scene-map");
+		expect(changed.payload.map.grid.size).toBe(100);
+
+		// GM 收到 gmOnly 快照，玩家收到 playerOnly 快照
+		await gm.waitFor((m) => m.type === "scene-doc:snapshot");
+		await pc1.waitFor((m) => m.type === "scene-doc:snapshot");
+		await ob.waitFor((m) => m.type === "scene-doc:snapshot");
+		void pc2;
+
+		// 再次切换到同一模板复用同一个实例
+		const again = await command(gm, "scene:switch", { sceneId: "scene-map" });
+		expect(again.payload.sessionSceneId).toBe(sessionSceneId);
+		const rows = await ctx.container.db
+			.select()
+			.from(sessionScenes)
+			.where(eq(sessionScenes.sessionId, ctx.sessionId));
+		expect(rows).toHaveLength(1);
+		await closeAll(gm, pc1, pc2, ob);
+	});
+
+	test("舞台场景切换仍然可用", async () => {
+		const { gm, pc1, pc2, ob } = await openAll();
+		const reply = await command(gm, "scene:switch", { sceneId: "scene-stage" });
+		expect(reply.type).toBe("command:accepted");
+		const changed = await pc1.waitFor(
+			(m) => m.type === "scene:changed" && m.payload.sceneId === "scene-stage",
+		);
+		expect(changed.payload.kind).toBe("stage");
+		expect(changed.payload.map).toBeNull();
+		await command(gm, "scene:switch", { sceneId: "scene-map" });
+		await closeAll(gm, pc1, pc2, ob);
+	});
+
+	test("token：GM 全权，hidden 只发 GM，显隐切换对玩家表现为 created/deleted", async () => {
+		const { gm, pc1, pc2, ob } = await openAll();
+		const created = await command(gm, "scene-doc:create", {
+			sceneId: sessionSceneId,
+			collection: "tokens",
+			docs: [
+				{ x: 100, y: 100, name: "调查员一号", characterId: "char-pc1" },
+				{ x: 300, y: 100, name: "调查员二号", characterId: "char-pc2" },
+				{ x: 500, y: 100, name: "守卫", hidden: true },
+			],
+		});
+		expect(created.type).toBe("command:accepted");
+		const [pc1Token, pc2Token, hiddenToken] = created.payload.ids as string[];
+
+		const visibleEvent = await pc1.waitFor(
+			(m) => m.type === "scene-doc:created" && m.payload.collection === "tokens",
+		);
+		expect(visibleEvent.payload.docs).toHaveLength(2);
+		expect(visibleEvent.payload.docs.every((d: any) => d.hidden === false)).toBe(true);
+		const gmEvent = await gm.waitFor(
+			(m) =>
+				m.type === "scene-doc:created" &&
+				m.payload.docs.some((d: any) => d.id === hiddenToken),
+		);
+		expect(gmEvent.payload.docs).toHaveLength(1);
+		// 玩家绝不会收到隐藏 token
+		for (const ws of [pc1, pc2, ob]) {
+			expect(
+				ws.messages.some(
+					(m) =>
+						m.type?.startsWith("scene-doc:") &&
+						JSON.stringify(m.payload).includes(hiddenToken!),
+				),
+			).toBe(false);
+		}
+		// PC token 自动关联
+		expect(gmEvent.payload.docs[0].linked).toBe(false);
+		const linked = visibleEvent.payload.docs.find((d: any) => d.id === pc1Token);
+		expect(linked.linked).toBe(true);
+
+		// 揭示：玩家收到 created；GM 收到 updated
+		await command(gm, "scene-doc:update", {
+			sceneId: sessionSceneId,
+			collection: "tokens",
+			docs: [{ id: hiddenToken, hidden: false }],
+		});
+		const revealed = await pc1.waitFor(
+			(m) =>
+				m.type === "scene-doc:created" &&
+				m.payload.docs.some((d: any) => d.id === hiddenToken),
+		);
+		expect(revealed.payload.docs[0].name).toBe("守卫");
+		// 再隐藏：玩家收到 deleted
+		await command(gm, "scene-doc:update", {
+			sceneId: sessionSceneId,
+			collection: "tokens",
+			docs: [{ id: hiddenToken, hidden: true }],
+		});
+		const concealed = await pc1.waitFor(
+			(m) =>
+				m.type === "scene-doc:deleted" && m.payload.ids.includes(hiddenToken),
+		);
+		expect(concealed.payload.collection).toBe("tokens");
+
+		// 新连接的快照也不含隐藏 token
+		const fresh = await connectWs(wsUrl(), ctx.playerTokens.get("pc1")!);
+		const snapshot = await fresh.waitFor((m) => m.type === "snapshot");
+		const ids = snapshot.payload.sceneDocs.docs.tokens.map((d: any) => d.id);
+		expect(ids).toContain(pc1Token);
+		expect(ids).not.toContain(hiddenToken);
+		expect(snapshot.payload.currentScene.kind).toBe("map");
+		await closeWs(fresh);
+
+		// 权限：自己的 token 可移动，别人的不行，不能改 hidden/name
+		const move = await command(pc1, "scene-doc:update", {
+			sceneId: sessionSceneId,
+			collection: "tokens",
+			docs: [{ id: pc1Token, x: 200, y: 100, rotation: 90 }],
+		});
+		expect(move.type).toBe("command:accepted");
+		const moved = await pc2.waitFor(
+			(m) => m.type === "scene-doc:updated" && m.payload.docs[0]?.id === pc1Token,
+		);
+		expect(moved.payload.docs[0].x).toBe(200);
+
+		const foreign = await command(pc1, "scene-doc:update", {
+			sceneId: sessionSceneId,
+			collection: "tokens",
+			docs: [{ id: pc2Token, x: 0, y: 0 }],
+		});
+		expect(foreign.payload.code).toBe("SCENE_DOC_FORBIDDEN");
+		const rename = await command(pc1, "scene-doc:update", {
+			sceneId: sessionSceneId,
+			collection: "tokens",
+			docs: [{ id: pc1Token, name: "改名", hidden: true }],
+		});
+		expect(rename.payload.code).toBe("SCENE_DOC_FORBIDDEN");
+		const outside = await command(pc1, "scene-doc:update", {
+			sceneId: sessionSceneId,
+			collection: "tokens",
+			docs: [{ id: pc1Token, x: 99999, y: 0 }],
+		});
+		expect(outside.payload.code).toBe("SCENE_DOC_OUT_OF_BOUNDS");
+		const create = await command(pc1, "scene-doc:create", {
+			sceneId: sessionSceneId,
+			collection: "tokens",
+			docs: [{ x: 1, y: 1 }],
+		});
+		expect(create.payload.code).toBe("SCENE_DOC_FORBIDDEN");
+		// OB 不能移动任何 token
+		const obMove = await command(ob, "scene-doc:update", {
+			sceneId: sessionSceneId,
+			collection: "tokens",
+			docs: [{ id: pc1Token, x: 1, y: 1 }],
+		});
+		expect(obMove.type).toBe("command:rejected");
+		// 玩家不能删除他人 token、不能碰 tiles
+		const del = await command(pc1, "scene-doc:delete", {
+			sceneId: sessionSceneId,
+			collection: "tokens",
+			docs: [{ id: pc1Token }],
+		});
+		expect(del.payload.code).toBe("SCENE_DOC_FORBIDDEN");
+		const tile = await command(pc1, "scene-doc:create", {
+			sceneId: sessionSceneId,
+			collection: "tiles",
+			docs: [{ x: 0, y: 0, width: 100, height: 100, img: "asset" }],
+		});
+		expect(tile.payload.code).toBe("SCENE_DOC_FORBIDDEN");
+		await closeAll(gm, pc1, pc2, ob);
+	});
+
+	test("模板与绘图：玩家只能管理自己的；绘图受团设置控制", async () => {
+		const { gm, pc1, pc2, ob } = await openAll();
+		const created = await command(pc1, "scene-doc:create", {
+			sceneId: sessionSceneId,
+			collection: "templates",
+			docs: [{ shape: "circle", x: 400, y: 400, distance: 20 }],
+		});
+		expect(created.type).toBe("command:accepted");
+		const templateId = created.payload.ids[0];
+		const foreign = await command(pc2, "scene-doc:delete", {
+			sceneId: sessionSceneId,
+			collection: "templates",
+			docs: [{ id: templateId }],
+		});
+		expect(foreign.payload.code).toBe("SCENE_DOC_FORBIDDEN");
+		const own = await command(pc1, "scene-doc:delete", {
+			sceneId: sessionSceneId,
+			collection: "templates",
+			docs: [{ id: templateId }],
+		});
+		expect(own.type).toBe("command:accepted");
+
+		const drawing = await command(pc1, "scene-doc:create", {
+			sceneId: sessionSceneId,
+			collection: "drawings",
+			docs: [{ type: "freehand", points: [0, 0, 10, 10, 20, 5] }],
+		});
+		expect(drawing.type).toBe("command:accepted");
+
+		// 关闭玩家绘图
+		await ctx.container.db
+			.update(sessions)
+			.set({ allowPlayerDrawings: 0 })
+			.where(eq(sessions.id, ctx.sessionId));
+		const blocked = await command(pc1, "scene-doc:create", {
+			sceneId: sessionSceneId,
+			collection: "drawings",
+			docs: [{ type: "freehand", points: [0, 0, 10, 10] }],
+		});
+		expect(blocked.payload.code).toBe("SCENE_DOC_FORBIDDEN");
+		await ctx.container.db
+			.update(sessions)
+			.set({ allowPlayerDrawings: 1 })
+			.where(eq(sessions.id, ctx.sessionId));
+
+		// 非法数据被 zod 拒绝，GM 才能写 notes / fog
+		const invalid = await command(gm, "scene-doc:create", {
+			sceneId: sessionSceneId,
+			collection: "templates",
+			docs: [{ shape: "triangle", x: 0, y: 0, distance: 5 }],
+		});
+		expect(invalid.payload.code).toBe("VALIDATION_FAILED");
+		const note = await command(pc1, "scene-doc:create", {
+			sceneId: sessionSceneId,
+			collection: "notes",
+			docs: [{ x: 1, y: 1, label: "线索" }],
+		});
+		expect(note.payload.code).toBe("SCENE_DOC_FORBIDDEN");
+		const fog = await command(gm, "scene-doc:create", {
+			sceneId: sessionSceneId,
+			collection: "fogReveals",
+			docs: [{ mode: "reveal", polygon: [0, 0, 100, 0, 100, 100] }],
+		});
+		expect(fog.type).toBe("command:accepted");
+		await closeAll(gm, pc1, pc2, ob);
+	});
+
+	test("怪物 token：生成独立团内实例，删除 token 时一并移除", async () => {
+		const { gm, pc1, pc2, ob } = await openAll();
+		const created = await command(gm, "scene-doc:create", {
+			sceneId: sessionSceneId,
+			collection: "tokens",
+			docs: [
+				{ x: 700, y: 700, spawn: { characterId: "npc-goblin" } },
+				{ x: 800, y: 700, spawn: { characterId: "npc-goblin" } },
+			],
+		});
+		expect(created.type).toBe("command:accepted");
+		const [a, b] = created.payload.ids as string[];
+		const rows = await ctx.container.db
+			.select()
+			.from(sceneTokens)
+			.where(eq(sceneTokens.sessionSceneId, sessionSceneId));
+		const tokenA = rows.find((row) => row.id === a)!;
+		const dataA = JSON.parse(tokenA.dataJson);
+		expect(dataA.linked).toBe(false);
+		expect(dataA.name).toBe("地精");
+		const dataB = JSON.parse(rows.find((row) => row.id === b)!.dataJson);
+		expect(dataB.characterId).not.toBe(dataA.characterId);
+		expect(dataA.characterId).not.toBe("npc-goblin");
+
+		const instances = await ctx.container.db
+			.select()
+			.from(sessionCharacters)
+			.where(
+				and(
+					eq(sessionCharacters.sessionId, ctx.sessionId),
+					eq(sessionCharacters.tokenInstance, 1),
+					isNull(sessionCharacters.deletedAt),
+				),
+			);
+		expect(instances).toHaveLength(2);
+		const [instanceCharacter] = await ctx.container.db
+			.select()
+			.from(characters)
+			.where(eq(characters.id, dataA.characterId));
+		expect(instanceCharacter?.originType).toBe("token-instance");
+		expect(instanceCharacter?.originRefId).toBe("npc-goblin");
+
+		// 玩家不能放置怪物
+		const forbidden = await command(pc1, "scene-doc:create", {
+			sceneId: sessionSceneId,
+			collection: "tokens",
+			docs: [{ x: 1, y: 1, spawn: { characterId: "npc-goblin" } }],
+		});
+		expect(forbidden.payload.code).toBe("SCENE_DOC_FORBIDDEN");
+		// 非 NPC 不可作为原型
+		const bad = await command(gm, "scene-doc:create", {
+			sceneId: sessionSceneId,
+			collection: "tokens",
+			docs: [{ x: 1, y: 1, spawn: { characterId: "char-pc1" } }],
+		});
+		expect(bad.payload.code).toBe("TOKEN_SPAWN_INVALID");
+
+		await command(gm, "scene-doc:delete", {
+			sceneId: sessionSceneId,
+			collection: "tokens",
+			docs: [{ id: a }],
+		});
+		const remaining = await ctx.container.db
+			.select()
+			.from(sessionCharacters)
+			.where(
+				and(
+					eq(sessionCharacters.sessionId, ctx.sessionId),
+					eq(sessionCharacters.tokenInstance, 1),
+					isNull(sessionCharacters.deletedAt),
+				),
+			);
+		expect(remaining.map((row) => row.characterId)).toEqual([dataB.characterId]);
+		await closeAll(gm, pc1, pc2, ob);
+	});
+
+	test("原型 token：角色卡保存默认值，放置怪物时套用，实例不进入人物库", async () => {
+		const patched = await ctx.app.handle(
+			new Request("http://localhost/api/v1/gm/characters/npc-goblin", {
+				method: "PATCH",
+				headers: {
+					"Content-Type": "application/json",
+					Authorization: `Bearer ${ctx.gmToken}`,
+				},
+				body: JSON.stringify({
+					prototypeToken: {
+						width: 2,
+						height: 2,
+						disposition: "hostile",
+						displayName: "always",
+						bars: ["hp"],
+					},
+				}),
+			}),
+		);
+		expect(patched.status).toBe(200);
+		const dto = (await patched.json()) as { prototypeTokenJson: string };
+		expect(JSON.parse(dto.prototypeTokenJson).disposition).toBe("hostile");
+
+		const gm = await connectWs(wsUrl(), ctx.gmToken);
+		await gm.waitFor((m) => m.type === "snapshot");
+		const created = await command(gm, "scene-doc:create", {
+			sceneId: sessionSceneId,
+			collection: "tokens",
+			docs: [{ x: 900, y: 900, spawn: { characterId: "npc-goblin" }, name: "首领" }],
+		});
+		const [id] = created.payload.ids as string[];
+		const [row] = await ctx.container.db
+			.select()
+			.from(sceneTokens)
+			.where(eq(sceneTokens.id, id!));
+		expect(JSON.parse(row!.dataJson)).toMatchObject({
+			width: 2,
+			height: 2,
+			disposition: "hostile",
+			displayName: "always",
+			bars: ["hp"],
+			name: "首领",
+		});
+		const library = await ctx.app.handle(
+			new Request("http://localhost/api/v1/gm/characters?limit=100", {
+				headers: { Authorization: `Bearer ${ctx.gmToken}` },
+			}),
+		);
+		const body = (await library.json()) as { items: Array<{ originType: string | null }> };
+		expect(body.items.some((item) => item.originType === "token-instance")).toBe(false);
+		const other = await ctx.app.handle(
+			new Request("http://localhost/api/v1/gm/characters/npc-goblin", {
+				method: "PATCH",
+				headers: { "Content-Type": "application/json", Authorization: `Bearer ${ctx.playerTokens.get("pc1")!}` },
+				body: JSON.stringify({ prototypeToken: null }),
+			}),
+		);
+		expect([401, 403, 404]).toContain(other.status);
+		await closeWs(gm);
+	});
+
+	test("团内修改不回写模组模板", async () => {
+		const templateDocs = await ctx.app.handle(
+			new Request("http://localhost/api/v1/gm/scenes/scene-map/docs", {
+				headers: { Authorization: `Bearer ${ctx.gmToken}` },
+			}),
+		);
+		expect(templateDocs.status).toBe(200);
+		const body = (await templateDocs.json()) as {
+			docs: Record<string, unknown[]>;
+		};
+		expect(body.docs.tokens).toHaveLength(0);
+		expect(body.docs.drawings).toHaveLength(0);
+	});
+
+	test("团内新建地图与配置修改", async () => {
+		const { gm, pc1, pc2, ob } = await openAll();
+		const created = await command(gm, "scene-map:create", {
+			name: "临时战场",
+			map: { ...MAP_CONFIG, grid: { ...MAP_CONFIG.grid, type: "hex-rows-odd" } },
+		});
+		expect(created.type).toBe("command:accepted");
+		const id = created.payload.sessionSceneId;
+		const changed = await pc1.waitFor(
+			(m) => m.type === "scene:changed" && m.payload.sessionSceneId === id,
+		);
+		expect(changed.payload.kind).toBe("map");
+		expect(changed.payload.map.grid.type).toBe("hex-rows-odd");
+		const updated = await command(gm, "scene-map:update", {
+			sceneId: id,
+			map: { ...MAP_CONFIG, grid: { ...MAP_CONFIG.grid, size: 150 } },
+		});
+		expect(updated.type).toBe("command:accepted");
+		const event = await pc2.waitFor((m) => m.type === "scene:map-updated");
+		expect(event.payload.map.grid.size).toBe(150);
+		const denied = await command(pc1, "scene-map:update", {
+			sceneId: id,
+			map: MAP_CONFIG,
+		});
+		expect(denied.type).toBe("command:rejected");
+		// 回到模板实例
+		await command(gm, "scene:switch", { sessionSceneId });
+		await closeAll(gm, pc1, pc2, ob);
+		void gmUserIdRef;
+	});
+
+	test("临时通道：转发给他人、不回显、OB 受限、可由团设置关闭光标", async () => {
+		const { gm, pc1, pc2, ob } = await openAll();
+		const cursor = {
+			type: "map:cursor",
+			sceneId: sessionSceneId,
+			position: { x: 10, y: 20 },
+		};
+		pc1.send(JSON.stringify(cursor));
+		const seen = await pc2.waitFor((m) => m.type === "map:cursor");
+		expect(seen.payload.message.position).toEqual({ x: 10, y: 20 });
+		expect(seen.payload.from.isGm).toBe(false);
+		await gm.waitFor((m) => m.type === "map:cursor");
+		expect(pc1.messages.some((m) => m.type === "map:cursor")).toBe(false);
+
+		// ping 可由 OB 发出；标尺只有 GM 与 PC 席位
+		ob.send(
+			JSON.stringify({
+				type: "map:ping",
+				sceneId: sessionSceneId,
+				position: { x: 1, y: 1 },
+			}),
+		);
+		await gm.waitFor((m) => m.type === "map:ping");
+		ob.send(
+			JSON.stringify({
+				type: "map:ruler",
+				sceneId: sessionSceneId,
+				waypoints: [{ x: 0, y: 0 }, { x: 100, y: 0 }],
+			}),
+		);
+		pc2.send(
+			JSON.stringify({
+				type: "map:ruler",
+				sceneId: sessionSceneId,
+				waypoints: [{ x: 0, y: 0 }, { x: 100, y: 0 }],
+			}),
+		);
+		const ruler = await gm.waitFor((m) => m.type === "map:ruler");
+		expect(ruler.payload.from.holderKey.startsWith("user:")).toBe(true);
+		expect(gm.messages.filter((m) => m.type === "map:ruler")).toHaveLength(1);
+
+		// GM 隐藏 token 的拖动预览只发给 GM
+		gm.send(
+			JSON.stringify({
+				type: "map:drag-preview",
+				sceneId: sessionSceneId,
+				tokenId: "t",
+				position: { x: 5, y: 5 },
+				gmOnly: true,
+			}),
+		);
+		await Bun.sleep(80);
+		expect(pc1.messages.some((m) => m.type === "map:drag-preview")).toBe(false);
+		gm.send(
+			JSON.stringify({
+				type: "map:drag-preview",
+				sceneId: sessionSceneId,
+				tokenId: "t",
+				position: { x: 6, y: 6 },
+			}),
+		);
+		await pc1.waitFor((m) => m.type === "map:drag-preview");
+
+		// 关闭共享光标后不再转发
+		await ctx.container.db
+			.update(sessions)
+			.set({ shareCursors: 0 })
+			.where(eq(sessions.id, ctx.sessionId));
+		await Bun.sleep(3100);
+		const before = gm.messages.filter((m) => m.type === "map:cursor").length;
+		pc1.send(JSON.stringify({ ...cursor, position: { x: 99, y: 99 } }));
+		await Bun.sleep(100);
+		expect(gm.messages.filter((m) => m.type === "map:cursor").length).toBe(before);
+		await closeAll(gm, pc1, pc2, ob);
+	}, 15000);
+});

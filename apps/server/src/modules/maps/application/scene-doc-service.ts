@@ -1,0 +1,353 @@
+import {
+	MapConfig,
+	mapCanvasRect,
+	SCENE_DOC_DATA,
+	type SceneActor,
+	type SceneDocCollection,
+	type SceneDocPolicyContext,
+	TokenSpawn,
+	canCreateSceneDoc,
+	canDeleteSceneDoc,
+	canUpdateSceneDoc,
+} from "@cogm/shared";
+import type { IdGenerator } from "@/platform/ports";
+import type { RuleRegistry } from "@/rules/registry";
+import {
+	SceneDocForbiddenError,
+	SceneDocInvalidError,
+	SceneDocNotFoundError,
+	SceneDocOutOfBoundsError,
+	TokenSpawnInvalidError,
+} from "../domain/errors";
+import type { DocChange } from "./scene-docs";
+import { spawnTokenInstance } from "./token-instances";
+import type { MapsRepository, SceneRef, StoredSceneDoc } from "./ports";
+
+/** 会话上下文：仅团内场景需要（怪物实例、规则状态） */
+export interface SessionContext {
+	id: string;
+	ownerId: string;
+	ruleId: string;
+}
+
+export interface SceneDocServiceInput {
+	repo: MapsRepository;
+	ids: IdGenerator;
+	ruleRegistry: RuleRegistry;
+	now: number;
+	ref: SceneRef;
+	mapConfig: MapConfig;
+	actor: SceneActor;
+	policy: SceneDocPolicyContext;
+	session: SessionContext | null;
+}
+
+export interface CreateResult {
+	docs: StoredSceneDoc[];
+	/** 为 token 生成了怪物/NPC 实例，客户端需刷新人物表 */
+	charactersChanged: boolean;
+}
+
+export interface DeleteResult {
+	removed: StoredSceneDoc[];
+	charactersChanged: boolean;
+	removedCharacterIds: string[];
+}
+
+const RESERVED_KEYS = new Set([
+	"id",
+	"sort",
+	"hidden",
+	"createdBy",
+	"createdAt",
+	"updatedAt",
+	"spawn",
+]);
+
+function dataFields(raw: Record<string, unknown>): Record<string, unknown> {
+	return Object.fromEntries(
+		Object.entries(raw).filter(([key]) => !RESERVED_KEYS.has(key)),
+	);
+}
+
+/**
+ * 场景文档的创建/修改/删除：服务端权威。WS 命令与模组编辑器 REST 共用这一条校验路径，
+ * 权限矩阵来自 `@cogm/shared` 的 `permissions`（客户端同源，仅用于禁用工具）。
+ */
+export class SceneDocService {
+	constructor(private readonly input: SceneDocServiceInput) {}
+
+	private assertBounds(
+		collection: SceneDocCollection,
+		data: Record<string, unknown>,
+	): void {
+		if (this.input.actor.isGm || collection !== "tokens") {
+			return;
+		}
+		const rect = mapCanvasRect(this.input.mapConfig);
+		const x = Number(data.x);
+		const y = Number(data.y);
+		if (
+			x < rect.x ||
+			y < rect.y ||
+			x > rect.x + rect.width ||
+			y > rect.y + rect.height
+		) {
+			throw new SceneDocOutOfBoundsError();
+		}
+	}
+
+	async create(
+		collection: SceneDocCollection,
+		rawDocs: Record<string, unknown>[],
+	): Promise<CreateResult> {
+		const { actor, policy, ref, repo, ids, now } = this.input;
+		if (!canCreateSceneDoc(actor, collection, policy)) {
+			throw new SceneDocForbiddenError();
+		}
+		let sort = await repo.maxSort(ref, collection);
+		let charactersChanged = false;
+		const created: StoredSceneDoc[] = [];
+		for (const raw of rawDocs) {
+			let fields = dataFields(raw);
+			if (collection === "tokens") {
+				const prepared = await this.prepareToken(raw, fields);
+				fields = prepared.fields;
+				charactersChanged ||= prepared.spawned;
+			}
+			const parsed = SCENE_DOC_DATA[collection].safeParse(fields);
+			if (!parsed.success) {
+				throw new SceneDocInvalidError(parsed.error.message);
+			}
+			const data = parsed.data as Record<string, unknown>;
+			this.assertBounds(collection, data);
+			sort += 1;
+			created.push({
+				id: ids.nextId(),
+				sort: actor.isGm && typeof raw.sort === "number" ? raw.sort : sort,
+				hidden: actor.isGm && raw.hidden === true,
+				createdBy: actor.userId,
+				createdAt: now,
+				updatedAt: now,
+				data,
+			});
+		}
+		await repo.insertDocs(ref, collection, created);
+		return { docs: created, charactersChanged };
+	}
+
+	/** 为 token 套用原型、生成怪物/NPC 实例或校验关联人物 */
+	private async prepareToken(
+		raw: Record<string, unknown>,
+		fields: Record<string, unknown>,
+	): Promise<{ fields: Record<string, unknown>; spawned: boolean }> {
+		const { repo, session, ids, now, actor, ruleRegistry } = this.input;
+		if (raw.spawn !== undefined) {
+			if (!actor.isGm || !session) {
+				throw new SceneDocForbiddenError(
+					"Only the GM can place monsters in a session scene",
+				);
+			}
+			const spawn = TokenSpawn.safeParse(raw.spawn);
+			if (!spawn.success) {
+				throw new TokenSpawnInvalidError("Invalid token spawn source");
+			}
+			const { instanceId, source, prototype } = await spawnTokenInstance(
+				{ repo, ids, ruleRegistry, now },
+				session,
+				spawn.data.characterId,
+			);
+			return {
+				fields: {
+					name: source.name,
+					...(prototype ?? {}),
+					...fields,
+					characterId: instanceId,
+					linked: false,
+				},
+				spawned: true,
+			};
+		}
+		const characterId = fields.characterId;
+		if (typeof characterId === "string" && session) {
+			const character = await repo.findSessionCharacter(session.id, characterId);
+			if (!character) {
+				throw new SceneDocInvalidError("Token character is not in this session");
+			}
+			if (!actor.isGm) {
+				throw new SceneDocForbiddenError();
+			}
+			return {
+				fields: { name: character.name, ...fields, linked: true },
+				spawned: false,
+			};
+		}
+		return { fields, spawned: false };
+	}
+
+	async update(
+		collection: SceneDocCollection,
+		rawDocs: Record<string, unknown>[],
+	): Promise<DocChange[]> {
+		const { actor, policy, ref, repo, now } = this.input;
+		const idsList = rawDocs.map((doc) => String(doc.id ?? ""));
+		const existing = new Map(
+			(await repo.findDocs(ref, collection, idsList)).map((doc) => [doc.id, doc]),
+		);
+		const changes: DocChange[] = [];
+		for (const raw of rawDocs) {
+			const before = existing.get(String(raw.id ?? ""));
+			if (!before) {
+				throw new SceneDocNotFoundError();
+			}
+			const patch = dataFields(raw);
+			const touched = Object.keys(patch);
+			const envelopeTouched =
+				(raw.hidden !== undefined && raw.hidden !== before.hidden) ||
+				(raw.sort !== undefined && raw.sort !== before.sort);
+			if (
+				!canUpdateSceneDoc(
+					actor,
+					collection,
+					{
+						createdBy: before.createdBy,
+						hidden: before.hidden,
+						data: before.data as {
+							characterId?: string | null;
+							ownerUserIds?: readonly string[];
+							locked?: boolean;
+						},
+					},
+					envelopeTouched ? [...touched, "hidden"] : touched,
+					policy,
+				)
+			) {
+				throw new SceneDocForbiddenError();
+			}
+			const parsed = SCENE_DOC_DATA[collection].safeParse({
+				...before.data,
+				...patch,
+			});
+			if (!parsed.success) {
+				throw new SceneDocInvalidError(parsed.error.message);
+			}
+			const data = parsed.data as Record<string, unknown>;
+			this.assertBounds(collection, data);
+			await this.assertTokenCharacter(collection, before, data);
+			const after: StoredSceneDoc = {
+				...before,
+				data,
+				hidden:
+					actor.isGm && typeof raw.hidden === "boolean"
+						? raw.hidden
+						: before.hidden,
+				sort: actor.isGm && typeof raw.sort === "number" ? raw.sort : before.sort,
+				updatedAt: now,
+			};
+			changes.push({ before, after });
+		}
+		await repo.updateDocs(
+			ref,
+			collection,
+			changes.map((change) => change.after),
+		);
+		return changes;
+	}
+
+	private async assertTokenCharacter(
+		collection: SceneDocCollection,
+		before: StoredSceneDoc,
+		data: Record<string, unknown>,
+	): Promise<void> {
+		const { session, repo } = this.input;
+		if (
+			collection !== "tokens" ||
+			!session ||
+			data.characterId === before.data.characterId ||
+			typeof data.characterId !== "string"
+		) {
+			return;
+		}
+		if (!(await repo.findSessionCharacter(session.id, data.characterId))) {
+			throw new SceneDocInvalidError("Token character is not in this session");
+		}
+	}
+
+	async delete(
+		collection: SceneDocCollection,
+		rawDocs: Record<string, unknown>[],
+	): Promise<DeleteResult> {
+		const { actor, policy, ref, repo, now, session } = this.input;
+		const idsList = rawDocs.map((doc) => String(doc.id ?? ""));
+		const existing = await repo.findDocs(ref, collection, idsList);
+		if (existing.length !== new Set(idsList).size) {
+			throw new SceneDocNotFoundError();
+		}
+		for (const doc of existing) {
+			if (
+				!canDeleteSceneDoc(
+					actor,
+					collection,
+					{ createdBy: doc.createdBy, hidden: doc.hidden },
+					policy,
+				)
+			) {
+				throw new SceneDocForbiddenError();
+			}
+		}
+		await repo.softDeleteDocs(ref, collection, idsList, now);
+		let removedCharacterIds: string[] = [];
+		if (collection === "tokens" && session) {
+			const candidates = existing
+				.filter((doc) => doc.data.linked === false)
+				.map((doc) => doc.data.characterId)
+				.filter((id): id is string => typeof id === "string");
+			removedCharacterIds = await repo.softDeleteTokenInstances(
+				session.id,
+				candidates,
+				now,
+			);
+			if (removedCharacterIds.length > 0) {
+				await this.reconcileRuleState(removedCharacterIds);
+			}
+		}
+		return {
+			removed: existing,
+			charactersChanged: removedCharacterIds.length > 0,
+			removedCharacterIds,
+		};
+	}
+
+	/** 实例被移除后，把规则运行态（如先攻顺序）中对应的参战者一并移出 */
+	private async reconcileRuleState(removed: readonly string[]): Promise<void> {
+		const { session, repo, ruleRegistry } = this.input;
+		if (!session) {
+			return;
+		}
+		const json = await repo.findSessionRuleState(session.id);
+		if (json === null) {
+			return;
+		}
+		const rule = ruleRegistry.get(session.ruleId);
+		if (!rule.reconcileRuleState) {
+			return;
+		}
+		const current = JSON.parse(json);
+		const gone = new Set(removed);
+		const next = rule.reconcileRuleState(current, (id) => !gone.has(id));
+		if (next !== current) {
+			await repo.updateRuleState(
+				session.id,
+				next === null ? null : JSON.stringify(next),
+			);
+		}
+	}
+}
+
+export function parseMapConfig(json: string | null): MapConfig {
+	if (!json) {
+		return MapConfig.parse({});
+	}
+	const parsed = MapConfig.safeParse(JSON.parse(json));
+	return parsed.success ? parsed.data : MapConfig.parse({});
+}

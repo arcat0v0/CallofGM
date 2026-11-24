@@ -5,6 +5,7 @@ import { ZodError } from "zod";
 import type { Container } from "./bootstrap/container";
 import { createAdminRoutes, createTrashRoutes } from "./modules/admin";
 import { createCatalogRoutes } from "./modules/catalog";
+import { createMapRoutes } from "./modules/maps";
 import { createContentPackRoutes } from "./modules/content-packs";
 import { createCharactersRoutes } from "./modules/characters";
 import { createIdentityRoutes } from "./modules/identity";
@@ -333,6 +334,7 @@ export function createApp(
 		.use(createMediaRoutes(container))
 		.use(createMusicRoutes(container))
 		.use(createCatalogRoutes(container))
+		.use(createMapRoutes(container))
 		.use(createCharactersRoutes(container))
 		.use(createSessionsRoutes(container))
 		.use(createRealtimeRoutes(container))

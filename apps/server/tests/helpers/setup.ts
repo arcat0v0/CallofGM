@@ -15,6 +15,7 @@ import {
 	DrizzleIdentityRepository,
 } from "@/modules/identity";
 import { createIdentityRoutes } from "@/modules/identity/transport/routes";
+import { createMapRoutes } from "@/modules/maps";
 import { createMediaRoutes } from "@/modules/media";
 import { createMusicRoutes, type MusicService } from "@/modules/music";
 import { createPreferencesRoutes } from "@/modules/preferences";
@@ -446,6 +447,7 @@ export async function setupTestApp(
 		.use(createMediaRoutes(container))
 		.use(createMusicRoutes(container))
 		.use(createCatalogRoutes(container))
+		.use(createMapRoutes(container))
 		.use(createThemeRoutes(container))
 		.use(createContentPackRoutes(container))
 		.use(createUiSettingsRoutes(container))

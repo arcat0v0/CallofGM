@@ -11,6 +11,7 @@ import { buildHandoutGrantOverview } from "@/modules/handouts";
 import type { ActorContext } from "@/modules/identity";
 import { holderOfActor } from "@/modules/identity";
 import type { SeatHolderInput } from "@/modules/sessions";
+import { loadSceneDocsSnapshot, parseMapConfig } from "@/modules/maps";
 import {
 	loadAudioState,
 	parseStageCompositionJson,
@@ -29,6 +30,7 @@ import {
 	modules,
 	scenes,
 	sessionCharacters,
+	sessionScenes,
 	sessionClaims,
 	sessionMessages,
 	sessions,
@@ -152,8 +154,11 @@ export class BuildSessionSnapshotUseCase {
 				sharePcSheets: session.sharePcSheets === 1,
 				obSeePcState: session.obSeePcState === 1,
 				diceSkin: session.diceSkin === "bone" ? "bone" : "olive",
+				allowPlayerDrawings: session.allowPlayerDrawings === 1,
+				shareCursors: session.shareCursors === 1,
+				showMapPortraits: session.showMapPortraits === 1,
 			}),
-			this.buildCurrentScene(session.currentSceneId),
+			this.buildCurrentScene(session),
 			loadAudioState(this.db, sessionId),
 			this.historyPager.page({
 				sessionId,
@@ -223,6 +228,9 @@ export class BuildSessionSnapshotUseCase {
 					sharePcSheets: session.sharePcSheets === 1,
 					obSeePcState: session.obSeePcState === 1,
 					diceSkin: session.diceSkin === "bone" ? "bone" : "olive",
+					allowPlayerDrawings: session.allowPlayerDrawings === 1,
+					shareCursors: session.shareCursors === 1,
+					showMapPortraits: session.showMapPortraits === 1,
 				},
 				portraitLayout:
 					session.portraitLayout as SessionSnapshotPayload["session"]["portraitLayout"],
@@ -234,6 +242,14 @@ export class BuildSessionSnapshotUseCase {
 				),
 			},
 			currentScene,
+			sceneDocs: currentScene?.sessionSceneId
+				? await loadSceneDocsSnapshot(
+						this.db,
+						currentScene.sessionSceneId,
+						isGm,
+					)
+				: null,
+			sessionMaps: isGm ? await this.listSessionMaps(sessionId) : undefined,
 			characters: charactersSnapshot,
 			ruleState: ruleView ? ruleView.state : null,
 			turnTracker: ruleView ? ruleView.turnTracker : null,
@@ -296,6 +312,9 @@ export class BuildSessionSnapshotUseCase {
 			sharePcSheets: boolean;
 			obSeePcState: boolean;
 			diceSkin: "olive" | "bone";
+			allowPlayerDrawings: boolean;
+			shareCursors: boolean;
+			showMapPortraits: boolean;
 		},
 	): Promise<SnapshotCharacter[]> {
 		const isGm = actor.type === "user" && actor.role === "gm";
@@ -490,15 +509,34 @@ export class BuildSessionSnapshotUseCase {
 	}
 
 	private async buildCurrentScene(
-		currentSceneId: string | null,
+		session: typeof sessions.$inferSelect,
 	): Promise<SessionSnapshotPayload["currentScene"]> {
-		if (!currentSceneId) {
+		if (session.currentSessionSceneId) {
+			const rows = await this.db
+				.select()
+				.from(sessionScenes)
+				.where(eq(sessionScenes.id, session.currentSessionSceneId));
+			const instance = rows[0];
+			if (instance) {
+				const map = parseMapConfig(instance.mapJson);
+				return {
+					id: instance.moduleSceneId ?? instance.id,
+					name: instance.name,
+					bgAssetId:
+						map.background?.kind === "image" ? map.background.assetId : null,
+					kind: "map",
+					sessionSceneId: instance.id,
+					map,
+				};
+			}
+		}
+		if (!session.currentSceneId) {
 			return null;
 		}
 		const rows = await this.db
 			.select({ id: scenes.id, name: scenes.name, bgAssetId: scenes.bgAssetId })
 			.from(scenes)
-			.where(eq(scenes.id, currentSceneId));
+			.where(eq(scenes.id, session.currentSceneId));
 		const scene = rows[0];
 		if (!scene) {
 			return null;
@@ -507,7 +545,30 @@ export class BuildSessionSnapshotUseCase {
 			id: scene.id,
 			name: scene.name,
 			bgAssetId: scene.bgAssetId ?? null,
+			kind: "stage",
+			sessionSceneId: null,
+			map: null,
 		};
+	}
+
+	private async listSessionMaps(
+		sessionId: string,
+	): Promise<NonNullable<SessionSnapshotPayload["sessionMaps"]>> {
+		const rows = await this.db
+			.select({
+				id: sessionScenes.id,
+				name: sessionScenes.name,
+				moduleSceneId: sessionScenes.moduleSceneId,
+			})
+			.from(sessionScenes)
+			.where(
+				and(
+					eq(sessionScenes.sessionId, sessionId),
+					isNull(sessionScenes.deletedAt),
+				),
+			)
+			.orderBy(sessionScenes.sortOrder, sessionScenes.createdAt);
+		return rows.map((row) => ({ ...row, moduleSceneId: row.moduleSceneId ?? null }));
 	}
 
 	/** GM 待呈现队列 */

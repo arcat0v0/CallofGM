@@ -1,6 +1,12 @@
 import { createChatCommandHandlers } from "@/modules/chat";
 import { createGameplayCommandHandlers } from "@/modules/gameplay";
 import { createHandoutCommandHandlers } from "@/modules/handouts";
+import {
+	createMapCommandHandlers,
+	CreateSessionMapHandler,
+	SwitchSceneHandler,
+	UpdateSessionMapHandler,
+} from "@/modules/maps";
 import { createModerationCommandHandlers } from "@/modules/moderation";
 import {
 	type CommandHandler,
@@ -25,6 +31,10 @@ export function buildCommandHandlers(container: Container): CommandHandler[] {
 			container.ruleRegistry,
 			(tx) => new DrizzleStageCommandRepository(tx),
 		),
+		new SwitchSceneHandler(container.mapsRepoFactory, container.ruleRegistry),
+		new CreateSessionMapHandler(container.mapsRepoFactory),
+		new UpdateSessionMapHandler(container.mapsRepoFactory),
+		...createMapCommandHandlers(container.mapsRepoFactory, container.ruleRegistry),
 		...createHandoutCommandHandlers(),
 		...createModerationCommandHandlers(),
 		...createHistoryCommandHandlers(),
