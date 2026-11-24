@@ -1,4 +1,9 @@
-import { coc7e, type RuleActionCommand, type RuleMetadata } from "@cogm/shared";
+import {
+	coc7e,
+	type RuleActionCommand,
+	type RuleMetadata,
+	type TurnTrackerView,
+} from "@cogm/shared";
 import { AppError } from "@/platform/errors/app-error";
 import { validationFailed } from "@/platform/errors/validation";
 import type { RandomSource } from "@/platform/ports";
@@ -37,6 +42,16 @@ import {
 	LuckSpendNotAllowedError,
 	LuckSpendNotLatestError,
 } from "./errors";
+import {
+	addCombatant,
+	advanceTurn,
+	encounterForPlayers,
+	encounterTurnView,
+	removeCombatants,
+	setFirearmReady,
+	setHidden,
+	sortCombatants,
+} from "./encounter";
 import { parseCoc7eCharacterSheet } from "./excel-parser";
 import { mergeCoc7eSheetPatch } from "./merge-patch";
 
@@ -222,7 +237,143 @@ export class Coc7eRuleSystem
 				return this.runSpendLuck(action, runtime);
 			case "recover-luck":
 				return this.runRecoverLuck(action, runtime);
+			default:
+				return this.applyEncounterAction(action, runtime);
 		}
+	}
+
+	/** 读取参战者的 DEX 并构造遭遇成员 */
+	private async buildCombatant(
+		runtime: Runtime,
+		characterId: string,
+		options: { firearmReady?: boolean; hidden?: boolean },
+	): Promise<coc7e.Coc7eCombatant> {
+		const character = await this.requireCharacter(runtime, characterId);
+		return {
+			characterId,
+			name: character.name,
+			kind: character.kind,
+			dex: character.sheet.attributes.dex,
+			firearmReady: options.firearmReady === true,
+			hidden: options.hidden === true,
+		};
+	}
+
+	/** DEX 顺序遭遇管理：仅 GM；结果写入团规则运行态并由通用层广播 */
+	private async applyEncounterAction(
+		action: Extract<coc7e.Coc7eRuleAction, { action: `encounter-${string}` }>,
+		runtime: Runtime,
+	): Promise<RuleActionResult<coc7e.CharacterSessionState>> {
+		if (!runtime.isGm) forbidden("Only the GM can manage an encounter");
+		if (action.action === "encounter-start") {
+			const firearms = new Set(action.input.readiedFirearmIds ?? []);
+			const hidden = new Set(action.input.hiddenCharacterIds ?? []);
+			const combatants: coc7e.Coc7eCombatant[] = [];
+			for (const characterId of new Set(action.input.characterIds)) {
+				combatants.push(
+					await this.buildCombatant(runtime, characterId, {
+						firearmReady: firearms.has(characterId),
+						hidden: hidden.has(characterId),
+					}),
+				);
+			}
+			return {
+				ruleState: {
+					round: 1,
+					turnIndex: 0,
+					combatants: sortCombatants(combatants),
+				} satisfies coc7e.Coc7eEncounterState,
+			};
+		}
+		if (action.action === "encounter-end") return { ruleState: null };
+		const parsed = coc7e.Coc7eEncounterState.safeParse(runtime.ruleState);
+		if (!parsed.success)
+			throw new AppError("VALIDATION_FAILED", "There is no active encounter", 400);
+		const encounter = parsed.data;
+		const present = (characterId: string) =>
+			encounter.combatants.some((item) => item.characterId === characterId);
+		const invalid = (message: string): never => {
+			throw new AppError("VALIDATION_FAILED", message, 400);
+		};
+		switch (action.action) {
+			case "encounter-next":
+				return { ruleState: advanceTurn(encounter) };
+			case "encounter-add": {
+				if (present(action.characterId))
+					invalid("The character is already in the encounter");
+				const combatant = await this.buildCombatant(
+					runtime,
+					action.characterId,
+					action.input ?? {},
+				);
+				return { ruleState: addCombatant(encounter, combatant) };
+			}
+			case "encounter-remove": {
+				if (!present(action.characterId))
+					invalid("The character is not in the encounter");
+				return {
+					ruleState: removeCombatants(
+						encounter,
+						({ characterId }) => characterId === action.characterId,
+					),
+				};
+			}
+			case "encounter-set-firearm": {
+				if (!present(action.characterId))
+					invalid("The character is not in the encounter");
+				return {
+					ruleState: setFirearmReady(
+						encounter,
+						action.characterId,
+						action.input.ready,
+					),
+				};
+			}
+			case "encounter-hide": {
+				if (!present(action.characterId))
+					invalid("The character is not in the encounter");
+				return {
+					ruleState: setHidden(
+						encounter,
+						action.characterId,
+						action.input.hidden,
+					),
+				};
+			}
+			default:
+				return unsupportedRuleAction();
+		}
+	}
+
+	reconcileRuleState(
+		state: unknown,
+		isEnrolled: (characterId: string) => boolean,
+	) {
+		const parsed = coc7e.Coc7eEncounterState.safeParse(state);
+		if (!parsed.success) return null;
+		const reconciled = removeCombatants(
+			parsed.data,
+			({ characterId }) => !isEnrolled(characterId),
+		);
+		return reconciled === parsed.data ? state : reconciled;
+	}
+
+	/** 非 GM 看到去掉隐藏参战者的遭遇状态；GM 看到完整状态 */
+	viewRuleState(
+		state: unknown,
+		viewer: { isGm: boolean; characterIds: readonly string[] },
+	) {
+		const parsed = coc7e.Coc7eEncounterState.safeParse(state);
+		if (!parsed.success) return null;
+		return viewer.isGm ? parsed.data : encounterForPlayers(parsed.data);
+	}
+
+	viewTurnTracker(
+		state: unknown,
+		viewer: { isGm: boolean; characterIds: readonly string[] },
+	): TurnTrackerView | null {
+		const parsed = coc7e.Coc7eEncounterState.safeParse(state);
+		return parsed.success ? encounterTurnView(parsed.data, viewer.isGm) : null;
 	}
 
 	/** GM 发起理智检定：立即判定、扣 SAN。暗骰时结果与随之的状态变更都只发 GM。 */

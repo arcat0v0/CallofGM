@@ -21,6 +21,8 @@ export const SpendLuckActionInput = z.object({
 });
 export type SpendLuckActionInput = z.infer<typeof SpendLuckActionInput>;
 
+const encounterCharacters = z.array(characterId).min(1).max(100);
+
 export const Coc7eRuleAction = z.discriminatedUnion("action", [
 	z.object({
 		action: z.literal("san-check"),
@@ -35,6 +37,38 @@ export const Coc7eRuleAction = z.discriminatedUnion("action", [
 	z.object({
 		action: z.literal("recover-luck"),
 		characterId,
+	}),
+	/** DEX 顺序遭遇：仅 GM 可操作，开始时按 DEX 降序，就绪火器者按 DEX + 50 */
+	z.object({
+		action: z.literal("encounter-start"),
+		input: z.object({
+			characterIds: encounterCharacters,
+			readiedFirearmIds: z.array(characterId).max(100).optional(),
+			hiddenCharacterIds: z.array(characterId).max(100).optional(),
+		}),
+	}),
+	z.object({ action: z.literal("encounter-next") }),
+	z.object({ action: z.literal("encounter-end") }),
+	z.object({
+		action: z.literal("encounter-add"),
+		characterId,
+		input: z
+			.object({
+				firearmReady: z.boolean().optional(),
+				hidden: z.boolean().optional(),
+			})
+			.optional(),
+	}),
+	z.object({ action: z.literal("encounter-remove"), characterId }),
+	z.object({
+		action: z.literal("encounter-set-firearm"),
+		characterId,
+		input: z.object({ ready: z.boolean() }),
+	}),
+	z.object({
+		action: z.literal("encounter-hide"),
+		characterId,
+		input: z.object({ hidden: z.boolean() }),
 	}),
 ]);
 export type Coc7eRuleAction = z.infer<typeof Coc7eRuleAction>;

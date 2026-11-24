@@ -354,10 +354,10 @@ test("a player-created 5R character joins by review and plays through rewind and
 		);
 		expect(hiddenForGm.payload.turnTracker.combatants).toHaveLength(2);
 		const hiddenSnapshot = await snapshot(await connect(pcToken));
-		expect(hiddenSnapshot.turnTracker.combatants).toHaveLength(1);
+		expect(hiddenSnapshot.turnTracker?.combatants).toHaveLength(1);
 		expect(JSON.stringify(hiddenSnapshot.ruleState)).not.toContain(goblin.id);
 		expect(
-			(await snapshot(await connect(gmToken))).turnTracker.combatants,
+			(await snapshot(await connect(gmToken))).turnTracker?.combatants,
 		).toHaveLength(2);
 		await expect(
 			reply(player, "check:perform", {
