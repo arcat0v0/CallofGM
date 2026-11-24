@@ -7,7 +7,7 @@ import {
 } from "@/platform/db/schema";
 import type { Clock, IdGenerator } from "@/platform/ports";
 import type { StagedEvents } from "../session-event-bus";
-import { captureRuntimeSnapshot } from "./runtime-snapshot";
+import { captureRuntimeSnapshot, compactSnapshotMaps } from "./runtime-snapshot";
 
 const TIMELINE_EVENT_TYPES = new Set([
 	"dice:rolled",
@@ -36,6 +36,10 @@ const RUNTIME_EVENT_TYPES = new Set([
 	"expression:changed",
 	"handout:granted",
 	"session:rewound",
+	// 地图：token 位置与状态、测量模板随回滚（文档集合的过滤在 captureRuntimeSnapshot 内）
+	"scene-doc:created",
+	"scene-doc:updated",
+	"scene-doc:deleted",
 ]);
 
 export class SessionHistoryRecorder {
@@ -103,7 +107,12 @@ export class SessionHistoryRecorder {
 		eventId: number,
 		createdAt: number,
 	): Promise<void> {
-		const snapshot = await captureRuntimeSnapshot(tx, sessionId);
+		const snapshot = await compactSnapshotMaps(
+			tx,
+			sessionId,
+			eventId,
+			await captureRuntimeSnapshot(tx, sessionId),
+		);
 		await tx
 			.insert(sessionRuntimeCheckpoints)
 			.values({

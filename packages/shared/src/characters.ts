@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { RuleId } from "./rules/rule-id";
 import { CharacterRole } from "./session";
+import { PrototypeToken } from "./map/docs";
 import { safeMultiLineText, safeSingleLineText } from "./text-safety";
 
 export const CharacterOwnerKind = z.enum(["gm", "pl"]);
@@ -28,6 +29,8 @@ export const UpdateCharacterRequest = z.object({
 	background: safeMultiLineText({ max: 4000 }).optional(),
 	kind: CharacterRole.optional(),
 	sheetData: z.unknown().optional(),
+	/** 原型 token；null 清除 */
+	prototypeToken: PrototypeToken.nullable().optional(),
 	expectedVersion: z.number().int().positive().optional(),
 });
 export type UpdateCharacterRequest = z.infer<typeof UpdateCharacterRequest>;
@@ -88,6 +91,8 @@ export const CharacterDto = z.object({
 	version: z.number().int(),
 	originType: z.string().nullable(),
 	originRefId: z.string().nullable(),
+	/** 原型 token（JSON），放置到地图时作为默认值；客户端用 `PrototypeToken` 解析 */
+	prototypeTokenJson: z.string().nullable().optional(),
 	createdAt: z.number().int(),
 	updatedAt: z.number().int(),
 });
