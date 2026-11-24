@@ -129,7 +129,7 @@ function PortraitLayer({
 								src={mediaUrl(current.portraitAssetId) ?? undefined}
 								alt={character.name}
 								className={cn(
-									"w-full object-contain object-bottom drop-shadow-[0_18px_40px_rgba(0,0,0,0.55)] [mask-image:linear-gradient(to_bottom,black_88%,transparent)]",
+									"w-full object-contain object-bottom drop-shadow-portrait [mask-image:linear-gradient(to_bottom,black_88%,transparent)]",
 									heightClass,
 								)}
 							/>

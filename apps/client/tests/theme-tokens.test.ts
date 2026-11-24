@@ -61,12 +61,12 @@ describe("light scheme tokens", () => {
 		}
 	});
 
-	test("do not redefine semantic aliases (they follow roles via var())", () => {
+	test("do not redefine role-derived aliases (they follow roles via var())", () => {
 		for (const name of light.keys()) {
 			if (name.startsWith("--color-md-") || name.startsWith("--color-dossier-")) {
 				continue;
 			}
-			expect(dependsOnRoles(light.get(name) ?? "")).toBe(false);
+			expect(dependsOnRoles(base.get(name) ?? "")).toBe(false);
 		}
 	});
 });

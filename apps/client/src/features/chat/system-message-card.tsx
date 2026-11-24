@@ -8,7 +8,7 @@ import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { getRuleComponent } from "@/rules/registry";
 import { usePlayStore } from "@/stores/play-store";
-import { PAPER_VARS, PaperSheet as Sheet } from "./paper-sheet";
+import { PaperSheet as Sheet } from "./paper-sheet";
 
 type SystemMessageView = Omit<ChatMessage, "sortKey"> & {
 	sortKey?: number;
@@ -38,38 +38,38 @@ function PhaseDivider({
 	return (
 		<div
 			className={cn(
-				"flex w-full flex-col items-center gap-2 rounded-xl border border-[#c9b98f]/35 bg-[#15130f]/78 px-3 py-4 shadow-[0_8px_24px_rgba(0,0,0,.35)] backdrop-blur-sm",
+				"flex w-full flex-col items-center gap-2 rounded-xl border border-paper-edge/35 bg-phase-card/78 px-3 py-4 text-phase-olive shadow-phase-card backdrop-blur-sm",
 				className,
 			)}
-			style={{ ...PAPER_VARS, color: "var(--phase-olive)" }}
+			data-scheme-island="dark"
 		>
 			<span
 				aria-hidden="true"
 				data-phase-ornament="sigil"
-				className="block size-11 bg-[var(--phase-olive)] opacity-90"
+				className="block size-11 bg-phase-olive opacity-90"
 				style={ornamentMask("/cthulhu/sigil.svg")}
 			/>
-			<div className="flex w-full items-center gap-2 text-[var(--phase-ink-2)]">
+			<div className="flex w-full items-center gap-2 text-phase-ink-2">
 				<span
 					aria-hidden="true"
 					data-phase-ornament="divider"
-					className="block h-3 min-w-0 flex-1 bg-[var(--phase-ink-2)] opacity-90"
+					className="block h-3 min-w-0 flex-1 bg-phase-ink-2 opacity-90"
 					style={ornamentMask("/cthulhu/divider-ornament.svg")}
 				/>
-				<span className="shrink-0 rounded-full border border-[#c9b98f]/45 bg-[#211d15]/90 px-2.5 py-1 font-mono text-label-small font-semibold tracking-[0.14em] text-[var(--phase-ink)] shadow-[0_1px_0_rgba(255,255,255,.08)]">
+				<span className="shrink-0 rounded-full border border-paper-edge/45 bg-phase-chip/90 px-2.5 py-1 font-mono text-label-small font-semibold tracking-[0.14em] text-phase-ink shadow-phase-chip">
 					{t("chat.phaseRecord")}
 				</span>
 				<span
 					aria-hidden="true"
 					data-phase-ornament="divider"
-					className="block h-3 min-w-0 flex-1 bg-[var(--phase-ink-2)] opacity-90"
+					className="block h-3 min-w-0 flex-1 bg-phase-ink-2 opacity-90"
 					style={ornamentMask("/cthulhu/divider-ornament.svg")}
 				/>
 			</div>
-			<h2 className="text-center font-serif text-headline-small-emph tracking-[0.22em] text-[var(--phase-olive)] drop-shadow-[0_1px_6px_rgba(0,0,0,.65)]">
+			<h2 className="text-center font-serif text-headline-small-emph tracking-[0.22em] text-phase-olive drop-shadow-phase-title">
 				{message.phase?.label ?? message.body}
 			</h2>
-			<p className="font-mono text-label-small text-[var(--phase-ink-2)]">
+			<p className="font-mono text-label-small text-phase-ink-2">
 				{message.time}
 			</p>
 		</div>
@@ -112,14 +112,14 @@ function DiceTicket({
 	return (
 		<Sheet>
 			<div className={cn("relative z-1 flex flex-col gap-2", className)}>
-				<div className="flex items-center gap-2 border-b border-[var(--paper-line)] pb-2">
+				<div className="flex items-center gap-2 border-b border-paper-line pb-2">
 					<span className="truncate font-mono text-label-large-emph">
 						{message.speakerName}
 					</span>
-					<span className="font-mono text-label-small text-[var(--paper-ink-2)]">
+					<span className="font-mono text-label-small text-paper-ink-2">
 						{message.hidden ? t("chat.rollPrivate") : t("chat.rollPublic")}
 					</span>
-					<span className="ml-auto shrink-0 font-mono text-label-small text-[var(--paper-ink-2)]">
+					<span className="ml-auto shrink-0 font-mono text-label-small text-paper-ink-2">
 						{message.time}
 					</span>
 				</div>
@@ -128,7 +128,7 @@ function DiceTicket({
 					<span className="font-serif text-ticket-total leading-none tabular-nums">
 						{roll.total}
 					</span>
-					<span className="-rotate-3 border border-[var(--paper-line)] px-1.5 py-0.5 font-serif text-body-medium text-[var(--paper-ink-2)]">
+					<span className="-rotate-3 border border-paper-line px-1.5 py-0.5 font-serif text-body-medium text-paper-ink-2">
 						{dieLabel}
 					</span>
 				</div>
@@ -136,18 +136,18 @@ function DiceTicket({
 					{chips.map((chip) => (
 						<span
 							key={chip.key}
-							className="border border-[var(--paper-line)] bg-[rgba(255,250,235,.32)] px-2 py-0.5 font-mono text-label-small text-[var(--paper-ink-2)]"
+							className="border border-paper-line bg-paper-sheen/32 px-2 py-0.5 font-mono text-label-small text-paper-ink-2"
 						>
 							{chip.label}
 						</span>
 					))}
 				</div>
 				{roll.comment ? (
-					<p className="break-words font-mono text-label-small text-[var(--paper-ink-2)]">
+					<p className="break-words font-mono text-label-small text-paper-ink-2">
 						{roll.comment}
 					</p>
 				) : null}
-				<span className="-rotate-3 self-end border border-[var(--ink-olive)] px-2 py-0.5 font-mono text-label-small text-[var(--ink-olive)] opacity-80">
+				<span className="-rotate-3 self-end border border-ink-olive px-2 py-0.5 font-mono text-label-small text-ink-olive opacity-80">
 					{message.hidden ? t("chat.private") : t("chat.public")}
 				</span>
 			</div>
@@ -220,10 +220,9 @@ function Sealed({
 	return (
 		<div
 			className={cn(
-				"flex w-full min-w-0 items-center gap-3 rounded-md border-[1.5px] border-dashed border-[rgba(214,220,196,.35)] bg-[rgba(214,220,196,.03)] px-3 py-2.5",
+				"flex w-full min-w-0 items-center gap-3 rounded-md border-[1.5px] border-dashed border-sealed-line bg-sealed-fill px-3 py-2.5 text-ink-red",
 				className,
 			)}
-			style={{ ...PAPER_VARS, color: "var(--ink-red)" }}
 		>
 			<img
 				src="/cthulhu/wax-seal.svg"

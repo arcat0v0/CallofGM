@@ -1,6 +1,7 @@
 import type { CatalogHandoutDto, SceneDto, TrackDto } from "@cogm/shared";
 import { useParams } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { SchemeIsland } from "@/components/shared/scheme-island";
 import { useDiceEventStore } from "@/features/dice-animation/dice-event-store";
 import { GmHistoryOverlay } from "@/features/history/gm-history-overlay";
 import { ConnectionBanner } from "@/features/play/connection-banner";
@@ -103,24 +104,26 @@ function GmConsoleView() {
 	const sceneBgUrl = mediaUrl(scene?.bgAssetId);
 
 	const stage = (
-		<ThemeSlot
-			name="gm-console.stage"
-			ctx={{
-				view: {
-					sceneName: scene?.name ?? t("play.consoleFallback"),
-					sceneBgUrl,
-					status,
-					phase,
-					hasDialogue: Boolean(latest),
-				},
-				nodes: {
-					sceneInfo: null,
-					portrait: <PortraitLayer showNameplate={false} />,
-					dialogue,
-					audio: <SceneAudioControl variant="desktop" />,
-				},
-			}}
-		/>
+		<SchemeIsland>
+			<ThemeSlot
+				name="gm-console.stage"
+				ctx={{
+					view: {
+						sceneName: scene?.name ?? t("play.consoleFallback"),
+						sceneBgUrl,
+						status,
+						phase,
+						hasDialogue: Boolean(latest),
+					},
+					nodes: {
+						sceneInfo: null,
+						portrait: <PortraitLayer showNameplate={false} />,
+						dialogue,
+						audio: <SceneAudioControl variant="desktop" />,
+					},
+				}}
+			/>
+		</SchemeIsland>
 	);
 
 	const terminalOverlay = (

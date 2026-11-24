@@ -10,7 +10,7 @@ export function DndCheckCard({
 	const d20 = check.d20;
 	return (
 		<div className="relative z-1 flex min-w-0 flex-col gap-3">
-			<div className="flex items-center justify-between gap-2 border-b border-[var(--paper-line)] pb-1.5 font-mono text-label-small text-[var(--paper-ink-2)]">
+			<div className="flex items-center justify-between gap-2 border-b border-paper-line pb-1.5 font-mono text-label-small text-paper-ink-2">
 				<span>{t("chat.checkRecord")}</span>
 				{eventId !== undefined ? (
 					<span>NO. {String(eventId).padStart(3, "0")}</span>
@@ -19,11 +19,11 @@ export function DndCheckCard({
 			<div className="flex flex-wrap items-center justify-between gap-2">
 				<div>
 					<p className="font-sans text-title-large-emph">{check.skill}</p>
-					<p className="text-label-small text-[var(--paper-ink-2)]">
+					<p className="text-label-small text-paper-ink-2">
 						{speakerName} · {check.difficulty}
 					</p>
 				</div>
-				<span className="rounded-full border border-[var(--paper-line)] px-2 py-1 text-label-medium">
+				<span className="rounded-full border border-paper-line px-2 py-1 text-label-medium">
 					{check.label}
 				</span>
 			</div>
@@ -31,7 +31,7 @@ export function DndCheckCard({
 				<strong className="font-serif text-check-roll leading-none tabular-nums">
 					{d20?.total ?? check.roll}
 				</strong>
-				<span className="font-mono text-body-medium text-[var(--paper-ink-2)]">
+				<span className="font-mono text-body-medium text-paper-ink-2">
 					{d20
 						? `${d20.rolls.join(" / ")} · ${signed(d20.modifier)}${d20.dc === null ? "" : ` · DC ${d20.dc}`}`
 						: null}

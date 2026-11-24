@@ -55,7 +55,7 @@ import { cn } from "@/lib/utils";
 import { usePlayStore } from "@/stores/play-store";
 import { playbackModeLabel, useBgmPlayback } from "./gm-audio";
 import { orderBySeverity, stateEntries } from "./gm-state";
-import { gmFloatingCard } from "./gm-styles";
+import { gmFloatingCard, gmFloatingCardIsland } from "./gm-styles";
 import { useGmTool } from "./gm-tool-context";
 
 const SESSION_PHASES: Array<{ key: SessionPhase; icon: LucideIcon }> = [
@@ -103,6 +103,7 @@ function PhaseCard() {
 			<PopoverTrigger asChild>
 				<button
 					type="button"
+					{...gmFloatingCardIsland}
 					className={cn(
 						gmFloatingCard,
 						"text-md-on-surface focus-visible:ring-focus-ring/50 flex min-h-32 shrink-0 flex-col gap-2 rounded-xl p-4 text-left outline-none transition-[background-color,border-color,box-shadow] duration-200 ease-standard-fast-effects focus-visible:ring-4 2xl:min-h-36 2xl:gap-2.5 2xl:p-5",
@@ -500,6 +501,7 @@ function QueueCard({ className }: { className?: string }) {
 
 	return (
 		<div
+			{...gmFloatingCardIsland}
 			className={cn(
 				gmFloatingCard,
 				"flex min-h-0 shrink-0 flex-col gap-2.5 overflow-hidden rounded-xl p-3 2xl:gap-3 2xl:p-3.5",
@@ -619,6 +621,7 @@ function CharacterStateCard() {
 
 	return (
 		<div
+			{...gmFloatingCardIsland}
 			className={cn(
 				gmFloatingCard,
 				"flex shrink-0 flex-col gap-2 rounded-3xl p-3 2xl:gap-2.5 2xl:p-3.5",
@@ -732,6 +735,7 @@ function AudioMiniCard() {
 
 	return (
 		<div
+			{...gmFloatingCardIsland}
 			className={cn(
 				gmFloatingCard,
 				"flex shrink-0 flex-col gap-1 rounded-3xl p-2.5 2xl:p-3",

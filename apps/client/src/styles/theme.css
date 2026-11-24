@@ -326,6 +326,7 @@
   --color-field-border-hover: color-mix(in srgb, var(--color-md-outline) 85%, transparent);
   --color-field-foreground: var(--color-md-on-surface);
   --color-field-placeholder: var(--color-md-outline);
+  --color-field-highlight: #ffffff0a;
 
   --color-segment: var(--color-md-primary-container);
   --color-segment-foreground: var(--color-md-on-primary-container);
@@ -432,6 +433,33 @@
   --color-dossier-bone: #e9dfc6;
   --container-charsheet: 67.5rem;
 
+  /* ── 纸张 / 阶段字卡（骰票、鉴定单、阶段横幅；实体隐喻，明暗两种配色取值不变）── */
+  --color-paper: #e9dfc6;
+  --color-paper-2: #dfd2b2;
+  --color-paper-edge: #c9b98f;
+  --color-paper-ink: #2b2620;
+  --color-paper-ink-2: #5c5344;
+  --color-paper-ink-3: #8a7d63;
+  --color-paper-stain: #785a28;
+  --color-paper-sheen: #fffaeb;
+  --color-paper-line: color-mix(
+    in srgb,
+    var(--color-paper-ink) 16%,
+    transparent
+  );
+  --color-ink-olive: #4d6420;
+  --color-ink-red: #8e1f2a;
+  --color-ink-gold: #8a6414;
+  --color-phase-ink: #f1e6cb;
+  --color-phase-ink-2: #cbbd9b;
+  --color-phase-olive: #c7df8c;
+  --color-phase-card: #15130f;
+  --color-phase-chip: #211d15;
+
+  /* ── 封存骰点（跟随明暗：深色为浅描边，浅色由下方 light 块改为墨色描边）── */
+  --color-sealed-line: rgb(214 220 196 / 0.35);
+  --color-sealed-fill: rgb(214 220 196 / 0.03);
+
   /* ── 圆角（MD3 形状阶梯：0/4/8/12/16/20/28/32/48/full）────────────── */
   --radius-xs: 4px;
   --radius-sm: 8px;
@@ -483,6 +511,13 @@
     0 4px 8px 3px #00000026, 0 1px 3px 0 #0000004d, inset 0 1px 0 0 #ffffff0f;
   --shadow-modal: 0 6px 10px 4px #00000026, 0 2px 3px 0 #0000004d;
   --shadow-overlay: 0 8px 12px 6px #00000026, 0 4px 4px 0 #0000004d;
+  --shadow-gm-float: 0 18px 40px -24px #000000;
+  --shadow-paper:
+    0 10px 28px 0 rgb(0 0 0 / 0.45), inset 0 0 0 1px rgb(255 250 235 / 0.35);
+  --shadow-phase-card: 0 8px 24px 0 rgb(0 0 0 / 0.35);
+  --shadow-phase-chip: 0 1px 0 0 rgb(255 255 255 / 0.08);
+  --drop-shadow-portrait: 0 18px 40px rgb(0 0 0 / 0.55);
+  --drop-shadow-phase-title: 0 1px 6px rgb(0 0 0 / 0.65);
   --radius-none: 0px;
   --radius-connected: 8px;
   --radius-connected-pressed: 4px;
@@ -916,6 +951,18 @@
 
   --color-dossier-gold: #a78e4c;
   --color-dossier-gold-ink: #715c1f;
+
+  --color-sealed-line: color-mix(
+    in srgb,
+    var(--color-md-on-surface-variant) 35%,
+    transparent
+  );
+  --color-sealed-fill: color-mix(
+    in srgb,
+    var(--color-md-on-surface-variant) 3%,
+    transparent
+  );
+  --color-field-highlight: #ffffff99;
 }
 
 /*
@@ -933,6 +980,9 @@
 
   --color-dossier-gold: #b49b57;
   --color-dossier-gold-ink: #d8c08a;
+  --color-sealed-line: rgb(214 220 196 / 0.35);
+  --color-sealed-fill: rgb(214 220 196 / 0.03);
+  --color-field-highlight: #ffffff0a;
 
   --color-md-primary: #b4d087;
   --color-md-on-primary: #223600;

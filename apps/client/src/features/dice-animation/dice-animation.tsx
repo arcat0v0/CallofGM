@@ -463,7 +463,7 @@ function DiceAnimationStage({
 					{label}
 				</p>
 				{request.caption ? (
-					<p className="text-center font-mono text-label-small text-[var(--paper-ink-2)]">
+					<p className="text-center font-mono text-label-small text-paper-ink-2">
 						{request.caption}
 					</p>
 				) : null}

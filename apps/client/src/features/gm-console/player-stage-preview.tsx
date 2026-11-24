@@ -1,5 +1,6 @@
 import { MonitorPlay, X } from "lucide-react";
 import { useEffect, useState } from "react";
+import { SchemeIsland } from "@/components/shared/scheme-island";
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,
@@ -69,28 +70,30 @@ function PlayerStagePreview() {
 	) : null;
 
 	const stage = (
-		<ThemeSlot
-			key={previewThemeId ?? "default"}
-			name="play.stage"
-			ctx={{
-				viewport: "desktop",
-				view: {
-					sceneName: scene?.name ?? t("play.currentScene"),
-					sceneBgUrl: mediaUrl(scene?.bgAssetId),
-					status,
-					phase,
-					hasDialogue: Boolean(latest),
-				},
-				nodes: {
-					sceneInfo: (
-						<ThemeSlot name="play.scene-info" ctx={{ variant: "desktop" }} />
-					),
-					portrait: <PortraitLayer audience="player" />,
-					dialogue,
-					audio: <SceneAudioControl variant="desktop" />,
-				},
-			}}
-		/>
+		<SchemeIsland>
+			<ThemeSlot
+				key={previewThemeId ?? "default"}
+				name="play.stage"
+				ctx={{
+					viewport: "desktop",
+					view: {
+						sceneName: scene?.name ?? t("play.currentScene"),
+						sceneBgUrl: mediaUrl(scene?.bgAssetId),
+						status,
+						phase,
+						hasDialogue: Boolean(latest),
+					},
+					nodes: {
+						sceneInfo: (
+							<ThemeSlot name="play.scene-info" ctx={{ variant: "desktop" }} />
+						),
+						portrait: <PortraitLayer audience="player" />,
+						dialogue,
+						audio: <SceneAudioControl variant="desktop" />,
+					},
+				}}
+			/>
+		</SchemeIsland>
 	);
 
 	return (

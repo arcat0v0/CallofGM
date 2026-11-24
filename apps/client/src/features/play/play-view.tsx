@@ -1,6 +1,7 @@
 import type { ChatMessageView } from "@cogm/theme-sdk";
 import { Link, useParams } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { SchemeIsland } from "@/components/shared/scheme-island";
 import { Button } from "@/components/ui/button";
 import { isSystemMessage } from "@/features/chat/message-list";
 import { useDiceEventStore } from "@/features/dice-animation/dice-event-store";
@@ -267,20 +268,22 @@ function PlaySession({ sessionId }: { sessionId: string }) {
 		) : null;
 
 	const stage = (
-		<ThemeSlot
-			name="play.stage"
-			ctx={{
-				viewport,
-				view: {
-					sceneName: scene?.name ?? t("play.sceneFallback"),
-					sceneBgUrl,
-					status,
-					phase,
-					hasDialogue: Boolean(latest),
-				},
-				nodes: { sceneInfo, portrait, dialogue, audio },
-			}}
-		/>
+		<SchemeIsland>
+			<ThemeSlot
+				name="play.stage"
+				ctx={{
+					viewport,
+					view: {
+						sceneName: scene?.name ?? t("play.sceneFallback"),
+						sceneBgUrl,
+						status,
+						phase,
+						hasDialogue: Boolean(latest),
+					},
+					nodes: { sceneInfo, portrait, dialogue, audio },
+				}}
+			/>
+		</SchemeIsland>
 	);
 
 	const chat = (
