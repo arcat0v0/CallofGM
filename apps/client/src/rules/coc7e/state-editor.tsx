@@ -66,7 +66,7 @@ export function CocStateEditor({ character, onClose }: RuleStateEditorProps) {
 		}
 		const sent = sendSessionCommand("state:edit", {
 			characterId: character.characterId,
-			...payload,
+			edit: payload,
 		});
 		if (!sent) {
 			toast.error(t("chat.notConnected"));

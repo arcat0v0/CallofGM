@@ -570,7 +570,7 @@ describe("Gameplay contract tests", () => {
 		sendCommand(
 			gm,
 			"state:edit",
-			{ characterId: "char-pc1", hpDelta: -7 },
+			{ characterId: "char-pc1", edit: { hpDelta: -7 } },
 			"e-1",
 		);
 		const pcState = await pc2.waitFor(
@@ -591,7 +591,7 @@ describe("Gameplay contract tests", () => {
 		sendCommand(
 			gm,
 			"state:edit",
-			{ characterId: "char-npc1", hpDelta: -3 },
+			{ characterId: "char-npc1", edit: { hpDelta: -3 } },
 			"e-2",
 		);
 		await gm.waitFor(
@@ -612,11 +612,22 @@ describe("Gameplay contract tests", () => {
 			),
 		).toBe(false);
 
+		// 旧版平铺字段（无 edit）不再被接受
+		sendCommand(
+			gm,
+			"state:edit",
+			{ characterId: "char-pc1", hpDelta: 1 },
+			"e-flat",
+		);
+		const flat = await gm.waitFor((m) => m.commandId === "e-flat");
+		expect(flat.type).toBe("command:rejected");
+		expect(flat.payload.code).toBe("VALIDATION_FAILED");
+
 		// 玩家没有编辑入口
 		sendCommand(
 			pc1,
 			"state:edit",
-			{ characterId: "char-pc1", hpDelta: 1 },
+			{ characterId: "char-pc1", edit: { hpDelta: 1 } },
 			"e-3",
 		);
 		const reply = await pc1.waitFor((m) => m.commandId === "e-3");
@@ -639,7 +650,7 @@ describe("Gameplay contract tests", () => {
 		sendCommand(
 			gm,
 			"state:edit",
-			{ characterId: "char-npc1", sanDelta: -5 },
+			{ characterId: "char-npc1", edit: { sanDelta: -5 } },
 			"snap-e-1",
 		);
 		await gm.waitFor(

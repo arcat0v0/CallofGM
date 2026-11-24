@@ -288,6 +288,19 @@ describe("CoC 7e 状态变更", () => {
 		}
 	});
 
+	test("类型错误与负数是校验失败，不是范围错误", () => {
+		for (const edit of [{ hp: -1 }, { maxHp: 0 }, { hp: "x" }]) {
+			let caught: unknown;
+			try {
+				rule.applyGmStateEdit(baseState, edit as Record<string, unknown>);
+			} catch (error) {
+				caught = error;
+			}
+			expect(caught).toBeInstanceOf(AppError);
+			expect((caught as AppError).code).toBe("VALIDATION_FAILED");
+		}
+	});
+
 	test("上限 99 被接受，当前值钳制到上限之内", () => {
 		const accepted = rule.applyGmStateEdit(baseState, {
 			maxHp: 99,

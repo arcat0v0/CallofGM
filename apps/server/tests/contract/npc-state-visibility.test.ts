@@ -194,7 +194,7 @@ describe("NPC state visibility contract tests", () => {
 		sendCommand(
 			gm,
 			"state:edit",
-			{ characterId: "char-npc1", hpDelta: -3 },
+			{ characterId: "char-npc1", edit: { hpDelta: -3 } },
 			"npc-state-edit",
 		);
 		const gmEvent = await gm.waitFor(
@@ -249,7 +249,7 @@ describe("NPC state visibility contract tests", () => {
 		sendCommand(
 			gm,
 			"state:edit",
-			{ characterId: "char-npc1", hpDelta: -1 },
+			{ characterId: "char-npc1", edit: { hpDelta: -1 } },
 			"replay-state-edit",
 		);
 		const publicEvent = await pc.waitFor(

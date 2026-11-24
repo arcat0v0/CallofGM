@@ -439,7 +439,7 @@ describe("Gameplay luck contract tests", () => {
 		sendCommand(
 			gm,
 			"state:edit",
-			{ characterId: "char-pc1", luck: 98 },
+			{ characterId: "char-pc1", edit: { luck: 98 } },
 			"luck-set-98",
 		);
 		await gm.waitFor(

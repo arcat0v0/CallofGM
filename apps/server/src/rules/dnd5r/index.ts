@@ -276,9 +276,12 @@ export class Dnd5rRuleSystem extends RuleSystem<Sheet, State> {
 		});
 	}
 
-	applyGmStateEdit(state: State, edit: Record<string, unknown>) {
+	applyGmStateEdit(state: State, rawEdit: Record<string, unknown>) {
+		const parsed = dnd5r.StateEditInput.safeParse(rawEdit);
+		if (!parsed.success) throw validationFailed(parsed.error);
+		const edit = parsed.data;
 		const hp =
-			typeof edit.hp === "number" ? Math.min(state.maxHp, edit.hp) : state.hp;
+			edit.hp !== undefined ? Math.min(state.maxHp, edit.hp) : state.hp;
 		if (hp === state.hp) unsupportedRuleAction();
 		if (hp > 0) return { state: cleanDeathState(state, hp), hints: [] };
 		return {

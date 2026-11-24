@@ -614,7 +614,11 @@ export class Coc7eRuleSystem
 
 		const parsedEdit = coc7e.Coc7eStateEditInput.safeParse(edit);
 		if (!parsedEdit.success) {
-			const field = parsedEdit.error.issues[0]?.path.join(".") || "value";
+			const overRange = parsedEdit.error.issues.find(
+				(issue) => issue.code === "too_big",
+			);
+			if (!overRange) throw validationFailed(parsedEdit.error);
+			const field = overRange.path.join(".") || "value";
 			throw new AppError(
 				"STATE_EDIT_OUT_OF_RANGE",
 				`${field} must stay within the CoC 7e range (0-99)`,

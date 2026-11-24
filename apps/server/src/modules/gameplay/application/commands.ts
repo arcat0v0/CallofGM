@@ -638,8 +638,7 @@ export class EditCharacterStateHandler implements CommandHandler {
 			this.ruleRegistry,
 		);
 
-		const { characterId: _characterId, ...editFields } = input;
-		const mutated = rule.applyGmStateEdit(state, editFields) as {
+		const mutated = rule.applyGmStateEdit(state, input.edit) as {
 			state: unknown;
 			hints: string[];
 		};

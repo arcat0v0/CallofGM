@@ -855,9 +855,11 @@ describe("End-to-End TRPG Session Flow (GM Hosting & Player TRPG)", () => {
 	test("Phase 8: Character dynamic state editing (HP damage, Status, and Tags)", async () => {
 		sendCommand(gmWs, "state:edit", {
 			characterId: char1Id,
-			hpDelta: -3,
-			addStatuses: ["major_wound"],
-			addTags: ["轻微擦伤"],
+			edit: {
+				hpDelta: -3,
+				addStatuses: ["major_wound"],
+				addTags: ["轻微擦伤"],
+			},
 		});
 
 		const stateEvent = (await p1Ws.waitFor(

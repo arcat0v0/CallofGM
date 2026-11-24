@@ -51,26 +51,11 @@ export const RuleStateChangedEvent = z.object({
 });
 export type RuleStateChangedEvent = z.infer<typeof RuleStateChangedEvent>;
 
-export const EditCharacterStateCommand = z
-	.object({
-		characterId: z.string().min(1),
-		hp: z.number().int().min(0).optional(),
-		maxHp: z.number().int().min(1).optional(),
-		mp: z.number().int().min(0).optional(),
-		maxMp: z.number().int().min(0).optional(),
-		san: z.number().int().min(0).optional(),
-		maxSan: z.number().int().min(0).optional(),
-		luck: z.number().int().min(0).optional(),
-		hpDelta: z.number().int().optional(),
-		mpDelta: z.number().int().optional(),
-		sanDelta: z.number().int().optional(),
-		luckDelta: z.number().int().optional(),
-		addStatuses: z.array(z.string().max(32)).optional(),
-		removeStatuses: z.array(z.string().max(32)).optional(),
-		addTags: z.array(z.string().max(64)).optional(),
-		removeTags: z.array(z.string().max(64)).optional(),
-	})
-	.passthrough();
+/** GM 编辑角色团内状态。edit 的字段与校验由角色所属规则的 applyGmStateEdit 定义。 */
+export const EditCharacterStateCommand = z.object({
+	characterId: z.string().min(1),
+	edit: z.record(z.string(), z.unknown()),
+});
 export type EditCharacterStateCommand = z.infer<
 	typeof EditCharacterStateCommand
 >;
