@@ -6,6 +6,8 @@ export class ApiError extends Error {
 		readonly status: number,
 		readonly code: string,
 		readonly serverMessage: string,
+		/** 服务端错误携带的结构化明细（如内容包安装失败报告） */
+		readonly metadata: unknown = undefined,
 	) {
 		super(errorCopy({ code, status }));
 		this.name = "ApiError";
@@ -44,11 +46,16 @@ export type CursorPage<T> = {
 
 async function parseError(response: Response): Promise<ApiError> {
 	try {
-		const body = (await response.json()) as { code?: string; message?: string };
+		const body = (await response.json()) as {
+			code?: string;
+			message?: string;
+			metadata?: unknown;
+		};
 		return new ApiError(
 			response.status,
 			body.code ?? "ERROR",
 			body.message ?? response.statusText,
+			body.metadata,
 		);
 	} catch {
 		return new ApiError(response.status, "ERROR", response.statusText);

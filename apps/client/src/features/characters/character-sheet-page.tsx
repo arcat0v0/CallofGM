@@ -3,7 +3,7 @@ import type {
 	CharacterDto,
 	CharacterSheetContextResponse,
 } from "@cogm/shared";
-import { ChevronLeft, Save, UserRound } from "lucide-react";
+import { BookOpen, ChevronLeft, Save, UserRound } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { SheetSection, TextField } from "@/components/shared/creation-form";
@@ -12,6 +12,7 @@ import { UnsupportedRule } from "@/components/shared/unsupported-rule";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ContentLibraryDialog } from "@/features/content-library/content-library-dialog";
 import { CharacterBackgroundSummary } from "@/features/characters/character-background-summary";
 import type { PortraitBasePath } from "@/features/characters/expression-manager";
 import { ExpressionManager } from "@/features/characters/expression-manager";
@@ -148,6 +149,7 @@ function CharacterSheetViewContent({
 	const [saving, setSaving] = useState(false);
 	const [sheetContext, setSheetContext] =
 		useState<CharacterSheetContextResponse | null>(null);
+	const [libraryOpen, setLibraryOpen] = useState(false);
 
 	useEffect(() => {
 		setName(character.name);
@@ -292,6 +294,17 @@ function CharacterSheetViewContent({
 							</span>
 						</div>
 					</div>
+					<Button
+						type="button"
+						variant="ghost"
+						size="icon-sm"
+						className="shrink-0"
+						aria-label={t("contentLibrary.title")}
+						title={t("contentLibrary.title")}
+						onClick={() => setLibraryOpen(true)}
+					>
+						<BookOpen />
+					</Button>
 					{canEditCharacter ? (
 						<Button
 							type="button"
@@ -306,6 +319,11 @@ function CharacterSheetViewContent({
 					) : null}
 				</div>
 			</header>
+			<ContentLibraryDialog
+				ruleId={character.ruleId}
+				open={libraryOpen}
+				onOpenChange={setLibraryOpen}
+			/>
 
 			<div className="mx-auto flex w-full max-w-[1080px] flex-col gap-5 px-4 py-6 md:px-6 lg:py-8">
 				{canEditCharacter ? null : (

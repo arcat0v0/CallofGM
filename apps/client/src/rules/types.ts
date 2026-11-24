@@ -2,6 +2,7 @@ import type {
 	CharacterCreationRollDto,
 	CharacterSheetContextResponse,
 	CheckRequestDto,
+	ContentEntryDto,
 	RuleMetadata,
 	SnapshotCharacter,
 	TurnTrackerView,
@@ -216,6 +217,8 @@ export type RuleComponent = {
 	 * 通用 TurnTrackerPanel 负责渲染视图与入口。
 	 */
 	turnTrackerControls?: ComponentType<RuleTurnTrackerControlsProps>;
+	/** 资料库条目详情；缺省由通用资料库以字段表展示条目 data */
+	contentEntryView?: ComponentType<{ entry: ContentEntryDto }>;
 	/** 渲染本规则的 `rule:event`；不识别的 kind 返回 null */
 	formatRuleEvent: (event: RuleEventInput) => RuleEventView | null;
 	/** 渲染历史中已不再产生的旧版事件类型（如旧 `luck:recovered`）；不识别返回 null */

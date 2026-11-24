@@ -1,5 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import {
+	BookOpen,
 	Dices,
 	Headphones,
 	Image as ImageIcon,
@@ -14,6 +15,7 @@ import { ToolDock, ToolDockButton } from "@/components/shared/tool-dock";
 import type { VoiceController } from "@/features/voice/voice-controller";
 import { VoicePanelBody } from "@/features/voice/voice-panel";
 import { VoiceSpeakerOverlay } from "@/features/voice/voice-speaker-overlay";
+import { ContentLibrary } from "@/features/content-library/content-library";
 import { TurnTrackerPanel } from "@/features/turn-tracker/turn-tracker-panel";
 import { t } from "@/i18n";
 import { getRuleComponent } from "@/rules/registry";
@@ -32,6 +34,7 @@ const TOOLS: Array<{ id: GmTool; labelKey: string; icon: LucideIcon }> = [
 	{ id: "handouts", labelKey: "gm.workbench.toolHandouts", icon: ScrollText },
 	{ id: "check", labelKey: "gm.workbench.toolCheck", icon: Dices },
 	{ id: "turn", labelKey: "turnTracker.title", icon: Swords },
+	{ id: "library", labelKey: "contentLibrary.title", icon: BookOpen },
 	{ id: "audio", labelKey: "gm.workbench.toolAudio", icon: Music2 },
 	{ id: "voice", labelKey: "voice.title", icon: Headphones },
 ];
@@ -87,6 +90,14 @@ function GmToolDock({ voice }: { voice: VoiceController }) {
 				onClose={closeTool}
 			>
 				<TurnTrackerPanel />
+			</GmPanelShell>
+		) : activeTool === "library" && ruleId ? (
+			<GmPanelShell
+				title={t("contentLibrary.title")}
+				subtitle={t("contentLibrary.description")}
+				onClose={closeTool}
+			>
+				<ContentLibrary ruleId={ruleId} />
 			</GmPanelShell>
 		) : activeTool === "audio" ? (
 			<AudioPanel onClose={closeTool} />

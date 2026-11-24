@@ -1,5 +1,5 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
-import { LogOut, Palette, Users } from "lucide-react";
+import { BookOpen, LogOut, Palette, Users } from "lucide-react";
 import type { ComponentType, ReactNode } from "react";
 import { Logo } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
@@ -20,6 +20,12 @@ const ADMIN_NAV: {
 		labelKey: "gm.nav.themes",
 		icon: Palette,
 		to: "/admin/themes",
+	},
+	{
+		key: "content-packs",
+		labelKey: "contentPacks.nav",
+		icon: BookOpen,
+		to: "/admin/content-packs",
 	},
 ];
 
