@@ -176,6 +176,7 @@ export class Dnd5rRuleSystem extends RuleSystem<Sheet, State> {
 	};
 	readonly characterSheetSchema = dnd5r.CharacterSheet;
 	readonly sessionStateSchema = dnd5r.SessionState;
+	readonly contentEntrySchemas = dnd5r.contentEntrySchemas;
 	readonly publicStateFields = dnd5r.SESSION_PUBLIC_FIELDS;
 
 	createEmptySheet() {

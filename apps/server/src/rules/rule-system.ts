@@ -136,6 +136,11 @@ export abstract class RuleSystem<TSheet, TSessionState> {
 	abstract readonly metadata: RuleMetadata;
 	abstract readonly characterSheetSchema: z.ZodType<TSheet>;
 	abstract readonly sessionStateSchema: z.ZodType<TSessionState>;
+	/**
+	 * 内容包条目的 schema（按条目 type 索引）；声明后该规则才接受内容包。
+	 * 安装时逐条校验 `data`，任何一条失败整包拒绝。
+	 */
+	readonly contentEntrySchemas?: Readonly<Record<string, z.ZodType>>;
 
 	abstract validateCheckOptions(
 		character: RuntimeCharacter<TSheet, TSessionState>,

@@ -79,6 +79,12 @@ const FileConfigSchema = z
 			})
 			.strict()
 			.prefault({}),
+		contentPacks: z
+			.object({
+				dir: z.string().min(1).default("data/content-packs"),
+			})
+			.strict()
+			.prefault({}),
 		security: z
 			.object({
 				trustProxy: z.boolean().default(false),
@@ -117,6 +123,7 @@ const AppConfigSchema = z
 		backupDir: z.string().min(1).optional(),
 		mediaDir: z.string().min(1),
 		themesDir: z.string().min(1),
+		contentPacksDir: z.string().min(1),
 		corsOrigins: z.array(absoluteUrl).max(64),
 		trustProxy: z.boolean(),
 		voice: z
@@ -243,6 +250,7 @@ function resolveFromFile(
 		backupDir: file.database.backupDir,
 		mediaDir: file.media.dir,
 		themesDir: file.themes.dir,
+		contentPacksDir: file.contentPacks.dir,
 		corsOrigins,
 		trustProxy: file.security.trustProxy,
 		voice: {
@@ -299,6 +307,7 @@ export function toFileConfig(config: AppConfig): FileConfig {
 		},
 		media: { dir: config.mediaDir },
 		themes: { dir: config.themesDir },
+		contentPacks: { dir: config.contentPacksDir },
 		security: {
 			trustProxy: config.trustProxy,
 			corsOrigins: config.corsOrigins,

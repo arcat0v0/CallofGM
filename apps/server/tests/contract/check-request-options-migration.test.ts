@@ -140,3 +140,36 @@ describe("check request options migration (0013)", () => {
 		);
 	});
 });
+
+describe("content pack tables (0014)", () => {
+	test("migrations create the pack tables and the trigram full-text index", async () => {
+		const database = new Database(":memory:");
+		try {
+			await applyMigrations(database, () => true);
+			const tables = (
+				database
+					.query("SELECT name FROM sqlite_master WHERE type IN ('table')")
+					.all() as Array<{ name: string }>
+			).map((row) => row.name);
+			expect(tables).toEqual(
+				expect.arrayContaining([
+					"content_packs",
+					"content_entries",
+					"content_entries_fts",
+				]),
+			);
+			database.exec(
+				"INSERT INTO content_entries_fts (name, name_alt, tags, pack_id, entry_id) VALUES ('古老者之印', 'Elder Sign', '法术', 'p', 'e')",
+			);
+			expect(
+				database
+					.query(
+						"SELECT entry_id FROM content_entries_fts WHERE content_entries_fts MATCH ?",
+					)
+					.all('"老者之"'),
+			).toEqual([{ entry_id: "e" }]);
+		} finally {
+			database.close();
+		}
+	});
+});

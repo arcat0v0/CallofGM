@@ -2,6 +2,7 @@ export * from "./auth";
 export * from "./catalog";
 export * from "./characters";
 export * from "./chat";
+export * from "./content-packs";
 export * from "./dice";
 export * from "./gameplay";
 export * from "./handouts";

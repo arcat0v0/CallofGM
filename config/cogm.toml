@@ -19,6 +19,9 @@ dir = "data/media"
 [themes]
 dir = "data/themes"
 
+[contentPacks]
+dir = "data/content-packs"
+
 [security]
 # 仅在 TLS 反向代理之后部署时开启。
 trustProxy = false

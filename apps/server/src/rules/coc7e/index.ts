@@ -127,6 +127,7 @@ export class Coc7eRuleSystem
 	};
 	readonly characterSheetSchema = coc7e.Coc7eCharacterSheet;
 	readonly sessionStateSchema = coc7e.CharacterSessionState;
+	readonly contentEntrySchemas = coc7e.contentEntrySchemas;
 	readonly publicStateFields = coc7e.CharacterPublicStateField.options;
 
 	createEmptySheet(): coc7e.Coc7eCharacterSheet {

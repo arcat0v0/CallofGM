@@ -14,3 +14,6 @@ dir = "/app/data/media"
 
 [themes]
 dir = "/app/data/themes"
+
+[contentPacks]
+dir = "/app/data/content-packs"
