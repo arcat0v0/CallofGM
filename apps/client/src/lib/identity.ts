@@ -8,6 +8,10 @@ import type {
 import { redirect } from "@tanstack/react-router";
 import { type AccountRole, useIdentityStore } from "@/stores/identity-store";
 import { api, isApiError } from "./api";
+import {
+	hydrateColorSchemePreference,
+	resetColorSchemeSync,
+} from "./color-scheme-sync";
 import { getFingerprint } from "./fingerprint";
 
 let identityRequest: Promise<PlayerIdentityResponse> | null = null;
@@ -61,6 +65,7 @@ export async function loginAccount(
 		username: result.username,
 		role: result.role as AccountRole,
 	});
+	void hydrateColorSchemePreference(result.userId);
 	return result;
 }
 
@@ -69,6 +74,7 @@ export async function logoutAccount(): Promise<void> {
 		await api("/auth/logout", { method: "POST" });
 	} finally {
 		resetPlayerIdentityCache();
+		resetColorSchemeSync();
 		useIdentityStore.getState().setAccount(null);
 	}
 }
@@ -81,6 +87,7 @@ export async function fetchAccountMe(): Promise<AuthMeResponse | null> {
 			username: me.username,
 			role: me.role as AccountRole,
 		});
+		void hydrateColorSchemePreference(me.userId);
 		return me;
 	} catch (error) {
 		if (isApiError(error) && error.status === 401) {
