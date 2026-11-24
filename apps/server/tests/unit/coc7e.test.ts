@@ -71,6 +71,7 @@ test("unified CoC checks preserve roll options and isolate hidden growth", async
 		random: new FakeRandomSource([1, 3, 8]),
 		ruleState: null,
 		findCharacter: async () => null,
+		recentCheckEvents: async () => [],
 	};
 	const resolved = await rule.resolveCheck(
 		character,

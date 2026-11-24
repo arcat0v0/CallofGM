@@ -54,7 +54,7 @@ type EventType =
 	| "handout:granted"
 	| "check:requested"
 	| "state:changed"
-	| "luck:recovered"
+	| "rule:event"
 	| "state:public-changed"
 	| "npc:state-visibility-changed"
 	| "rule:state-changed"
@@ -179,7 +179,7 @@ const eventHandlers: Record<EventType, EventReducer> = {
 		return { pendingChecks: [...state.pendingChecks, request] };
 	},
 	"state:changed": reduceCharacterActivity,
-	"luck:recovered": (state, payload, type, eventId, occurredAt) => {
+	"rule:event": (state, payload, type, eventId, occurredAt) => {
 		return withActivityMessage(state, type, payload, eventId, occurredAt, {});
 	},
 	"rule:state-changed": reduceRuleState,

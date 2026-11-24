@@ -441,8 +441,12 @@ describe("Gameplay contract tests", () => {
 		random.push(80, 6);
 		sendCommand(
 			gm,
-			"check:san",
-			{ characterId: "char-pc1", sanLossExpression: "1d3/1d6" },
+			"rule:action",
+			{
+				action: "san-check",
+				characterId: "char-pc1",
+				input: { sanLossExpression: "1d3/1d6" },
+			},
 			"s-1",
 		);
 		const resolved = await gm.waitFor(
@@ -675,8 +679,12 @@ describe("Gameplay contract tests", () => {
 
 		sendCommand(
 			gm,
-			"check:san",
-			{ characterId: "char-pc1", sanLossExpression: "1/51d6" },
+			"rule:action",
+			{
+				action: "san-check",
+				characterId: "char-pc1",
+				input: { sanLossExpression: "1/51d6" },
+			},
 			"san-oor",
 		);
 		const sanReply = await gm.waitFor((m) => m.commandId === "san-oor");

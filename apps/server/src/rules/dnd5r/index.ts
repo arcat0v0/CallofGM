@@ -1,4 +1,4 @@
-import { dnd5r } from "@cogm/shared";
+import { dnd5r, type RuleActionCommand } from "@cogm/shared";
 import { AppError } from "@/platform/errors/app-error";
 import { validationFailed } from "@/platform/errors/validation";
 import type { RandomSource } from "@/platform/ports";
@@ -595,7 +595,8 @@ export class Dnd5rRuleSystem extends RuleSystem<Sheet, State> {
 		};
 	}
 
-	async applyRuleAction(command: unknown, runtime: Runtime) {
+	async applyRuleAction(command: RuleActionCommand, runtime: Runtime) {
+		if (!dnd5r.ACTION_NAMES.includes(command.action)) unsupportedRuleAction();
 		const parsed = dnd5r.Action.safeParse(command);
 		if (!parsed.success) throw validationFailed(parsed.error);
 		const action = parsed.data;

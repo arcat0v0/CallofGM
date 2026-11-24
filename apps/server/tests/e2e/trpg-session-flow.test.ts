@@ -825,9 +825,10 @@ describe("End-to-End TRPG Session Flow (GM Hosting & Player TRPG)", () => {
 	});
 
 	test("Phase 7: SAN Check and Sanity State Loss", async () => {
-		sendCommand(gmWs, "check:san", {
+		sendCommand(gmWs, "rule:action", {
+			action: "san-check",
 			characterId: char1Id,
-			sanLossExpression: "1/1d6",
+			input: { sanLossExpression: "1/1d6" },
 		});
 
 		const sanResolved = (await p1Ws.waitFor(

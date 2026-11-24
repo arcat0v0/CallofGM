@@ -147,6 +147,19 @@ export type LuckSpendOption = {
 	success: boolean;
 };
 
+/** 规则专属结算事件（`rule:event`）在聊天区/历史中的展示 */
+export type RuleEventView = {
+	/** 系统消息发言人（通常是角色名） */
+	speaker: string;
+	body: string;
+};
+
+export type RuleEventInput = {
+	kind: string;
+	characterId?: string;
+	payload: unknown;
+};
+
 export type RuleComponent = {
 	metadata: RuleMetadata;
 	/** 界面用短名（如 “CoC 7e”），用于规则切换等紧凑位置 */
@@ -185,12 +198,18 @@ export type RuleComponent = {
 		result: Record<string, unknown>,
 	) => RuleCheckDiceAnimation | null;
 	renderCheckCardExtra?: ComponentType<RuleCheckCardProps>;
+	/** 渲染本规则的 `rule:event`；不识别的 kind 返回 null */
+	formatRuleEvent: (event: RuleEventInput) => RuleEventView | null;
+	/** 渲染历史中已不再产生的旧版事件类型（如旧 `luck:recovered`）；不识别返回 null */
+	formatLegacyEvent?: (
+		type: string,
+		payload: Record<string, unknown>,
+	) => RuleEventView | null;
 	capabilities?: {
 		luck?: {
 			readCurrent: (state: unknown) => number | null;
 			spendOptions: (check: unknown, current: number) => LuckSpendOption[];
 			recover: (characterId: string) => boolean;
-			formatRecovery: (payload: Record<string, unknown>) => string;
 		};
 		excelImport?: {
 			previewAttributes: (

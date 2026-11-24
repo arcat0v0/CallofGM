@@ -201,8 +201,12 @@ describe("Hidden check confidentiality", () => {
 
 		sendCommand(
 			gm,
-			"check:san",
-			{ characterId: "char-pc1", sanLossExpression: "1/1d6", hidden: true },
+			"rule:action",
+			{
+				action: "san-check",
+				characterId: "char-pc1",
+				input: { sanLossExpression: "1/1d6", hidden: true },
+			},
 			"san-h-1",
 		);
 		await gm.waitFor(
@@ -239,8 +243,12 @@ describe("Hidden check confidentiality", () => {
 
 		sendCommand(
 			gm,
-			"check:san",
-			{ characterId: "char-pc1", sanLossExpression: "1/1d6" },
+			"rule:action",
+			{
+				action: "san-check",
+				characterId: "char-pc1",
+				input: { sanLossExpression: "1/1d6" },
+			},
 			"san-v-1",
 		);
 		await pc2.waitFor(

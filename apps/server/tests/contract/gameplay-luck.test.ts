@@ -123,11 +123,11 @@ describe("Gameplay luck contract tests", () => {
 		const spendSuccessId = "luck-spend-success";
 		sendCommand(
 			pc1,
-			"check:spend-luck",
+			"rule:action",
 			{
+				action: "spend-luck",
 				characterId: "char-pc1",
-				eventId: successCheck.eventId,
-				points: 20,
+				input: { eventId: successCheck.eventId, points: 20 },
 			},
 			spendSuccessId,
 		);
@@ -163,11 +163,11 @@ describe("Gameplay luck contract tests", () => {
 		});
 		sendCommand(
 			pc1,
-			"check:spend-luck",
+			"rule:action",
 			{
+				action: "spend-luck",
 				characterId: "char-pc1",
-				eventId: failedCheck.eventId,
-				points: 33,
+				input: { eventId: failedCheck.eventId, points: 33 },
 			},
 			"luck-spend-failed",
 		);
@@ -195,11 +195,11 @@ describe("Gameplay luck contract tests", () => {
 		// 同一检定不能二次花费
 		sendCommand(
 			pc1,
-			"check:spend-luck",
+			"rule:action",
 			{
+				action: "spend-luck",
 				characterId: "char-pc1",
-				eventId: failedCheck.eventId,
-				points: 3,
+				input: { eventId: failedCheck.eventId, points: 3 },
 			},
 			"luck-spend-twice",
 		);
@@ -212,11 +212,11 @@ describe("Gameplay luck contract tests", () => {
 		// 不是自己的检定 / GM 不能替玩家花费
 		sendCommand(
 			pc2,
-			"check:spend-luck",
+			"rule:action",
 			{
+				action: "spend-luck",
 				characterId: "char-pc1",
-				eventId: failedCheck.eventId,
-				points: 3,
+				input: { eventId: failedCheck.eventId, points: 3 },
 			},
 			"luck-spend-other",
 		);
@@ -228,11 +228,11 @@ describe("Gameplay luck contract tests", () => {
 
 		sendCommand(
 			gm,
-			"check:spend-luck",
+			"rule:action",
 			{
+				action: "spend-luck",
 				characterId: "char-pc1",
-				eventId: failedCheck.eventId,
-				points: 3,
+				input: { eventId: failedCheck.eventId, points: 3 },
 			},
 			"luck-spend-gm",
 		);
@@ -247,11 +247,11 @@ describe("Gameplay luck contract tests", () => {
 		await perform("侦查", [1, 2], "luck-check-newer");
 		sendCommand(
 			pc1,
-			"check:spend-luck",
+			"rule:action",
 			{
+				action: "spend-luck",
 				characterId: "char-pc1",
-				eventId: olderCheck.eventId,
-				points: 39,
+				input: { eventId: olderCheck.eventId, points: 39 },
 			},
 			"luck-spend-older",
 		);
@@ -266,11 +266,11 @@ describe("Gameplay luck contract tests", () => {
 		expect(fumbleCheck.payload.result.outcome).toBe("fumble");
 		sendCommand(
 			pc1,
-			"check:spend-luck",
+			"rule:action",
 			{
+				action: "spend-luck",
 				characterId: "char-pc1",
-				eventId: fumbleCheck.eventId,
-				points: 1,
+				input: { eventId: fumbleCheck.eventId, points: 1 },
 			},
 			"luck-spend-fumble",
 		);
@@ -285,11 +285,11 @@ describe("Gameplay luck contract tests", () => {
 		expect(luckCheck.payload.skillKey).toBe("luck");
 		sendCommand(
 			pc1,
-			"check:spend-luck",
+			"rule:action",
 			{
+				action: "spend-luck",
 				characterId: "char-pc1",
-				eventId: luckCheck.eventId,
-				points: 1,
+				input: { eventId: luckCheck.eventId, points: 1 },
 			},
 			"luck-spend-luck",
 		);
@@ -304,11 +304,11 @@ describe("Gameplay luck contract tests", () => {
 		random.push(30);
 		sendCommand(
 			gm,
-			"check:san",
+			"rule:action",
 			{
+				action: "san-check",
 				characterId: "char-pc1",
-				sanLossExpression: "1/1d6",
-				hidden: false,
+				input: { sanLossExpression: "1/1d6", hidden: false },
 			},
 			"luck-check-san",
 		);
@@ -320,11 +320,11 @@ describe("Gameplay luck contract tests", () => {
 		);
 		sendCommand(
 			pc1,
-			"check:spend-luck",
+			"rule:action",
 			{
+				action: "spend-luck",
 				characterId: "char-pc1",
-				eventId: sanCheck.eventId,
-				points: 1,
+				input: { eventId: sanCheck.eventId, points: 1 },
 			},
 			"luck-spend-san",
 		);
@@ -338,11 +338,11 @@ describe("Gameplay luck contract tests", () => {
 		const expensiveCheck = await perform("侦查", [9, 9], "luck-check-poor");
 		sendCommand(
 			pc1,
-			"check:spend-luck",
+			"rule:action",
 			{
+				action: "spend-luck",
 				characterId: "char-pc1",
-				eventId: expensiveCheck.eventId,
-				points: 69,
+				input: { eventId: expensiveCheck.eventId, points: 69 },
 			},
 			"luck-spend-poor",
 		);
@@ -373,11 +373,11 @@ describe("Gameplay luck contract tests", () => {
 		);
 		sendCommand(
 			pc1,
-			"check:spend-luck",
+			"rule:action",
 			{
+				action: "spend-luck",
 				characterId: "char-pc1",
-				eventId: hiddenCheck.eventId,
-				points: 1,
+				input: { eventId: hiddenCheck.eventId, points: 1 },
 			},
 			"luck-spend-hidden",
 		);
@@ -392,17 +392,19 @@ describe("Gameplay luck contract tests", () => {
 		random.push(78, 7);
 		sendCommand(
 			gm,
-			"luck:recover",
-			{ characterId: "char-pc1" },
+			"rule:action",
+			{ action: "recover-luck", characterId: "char-pc1" },
 			"luck-recover-1",
 		);
 		const recovered = await gm.waitFor(
 			(m) =>
-				m.type === "luck:recovered" &&
+				m.type === "rule:event" &&
+				m.payload.kind === "luck-recovered" &&
 				m.eventId > recoverySince &&
 				m.payload.characterId === "char-pc1",
 		);
-		expect(recovered.payload).toMatchObject({
+		expect(recovered.payload).toMatchObject({ ruleId: "coc7e" });
+		expect(recovered.payload.payload).toMatchObject({
 			roll: 78,
 			luckBefore: 46,
 			luckAfter: 53,
@@ -418,17 +420,17 @@ describe("Gameplay luck contract tests", () => {
 		random.push(30);
 		sendCommand(
 			gm,
-			"luck:recover",
-			{ characterId: "char-pc1" },
+			"rule:action",
+			{ action: "recover-luck", characterId: "char-pc1" },
 			"luck-recover-2",
 		);
 		const unchanged = await gm.waitFor(
 			(m) =>
-				m.type === "luck:recovered" &&
+				m.type === "rule:event" &&
 				m.payload.characterId === "char-pc1" &&
-				m.payload.roll === 30,
+				m.payload.payload.roll === 30,
 		);
-		expect(unchanged.payload).toMatchObject({
+		expect(unchanged.payload.payload).toMatchObject({
 			luckBefore: 53,
 			luckAfter: 53,
 			gain: 0,
@@ -449,17 +451,17 @@ describe("Gameplay luck contract tests", () => {
 		random.push(99, 10);
 		sendCommand(
 			gm,
-			"luck:recover",
-			{ characterId: "char-pc1" },
+			"rule:action",
+			{ action: "recover-luck", characterId: "char-pc1" },
 			"luck-recover-cap",
 		);
 		const capped = await gm.waitFor(
 			(m) =>
-				m.type === "luck:recovered" &&
+				m.type === "rule:event" &&
 				m.payload.characterId === "char-pc1" &&
-				m.payload.roll === 99,
+				m.payload.payload.roll === 99,
 		);
-		expect(capped.payload).toMatchObject({
+		expect(capped.payload.payload).toMatchObject({
 			luckBefore: 98,
 			luckAfter: 99,
 			gain: 1,
@@ -527,5 +529,100 @@ describe("Gameplay luck contract tests", () => {
 		await closeWs(gm);
 		await closeWs(pc1);
 		await closeWs(pc2Reconnect);
+	});
+
+	test("SAN 检定与幸运恢复仅 GM 可发起，花费幸运仅玩家可发起，未知动作视为不支持", async () => {
+		await setSessionPhase(ctx, "free_performance");
+		const { gm, pc1, pc2 } = await openAll();
+
+		sendCommand(
+			pc1,
+			"rule:action",
+			{
+				action: "san-check",
+				characterId: "char-pc1",
+				input: { sanLossExpression: "1/1d6" },
+			},
+			"rule-san-by-player",
+		);
+		const sanByPlayer = await pc1.waitFor(
+			(m) => m.commandId === "rule-san-by-player",
+		);
+		expect(sanByPlayer.type).toBe("command:rejected");
+		expect(sanByPlayer.payload.code).toBe("FORBIDDEN");
+
+		sendCommand(
+			pc1,
+			"rule:action",
+			{ action: "recover-luck", characterId: "char-pc1" },
+			"rule-recover-by-player",
+		);
+		const recoverByPlayer = await pc1.waitFor(
+			(m) => m.commandId === "rule-recover-by-player",
+		);
+		expect(recoverByPlayer.type).toBe("command:rejected");
+		expect(recoverByPlayer.payload.code).toBe("FORBIDDEN");
+
+		sendCommand(
+			gm,
+			"rule:action",
+			{
+				action: "spend-luck",
+				characterId: "char-pc1",
+				input: { eventId: 1, points: 1 },
+			},
+			"rule-spend-by-gm",
+		);
+		const spendByGm = await gm.waitFor(
+			(m) => m.commandId === "rule-spend-by-gm",
+		);
+		expect(spendByGm.type).toBe("command:rejected");
+		expect(spendByGm.payload.code).toBe("FORBIDDEN");
+
+		sendCommand(
+			gm,
+			"rule:action",
+			{ action: "encounter-unknown", characterId: "char-pc1" },
+			"rule-unknown",
+		);
+		const unknown = await gm.waitFor((m) => m.commandId === "rule-unknown");
+		expect(unknown.type).toBe("command:rejected");
+		expect(unknown.payload.code).toBe("RULE_ACTION_UNSUPPORTED");
+
+		// 结团后：幸运恢复仍可由 GM 发起，其余规则动作被拒绝
+		const { sessions } = await import("@/platform/db/schema");
+		const { eq } = await import("drizzle-orm");
+		await ctx.container.db
+			.update(sessions)
+			.set({ status: "ended" })
+			.where(eq(sessions.id, ctx.sessionId));
+		random.push(1, 1);
+		sendCommand(
+			gm,
+			"rule:action",
+			{ action: "recover-luck", characterId: "char-pc1" },
+			"rule-recover-ended",
+		);
+		const recoverEnded = await gm.waitFor(
+			(m) => m.commandId === "rule-recover-ended",
+		);
+		expect(recoverEnded.type).toBe("command:accepted");
+		sendCommand(
+			gm,
+			"rule:action",
+			{
+				action: "san-check",
+				characterId: "char-pc1",
+				input: { sanLossExpression: "1/1d6" },
+			},
+			"rule-san-ended",
+		);
+		const sanEnded = await gm.waitFor((m) => m.commandId === "rule-san-ended");
+		expect(sanEnded.type).toBe("command:rejected");
+		expect(sanEnded.payload.code).toBe("SESSION_STATE_INVALID");
+
+		await closeWs(gm);
+		await closeWs(pc1);
+		await closeWs(pc2);
 	});
 });

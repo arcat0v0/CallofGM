@@ -62,10 +62,10 @@ export function CocCheckCard({
 		if (!check.characterId || eventId === undefined) {
 			return;
 		}
-		const sent = sendSessionCommand("check:spend-luck", {
+		const sent = sendSessionCommand("rule:action", {
+			action: "spend-luck",
 			characterId: check.characterId,
-			eventId: eventId,
-			points,
+			input: { eventId, points },
 		});
 		if (!sent) {
 			toast.error(t("chat.notConnected"));

@@ -25,6 +25,9 @@ function combat(sheet: dnd5r.CharacterSheet, rolls: number[]) {
 		async findCharacter(id) {
 			return id === character.id ? character : null;
 		},
+		async recentCheckEvents() {
+			return [];
+		},
 	};
 	return { character, runtime };
 }

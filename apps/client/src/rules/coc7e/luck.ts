@@ -1,6 +1,5 @@
 import { coc7e } from "@cogm/shared";
 import { sendSessionCommand } from "@/lib/session-socket";
-import { formatRecovery } from "./check-view";
 import { parseCocState } from "./sheet-data";
 
 export function luckSpendOptions(check: unknown, luckCurrent: number) {
@@ -44,6 +43,7 @@ export const luck = {
 	readCurrent: (state: unknown) => parseCocState(state)?.luck ?? null,
 	spendOptions: luckSpendOptions,
 	recover: (characterId: string) =>
-		Boolean(sendSessionCommand("luck:recover", { characterId })),
-	formatRecovery,
+		Boolean(
+			sendSessionCommand("rule:action", { action: "recover-luck", characterId }),
+		),
 };

@@ -199,3 +199,7 @@ export const Action = z.discriminatedUnion("action", [
 	z.strictObject({ action: z.literal("encounter-end") }),
 ]);
 export type Action = z.infer<typeof Action>;
+/** 本规则识别的规则动作名；其余动作名由服务端视为不支持而非校验失败 */
+export const ACTION_NAMES: readonly string[] = Action.options.map(
+	(option) => option.shape.action.value,
+);

@@ -210,4 +210,5 @@ export const dnd5rComponent: RuleComponent = {
 	formatCheckEvent,
 	buildCheckDiceAnimation,
 	renderCheckCardExtra: DndCheckCard,
+	formatRuleEvent: () => null,
 };

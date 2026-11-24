@@ -4,6 +4,7 @@ import {
 	type DiceSealedEvent as DiceSealedEventPayload,
 	type HistoryItem,
 	RewindEvent,
+	RuleEvent,
 	SessionPhase,
 	SessionPhaseLabel,
 	type SnapshotCharacter,
@@ -314,17 +315,30 @@ export function mapActivityEvent(
 			...(hidden && !gmVisible ? {} : { check }),
 		};
 	}
+	if (type === "rule:event") {
+		const event = RuleEvent.safeParse(payload);
+		if (!event.success) return null;
+		const view = getRuleComponent(event.data.ruleId).formatRuleEvent({
+			kind: event.data.kind,
+			characterId: event.data.characterId,
+			payload: event.data.payload,
+		});
+		return view ? systemMessage(view.speaker, view.body, true) : null;
+	}
 	if (type === "luck:recovered") {
-		const character = characterOf(payload.characterId);
-		const luck = getRuleComponent(
-			typeof payload.ruleId === "string" ? payload.ruleId : character?.ruleId,
-		).capabilities?.luck;
-		if (!luck) return null;
-		const name =
-			typeof payload.characterName === "string" && payload.characterName
-				? payload.characterName
-				: characterNameOf(payload.characterId);
-		return systemMessage(name, luck.formatRecovery(payload), true);
+		// 旧版事件类型：历史中仍可能存在，交由所属规则的 legacy 格式化函数渲染
+		const view = getRuleComponent(
+			typeof payload.ruleId === "string"
+				? payload.ruleId
+				: characterOf(payload.characterId)?.ruleId,
+		).formatLegacyEvent?.(type, {
+			...payload,
+			characterName:
+				typeof payload.characterName === "string" && payload.characterName
+					? payload.characterName
+					: characterNameOf(payload.characterId),
+		});
+		return view ? systemMessage(view.speaker, view.body, true) : null;
 	}
 	if (type === "session:phase-changed") {
 		const phase = SessionPhase.safeParse(payload.phase);

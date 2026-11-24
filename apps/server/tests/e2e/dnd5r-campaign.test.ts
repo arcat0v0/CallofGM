@@ -244,26 +244,33 @@ test("a player-created 5R character joins by review and plays through rewind and
 			),
 		).toMatchObject({ hp: 12, hitDice: 1 });
 		await expect(
-			reply(gm, "check:san", { characterId: pc.id, sanLossExpression: "0/1" }),
-		).resolves.toMatchObject({
-			type: "command:rejected",
-			payload: { code: "RULE_ACTION_UNSUPPORTED" },
-		});
-		await expect(
-			reply(gm, "luck:recover", { characterId: pc.id }),
-		).resolves.toMatchObject({
-			type: "command:rejected",
-			payload: { code: "RULE_ACTION_UNSUPPORTED" },
-		});
-		await expect(
-			reply(player, "check:spend-luck", {
+			reply(gm, "rule:action", {
+				action: "san-check",
 				characterId: pc.id,
-				eventId: 1,
-				points: 1,
+				input: { sanLossExpression: "0/1" },
 			}),
 		).resolves.toMatchObject({
 			type: "command:rejected",
-			payload: { code: "LUCK_SPEND_NOT_LATEST" },
+			payload: { code: "RULE_ACTION_UNSUPPORTED" },
+		});
+		await expect(
+			reply(gm, "rule:action", {
+				action: "recover-luck",
+				characterId: pc.id,
+			}),
+		).resolves.toMatchObject({
+			type: "command:rejected",
+			payload: { code: "RULE_ACTION_UNSUPPORTED" },
+		});
+		await expect(
+			reply(player, "rule:action", {
+				action: "spend-luck",
+				characterId: pc.id,
+				input: { eventId: 1, points: 1 },
+			}),
+		).resolves.toMatchObject({
+			type: "command:rejected",
+			payload: { code: "RULE_ACTION_UNSUPPORTED" },
 		});
 		await expect(
 			reply(ob, "check:perform", {

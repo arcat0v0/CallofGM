@@ -108,7 +108,8 @@ export function CocStateEditor({ character, onClose }: RuleStateEditorProps) {
 		if (!character) {
 			return;
 		}
-		const sent = sendSessionCommand("luck:recover", {
+		const sent = sendSessionCommand("rule:action", {
+			action: "recover-luck",
 			characterId: character.characterId,
 		});
 		if (!sent) {

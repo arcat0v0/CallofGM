@@ -16,6 +16,7 @@ import {
 } from "./check-view";
 import { CocDiceTray } from "./dice-tray";
 import { luck } from "./luck";
+import { formatCoc7eLegacyEvent, formatCoc7eRuleEvent } from "./rule-events";
 import { CocSessionSheet } from "./session-sheet";
 import {
 	cocAttributeEntries,
@@ -238,4 +239,6 @@ export const coc7eComponent: RuleComponent = {
 	formatCheckEvent,
 	buildCheckDiceAnimation,
 	renderCheckCardExtra: CocCheckCard,
+	formatRuleEvent: formatCoc7eRuleEvent,
+	formatLegacyEvent: formatCoc7eLegacyEvent,
 };

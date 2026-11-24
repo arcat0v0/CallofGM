@@ -256,6 +256,38 @@ describe("luck check and amendment mapping", () => {
 		);
 		expect(event?.isSystem).toBe(true);
 	});
+
+	test("rule:event luck recovery renders through the rule component", () => {
+		const event = mapActivityEvent(
+			"rule:event",
+			{
+				ruleId: "coc7e",
+				kind: "luck-recovered",
+				characterId: "c1",
+				payload: {
+					characterName: "陈默",
+					roll: 78,
+					luckBefore: 42,
+					luckAfter: 49,
+					gain: 7,
+				},
+			},
+			16,
+			1_700_000_000_016,
+		);
+		expect(event?.speakerName).toBe("陈默");
+		expect(event?.body).toBe(
+			"幸运恢复 78/42 超过当前幸运，回复 7 点（42→49）",
+		);
+		expect(event?.activityType).toBe("rule:event");
+		expect(
+			mapActivityEvent(
+				"rule:event",
+				{ ruleId: "coc7e", kind: "unknown-kind", payload: {} },
+				17,
+			),
+		).toBeNull();
+	});
 });
 
 function character(

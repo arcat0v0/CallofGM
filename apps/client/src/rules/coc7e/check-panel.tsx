@@ -71,7 +71,7 @@ export function CocCheckPanel({ characters, onClose }: RuleCheckPanelProps) {
 		: t("gm.console.targetPlaceholder");
 
 	function send(
-		command: "check:perform" | "check:request" | "check:san",
+		command: "check:perform" | "check:request" | "rule:action",
 		payload: Record<string, unknown>,
 	) {
 		const sent = sendSessionCommand(command, payload);
@@ -85,10 +85,10 @@ export function CocCheckPanel({ characters, onClose }: RuleCheckPanelProps) {
 			return;
 		}
 		if (type === "san") {
-			send("check:san", {
+			send("rule:action", {
+				action: "san-check",
 				characterId: selected.characterId,
-				sanLossExpression: sanLoss,
-				hidden,
+				input: { sanLossExpression: sanLoss, hidden },
 			});
 			return;
 		}
