@@ -22,6 +22,8 @@ type ThemeConfig = {
   defaultLocale?: string;
   locales?: string[];
   colorScheme?: "dark" | "light";
+  /** 扁平 record（仅适用于 colorScheme，缺省 dark）或 { light?, dark? } 双配色。 */
+  tokens?: ThemeManifest["tokens"];
   themeColor?: string;
   icon?: string;
   slots?: string[];
