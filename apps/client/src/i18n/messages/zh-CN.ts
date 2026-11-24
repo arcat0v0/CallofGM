@@ -777,6 +777,15 @@ export const zhCN: Record<string, string> = {
 	"account.passwordChanged": "密码已更新",
 	"account.passwordFailed": "密码修改失败",
 
+	"colorScheme.label": "配色",
+	"colorScheme.description": "仅影响你自己的界面，不会同步给其他人；跟随系统会随设备设置自动切换。",
+	"colorScheme.light": "浅色",
+	"colorScheme.dark": "深色",
+	"colorScheme.system": "跟随系统",
+	"colorScheme.lockedDark": "当前主题仅支持深色",
+	"colorScheme.lockedLight": "当前主题仅支持浅色",
+	"colorScheme.saveFailed": "配色偏好未能同步到服务器，仅在本机生效",
+
 	"admin.title": "账号管理",
 	"admin.logout": "退出登录",
 	"admin.users": "账号",

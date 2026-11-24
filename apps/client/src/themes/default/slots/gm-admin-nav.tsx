@@ -15,7 +15,7 @@ import {
 import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 
-export function GmAdminNav({ items, onLogout }: GmAdminNavCtx) {
+export function GmAdminNav({ items, onLogout, accountMenu }: GmAdminNavCtx) {
 	const [drawerOpen, setDrawerOpen] = useState(false);
 	const current = items.find((item) => item.active);
 
@@ -44,11 +44,13 @@ export function GmAdminNav({ items, onLogout }: GmAdminNavCtx) {
 					</span>
 				</Link>
 				<div className="flex-1" />
-				<Avatar size="sm" className="bg-md-primary-container">
-					<AvatarFallback className="text-md-on-primary-container text-label-medium-emph">
-						{t("common.gmShort")}
-					</AvatarFallback>
-				</Avatar>
+				{accountMenu ?? (
+					<Avatar size="sm" className="bg-md-primary-container">
+						<AvatarFallback className="text-md-on-primary-container text-label-medium-emph">
+							{t("common.gmShort")}
+						</AvatarFallback>
+					</Avatar>
+				)}
 			</header>
 
 			<Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
@@ -143,11 +145,13 @@ export function GmAdminNav({ items, onLogout }: GmAdminNavCtx) {
 				<div className="min-h-4 flex-1" />
 
 				<div className="flex shrink-0 flex-col items-center gap-2.5 pt-2">
-					<Avatar size="md" className="bg-md-primary-container">
-						<AvatarFallback className="text-md-on-primary-container text-label-large-emph">
-							{t("common.gmShort")}
-						</AvatarFallback>
-					</Avatar>
+					{accountMenu ?? (
+						<Avatar size="md" className="bg-md-primary-container">
+							<AvatarFallback className="text-md-on-primary-container text-label-large-emph">
+								{t("common.gmShort")}
+							</AvatarFallback>
+						</Avatar>
+					)}
 					<Button
 						variant="ghost"
 						size="icon-sm"

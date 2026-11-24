@@ -29,6 +29,7 @@ import {
 	PopoverTrigger,
 } from "@/components/ui/popover";
 import { Switch } from "@/components/ui/switch";
+import { ColorSchemeControl } from "@/features/preferences/color-scheme-control";
 import { CharacterSheetPanel } from "@/features/session-live/character-sheet-panel";
 import {
 	DiceTray,
@@ -74,6 +75,12 @@ function DisplaySettings() {
 
 	return (
 		<div className="flex flex-col gap-0.5">
+			<div className="flex flex-col gap-1.5 px-2 pt-1 pb-2">
+				<span className="text-md-on-surface text-label-medium">
+					{t("colorScheme.label")}
+				</span>
+				<ColorSchemeControl />
+			</div>
 			{DISPLAY_OPTIONS.map((option) => (
 				<div
 					key={option.key}

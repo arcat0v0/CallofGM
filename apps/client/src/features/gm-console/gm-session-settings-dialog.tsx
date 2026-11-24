@@ -11,6 +11,7 @@ import { t } from "@/i18n";
 import { sendSessionCommand } from "@/lib/session-socket";
 import { usePlayStore } from "@/stores/play-store";
 import { DiceSkinSelector } from "@/features/dice-skin/dice-skin-selector";
+import { ColorSchemeControl } from "@/features/preferences/color-scheme-control";
 
 function GmSessionSettingsDialog({
 	open,
@@ -82,6 +83,17 @@ function GmSessionSettingsDialog({
 						value={diceSkin}
 						onValueChange={(value) => update({ diceSkin: value })}
 					/>
+				</div>
+				<div className="bg-md-surface-container flex flex-col gap-3 rounded-lg px-4 py-3">
+					<div className="flex min-w-0 flex-col">
+						<span className="text-foreground text-label-large">
+							{t("colorScheme.label")}
+						</span>
+						<span className="text-md-on-surface-variant text-label-small">
+							{t("colorScheme.description")}
+						</span>
+					</div>
+					<ColorSchemeControl />
 				</div>
 			</DialogContent>
 		</Dialog>

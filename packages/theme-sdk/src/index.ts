@@ -269,6 +269,8 @@ export type GmAdminNavCtx = {
   items: GmAdminNavItem[];
   onNavigate: (to: string) => void;
   onLogout: () => void;
+  /** 核心渲染的用户菜单（头像触发，含配色切换）；主题应放在导航的账号区，缺省时省略即可。 */
+  accountMenu?: ReactNode;
 };
 
 export type GmAdminShellCtx = {

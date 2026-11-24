@@ -136,7 +136,7 @@ export default defineTheme({
 | `gm-console.layout` | `GmConsoleLayoutCtx` | GM 控制台全屏布局；`nodes.topbar/controls/stage/chat/dock/overlays/connection/endedBanner`（`topbar`/`dock` 为新增可选节点） |
 | `gm-console.stage` | `GmConsoleStageCtx` | 控制台舞台外壳；默认实现复用 `play.stage` 的桌面视口布局，使立绘与玩家端一致 |
 | `gm-admin.shell` | `GmAdminShellCtx` | GM 后台外壳；`nodes.nav/content` |
-| `gm-admin.nav` | `GmAdminNavCtx` | 导航栏；`items`（含 label/icon/to/active）、`onNavigate`、`onLogout` |
+| `gm-admin.nav` | `GmAdminNavCtx` | 导航栏；`items`（含 label/icon/to/active）、`onNavigate`、`onLogout`、可选 `accountMenu`（核心渲染的用户菜单，含配色切换；主题应放在导航的账号区） |
 
 `ChatMessageView.isSystem` 是稳定字段：系统消息（骰点结果、状态提示等）由服务端/核心标记，主题应据此渲染，不得通过匹配文案判断。`speakerRoleLabel`、`roleLabel` 等展示文案已由核心本地化；`expressionLabel` 为该条发言使用的表情标签。`hidden`、`outcome`、`pending`、`rejected`、`rejectionReason` 为可选的展示状态字段，主题可据此渲染暗骰、成功/失败、待审查与拒绝理由。`eventId` 与 `anchorable` 用于历史覆盖层标识可回溯条目。
 
