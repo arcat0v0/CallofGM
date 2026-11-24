@@ -771,7 +771,7 @@ describe("End-to-End TRPG Session Flow (GM Hosting & Player TRPG)", () => {
 		sendCommand(p1Ws, "check:perform", {
 			characterId: char1Id,
 			skillKey: "侦查",
-			difficulty: "regular",
+			options: { difficulty: "regular" },
 		});
 
 		const checkEvent = (await p2Ws.waitFor(
@@ -797,7 +797,7 @@ describe("End-to-End TRPG Session Flow (GM Hosting & Player TRPG)", () => {
 		sendCommand(gmWs, "check:request", {
 			characterId: char2Id,
 			skillKey: "聆听",
-			difficulty: "regular",
+			options: { difficulty: "regular" },
 		});
 
 		const reqEvent = (await p2Ws.waitFor(

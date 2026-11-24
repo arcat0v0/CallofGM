@@ -76,7 +76,7 @@ test("unified CoC checks preserve roll options and isolate hidden growth", async
 	const resolved = await rule.resolveCheck(
 		character,
 		"侦查",
-		{ legacy: { difficulty: "hard", bonusDice: 0, penaltyDice: 1 } },
+		{ options: { difficulty: "hard", bonusDice: 0, penaltyDice: 1 } },
 		runtime,
 	);
 	expect(resolved.result).toMatchObject({

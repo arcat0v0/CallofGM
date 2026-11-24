@@ -13,8 +13,24 @@ import {
 	outcomeLabel,
 } from "./sheet-data";
 
+/**
+ * 读取鉴定请求的 CoC 选项。新请求在 options 内；迁移前产生的旧请求把 difficulty
+ * 放在顶层（仍可能出现在断线前缓存的事件或旧检查点中），这里兼容读取。
+ */
+export function coc7eRequestOptions(
+	request: CheckRequestDto,
+): coc7e.Coc7eCheckOptions {
+	const current = coc7e.Coc7eCheckOptions.safeParse(request.options ?? {});
+	if (current.success && request.options !== undefined) return current.data;
+	const legacy = coc7e.Coc7eCheckOptions.safeParse(request);
+	return legacy.success
+		? legacy.data
+		: coc7e.Coc7eCheckOptions.parse({});
+}
+
 export function formatCheckRequest(request: CheckRequestDto): string {
-	return `${coc7e.coc7eSkillLabel(request.skillKey)} · ${difficultyLabel(request.difficulty)}`;
+	const { difficulty } = coc7eRequestOptions(request);
+	return `${coc7e.coc7eSkillLabel(request.skillKey)} · ${difficultyLabel(difficulty)}`;
 }
 
 export function formatCheckEvent({

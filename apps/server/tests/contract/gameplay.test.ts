@@ -226,11 +226,11 @@ describe("Gameplay contract tests", () => {
 		await closeAll(gm, pc1, pc2);
 	});
 
-	test("CoC checks reject supplied options before looking up the skill", async () => {
+	test("CoC checks validate options before looking up the skill", async () => {
 		const { gm, pc1, pc2 } = await openAll();
 		for (const [type, options] of [
-			["check:perform", null],
-			["check:request", {}],
+			["check:perform", { difficulty: "legendary" }],
+			["check:request", { bonusDice: 3 }],
 		] as const) {
 			sendCommand(
 				gm,
@@ -240,7 +240,23 @@ describe("Gameplay contract tests", () => {
 			);
 			const reply = await gm.waitFor((message) => message.commandId === type);
 			expect(reply.type).toBe("command:rejected");
-			expect(reply.payload.code).toBe("RULE_ACTION_UNSUPPORTED");
+			expect(reply.payload.code).toBe("VALIDATION_FAILED");
+		}
+		// 合法选项（含缺省）通过选项校验，再因技能不存在被拒
+		for (const [type, options] of [
+			["check:perform", null],
+			["check:request", {}],
+		] as const) {
+			const commandId = `${type}-ok-options`;
+			sendCommand(
+				gm,
+				type,
+				{ characterId: "char-pc1", skillKey: "不存在的技能", options },
+				commandId,
+			);
+			const reply = await gm.waitFor((message) => message.commandId === commandId);
+			expect(reply.type).toBe("command:rejected");
+			expect(reply.payload.code).toBe("SKILL_NOT_FOUND");
 		}
 		await closeAll(gm, pc1, pc2);
 	});
@@ -339,19 +355,20 @@ describe("Gameplay contract tests", () => {
 			{
 				characterId: "char-pc1",
 				skillKey: "图书馆",
-				difficulty: "hard",
-				penaltyDice: 1,
+				options: { difficulty: "hard", penaltyDice: 1 },
 			},
 			"r-1",
 		);
 		const requested = await pc1.waitFor((m) => m.type === "check:requested");
 		const requestId = requested.payload.request.id;
 		expect(requested.payload.request.characterId).toBe("char-pc1");
-		expect(requested.payload.request).toMatchObject({
+		expect(requested.payload.request.options).toEqual({
 			difficulty: "hard",
+			bonusDice: 0,
 			penaltyDice: 1,
 		});
-		expect(requested.payload.request).not.toHaveProperty("options");
+		expect(requested.payload.request).not.toHaveProperty("difficulty");
+		expect(requested.payload.request).not.toHaveProperty("penaltyDice");
 
 		// 非目标玩家收不到请求
 		await new Promise((r) => setTimeout(r, 200));
@@ -381,7 +398,11 @@ describe("Gameplay contract tests", () => {
 			.from(checkRequests)
 			.where(eq(checkRequests.id, requestId));
 		expect(rows[0]?.status).toBe("resolved");
-		expect(rows[0]?.optionsJson).toBeNull();
+		expect(JSON.parse(rows[0]?.optionsJson ?? "null")).toEqual({
+			difficulty: "hard",
+			bonusDice: 0,
+			penaltyDice: 1,
+		});
 		expect(rows[0]?.resolvedCheckResultJson).toBeTruthy();
 
 		await closeAll(gm, pc1, pc2);

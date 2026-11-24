@@ -321,8 +321,6 @@ test("a player-created 5R character joins by review and plays through rewind and
 		const { requestId } = await accepted(gm, "check:request", {
 			characterId: pc.id,
 			skillKey: "save:con",
-			difficulty: "extreme",
-			bonusDice: 2,
 			options: { mode: "advantage", dc: 16 },
 			hidden: true,
 		});

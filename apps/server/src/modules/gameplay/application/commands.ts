@@ -160,27 +160,8 @@ function runtimeCharacter(loaded: LoadedCharacterContext): RuntimeCharacter<unkn
 	return { id: loaded.character.id, name: loaded.sessionCharacter.name, kind: loaded.sessionCharacter.kind === "npc" ? "npc" : "pc", sheet: loaded.sheet, state: loaded.state };
 }
 
-function checkInput(
-	input: {
-		options?: unknown;
-		difficulty: string;
-		bonusDice: number;
-		penaltyDice: number;
-	},
-	payload: unknown = input,
-): CheckInput {
-	if (input.options !== undefined) return { options: input.options };
-	if (payload === null || typeof payload !== "object") return undefined;
-	if (
-		!(
-			"difficulty" in payload ||
-			"bonusDice" in payload ||
-			"penaltyDice" in payload
-		)
-	)
-		return undefined;
-	const { difficulty, bonusDice, penaltyDice } = input;
-	return { legacy: { difficulty, bonusDice, penaltyDice } };
+function checkInput(input: { options?: unknown }): CheckInput {
+	return input.options === undefined ? undefined : { options: input.options };
 }
 
 async function persistRuleMutations(ctx: CommandHandlerContext, repo: GameplayRepository, rule: RuleSystem<unknown, unknown>, runtime: RuleRuntime<unknown, unknown>, mutations: RuleMutation<unknown>[] | undefined, eventIsPrivate: boolean) {
@@ -421,7 +402,7 @@ export class PerformCheckHandler implements CommandHandler {
 		const { result, mutations } = await rule.resolveCheck(
 			runtimeCharacter(loaded),
 			input.skillKey,
-			checkInput(input, payload),
+			checkInput(input),
 			runtime,
 		);
 
@@ -496,7 +477,7 @@ export class CreateCheckRequestHandler implements CommandHandler {
 		const options = await rule.validateCheckOptions(
 			runtimeCharacter(loaded),
 			input.skillKey,
-			checkInput(input, payload),
+			checkInput(input),
 			runtime,
 		);
 
@@ -507,11 +488,7 @@ export class CreateCheckRequestHandler implements CommandHandler {
 			sessionId: ctx.sessionId,
 			characterId: input.characterId,
 			skillKey: input.skillKey,
-			difficulty: input.difficulty,
-			bonusDice: input.bonusDice,
-			penaltyDice: input.penaltyDice,
 			hidden: input.hidden === true ? 1 : 0,
-			sanLossExpression: null,
 			optionsJson: options === undefined ? null : JSON.stringify(options),
 			status: "pending",
 			resolvedCheckResultJson: null,
@@ -523,11 +500,7 @@ export class CreateCheckRequestHandler implements CommandHandler {
 			sessionId: ctx.sessionId,
 			characterId: input.characterId,
 			skillKey: input.skillKey,
-			difficulty: input.difficulty,
-			bonusDice: input.bonusDice,
-			penaltyDice: input.penaltyDice,
 			hidden: input.hidden === true,
-			sanLossExpression: null,
 			...(options === undefined ? {} : { options }),
 			status: "pending",
 			createdAt: now,
@@ -589,9 +562,9 @@ export class RespondCheckRequestHandler implements CommandHandler {
 			hidden,
 			true,
 		);
-		const input = request.optionsJson
+		const input: CheckInput = request.optionsJson
 			? { options: JSON.parse(request.optionsJson) }
-			: checkInput(request);
+			: undefined;
 		const { result: skillResult, mutations } = await rule.resolveCheck(
 			runtimeCharacter(loaded),
 			request.skillKey,

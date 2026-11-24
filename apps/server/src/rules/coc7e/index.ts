@@ -1,9 +1,4 @@
-import {
-	coc7e,
-	PerformCheckCommand,
-	type RuleActionCommand,
-	type RuleMetadata,
-} from "@cogm/shared";
+import { coc7e, type RuleActionCommand, type RuleMetadata } from "@cogm/shared";
 import { AppError } from "@/platform/errors/app-error";
 import { validationFailed } from "@/platform/errors/validation";
 import type { RandomSource } from "@/platform/ports";
@@ -82,15 +77,7 @@ const COC7E_PERMANENT_FIELDS = [
 	"luck",
 ] as const;
 
-const LegacyCheckOptions = PerformCheckCommand.pick({
-	difficulty: true,
-	bonusDice: true,
-	penaltyDice: true,
-});
-type SkillCheckInput = Pick<
-	PerformCheckCommand,
-	"difficulty" | "bonusDice" | "penaltyDice"
-> & {
+type SkillCheckInput = coc7e.Coc7eCheckOptions & {
 	characterId: string;
 	skillKey: string;
 	targetValue: number;
@@ -471,8 +458,7 @@ export class Coc7eRuleSystem
 		skillKey: string,
 		input: CheckInput,
 	): SkillCheckInput {
-		if (input && "options" in input) unsupportedRuleAction();
-		const options = LegacyCheckOptions.safeParse(input ? input.legacy : {});
+		const options = coc7e.Coc7eCheckOptions.safeParse(input?.options ?? {});
 		if (!options.success) throw validationFailed(options.error);
 		const targetValue = this.getSkillTargetValue(character.sheet, skillKey);
 		if (targetValue === null)
@@ -493,9 +479,13 @@ export class Coc7eRuleSystem
 		character: Character,
 		skillKey: string,
 		input: CheckInput,
-	): Promise<undefined> {
-		this.readCheckInput(character, skillKey, input);
-		return undefined;
+	): Promise<coc7e.Coc7eCheckOptions> {
+		const { difficulty, bonusDice, penaltyDice } = this.readCheckInput(
+			character,
+			skillKey,
+			input,
+		);
+		return { difficulty, bonusDice, penaltyDice };
 	}
 
 	async resolveCheck(

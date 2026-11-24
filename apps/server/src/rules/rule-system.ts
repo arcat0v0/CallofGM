@@ -30,7 +30,8 @@ export interface SessionStateContext {
 	characterId: string;
 }
 
-export type CheckInput = { options: unknown } | { legacy: unknown } | undefined;
+/** 规则专属的鉴定选项；未提供时为 undefined，由规则套用默认值 */
+export type CheckInput = { options: unknown } | undefined;
 
 export interface StateMutationResult<TSessionState> {
 	state: TSessionState;

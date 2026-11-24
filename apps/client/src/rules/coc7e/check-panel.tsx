@@ -95,9 +95,7 @@ export function CocCheckPanel({ characters, onClose }: RuleCheckPanelProps) {
 		send("check:perform", {
 			characterId: selected.characterId,
 			skillKey: resolvedSkill,
-			difficulty,
-			bonusDice,
-			penaltyDice,
+			options: { difficulty, bonusDice, penaltyDice },
 			hidden,
 		});
 	}
@@ -109,9 +107,7 @@ export function CocCheckPanel({ characters, onClose }: RuleCheckPanelProps) {
 		send("check:request", {
 			characterId: selected.characterId,
 			skillKey: resolvedSkill,
-			difficulty,
-			bonusDice,
-			penaltyDice,
+			options: { difficulty, bonusDice, penaltyDice },
 			hidden,
 		});
 	}

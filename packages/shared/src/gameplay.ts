@@ -10,12 +10,10 @@ export const RollDiceCommand = z.object({
 });
 export type RollDiceCommand = z.infer<typeof RollDiceCommand>;
 
+/** 规则专属的鉴定选项（难度、奖惩骰、优劣势等）一律放在 options，由所属规则校验 */
 export const PerformCheckCommand = z.object({
 	characterId: z.string().min(1),
 	skillKey: z.string().min(1).max(64),
-	difficulty: z.enum(["regular", "hard", "extreme"]).default("regular"),
-	bonusDice: z.number().int().min(0).max(2).default(0),
-	penaltyDice: z.number().int().min(0).max(2).default(0),
 	hidden: z.boolean().optional(),
 	ruleId: z.string().min(1).max(32).optional(),
 	options: z.unknown().optional(),
@@ -25,9 +23,6 @@ export type PerformCheckCommand = z.infer<typeof PerformCheckCommand>;
 export const CreateCheckRequestCommand = z.object({
 	characterId: z.string().min(1),
 	skillKey: z.string().min(1).max(64),
-	difficulty: z.enum(["regular", "hard", "extreme"]).default("regular"),
-	bonusDice: z.number().int().min(0).max(2).default(0),
-	penaltyDice: z.number().int().min(0).max(2).default(0),
 	hidden: z.boolean().optional(),
 	ruleId: z.string().min(1).max(32).optional(),
 	options: z.unknown().optional(),
@@ -114,11 +109,8 @@ export const CheckRequestDto = z.object({
 	sessionId: z.string(),
 	characterId: z.string(),
 	skillKey: z.string(),
-	difficulty: z.enum(["regular", "hard", "extreme"]),
-	bonusDice: z.number().int(),
-	penaltyDice: z.number().int(),
 	hidden: z.boolean(),
-	sanLossExpression: z.string().nullable().optional(),
+	/** 规则校验后的鉴定选项；旧版请求的难度/奖惩骰已回填到这里 */
 	options: z.unknown().optional(),
 	status: z.enum(["pending", "resolved"]),
 	createdAt: z.number().int(),

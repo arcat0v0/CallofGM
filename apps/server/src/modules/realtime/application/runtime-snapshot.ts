@@ -20,11 +20,7 @@ export interface RuntimeSnapshotCheckRequest {
 	id: string;
 	characterId: string;
 	skillKey: string;
-	difficulty: string;
-	bonusDice: number;
-	penaltyDice: number;
 	hidden: number;
-	sanLossExpression: string | null;
 	optionsJson?: string | null;
 	status: string;
 	resolvedCheckResultJson: string | null;
@@ -53,6 +49,47 @@ export interface RuntimeSnapshot {
 	characters: RuntimeSnapshotCharacter[];
 	checkRequests: RuntimeSnapshotCheckRequest[];
 	handoutGrants: RuntimeSnapshotHandoutGrant[];
+}
+
+/**
+ * 迁移 0013 之前写入的检查点把难度、奖惩骰与理智损失表达式放在检定请求的顶层列；
+ * 现统一收进 options。回溯恢复时把旧形态折叠进 optionsJson（已有 optionsJson 的请求保持不变）。
+ */
+function upgradeLegacyCheckRequest(
+	raw: RuntimeSnapshotCheckRequest & Record<string, unknown>,
+): RuntimeSnapshotCheckRequest {
+	const {
+		difficulty,
+		bonusDice,
+		penaltyDice,
+		sanLossExpression,
+		...request
+	} = raw;
+	if (request.optionsJson != null || typeof difficulty !== "string") {
+		return request;
+	}
+	return {
+		...request,
+		optionsJson: JSON.stringify({
+			difficulty,
+			bonusDice: typeof bonusDice === "number" ? bonusDice : 0,
+			penaltyDice: typeof penaltyDice === "number" ? penaltyDice : 0,
+			...(typeof sanLossExpression === "string" ? { sanLossExpression } : {}),
+		}),
+	};
+}
+
+/** 解析检查点 JSON，兼容旧版检定请求形态 */
+export function parseRuntimeSnapshot(json: string): RuntimeSnapshot {
+	const snapshot = JSON.parse(json) as RuntimeSnapshot;
+	return {
+		...snapshot,
+		checkRequests: (snapshot.checkRequests ?? []).map((request) =>
+			upgradeLegacyCheckRequest(
+				request as RuntimeSnapshotCheckRequest & Record<string, unknown>,
+			),
+		),
+	};
 }
 
 export function initialRuntimeSnapshot(input: {
@@ -156,11 +193,7 @@ export async function captureRuntimeSnapshot(
 			id: row.id,
 			characterId: row.characterId,
 			skillKey: row.skillKey,
-			difficulty: row.difficulty,
-			bonusDice: row.bonusDice,
-			penaltyDice: row.penaltyDice,
 			hidden: row.hidden,
-			sanLossExpression: row.sanLossExpression ?? null,
 			optionsJson: row.optionsJson,
 			status: row.status,
 			resolvedCheckResultJson: row.resolvedCheckResultJson ?? null,

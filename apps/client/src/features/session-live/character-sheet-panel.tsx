@@ -71,9 +71,6 @@ export function CharacterSheetPanel({
 		const sent = sendSessionCommand("check:perform", {
 			characterId: target.characterId,
 			skillKey,
-			difficulty: "regular",
-			bonusDice: 0,
-			penaltyDice: 0,
 			...(options ? { options } : {}),
 		});
 		if (!sent) {

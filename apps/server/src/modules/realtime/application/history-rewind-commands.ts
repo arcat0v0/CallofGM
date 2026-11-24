@@ -45,7 +45,7 @@ import type {
 	CommandHandlerResult,
 	ProducedEvent,
 } from "./command-handler";
-import type { RuntimeSnapshot } from "./runtime-snapshot";
+import { parseRuntimeSnapshot, type RuntimeSnapshot } from "./runtime-snapshot";
 import { SessionHistoryPager } from "./session-history";
 
 const PENDING_REJECTION_REASON = "因回溯未呈现";
@@ -131,7 +131,7 @@ async function findCheckpointBefore(
 	}
 	return {
 		eventId: row.eventId,
-		snapshot: JSON.parse(row.stateJson) as RuntimeSnapshot,
+		snapshot: parseRuntimeSnapshot(row.stateJson),
 	};
 }
 
