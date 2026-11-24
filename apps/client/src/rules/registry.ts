@@ -7,18 +7,14 @@ const registry = new Map<string, RuleComponent>([
 	[dnd5rComponent.metadata.id, dnd5rComponent],
 ]);
 
-export const FALLBACK_RULE_ID = coc7eComponent.metadata.id;
-
+/**
+ * 按 ruleId 取客户端规则实现。未知或缺失的规则返回 null，由调用方显示「不支持的规则」占位，
+ * 不再静默回退到任何具体规则。
+ */
 export function getRuleComponent(
 	ruleId: string | null | undefined,
-): RuleComponent {
-	if (ruleId) {
-		const found = registry.get(ruleId);
-		if (found) {
-			return found;
-		}
-	}
-	return coc7eComponent;
+): RuleComponent | null {
+	return ruleId ? (registry.get(ruleId) ?? null) : null;
 }
 
 export function registerRuleComponent(component: RuleComponent): void {

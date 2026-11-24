@@ -39,6 +39,7 @@ export function hydrateSnapshot(
 		[
 			...mapHistoryItems(payload.recentHistory, payload.characters, {
 				isGm: payload.viewer.isGm,
+				ruleId: payload.session.ruleId,
 			}),
 			...ownPending,
 			...ownRejected,

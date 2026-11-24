@@ -1,5 +1,6 @@
 import type { CharacterSheetContextResponse } from "@cogm/shared";
 import type { ReactNode } from "react";
+import { UnsupportedRule } from "@/components/shared/unsupported-rule";
 import { getRuleComponent } from "@/rules/registry";
 
 export function SheetFullEditor({
@@ -45,7 +46,8 @@ export function SheetFullEditor({
 	submitPending?: boolean;
 	identityHeaderSlot?: ReactNode;
 }) {
-	const CreationEditor = getRuleComponent(ruleId).creationEditor;
+	const CreationEditor = getRuleComponent(ruleId)?.creationEditor;
+	if (!CreationEditor) return <UnsupportedRule ruleId={ruleId} />;
 	return (
 		<CreationEditor
 			sheet={sheet}

@@ -67,7 +67,7 @@ export function InviteLinksDialog({
 	ruleId?: string | null | undefined;
 }) {
 	const creationCapability = ruleId
-		? getRuleComponent(ruleId).capabilities?.characterCreation
+		? getRuleComponent(ruleId)?.capabilities?.characterCreation
 		: undefined;
 	const CreationOptionsEditor = creationCapability?.optionsEditor;
 	const [creationOptions, setCreationOptions] = useState<unknown | null>(null);

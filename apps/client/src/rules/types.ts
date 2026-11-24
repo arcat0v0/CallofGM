@@ -207,9 +207,21 @@ export type RuleComponent = {
 	) => RuleEventView | null;
 	capabilities?: {
 		luck?: {
+			/** 幸运在界面上的名称（由规则的 i18n 提供） */
+			label: () => string;
 			readCurrent: (state: unknown) => number | null;
 			spendOptions: (check: unknown, current: number) => LuckSpendOption[];
 			recover: (characterId: string) => boolean;
+		};
+		/** 理智：通用面板只经此能力渲染理智相关信息 */
+		sanity?: {
+			label: () => string;
+			readCurrent: (state: unknown) => number | null;
+		};
+		/** 技能成长：团后成长确认等 UI 只在规则声明此能力时出现 */
+		growth?: {
+			/** 当前团内状态里待确认的成长标记；hidden 为暗骰标记，仅 GM 可见 */
+			marks: (state: unknown) => { visible: string[]; hidden: string[] };
 		};
 		excelImport?: {
 			previewAttributes: (

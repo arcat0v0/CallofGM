@@ -14,6 +14,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
+import { UnsupportedRule } from "@/components/shared/unsupported-rule";
 import { t } from "@/i18n";
 import { sendSessionCommand } from "@/lib/session-socket";
 import { getRuleComponent } from "@/rules/registry";
@@ -54,7 +55,7 @@ export function CharacterSheetPanel({
 		options.find((character) => character.characterId === selectedId) ??
 		options[0];
 	const rule = getRuleComponent(target?.ruleId);
-	const SessionSheet = rule.sessionSheet;
+	const SessionSheet = rule?.sessionSheet;
 	const ruleState = usePlayStore((state) => state.ruleState);
 	const canPerform =
 		isGm ||
@@ -63,7 +64,7 @@ export function CharacterSheetPanel({
 	function perform(
 		skillKey: string,
 		options?: unknown,
-		label = rule.skillLabel(skillKey),
+		label = rule?.skillLabel(skillKey) ?? skillKey,
 	) {
 		if (!target?.characterId) {
 			return;
@@ -111,7 +112,9 @@ export function CharacterSheetPanel({
 						</SelectContent>
 					</Select>
 				) : null}
-				{target ? (
+				{target && !SessionSheet ? (
+					<UnsupportedRule ruleId={target.ruleId} />
+				) : target && SessionSheet ? (
 					<SessionSheet
 						key={target.ruleId}
 						target={target}

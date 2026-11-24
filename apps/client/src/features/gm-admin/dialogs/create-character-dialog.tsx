@@ -56,6 +56,11 @@ export function CreateCharacterDialog({
 			toast.error(t("gm.createCharacter.nameRequired"));
 			return;
 		}
+		const rule = getRuleComponent(ruleId);
+		if (!rule) {
+			toast.error(t("rules.unsupportedWithId", { ruleId }));
+			return;
+		}
 		setPending(true);
 		try {
 			const created = await api<CharacterDto>("/gm/characters", {
@@ -64,7 +69,7 @@ export function CreateCharacterDialog({
 					name: trimmed,
 					kind,
 					ruleId,
-					sheetData: getRuleComponent(ruleId).createEmptySheet(),
+					sheetData: rule.createEmptySheet(),
 				}),
 			});
 			onOpenChange(false);

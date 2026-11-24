@@ -8,6 +8,7 @@ import {
 	within,
 } from "@testing-library/react";
 import { CharacterSyncDialog } from "../src/features/gm-console/character-sync-dialog";
+import { usePlayStore } from "../src/stores/play-store";
 
 const preview: CharacterSyncDiffDto = {
 	characterId: "character-1",
@@ -32,6 +33,7 @@ describe("character sync dialog", () => {
 	beforeEach(() => {
 		cleanup();
 		document.body.innerHTML = "";
+		usePlayStore.setState({ ruleId: "coc7e" });
 		if (!Element.prototype.hasPointerCapture) {
 			Element.prototype.hasPointerCapture = () => false;
 		}

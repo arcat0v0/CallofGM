@@ -167,7 +167,7 @@ function ReviewCreationSummary({ review }: { review: CharacterReviewDto }) {
 	if (!review.creationRoll || !review.ruleId) {
 		return null;
 	}
-	const Summary = getRuleComponent(review.ruleId).capabilities
+	const Summary = getRuleComponent(review.ruleId)?.capabilities
 		?.characterCreation?.reviewSummary;
 	if (!Summary) {
 		return null;

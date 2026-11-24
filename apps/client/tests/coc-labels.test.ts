@@ -101,6 +101,7 @@ describe("check result display", () => {
 		const message = mapActivityEvent(
 			"check:resolved",
 			{
+				ruleId: "coc7e",
 				characterId: "c1",
 				characterName: "陈默",
 				skillKey: "str",
@@ -124,6 +125,7 @@ describe("check result display", () => {
 		const message = mapActivityEvent(
 			"check:resolved",
 			{
+				ruleId: "coc7e",
 				characterId: "c1",
 				characterName: "陈默",
 				skillKey: "san",

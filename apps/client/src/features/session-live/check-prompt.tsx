@@ -26,7 +26,7 @@ export function CheckPrompt({
 	onDismiss: () => void;
 }) {
 	const rule = getRuleComponent(ruleId);
-	const summary = rule.formatCheckRequest(request);
+	const summary = rule?.formatCheckRequest(request) ?? request.skillKey;
 	const [rolling, setRolling] = useState(false);
 	const dialog = useBlockingDialog("check", true, () => onDismiss());
 

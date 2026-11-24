@@ -11,18 +11,22 @@ export interface SkillGrowthCapability<TSheet> {
 	};
 }
 
+/** 规则具备技能成长能力时返回该能力，否则 null（成长相关路由与生命周期据此门控） */
+export function findSkillGrowthCapability<TSheet, TState>(
+	rule: RuleSystem<TSheet, TState>,
+): SkillGrowthCapability<TSheet> | null {
+	return "applySkillGrowthBatch" in rule &&
+		typeof rule.applySkillGrowthBatch === "function"
+		? (rule as SkillGrowthCapability<TSheet>)
+		: null;
+}
+
 export function requireSkillGrowthCapability<TSheet, TState>(
 	rule: RuleSystem<TSheet, TState>,
 ): SkillGrowthCapability<TSheet> {
-	if (
-		!(
-			"applySkillGrowthBatch" in rule &&
-			typeof rule.applySkillGrowthBatch === "function"
-		)
-	) {
-		unsupportedRuleAction();
-	}
-	return rule as SkillGrowthCapability<TSheet>;
+	const capability = findSkillGrowthCapability(rule);
+	if (!capability) unsupportedRuleAction();
+	return capability;
 }
 
 /**

@@ -100,7 +100,7 @@ export function CocCheckCard({
 			>
 				<div className="flex items-center justify-between gap-2 border-b border-paper-line pb-1.5 font-mono text-label-small text-paper-ink-2">
 					<span>
-						{check.san ? t("chat.sanityCheck") : t("chat.checkRecord")}
+						{check.san ? t("coc7e.chat.sanityCheck") : t("chat.checkRecord")}
 					</span>
 					{eventId !== undefined ? (
 						<span>NO. {String(eventId).padStart(3, "0")}</span>
@@ -118,7 +118,7 @@ export function CocCheckCard({
 					</div>
 					{check.luckSpent !== undefined ? (
 						<span className="-rotate-3 border border-ink-red px-2 py-0.5 font-mono text-label-small text-ink-red">
-							{t("chat.luckStamp", { n: check.luckSpent })}
+							{t("coc7e.chat.luckStamp", { n: check.luckSpent })}
 						</span>
 					) : null}
 					<img
@@ -190,7 +190,7 @@ export function CocCheckCard({
 				</div>
 				{check.san ? (
 					<div className="flex flex-wrap items-center gap-2 border-t border-paper-line pt-2 font-mono text-body-small">
-						<span>{t("chat.sanityValue")}</span>
+						<span>{t("coc7e.chat.sanityValue")}</span>
 						<span className="font-serif text-title-medium-emph">
 							{check.san.before} → {check.san.after}
 						</span>
@@ -202,15 +202,15 @@ export function CocCheckCard({
 									: "bg-paper-ink/8 text-paper-ink-2",
 							)}
 						>
-							{t("chat.sanLoss", { n: check.san.loss })}
+							{t("coc7e.chat.sanLoss", { n: check.san.loss })}
 						</span>
 					</div>
 				) : null}
 				{options.length > 0 ? (
 					<div className="flex flex-col gap-2 border-t border-paper-line pt-2">
 						<div className="flex flex-wrap items-baseline justify-between gap-1 font-mono text-label-small text-paper-ink-2">
-							<span>{t("chat.spendLuck")}</span>
-							<span>{t("chat.currentLuck", { luck })}</span>
+							<span>{t("coc7e.chat.spendLuck")}</span>
+							<span>{t("coc7e.chat.currentLuck", { luck })}</span>
 						</div>
 						<div className="flex flex-wrap gap-1.5">
 							{options.map((option) => (
@@ -227,7 +227,7 @@ export function CocCheckCard({
 										−{option.points} · {option.label}
 									</span>
 									<span className="font-mono text-label-small opacity-70">
-										{t("chat.luckAfter", { luck: luck - option.points })}
+										{t("coc7e.chat.luckAfter", { luck: luck - option.points })}
 									</span>
 								</Button>
 							))}

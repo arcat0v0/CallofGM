@@ -91,7 +91,7 @@ const reduceRollActivity: EventReducer = (
 		eventId ?? Date.now(),
 		occurredAt,
 		state.characters,
-		{ isGm: state.viewer.isGm },
+		{ isGm: state.viewer.isGm, ruleId: state.ruleId },
 	);
 	const patch: Partial<PlayState> = {
 		messages: appendMessage(state.messages, next),

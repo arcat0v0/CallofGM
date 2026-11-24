@@ -211,12 +211,12 @@ export function CocStateEditor({ character, onClose }: RuleStateEditorProps) {
 					<div className="bg-md-surface-container-high border-field-border flex flex-col gap-2 rounded-lg border p-3 inset-shadow-2xs inset-shadow-field-highlight">
 						<div className="flex flex-wrap items-center gap-2">
 							<span className="text-md-on-surface-variant text-label-medium-emph">
-								{t("sheet.luck")}
+								{t("coc7e.sheet.luck")}
 							</span>
 							<Input
 								value={values.luck ?? ""}
 								inputMode="numeric"
-								aria-label={t("gm.workbench.currentLuck")}
+								aria-label={t("coc7e.workbench.currentLuck")}
 								className="h-8 w-20 rounded-none border-0 bg-transparent px-1 py-0 text-label-large hover:bg-transparent focus-visible:ring-0"
 								onChange={(event) =>
 									setValues((current) => ({
@@ -234,7 +234,7 @@ export function CocStateEditor({ character, onClose }: RuleStateEditorProps) {
 									className="h-9"
 									onClick={applyLuckDelta}
 								>
-									± {delta} {t("sheet.luck")}
+									± {delta} {t("coc7e.sheet.luck")}
 								</Button>
 								<Button
 									type="button"
@@ -244,12 +244,12 @@ export function CocStateEditor({ character, onClose }: RuleStateEditorProps) {
 									onClick={recoverLuck}
 								>
 									<Sparkles className="size-4" />
-									{t("gm.workbench.recoverLuck")}
+									{t("coc7e.workbench.recoverLuck")}
 								</Button>
 							</div>
 						</div>
 						<span className="text-md-on-surface-variant text-label-small">
-							{t("gm.workbench.recoverLuckHint")}
+							{t("coc7e.workbench.recoverLuckHint")}
 						</span>
 					</div>
 
@@ -359,11 +359,11 @@ export function CocStateEditor({ character, onClose }: RuleStateEditorProps) {
 					(state.growthMarks.length > 0 ||
 						state.hiddenGrowthMarks.length > 0) ? (
 						<p className="text-md-on-surface-variant text-label-small">
-							{t("gm.console.growth", {
+							{t("coc7e.gm.growth", {
 								marks: [
 									...state.growthMarks,
 									...state.hiddenGrowthMarks.map((mark) =>
-										t("gm.console.hiddenGrowth", { mark }),
+										t("coc7e.gm.hiddenGrowth", { mark }),
 									),
 								].join(t("common.listSeparator")),
 							})}

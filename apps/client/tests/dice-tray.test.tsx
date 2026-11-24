@@ -46,6 +46,7 @@ describe("DiceTray local failure toasts", () => {
 			toast.dismiss(item.id);
 		}
 		usePlayStore.getState().reset();
+		usePlayStore.setState({ ruleId: "coc7e" });
 	});
 
 	test("repeated local failures and distinct command rejections coalesce into one closable bottom-left toast", async () => {

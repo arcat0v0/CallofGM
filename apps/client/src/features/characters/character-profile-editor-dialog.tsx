@@ -1,6 +1,7 @@
 import type { CharacterDetailDto, CharacterDto } from "@cogm/shared";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { UnsupportedRuleDialog } from "@/components/shared/unsupported-rule";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -23,20 +24,40 @@ import { t } from "@/i18n";
 import { api } from "@/lib/api";
 import { errorText } from "@/lib/errors";
 import { getRuleComponent } from "@/rules/registry";
+import type { RuleComponent } from "@/rules/types";
 
-export function CharacterProfileEditorDialog({
-	scope,
-	character,
-	open,
-	onClose,
-	onSaved,
-}: {
+type CharacterProfileEditorDialogProps = {
 	scope: "gm" | "pl";
 	character: CharacterDetailDto;
 	open: boolean;
 	onClose: () => void;
 	onSaved: (character: CharacterDetailDto) => void;
-}) {
+};
+
+export function CharacterProfileEditorDialog(
+	props: CharacterProfileEditorDialogProps,
+) {
+	const rule = getRuleComponent(props.character.ruleId);
+	if (!rule) {
+		return (
+			<UnsupportedRuleDialog
+				open={props.open}
+				onClose={props.onClose}
+				ruleId={props.character.ruleId}
+			/>
+		);
+	}
+	return <CharacterProfileEditorDialogContent {...props} rule={rule} />;
+}
+
+function CharacterProfileEditorDialogContent({
+	scope,
+	character,
+	open,
+	onClose,
+	onSaved,
+	rule,
+}: CharacterProfileEditorDialogProps & { rule: RuleComponent }) {
 	const basePath: PortraitBasePath =
 		scope === "gm" ? "/gm/characters" : "/pl/characters";
 	const [name, setName] = useState(character.name);
@@ -46,7 +67,6 @@ export function CharacterProfileEditorDialog({
 	const [showValidation, setShowValidation] = useState(false);
 	const [sheetValid, setSheetValid] = useState(true);
 	const characterRef = useRef(character);
-	const rule = getRuleComponent(character.ruleId);
 	const canEditCharacter = scope === "pl" || character.ownerKind === "gm";
 	const initialSheet = rule.parseSheetJson(character.sheetJson);
 	const [fullSheet, setFullSheet] = useState<unknown>(

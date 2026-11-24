@@ -177,11 +177,11 @@ function CheckVerdict({
 	const rule = getRuleComponent(
 		message.ruleId ?? target?.ruleId ?? sessionRuleId,
 	);
-	const CheckCard = rule.renderCheckCardExtra;
+	const CheckCard = rule?.renderCheckCardExtra;
 	let luckCharacter: SnapshotCharacter | undefined;
 	if (
 		allowLuckSpend &&
-		rule.capabilities?.luck &&
+		rule?.capabilities?.luck &&
 		check.characterId &&
 		target?.claim?.role === "pc" &&
 		target.claim.holderKind === viewer.holderKind &&

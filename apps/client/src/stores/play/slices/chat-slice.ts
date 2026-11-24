@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import type { ChatMessage } from "@/features/chat/types";
 import { t } from "@/i18n";
 import {
+	type ChatMapViewer,
 	mapActivityEvent,
 	mapChatMessage,
 	mapHistoryItem,
@@ -89,7 +90,7 @@ export function mergeMessages(
 export function mapHistoryItems(
 	items: HistoryPage["items"],
 	characters: SnapshotCharacter[],
-	viewer: { isGm?: boolean } = {},
+	viewer: ChatMapViewer = {},
 ): ChatMessage[] {
 	return items
 		.map((item) => mapHistoryItem(item, characters, viewer))
@@ -111,7 +112,7 @@ export function withActivityMessage(
 		eventId ?? Date.now(),
 		occurredAt,
 		characters,
-		{ isGm: state.viewer.isGm },
+		{ isGm: state.viewer.isGm, ruleId: state.ruleId },
 	);
 	return message
 		? { ...patch, messages: appendMessage(state.messages, message) }

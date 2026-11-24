@@ -24,7 +24,7 @@ import { t } from "@/i18n";
 import { api } from "@/lib/api";
 import { errorText } from "@/lib/errors";
 import { cn } from "@/lib/utils";
-import { FALLBACK_RULE_ID, getRuleComponent } from "@/rules/registry";
+import { getRuleComponent, listRuleComponents } from "@/rules/registry";
 
 function ImportCharacterSheetDialog({
 	open,
@@ -32,7 +32,7 @@ function ImportCharacterSheetDialog({
 	onImported,
 	updateCharacterId,
 	expectedVersion,
-	ruleId = FALLBACK_RULE_ID,
+	ruleId: requestedRuleId,
 	scope = "gm",
 }: {
 	open: boolean;
@@ -43,6 +43,12 @@ function ImportCharacterSheetDialog({
 	ruleId?: string;
 	scope?: "gm" | "pl";
 }) {
+	// 未指定规则时（如 GM 首页入口）取第一个声明 Excel 导入能力的规则
+	const ruleId =
+		requestedRuleId ??
+		listRuleComponents().find((component) => component.capabilities?.excelImport)
+			?.metadata.id ??
+		"";
 	const [file, setFile] = useState<File | null>(null);
 	const [preview, setPreview] = useState<CharacterImportPreviewResponse | null>(
 		null,
@@ -168,13 +174,13 @@ function ImportCharacterSheetDialog({
 	}
 
 	const rule = getRuleComponent(ruleId);
-	const sheet = preview ? rule.parseSheet(preview.preview.sheetData) : null;
-	const excelImport = rule.capabilities?.excelImport;
+	const sheet = preview && rule ? rule.parseSheet(preview.preview.sheetData) : null;
+	const excelImport = rule?.capabilities?.excelImport;
 	const attributes = sheet ? (excelImport?.previewAttributes(sheet) ?? []) : [];
-	const skills = (sheet ? rule.skillEntries(sheet) : []).slice(0, 6);
+	const skills = (sheet && rule ? rule.skillEntries(sheet) : []).slice(0, 6);
 	const hasErrors = (preview?.preview.errors.length ?? 0) > 0;
 
-	if (!excelImport) {
+	if (!rule || !excelImport) {
 		return null;
 	}
 	return (

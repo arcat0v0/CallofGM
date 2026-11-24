@@ -120,6 +120,19 @@ export const coc7eComponent: RuleComponent = {
 	backgroundSource: "sheet",
 	capabilities: {
 		luck,
+		sanity: {
+			label: () => "SAN",
+			readCurrent: (state) => parseCocState(state)?.san ?? null,
+		},
+		growth: {
+			marks: (state) => {
+				const parsed = parseCocState(state);
+				return {
+					visible: parsed?.growthMarks ?? [],
+					hidden: parsed?.hiddenGrowthMarks ?? [],
+				};
+			},
+		},
 		characterCreation: {
 			optionsEditor: Coc7eCreationOptionsEditor,
 			describeOptions: describeCoc7eCreationOptions,
@@ -197,12 +210,12 @@ export const coc7eComponent: RuleComponent = {
 	stateFieldLabel: (key) =>
 		({
 			hp: "HP",
-			maxHp: t("sheet.maxHp"),
+			maxHp: t("coc7e.sheet.maxHp"),
 			mp: "MP",
 			maxMp: t("gm.console.maxMp"),
 			san: "SAN",
-			maxSan: t("sheet.maxSan"),
-			luck: t("sheet.luck"),
+			maxSan: t("coc7e.sheet.maxSan"),
+			luck: t("coc7e.sheet.luck"),
 		})[key] ?? key,
 	publicStateOptions: () => [
 		{ value: "hp", label: "HP" },

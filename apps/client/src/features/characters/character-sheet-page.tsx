@@ -8,6 +8,7 @@ import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { SheetSection, TextField } from "@/components/shared/creation-form";
 import { EmptyState, ListSkeleton } from "@/components/shared/empty-state";
+import { UnsupportedRule } from "@/components/shared/unsupported-rule";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -19,6 +20,7 @@ import { t, useI18nVersion } from "@/i18n";
 import { api, mediaUrl } from "@/lib/api";
 import { errorText } from "@/lib/errors";
 import { getRuleComponent } from "@/rules/registry";
+import type { RuleComponent } from "@/rules/types";
 
 export function CharacterSheetPage({
 	scope,
@@ -98,22 +100,39 @@ export function CharacterSheetPage({
 	);
 }
 
-function CharacterSheetView({
-	scope,
-	basePath,
-	character,
-	backLabel,
-	onCharacterChange,
-	onBack,
-}: {
+type CharacterSheetViewProps = {
 	scope: "pl" | "gm";
 	basePath: PortraitBasePath;
 	character: CharacterDetailDto;
 	backLabel?: string;
 	onCharacterChange: (character: CharacterDetailDto) => void;
 	onBack: () => void;
-}) {
-	const rule = getRuleComponent(character.ruleId);
+};
+
+function CharacterSheetView(props: CharacterSheetViewProps) {
+	const rule = getRuleComponent(props.character.ruleId);
+	if (!rule) {
+		return (
+			<main className="mx-auto flex w-full max-w-xl flex-col gap-4 px-4 py-8">
+				<UnsupportedRule ruleId={props.character.ruleId} />
+				<Button type="button" variant="outline" onClick={props.onBack}>
+					{props.backLabel ?? t("characterCreation.back")}
+				</Button>
+			</main>
+		);
+	}
+	return <CharacterSheetViewContent {...props} rule={rule} />;
+}
+
+function CharacterSheetViewContent({
+	scope,
+	basePath,
+	character,
+	backLabel,
+	onCharacterChange,
+	onBack,
+	rule,
+}: CharacterSheetViewProps & { rule: RuleComponent }) {
 	const canEditCharacter = scope === "pl" || character.ownerKind === "gm";
 	const [name, setName] = useState(character.name);
 	const [background, setBackground] = useState(character.background);

@@ -1,4 +1,5 @@
 import { coc7e } from "@cogm/shared";
+import { t } from "@/i18n";
 import { sendSessionCommand } from "@/lib/session-socket";
 import { parseCocState } from "./sheet-data";
 
@@ -40,6 +41,7 @@ export function luckSpendOptions(check: unknown, luckCurrent: number) {
 }
 
 export const luck = {
+	label: () => t("coc7e.sheet.luck"),
 	readCurrent: (state: unknown) => parseCocState(state)?.luck ?? null,
 	spendOptions: luckSpendOptions,
 	recover: (characterId: string) =>

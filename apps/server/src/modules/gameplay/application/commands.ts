@@ -411,6 +411,7 @@ export class PerformCheckHandler implements CommandHandler {
 				{
 					type: "check:resolved",
 					payload: {
+						ruleId: rule.id,
 						requestId: null,
 						characterId: input.characterId,
 						characterName: sessionCharacter.name,
@@ -586,6 +587,7 @@ export class RespondCheckRequestHandler implements CommandHandler {
 				{
 					type: "check:resolved",
 					payload: {
+						ruleId: rule.id,
 						requestId: request.id,
 						characterId: request.characterId,
 						characterName: sessionCharacter.name,
@@ -732,6 +734,7 @@ class RuleActionHandler implements CommandHandler {
 		}
 		if (emitted.amendsEventId !== undefined) {
 			const amended: CheckAmendedEvent = {
+				ruleId: rule.id,
 				amendsEventId: emitted.amendsEventId,
 				characterId: emitted.characterId,
 				characterName: character?.name ?? null,
@@ -746,6 +749,7 @@ class RuleActionHandler implements CommandHandler {
 				{
 					type: "check:resolved",
 					payload: {
+						ruleId: rule.id,
 						requestId: null,
 						characterId: emitted.characterId,
 						characterName: character?.name ?? null,

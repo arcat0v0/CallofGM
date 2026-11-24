@@ -40,7 +40,7 @@ export function formatCheckEvent({
 }: RuleCheckEvent): RuleCheckEventView {
 	const skill =
 		skillKey === "luck"
-			? t("chat.luckCheck")
+			? t("coc7e.chat.luckCheck")
 			: skillKey
 				? coc7e.coc7eSkillLabel(skillKey)
 				: t("chat.role.check");
@@ -67,8 +67,8 @@ export function formatCheckEvent({
 				? t("message.outcome.success")
 				: t("message.outcome.failure");
 		return {
-			roleLabel: t("chat.role.san"),
-			summaryText: t("message.sanCheck", {
+			roleLabel: t("coc7e.chat.roleSan"),
+			summaryText: t("coc7e.message.sanCheck", {
 				roll: String(rollValue),
 				outcome: ok,
 				loss: String(lossValue),
@@ -119,7 +119,7 @@ export function formatCheckEvent({
 			baseTarget: targetValue,
 			skillNote:
 				skillKey === "luck"
-					? t("chat.luckCheckValue", {
+					? t("coc7e.chat.luckCheckValue", {
 							roll: String(roll ?? 0),
 							target: String(targetValue),
 						})
@@ -185,13 +185,13 @@ export function formatRecovery(payload: Record<string, unknown>): string {
 		typeof payload.luckAfter === "number" ? payload.luckAfter : before;
 	const gain = typeof payload.gain === "number" ? payload.gain : 0;
 	return gain > 0
-		? t("message.luckRecovered", {
+		? t("coc7e.message.luckRecovered", {
 				roll: String(roll),
 				before: String(before),
 				gain: String(gain),
 				after: String(after),
 			})
-		: t("message.luckRecoveryNoGain", {
+		: t("coc7e.message.luckRecoveryNoGain", {
 				roll: String(roll),
 				before: String(before),
 			});

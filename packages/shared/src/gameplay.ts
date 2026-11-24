@@ -110,6 +110,8 @@ export type CheckRequestedEvent = z.infer<typeof CheckRequestedEvent>;
 
 /** Event payload: check:resolved。result 为规则专属 JSON（CoC 7e: SkillCheckResult / SanCheckResult） */
 export const CheckResolvedEvent = z.object({
+	/** 判定所属规则（团的 ruleId）；旧事件无此字段，客户端回退到角色/团规则 */
+	ruleId: z.string().optional(),
 	requestId: z.string().nullable(),
 	characterId: z.string(),
 	characterName: z.string().nullable(),
@@ -121,6 +123,7 @@ export type CheckResolvedEvent = z.infer<typeof CheckResolvedEvent>;
 
 /** Event payload: check:amended。对同一条检定事件的修正结果，客户端按 amendsEventId 原地替换。 */
 export const CheckAmendedEvent = z.object({
+	ruleId: z.string().optional(),
 	amendsEventId: z.number().int().min(1),
 	characterId: z.string(),
 	characterName: z.string().nullable(),

@@ -125,6 +125,7 @@ describe("check result clarity", () => {
 		return mapActivityEvent(
 			"check:resolved",
 			{
+				ruleId: "coc7e",
 				characterId: "c1",
 				characterName: "陈默",
 				skillKey: "侦查",
@@ -177,6 +178,7 @@ describe("luck check and amendment mapping", () => {
 		const event = mapActivityEvent(
 			"check:resolved",
 			{
+				ruleId: "coc7e",
 				characterId: "c1",
 				characterName: "陈默",
 				skillKey: "luck",
@@ -201,6 +203,7 @@ describe("luck check and amendment mapping", () => {
 		const event = mapActivityEvent(
 			"check:amended",
 			{
+				ruleId: "coc7e",
 				amendsEventId: 9,
 				characterId: "c1",
 				characterName: "陈默",
@@ -250,6 +253,7 @@ describe("luck check and amendment mapping", () => {
 			},
 			15,
 			1_700_000_000_015,
+			[character()],
 		);
 		expect(event?.body).toBe(
 			"幸运恢复 78/42 超过当前幸运，回复 7 点（42→49）",
@@ -528,6 +532,7 @@ describe("history activity mapping", () => {
 		const check = mapActivityEvent(
 			"check:resolved",
 			{
+				ruleId: "coc7e",
 				characterId: "c1",
 				characterName: "陈默",
 				skillKey: "侦查",
@@ -556,5 +561,76 @@ describe("history activity mapping", () => {
 			payload: { characterId: "c1", expressionKey: "worried" },
 		};
 		expect(mapHistoryItem(item, [character()])?.speakerName).toBe("陈默");
+	});
+});
+
+describe("activity mapping without a client rule component", () => {
+	test("check events for an unsupported rule are skipped instead of falling back", () => {
+		expect(
+			mapActivityEvent(
+				"check:resolved",
+				{
+					ruleId: "unknown-rule",
+					characterId: "c1",
+					characterName: "陈默",
+					skillKey: "x",
+					hidden: false,
+					result: { roll: 10, targetValue: 50 },
+				},
+				3,
+				1_700_000_000_003,
+				[],
+				{ ruleId: "unknown-rule" },
+			),
+		).toBeNull();
+	});
+
+	test("check events fall back to the session rule when nothing else identifies it", () => {
+		const message = mapActivityEvent(
+			"check:resolved",
+			{
+				ruleId: "coc7e",
+				characterId: "ghost",
+				characterName: "陈默",
+				skillKey: "侦查",
+				hidden: false,
+				result: { roll: 18, targetValue: 60, difficulty: "regular" },
+			},
+			4,
+			1_700_000_000_004,
+			[],
+			{ ruleId: "coc7e" },
+		);
+		expect(message?.check?.roll).toBe(18);
+	});
+
+	test("the check event's own ruleId wins over character and session rules", () => {
+		const message = mapActivityEvent(
+			"check:resolved",
+			{
+				ruleId: "dnd5r",
+				characterId: "c1",
+				characterName: "陈默",
+				skillKey: "ability:str",
+				hidden: false,
+				result: {
+					ruleId: "dnd5r",
+					kind: "ability",
+					mode: "normal",
+					rolls: [14],
+					roll: 14,
+					modifier: 2,
+					total: 16,
+					dc: null,
+					outcome: "rolled",
+					success: null,
+				},
+			},
+			5,
+			1_700_000_000_005,
+			[character()],
+			{ ruleId: "coc7e" },
+		);
+		expect(message?.ruleId).toBe("dnd5r");
 	});
 });
