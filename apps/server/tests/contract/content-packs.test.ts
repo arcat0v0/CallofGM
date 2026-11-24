@@ -1,0 +1,417 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { rm } from "node:fs/promises";
+import { zipSync } from "fflate";
+import { setupTestApp, type TestContext } from "../helpers/setup";
+
+const PNG = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3]);
+const encode = (text: string) => new TextEncoder().encode(text);
+const lines = (rows: unknown[]) => rows.map((row) => JSON.stringify(row)).join("\n");
+
+function manifest(overrides: Record<string, unknown> = {}) {
+	return {
+		formatVersion: 1,
+		id: "coc-handbook",
+		ruleId: "coc7e",
+		name: "守秘人手册摘录",
+		version: "1.0.0",
+		kind: "content",
+		language: "en",
+		license: {
+			name: "CC-BY-4.0",
+			attribution: "Based on the Handbook by Example Authors",
+			url: "https://example.com/license",
+		},
+		source: { name: "Example repo", revision: "abc123" },
+		entryTypes: ["reference"],
+		...overrides,
+	};
+}
+
+function basePack(version = "1.0.0") {
+	return zipSync({
+		"manifest.json": encode(JSON.stringify(manifest({ version }))),
+		"entries/reference.jsonl": encode(
+			lines([
+				{
+					id: "sanity",
+					type: "reference",
+					name: "Sanity",
+					tags: ["rule"],
+					img: "assets/sanity.png",
+					data: { summary: "Sanity points measure mental stability.", fields: { max: 99 } },
+				},
+				{
+					id: "luck",
+					type: "reference",
+					name: "Luck",
+					data: { summary: "Luck can be spent." },
+				},
+			]),
+		),
+		"assets/sanity.png": PNG,
+	});
+}
+
+function overlayPack(overrides: Record<string, unknown> = {}) {
+	return zipSync({
+		"manifest.json": encode(
+			JSON.stringify(
+				manifest({
+					id: "coc-handbook-zh",
+					name: "守秘人手册 中文",
+					kind: "language-overlay",
+					overlayOf: "coc-handbook",
+					language: "zh-CN",
+					license: { name: "社区翻译", attribution: "译者：示例" },
+					...overrides,
+				}),
+			),
+		),
+		"entries/reference.jsonl": encode(
+			lines([
+				{
+					id: "sanity",
+					type: "reference",
+					name: "理智",
+					data: { summary: "理智值衡量调查员的精神状态。" },
+				},
+				{ id: "missing", type: "reference", name: "不存在" },
+			]),
+		),
+	});
+}
+
+describe("content pack API", () => {
+	let ctx: TestContext;
+	const asAdmin = () => ({ Authorization: `Bearer ${ctx.adminToken}` });
+	const asGm = () => ({ Authorization: `Bearer ${ctx.gmToken}` });
+	const asPlayer = () => ({ Authorization: `Bearer ${ctx.plTokens.get("pl1")}` });
+
+	const request = (path: string, init: RequestInit = {}) =>
+		ctx.app.handle(new Request(`http://localhost${path}`, init));
+
+	async function upload(archive: Uint8Array, name = "pack.cogmpack") {
+		const form = new FormData();
+		form.set("file", new File([archive], name));
+		return request("/api/v1/admin/content-packs", {
+			method: "POST",
+			headers: asAdmin(),
+			body: form,
+		});
+	}
+
+	beforeAll(async () => {
+		ctx = await setupTestApp({ plAccounts: ["pl1"] });
+	});
+
+	afterAll(async () => {
+		await rm(ctx.contentPacksDir, { recursive: true, force: true });
+	});
+
+	test("administration is admin-only", async () => {
+		expect((await request("/api/v1/admin/content-packs")).status).toBe(403);
+		expect(
+			(await request("/api/v1/admin/content-packs", { headers: asGm() })).status,
+		).toBe(403);
+		const form = new FormData();
+		form.set("file", new File([basePack()], "pack.cogmpack"));
+		expect(
+			(
+				await request("/api/v1/admin/content-packs", {
+					method: "POST",
+					headers: asGm(),
+					body: form,
+				})
+			).status,
+		).toBe(403);
+		expect(
+			(await request("/api/v1/admin/content-importers", { headers: asAdmin() })).status,
+		).toBe(200);
+	});
+
+	test("rejects files no importer accepts and invalid packs with a per-entry report", async () => {
+		const unknown = await upload(basePack(), "pack.zip");
+		expect(unknown.status).toBe(400);
+		expect((await unknown.json()).code).toBe("CONTENT_IMPORTER_NOT_FOUND");
+
+		const broken = zipSync({
+			"manifest.json": encode(JSON.stringify(manifest({ id: "broken-pack" }))),
+			"entries/reference.jsonl": encode(
+				lines([
+					{ id: "ok", type: "reference", name: "合法", data: {} },
+					{ id: "bad", type: "reference", name: "坏", data: { summary: 42 } },
+				]),
+			),
+		});
+		const response = await upload(broken);
+		expect(response.status).toBe(400);
+		const body = await response.json();
+		expect(body.code).toBe("CONTENT_PACK_INVALID");
+		expect(body.metadata.report.totalFailures).toBe(1);
+		expect(body.metadata.report.failures[0]).toMatchObject({
+			entryId: "bad",
+			line: 2,
+		});
+		const list = await (
+			await request("/api/v1/admin/content-packs", { headers: asAdmin() })
+		).json();
+		expect(list.items).toEqual([]);
+	});
+
+	test("install, list, search, read, serve assets and credit", async () => {
+		const response = await upload(basePack());
+		expect(response.status).toBe(200);
+		const installed = await response.json();
+		expect(installed.pack).toMatchObject({
+			id: "coc-handbook",
+			enabled: true,
+			entryCount: 2,
+			kind: "content",
+		});
+		expect(installed.report).toMatchObject({
+			entryCount: 2,
+			assetCount: 1,
+			countsByType: { reference: 2 },
+		});
+
+		// 同版本再次上传冲突
+		const again = await upload(basePack());
+		expect(again.status).toBe(409);
+		expect((await again.json()).code).toBe("CONTENT_PACK_VERSION_CONFLICT");
+
+		// 用户接口需要登录；管理员接口不对玩家开放
+		expect((await request("/api/v1/content/entries?ruleId=coc7e")).status).toBe(401);
+		expect(
+			(await request("/api/v1/admin/content-packs", { headers: asPlayer() })).status,
+		).toBe(403);
+
+		const search = await (
+			await request("/api/v1/content/entries?ruleId=coc7e&q=sanity", {
+				headers: asPlayer(),
+			})
+		).json();
+		expect(search.items).toHaveLength(1);
+		expect(search.items[0]).toMatchObject({
+			packId: "coc-handbook",
+			entryId: "sanity",
+			name: "Sanity",
+			language: "en",
+			tags: ["rule"],
+			data: { summary: "Sanity points measure mental stability." },
+		});
+		expect(search.items[0].imgUrl).toBe(
+			"/api/v1/content/assets/coc-handbook/sanity.png",
+		);
+		const otherRule = await (
+			await request("/api/v1/content/entries?ruleId=dnd5r", { headers: asPlayer() })
+		).json();
+		expect(otherRule.items).toEqual([]);
+		expect(
+			(await request("/api/v1/content/entries?ruleId=Bad Rule", { headers: asPlayer() }))
+				.status,
+		).toBe(400);
+
+		// 分页
+		const first = await (
+			await request("/api/v1/content/entries?ruleId=coc7e&limit=1", {
+				headers: asPlayer(),
+			})
+		).json();
+		expect(first.items).toHaveLength(1);
+		expect(first.nextCursor).not.toBeNull();
+		const second = await (
+			await request(
+				`/api/v1/content/entries?ruleId=coc7e&limit=1&cursor=${first.nextCursor}`,
+				{ headers: asPlayer() },
+			)
+		).json();
+		expect(second.items[0].entryId).not.toBe(first.items[0].entryId);
+		expect(second.nextCursor).toBeNull();
+
+		const detail = await request("/api/v1/content/entries/coc-handbook/luck", {
+			headers: asPlayer(),
+		});
+		expect((await detail.json()).name).toBe("Luck");
+		expect(
+			(
+				await request("/api/v1/content/entries/coc-handbook/none", {
+					headers: asPlayer(),
+				})
+			).status,
+		).toBe(404);
+
+		const asset = await request("/api/v1/content/assets/coc-handbook/sanity.png", {
+			headers: asPlayer(),
+		});
+		expect(asset.status).toBe(200);
+		expect(asset.headers.get("content-type")).toBe("image/png");
+		expect(new Uint8Array(await asset.arrayBuffer())).toEqual(PNG);
+		for (const path of [
+			"/api/v1/content/assets/coc-handbook/missing.png",
+			"/api/v1/content/assets/coc-handbook/..%2Fmanifest.json",
+			"/api/v1/content/assets/other/sanity.png",
+		]) {
+			expect((await request(path, { headers: asPlayer() })).status).toBe(404);
+		}
+		expect(
+			(await request("/api/v1/content/assets/coc-handbook/sanity.png")).status,
+		).toBe(401);
+
+		// 署名公开可读
+		const credits = await (await request("/api/v1/content/attributions")).json();
+		expect(credits.items).toEqual([
+			expect.objectContaining({
+				packId: "coc-handbook",
+				kind: "content",
+				entryTypes: ["reference"],
+				license: expect.objectContaining({ name: "CC-BY-4.0" }),
+				source: expect.objectContaining({ revision: "abc123" }),
+			}),
+		]);
+	});
+
+	test("a language overlay merges into base entries by the requested language", async () => {
+		const missing = await upload(overlayPack({ overlayOf: "no-such-pack" }));
+		expect(missing.status).toBe(400);
+
+		const response = await upload(overlayPack());
+		expect(response.status).toBe(200);
+		const installed = await response.json();
+		expect(installed.pack).toMatchObject({ kind: "language-overlay", overlayOf: "coc-handbook" });
+		expect(installed.report.warnings.join()).toContain("找不到对应条目");
+
+		const zh = await (
+			await request("/api/v1/content/entries?ruleId=coc7e&q=sanity&lang=zh-CN", {
+				headers: asPlayer(),
+			})
+		).json();
+		expect(zh.items).toHaveLength(1);
+		expect(zh.items[0]).toMatchObject({
+			name: "理智",
+			nameAlt: "Sanity",
+			language: "zh-CN",
+			data: {
+				summary: "理智值衡量调查员的精神状态。",
+				fields: { max: 99 },
+			},
+		});
+		const detail = await (
+			await request("/api/v1/content/entries/coc-handbook/sanity?lang=zh-CN", {
+				headers: asPlayer(),
+			})
+		).json();
+		expect(detail.name).toBe("理智");
+
+		// 没有请求语言或语言不匹配时展示底包原文；覆盖包本身不作为独立条目出现
+		const en = await (
+			await request("/api/v1/content/entries?ruleId=coc7e", { headers: asPlayer() })
+		).json();
+		expect(en.items.map((item: { name: string }) => item.name).sort()).toEqual([
+			"Luck",
+			"Sanity",
+		]);
+		const fr = await (
+			await request("/api/v1/content/entries?ruleId=coc7e&q=sanity&lang=fr", {
+				headers: asPlayer(),
+			})
+		).json();
+		expect(fr.items[0].name).toBe("Sanity");
+		expect(
+			(
+				await request("/api/v1/content/entries/coc-handbook-zh/sanity", {
+					headers: asPlayer(),
+				})
+			).status,
+		).toBe(404);
+
+		const credits = await (await request("/api/v1/content/attributions")).json();
+		expect(credits.items.map((item: { packId: string }) => item.packId)).toEqual([
+			"coc-handbook",
+			"coc-handbook-zh",
+		]);
+
+		// 底包被覆盖包依赖时不能删除
+		const blocked = await request("/api/v1/admin/content-packs/coc-handbook", {
+			method: "DELETE",
+			headers: asAdmin(),
+		});
+		expect(blocked.status).toBe(409);
+		expect((await blocked.json()).code).toBe("CONTENT_PACK_IN_USE");
+
+		// 停用覆盖包后读取回到原文
+		const toggled = await request("/api/v1/admin/content-packs/coc-handbook-zh", {
+			method: "PATCH",
+			headers: { ...asAdmin(), "Content-Type": "application/json" },
+			body: JSON.stringify({ enabled: false }),
+		});
+		expect((await toggled.json()).enabled).toBe(false);
+		const back = await (
+			await request("/api/v1/content/entries?ruleId=coc7e&q=sanity&lang=zh-CN", {
+				headers: asPlayer(),
+			})
+		).json();
+		expect(back.items[0].name).toBe("Sanity");
+	});
+
+	test("upgrading, disabling and deleting a pack", async () => {
+		const upgraded = await upload(basePack("1.1.0"));
+		expect(upgraded.status).toBe(200);
+		expect((await upgraded.json()).report.replacedVersion).toBe("1.0.0");
+
+		const disable = await request("/api/v1/admin/content-packs/coc-handbook", {
+			method: "PATCH",
+			headers: { ...asAdmin(), "Content-Type": "application/json" },
+			body: JSON.stringify({ enabled: false }),
+		});
+		expect((await disable.json()).enabled).toBe(false);
+		const hidden = await (
+			await request("/api/v1/content/entries?ruleId=coc7e", { headers: asPlayer() })
+		).json();
+		expect(hidden.items).toEqual([]);
+		expect(
+			(await request("/api/v1/content/entries/coc-handbook/luck", { headers: asPlayer() }))
+				.status,
+		).toBe(404);
+		expect(
+			(
+				await request("/api/v1/content/assets/coc-handbook/sanity.png", {
+					headers: asPlayer(),
+				})
+			).status,
+		).toBe(404);
+		expect(
+			(await (await request("/api/v1/content/attributions")).json()).items.map(
+				(item: { packId: string }) => item.packId,
+			),
+		).not.toContain("coc-handbook");
+		expect(
+			(
+				await request("/api/v1/admin/content-packs/coc-handbook", {
+					method: "PATCH",
+					headers: { ...asAdmin(), "Content-Type": "application/json" },
+					body: JSON.stringify({ enabled: "yes" }),
+				})
+			).status,
+		).toBe(400);
+
+		for (const id of ["coc-handbook-zh", "coc-handbook"]) {
+			const removed = await request(`/api/v1/admin/content-packs/${id}`, {
+				method: "DELETE",
+				headers: asAdmin(),
+			});
+			expect(removed.status).toBe(200);
+		}
+		expect(
+			(
+				await request("/api/v1/admin/content-packs/coc-handbook", {
+					method: "DELETE",
+					headers: asAdmin(),
+				})
+			).status,
+		).toBe(404);
+		expect(
+			(await (await request("/api/v1/admin/content-packs", { headers: asAdmin() })).json())
+				.items,
+		).toEqual([]);
+	});
+});

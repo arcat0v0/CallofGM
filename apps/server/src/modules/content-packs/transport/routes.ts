@@ -1,0 +1,208 @@
+import {
+	ContentAttributionsResponse,
+	ContentEntryDto,
+	ContentEntryListQuery,
+	ContentEntryListResponse,
+	ContentPackDto,
+	ContentPackInstallResponse,
+	ContentPackListResponse,
+	UpdateContentPackRequest,
+} from "@cogm/shared";
+import { Elysia, t } from "elysia";
+import type { Container } from "@/bootstrap/container";
+import { AuthRequiredError, ForbiddenError } from "@/modules/identity";
+import { validationFailed } from "@/platform/errors/validation";
+import { assertTrustedOrigin } from "@/platform/security/origin";
+import { clientIp } from "@/platform/security/request-ip";
+import {
+	GetContentEntryUseCase,
+	SearchContentEntriesUseCase,
+	ListContentAttributionsUseCase,
+} from "../application/query-use-cases";
+import {
+	DeleteContentPackUseCase,
+	InstallContentPackUseCase,
+	ListContentPacksUseCase,
+	SetContentPackEnabledUseCase,
+} from "../application/use-cases";
+import {
+	ContentImporterNotFoundError,
+	ContentPackNotFoundError,
+	ContentPackTooLargeError,
+} from "../domain/errors";
+
+const MAX_UPLOAD_BYTES = 100 * 1024 * 1024;
+
+function contentTypeFor(path: string): string {
+	switch (path.split(".").pop()?.toLowerCase()) {
+		case "png":
+			return "image/png";
+		case "jpg":
+		case "jpeg":
+			return "image/jpeg";
+		case "webp":
+			return "image/webp";
+		case "gif":
+			return "image/gif";
+		case "avif":
+			return "image/avif";
+		default:
+			return "application/octet-stream";
+	}
+}
+
+export function createContentPackRoutes(container: Container) {
+	const { contentPackRepo, contentAssetStore, contentImporters, authPlugin } =
+		container;
+	const installPack = new InstallContentPackUseCase(
+		container.ruleRegistry,
+		contentPackRepo,
+		contentAssetStore,
+		container.clock,
+	);
+	const listPacks = new ListContentPacksUseCase(contentPackRepo);
+	const setEnabled = new SetContentPackEnabledUseCase(contentPackRepo);
+	const deletePack = new DeleteContentPackUseCase(
+		contentPackRepo,
+		contentAssetStore,
+	);
+	const searchEntries = new SearchContentEntriesUseCase(contentPackRepo);
+	const getEntry = new GetContentEntryUseCase(contentPackRepo);
+	const listAttributions = new ListContentAttributionsUseCase(contentPackRepo);
+	const allowedOrigins = container.config.corsOrigins;
+
+	const requireAdmin = (
+		actor: { type: string; role?: string; userId?: string } | null,
+	): { userId: string } => {
+		if (!actor || actor.type !== "user" || actor.role !== "admin") {
+			throw new ForbiddenError("Administrators only");
+		}
+		return { userId: actor.userId ?? "" };
+	};
+	const requireLogin = (actor: { type: string } | null): void => {
+		if (!actor) throw new AuthRequiredError();
+	};
+
+	return new Elysia()
+		.use(authPlugin)
+		// 公开：已安装内容包的授权署名（/credits 页面使用）
+		.get("/api/v1/content/attributions", async ({ set }) => {
+			set.headers["Cache-Control"] = "no-cache";
+			return ContentAttributionsResponse.parse({
+				items: await listAttributions.execute(),
+			});
+		})
+		.get("/api/v1/content/entries", async ({ actor, query }) => {
+			requireLogin(actor);
+			const parsed = ContentEntryListQuery.safeParse(query);
+			if (!parsed.success) throw validationFailed(parsed.error);
+			return ContentEntryListResponse.parse(
+				await searchEntries.execute(parsed.data),
+			);
+		})
+		.get(
+			"/api/v1/content/entries/:packId/:entryId",
+			async ({ actor, params, query }) => {
+				requireLogin(actor);
+				const lang = typeof query.lang === "string" ? query.lang : undefined;
+				return ContentEntryDto.parse(
+					await getEntry.execute(params.packId, params.entryId, lang),
+				);
+			},
+		)
+		.get(
+			"/api/v1/content/assets/:packId/*",
+			async ({ actor, params, set }) => {
+				requireLogin(actor);
+				const pack = await contentPackRepo.findPack(params.packId);
+				const path = pack?.enabled
+					? await contentAssetStore.resolveAsset(
+							params.packId,
+							decodeURIComponent(params["*"] ?? ""),
+						)
+					: null;
+				if (!path) throw new ContentPackNotFoundError();
+				set.headers["Cache-Control"] = "private, max-age=300";
+				set.headers["X-Content-Type-Options"] = "nosniff";
+				return new Response(Bun.file(path), {
+					headers: { "Content-Type": contentTypeFor(path) },
+				});
+			},
+		)
+		.get("/api/v1/admin/content-packs", async ({ actor }) => {
+			requireAdmin(actor);
+			return ContentPackListResponse.parse({ items: await listPacks.execute() });
+		})
+		.get("/api/v1/admin/content-importers", async ({ actor }) => {
+			requireAdmin(actor);
+			return {
+				items: contentImporters.list().map((importer) => ({
+					id: importer.id,
+					label: importer.label,
+					ruleId: importer.ruleId,
+					remote: importer.remoteSource !== undefined,
+				})),
+			};
+		})
+		.post(
+			"/api/v1/admin/content-packs",
+			async ({ actor, body, request, server }) => {
+				const admin = requireAdmin(actor);
+				assertTrustedOrigin(
+					request,
+					allowedOrigins,
+					container.config.trustProxy,
+				);
+				container.httpLimits.uploadRateLimiter.assert(
+					clientIp(request, server, container.config.trustProxy),
+				);
+				const file = body.file as File;
+				if (file.size > MAX_UPLOAD_BYTES) throw new ContentPackTooLargeError();
+				const files = [
+					{
+						name: file.name || "upload",
+						data: new Uint8Array(await file.arrayBuffer()),
+					},
+				];
+				const importer = contentImporters.find(files);
+				if (!importer) throw new ContentImporterNotFoundError();
+				const converted = await importer.convert(files);
+				return ContentPackInstallResponse.parse(
+					await installPack.execute({
+						converted,
+						installedBy: admin.userId,
+					}),
+				);
+			},
+			{ body: t.Object({ file: t.File() }) },
+		)
+		.patch(
+			"/api/v1/admin/content-packs/:id",
+			async ({ actor, params, body, request }) => {
+				requireAdmin(actor);
+				assertTrustedOrigin(
+					request,
+					allowedOrigins,
+					container.config.trustProxy,
+				);
+				const parsed = UpdateContentPackRequest.safeParse(body);
+				if (!parsed.success) throw validationFailed(parsed.error);
+				return ContentPackDto.parse(
+					await setEnabled.execute(params.id, parsed.data.enabled),
+				);
+			},
+		)
+		.delete(
+			"/api/v1/admin/content-packs/:id",
+			async ({ actor, params, request }) => {
+				requireAdmin(actor);
+				assertTrustedOrigin(
+					request,
+					allowedOrigins,
+					container.config.trustProxy,
+				);
+				await deletePack.execute(params.id);
+				return { success: true };
+			},
+		);
+}
