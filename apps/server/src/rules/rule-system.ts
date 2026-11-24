@@ -1,4 +1,5 @@
 import type {
+	MeasurementPolicy,
 	RuleActionCommand,
 	RuleMetadata,
 	TurnTrackerView,
@@ -141,6 +142,11 @@ export abstract class RuleSystem<TSheet, TSessionState> {
 	 * 安装时逐条校验 `data`，任何一条失败整包拒绝。
 	 */
 	readonly contentEntrySchemas?: Readonly<Record<string, z.ZodType>>;
+	/**
+	 * 地图测量策略（对角线计距、默认单位、模板覆盖判定）；未声明的规则在地图上使用中性的精确距离。
+	 * 通用地图代码只调用该接口，不判断具体规则。
+	 */
+	readonly measurement?: MeasurementPolicy;
 
 	abstract validateCheckOptions(
 		character: RuntimeCharacter<TSheet, TSessionState>,
