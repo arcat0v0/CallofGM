@@ -119,3 +119,38 @@ ContentEntry = {
 
 - 现有全部测试通过；新增：rule:action 版 SAN/幸运流程、check_requests 迁移回填、旧事件渲染、TurnTrackerView 过滤隐藏参战者、CoC DEX 排序、dnd5r 同值先攻、.cogmpack 安装校验失败整包拒绝、FTS 搜索、语言覆盖合并。
 - 用现有数据库副本跑迁移，旧团历史可回放。
+
+## 实施记录
+
+实施期间与上文设计的差异与补充（均取最小偏离）：
+
+### A. CoC 概念迁出通用层
+
+- **迁移方式**：`check_requests` 用 `ALTER TABLE … DROP COLUMN` 删除四列，而不是重建表——这四列没有索引或约束，SQLite 的 DROP COLUMN 足够，也避免了重建表带来的外键处理。回填 SQL 写在同一迁移文件里（`0013_check_request_options`），仅回填 `options_json` 为空的请求（CoC）；D&D 请求本就有 `options_json`。
+- **旧检查点**：`session_runtime_checkpoints` 里保存的检定请求仍是旧形态，回溯恢复时由 `parseRuntimeSnapshot` 折叠进 `options`，否则恢复出的待响应请求会丢失难度与奖惩骰。
+- **`rule:action` 的门控**：原 `luck:recover` 在团结束后仍可用、原 `check:spend-luck` 不受发言阶段限制。通用 `RuleActionHandler` 因此声明 `allowWhenEnded`，由规则经新增的 `RuleSystem.ruleActionPolicy` 逐动作声明 `allowWhenEnded` / `ignorePhase`，处理器在 execute 内部按策略拒绝。
+- **规则动作结果**：`applyRuleAction` 返回新增的 `RuleActionResult`（`events` / `hidden` / `replyPayload`），规则只描述事件内容，eventId、可见范围（暗骰 / NPC）与 `dice:sealed` 仍由通用层统一产生；`RuleRuntime` 新增 `recentCheckEvents`，供「花费幸运」定位最近一次检定。
+- **错误码变化**：D&D 团收到 CoC 专属动作（如 `spend-luck`）现在得到 `RULE_ACTION_UNSUPPORTED`（原来会先落到 `LUCK_SPEND_NOT_LATEST`），更准确；CoC 的 `state:edit` 类型错误 / 负数现在是 `VALIDATION_FAILED`，超过 0–99 上限仍是 `STATE_EDIT_OUT_OF_RANGE`。
+- **`check:resolved` / `check:amended` 增加 `ruleId`**（设计未提）：CoC 的检定结果里没有 `ruleId`，移除 `FALLBACK_RULE_ID` 后客户端无法再靠回退判断由哪个规则渲染，所以事件载荷携带团的规则。旧事件缺省时依次回退到结果内 `ruleId`、角色所属规则与团规则。
+- **`luck:recovered` 事件**：不再产生，但仍留在历史里；`rule:event` 与旧事件分别由 `formatRuleEvent` / `formatLegacyEvent` 渲染。
+- **客户端文案**：`chat.role.san`、`chat.sanityValue`、`sheet.luck` 等按键迁入 `coc7e.*`；通用骰点备注占位原为「如：伤害、理智损失」，没有规则感知的入口可迁，直接改成中性的「如：伤害、备注」。`capabilities.sanity` 与 `capabilities.growth` 已声明并由 CoC 实现，但当前通用面板里没有直接渲染 SAN / 成长标记的地方（SAN 条走规则自己的 `stateBars`），所以只有 `capabilities.luck.label` 有通用消费者。
+- **未知规则**：除占位外，`createEmptyCharacterSheet` 对未知规则返回 `null`；无 `ruleId` 且带人物卡的早期车卡草稿，仅当任一已注册规则能解析该卡时才视为有效。导入 Excel 对话框未指定规则时取第一个声明 `excelImport` 能力的规则（GM 首页入口）。
+
+### B. 回合策略
+
+- **事件拆分**：`rule:state-changed` 在规则提供视图投影时拆成两条（`gmOnly` 完整状态 + GM 视图；`playerOnly` 过滤后的状态 + 玩家视图），否则隐藏的参战者会随公开事件泄露。历史时间线因此每次变更有两行。原来 `viewRuleState` 对玩家按快照里的角色集合过滤，实际等价于「全员可见」；现改为只滤掉 `hidden` 者。
+- **动作集合**：除设计列出的 `encounter-start / next / end / add / remove / set-order` 外，新增 `encounter-hide`（隐藏）、dnd5r 的 `encounter-delay` / `encounter-resume`，CoC 的 `encounter-set-firearm`（持枪就绪）。延迟者恢复后紧排在当前行动者之后，先攻值取当前行动者的值。CoC 没有延迟行动。
+- **入口**：玩家工具栏只在有进行中的回合时出现「战斗顺序」；GM 工具坞常驻。dnd5r 原先挂在会话人物卡「动作」页里的遭遇面板移除，由通用面板取代。GM 工具坞增至 8 个工具后在 1280–1440px 遮挡右上角控件，落到第二行的断点由 `xl` 提到 1800px。
+
+### C. 内容包
+
+- **检索**：FTS5 用 `trigram` 分词（`unicode61` 会把连续的中文当作一个词，无法子串命中），≥3 字符走 FTS，更短的查询退回 `LIKE`。虚表保存条目副本并由仓储在安装/删除时维护，没有使用触发器；不在 Drizzle 模型内，迁移文件里手写。
+- **P1 的条目类型**：coc7e 与 dnd5r 各自只导出一个通用的 `reference`（摘要、正文、字段表）条目 schema，职业/法术/怪物等具体类型随后续期次补充；dnd5r 编译期常量仍未迁移（P5）。
+- **清单细节**：`version` 必须是 semver；资源只接受位图（png/jpg/webp/gif/avif，不接受 svg）；语言覆盖包安装时底包必须已安装且规则一致，缺少对应条目只给警告；底包被覆盖包依赖时拒绝删除。
+- **API 补充**：`GET /api/v1/admin/content-importers` 列出导入器；`ContentAttributionDto` 增加 `entryTypes`，资料库据此构造类型筛选；用户读取接口需要登录，署名接口公开，停用的包对用户接口与资源一律不可见。
+- **配置**：新增 `[contentPacks] dir`（默认 `data/content-packs`，容器 `/app/data/content-packs`）。
+
+### 验证
+
+- 旧库验证：`apps/server/tests/fixtures/legacy-p0-session.sql` 是用 P0（`4ab3a82`）版本的服务端真实生成的旧库转储（迁移停在 0012，含检定、理智检定、旧 `luck:recovered`、状态编辑、一个已响应与一个待响应请求及各事件检查点）；`tests/contract/legacy-database.test.ts` 按 P0 的迁移集建库、灌入这份数据，再用当前服务端启动，验证数据无损、选项回填、旧历史回放、旧快照、响应旧待响应请求，以及回溯到 P0 检查点时旧形态请求被正确恢复。旧 dnd5r 遭遇状态由规则单测覆盖。
+- 未覆盖：没有对「玩家端」工具栏中进行中的回合入口截图验证（玩家与 GM 复用同一个 `TurnTrackerPanel`，GM 端与移动端已截图）；FVTT / 5e-bits / 匕首之心导入器与远程源安装按设计留给后续各期。

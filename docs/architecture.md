@@ -12,7 +12,7 @@ CallofGM/
 ├── apps/
 │   ├── client/           # React 19 + Vite + TanStack Router + Zustand + Tailwind v4 + shadcn/ui
 │   └── server/           # Elysia + Drizzle + bun:sqlite
-├── data/                 # 运行时数据（SQLite、上传媒体、已安装主题），本地默认位于 apps/server/data/，不入库存磁盘
+├── data/                 # 运行时数据（SQLite、上传媒体、已安装主题与内容包），本地默认位于 apps/server/data/，不入库存磁盘
 └── docs/                 # 本目录
 ```
 
@@ -99,7 +99,9 @@ CallofGM/
   - 不可变元数据：`id`、`name`、实现 `version`、核心兼容 `apiVersion`、`description`、`permanentSheetFields`、可选的 `permanentFieldRange`（`{ min, max }`）
   - 人物卡 schema、空卡构造、Excel 解析器与导入器
   - 必须实现鉴定选项校验、掷骰判定与同步预览投影。规则使用注入的 `RandomSource` 生成骰点，并返回鉴定引起的状态变更。
-  - 理智、幸运与技能成长是独立的可选能力。既有 v1 命令调用对应能力，由规则实现决定鉴定与成长细则。
+  - 通用层不含任何具体规则的概念。理智检定、幸运花费与恢复属于 CoC 7e 自己的规则动作，经通用 `rule:action` 提交；技能成长（`SkillGrowthCapability`）与车卡属性生成（`CharacterCreationCapability`）是可选能力，团后成长确认路由只在规则具备成长能力时可用，规则不具备时返回 `RULE_ACTION_UNSUPPORTED`。
+  - 可选的回合追踪：`viewTurnTracker(ruleState, viewer)` 把规则运行态投影为通用 `TurnTrackerView`（见「回合追踪」）。可选的内容包条目 schema：`contentEntrySchemas`（见「内容包」）。
+  - 规则动作返回 `RuleActionResult`：状态变更、规则运行态、要广播的事件（`check` 或 `rule` 两类描述，由通用层统一分配 eventId 并按「暗骰 / NPC」裁定可见范围，暗骰追加 `dice:sealed`）、回执载荷；`ruleActionPolicy` 声明动作是否在团结束后仍可用、玩家发起时是否免阶段限制。
   - 车卡属性生成（`CharacterCreationCapability`）是可选能力：规则校验 GM 在提交链接上设定的生成方式（`parseCreationOptions`），用注入的 `RandomSource` 一次性掷出结果（`rollCreation`），并声明可选候选项数（`creationChoiceCount`，CoC 7e 的天命改购点占一个候选项）。通用层只保存与转发不透明 JSON，并在提交人物时锁定选择；CoC 7e 的“天命 N（可改购点）”与“购点 + 骰幸运”schema 在 `packages/shared/src/rules/coc7e/generation.ts`。客户端对应 `RuleComponent.capabilities.characterCreation`（链接设定编辑器、链接标签、审核比对），车卡编辑器经 `RuleCreationEditorProps.creation` 取得掷骰上下文。
   - 团内状态的 schema 定义与初始化由规则拥有。初始化接收人物卡及团和人物标识。
   - 允许扩展项声明：CoC 允许自定义技能（名称/基础值/当前值），不允许自定义属性、公式、成功等级或特殊检定
@@ -111,12 +113,36 @@ CallofGM/
 - `packages/shared` 按规则命名空间组织：通用 schema 在 `src/` 顶层，规则专属 schema 在 `src/rules/{ruleId}/` 下，以 `coc7e`、`dnd5r` 等命名空间导出。`RuleId` 协议为受限字符串，具体合法性由服务端注册表校验。
 - 快照、日志与 WS 规则相关 payload 携带 `ruleId`，由对应规则模块的 zod schema 校验。
 - 骰点与鉴定入口统一使用 `packages/shared` 定义的结构化 WS command：普通骰点由骰点面板提交表达式，玩家自主鉴定由人物卡提交技能标识，GM 鉴定请求由控制台创建并由目标玩家确认响应。聊天消息只承载文本，不参与规则动作解析。
-- v1 鉴定信封须区分显式 `options` 和顶层难度、奖励骰、惩罚骰。CoC 7e 沿用顶层字段并拒绝显式 `options`，待响应请求继续只保存顶层选项。D&D 使用 `options` 并忽略这三个顶层字段。
+- 鉴定信封只有 `{ characterId, skillKey, hidden?, options? }`：难度、奖惩骰、优劣势等规则参数一律放在 `options`，由所属规则的 zod schema 校验（CoC 7e 为 `{ difficulty, bonusDice, penaltyDice }`，缺省值由规则补全）。`check_requests.options_json` 保存规则校验后的选项，`CheckRequestDto` 不再有顶层难度字段。迁移 `0013_check_request_options` 先把旧的难度/奖惩骰列回填进 `options_json` 再删除这些列；回溯恢复旧检查点时由 `parseRuntimeSnapshot` 把旧形态折叠进 `options`。
+- GM 状态编辑 `state:edit` 的载荷为 `{ characterId, edit }`，`edit` 对通用层不透明，字段与范围由规则的 `applyGmStateEdit` 校验（类型错误为 `VALIDATION_FAILED`，CoC 7e 超过 0–99 上限为 `STATE_EDIT_OUT_OF_RANGE`）。
+- `check:resolved` / `check:amended` 事件载荷携带 `ruleId`（团的规则），客户端据此选择规则组件；旧事件没有该字段时，客户端依次回退到结果内的 `ruleId`、角色所属规则与团规则，仍无法识别则不渲染。
 - D&D 按 `packages/shared/src/rules/dnd5r/` 定义的人物卡、目录和规则指令运行，服务端实现位于 `apps/server/src/rules/dnd5r/`。普通鉴定沿用 `check:perform` / `check:request` / `check:respond`。可选 `options` 交规则校验，`check_requests.options_json` 保存已校验的请求选项以供重连和回溯。攻击会读取目标团内人物卡，结果省略目标 AC。
-- `rule:action` 封装规则专属动作，由团所属 `RuleSystem` 校验和执行。通用层核验团状态、角色席位和阶段并持久化变更。D&D 用该指令处理遭遇、伤害、治疗、状态、资源和休整。遭遇写入 `sessions.rule_state_json`，以 `rule:state-changed` 广播，在快照携带 `ruleState`。迁移 `0008_rule_runtime` 添加这两个可空 JSON 列。
+- `rule:action` 封装规则专属动作，由团所属 `RuleSystem` 校验和执行。通用层核验团状态、角色席位和阶段并持久化变更；未识别的动作名返回 `RULE_ACTION_UNSUPPORTED`。D&D 用该指令处理遭遇、伤害、治疗、状态、资源和休整；CoC 7e 用它处理 `san-check`、`spend-luck`、`recover-luck` 与 DEX 顺序遭遇。规则运行态（遭遇）写入 `sessions.rule_state_json`。迁移 `0008_rule_runtime` 添加这两个可空 JSON 列。
+- `rule:event` 是通用的规则结算事件 `{ ruleId, kind, characterId?, payload }`（如 CoC 幸运恢复 `kind: "luck-recovered"`），随历史与运行检查点保存；客户端由对应 `RuleComponent.formatRuleEvent` 渲染。历史中旧版 `luck:recovered` 事件不再产生，但仍可回放，由 `RuleComponent.formatLegacyEvent` 渲染。
 - 游戏指令通过绑定到当前指令事务的 `GameplayRepository` 读写团规则状态及角色团内状态。NPC 状态事件在写入后通过同一仓储读取公开字段配置。
 
 - 客户端实时状态保留 `usePlayStore` 作为公开入口。`apps/client/src/stores/play/` 下的 Zustand 切片管理各业务状态，快照协调器和事件处理器负责路由 WebSocket 更新。页面继续使用现有选择器与 Store 方法，默认主题消费插槽属性。
+
+## 回合追踪
+
+通用层只管「谁在场、谁在行动」的展示与同步，判定与状态推进由规则实现，各规则允许重复代码。
+
+- `packages/shared/src/turn-tracker.ts` 定义 `TurnTrackerView { mode, round, active, combatants[] }`；参战者含稳定 `id`、`characterId`、`tokenId`（P2 起填写）、`kind`、`hidden`、`acting`、`order` 与规则提供的 `badges`。
+- `RuleSystem.viewTurnTracker(ruleState, viewer)`：对 GM 返回完整视图（隐藏者带 `hidden` 标记，便于取消隐藏）；对其他人必须在服务端滤掉 `hidden` 的参战者，当前行动者是隐藏者时玩家看不到谁在行动。动作仍走 `rule:action`（`encounter-start` / `next` / `end` / `add` / `remove` / `set-order` / `hide` 等，均为 GM 专属）。
+- 同步：快照携带按请求者投影的 `ruleState` 与 `turnTracker`；一次规则状态变更拆成两条 `rule:state-changed` 事件——`gmOnly` 带完整状态与 GM 视图，`playerOnly` 带经 `viewRuleState` 过滤的状态与玩家视图，隐藏的参战者不会出现在任何下发给非 GM 的载荷里。规则运行态在检查点内，回溯自动恢复，无需额外处理。
+- dnd5r：先攻排序按先攻值、DEX、名字；支持延迟行动（轮转跳过，恢复后紧排在当前行动者之后）、中途加入与移除、重设先攻、隐藏。旧遭遇状态缺少 `dex` / `hidden` / `delayed` 时由 schema 默认值补全。
+- coc7e：`mode: "dex-order"`，按 DEX 降序，持枪就绪者按 DEX+50；支持增删、切换持枪就绪与隐藏；轮次推进同 dnd5r。
+- 客户端：通用 `TurnTrackerPanel`（`features/turn-tracker/`）渲染视图，规则经 `RuleComponent.turnTrackerControls` 提供操作区；入口为玩家工具栏（桌面气泡 / 移动弹窗，仅在有进行中的回合时出现）与 GM 工具坞「战斗顺序」。
+
+## 内容包（`.cogmpack`）
+
+- 规则代码只负责机制，职业、法术、怪物等数据以内容包安装。包为 zip：`manifest.json` + `entries/<type>.jsonl`（每行一个条目）+ 可选 `assets/`；协议在 `packages/shared/src/content-packs.ts`，清单区分 `kind: "content" | "language-overlay"`，含授权署名（`license`）与来源（`source`）。
+- 每个规则在 `packages/shared/src/rules/{ruleId}/content.ts` 导出 `contentEntrySchemas`（按条目 type 索引），服务端 `RuleSystem.contentEntrySchemas` 声明后该规则才接受内容包。安装整包校验：清单、条目类型、逐条 `data`、包内 id 唯一、图片引用、语言覆盖包的底包存在；任何一条失败整包拒绝（不做部分安装），错误响应的 `metadata.report` 列出失败条目与行号。同 id 只能以更高 semver 升级并保留启用状态。
+- 存储：迁移 `0014_content_packs` 新增 `content_packs`、`content_entries` 与 FTS5 虚表 `content_entries_fts`（trigram 分词，中日韩文本可按 ≥3 字符子串命中，更短的查询退回 LIKE；虚表由仓储在安装/删除时维护，不在 Drizzle 模型内）。图片存于配置 `[contentPacks] dir`（默认 `data/content-packs/<packId>/assets/…`），经 `GET /api/v1/content/assets/:packId/*` 提供，路径防逃逸且只允许位图格式。
+- API：管理员 `POST/GET /api/v1/admin/content-packs`、`PATCH/DELETE :id`、`GET /api/v1/admin/content-importers`；登录用户 `GET /api/v1/content/entries`（`ruleId`、`type`、`q`、`lang`、`limit`、`cursor`，键集分页）、`/entries/:packId/:entryId`、`/assets/:packId/*`；公开 `GET /api/v1/content/attributions`。停用的包对用户接口与资源不可见。
+- 语言覆盖包只含 `{ id, type, name, data 的可翻译字段 }`，读取时按请求语言深度合并进底包同 id/type 条目（译名替换，原名转入 `nameAlt`）；底包被覆盖包依赖时不可删除。
+- 导入器框架：`ContentImporter { id, ruleId, label, remoteSource?, accepts, convert }`，注册表按 ruleId 分组（规则专属优先，`*` 为通用）；P1 只有原生 `.cogmpack` 导入器（路径白名单、大小限制、jsonl 逐行解析）。FVTT、5e-bits、匕首之心 markdown 导入器与远程源安装留给后续各期。
+- 客户端：管理后台 `/admin/content-packs`、通用资料库 `ContentLibrary`（搜索 + 类型筛选 + 列表 + 详情抽屉，条目详情由 `RuleComponent.contentEntryView` 渲染，缺省为字段表；入口为 GM 工具坞与人物卡页）、公开页 `/credits`。
 
 ## 掷骰与鉴定引擎
 
@@ -125,7 +151,7 @@ CallofGM/
 - 判级规则（大成功/极难/困难/常规/失败/大失败、奖励惩罚骰取十位、难度阈值）由 CoC 7e 规则模块实现为纯函数（见"规则系统抽象"），类型定义在 `packages/shared` 的 `rules/coc7e/`，用 `bun test` 全覆盖。
 - **暗骰**复用秘密情报的定向推送机制：结果事件进事件日志但可见范围 = 仅 GM，断线补发按同一套过滤；玩家响应暗骰鉴定请求时仅收到"已掷出"回执。
 - **鉴定请求**：GM 创建请求（目标 PC、`skillKey`、规则专属选项、是否暗骰）→ 定向推送目标玩家 → 玩家确认后服务端校验存在待响应请求再掷骰。待响应请求随快照下发，重连不丢。
-- **理智检定**：GM 发起时附损失表达式 `成功/失败`（如 `1/1d6`），服务端判定后自动掷损失、经统一的状态变更入口扣减团内 SAN，检定结果与状态变更作为两个事件先后广播。
+- **理智检定**：属于 CoC 7e 的 `rule:action`（`san-check`），GM 发起时附损失表达式 `成功/失败`（如 `1/1d6`），服务端判定后自动掷损失、经统一的状态变更入口扣减团内 SAN，检定结果与状态变更作为两个事件先后广播。幸运花费（`spend-luck`，玩家修正自己最近一次检定）与幸运恢复（`recover-luck`，GM，结团后仍可用）同样走 `rule:action`。
 - 阶段权限复用消息裁决逻辑：玩家自主掷骰按"场外发言"规则判允许与否；响应鉴定请求不受阶段限制。
 
 ## 角色团内状态
@@ -269,7 +295,8 @@ BgmState = { trackId, playing, volume, mode: off|single|list|shuffle, seekOffset
 | ------------------------ | ------------------------------------------------------------------------------------ |
 | `/`                      | 入口：输入/选择团号或链接；已登录按角色进入对应工作台                                |
 | `/login`                 | 统一登录（admin / gm / pl），成功后按角色跳转                                        |
-| `/admin`                 | admin 控制台：账号、主题包、实例设置                                                 |
+| `/admin`                 | admin 控制台：账号、主题包、内容包、实例设置                                         |
+| `/credits`               | 公开授权与署名页：项目内置 SRD 署名与已安装内容包的授权署名                          |
 | `/pl`                    | PL 工作台：我的人物、参与的团、提交记录、回收站、账号设置                            |
 | `/submit/$token`         | PL 通过 GM 提交链接建卡或选择已有任务                                                |
 | `/join/$sessionId`       | 玩家进团：选 PC 或 OB 位（标题优先显示团名，未命名时回退模组名）；未登录 PC 先跳登录 |
@@ -287,4 +314,4 @@ GM 后台与 PL 工作台上传 `.xlsx` → 服务端 SheetJS 解析 → 按 `pa
 
 - 场景画面用 DOM + CSS 实现（绝对定位立绘 + transition 切换表情/转场），不引入 Canvas/PixiJS；需要更复杂动画时再加 GSAP。
 - 生产部署：`vite build` 产物由 Elysia 静态托管，单 Bun 进程提供 HTTP + WS，Docker 镜像基于 `oven/bun`。
-- 已安装主题属于运行时数据，位于应用配置的 `[themes] dir`（本地默认 `data/themes`，容器 `/app/data/themes`），与数据库、上传媒资一并挂载持久卷；不进入镜像。
+- 已安装主题属于运行时数据，位于应用配置的 `[themes] dir`（本地默认 `data/themes`，容器 `/app/data/themes`），与数据库、上传媒资一并挂载持久卷；不进入镜像。内容包资源位于 `[contentPacks] dir`（默认 `data/content-packs`，容器 `/app/data/content-packs`），同样属于持久卷。
