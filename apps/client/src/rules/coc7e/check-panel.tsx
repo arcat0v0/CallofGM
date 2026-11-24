@@ -61,9 +61,9 @@ export function CocCheckPanel({ characters, onClose }: RuleCheckPanelProps) {
 		? [
 				selected.name,
 				type === "san"
-					? t("gm.workbench.sanCheck")
+					? t("coc7e.workbench.sanCheck")
 					: resolvedSkill === "luck"
-						? t("gm.workbench.luckCheck")
+						? t("coc7e.workbench.luckCheck")
 						: coc7e.coc7eSkillLabel(resolvedSkill),
 				...(type === "skill" ? [difficultyLabel(difficulty)] : []),
 				...(hidden ? [t("gm.workbench.hiddenShort")] : []),
@@ -71,7 +71,7 @@ export function CocCheckPanel({ characters, onClose }: RuleCheckPanelProps) {
 		: t("gm.console.targetPlaceholder");
 
 	function send(
-		command: "check:perform" | "check:request" | "check:san",
+		command: "check:perform" | "check:request" | "rule:action",
 		payload: Record<string, unknown>,
 	) {
 		const sent = sendSessionCommand(command, payload);
@@ -85,19 +85,17 @@ export function CocCheckPanel({ characters, onClose }: RuleCheckPanelProps) {
 			return;
 		}
 		if (type === "san") {
-			send("check:san", {
+			send("rule:action", {
+				action: "san-check",
 				characterId: selected.characterId,
-				sanLossExpression: sanLoss,
-				hidden,
+				input: { sanLossExpression: sanLoss, hidden },
 			});
 			return;
 		}
 		send("check:perform", {
 			characterId: selected.characterId,
 			skillKey: resolvedSkill,
-			difficulty,
-			bonusDice,
-			penaltyDice,
+			options: { difficulty, bonusDice, penaltyDice },
 			hidden,
 		});
 	}
@@ -109,9 +107,7 @@ export function CocCheckPanel({ characters, onClose }: RuleCheckPanelProps) {
 		send("check:request", {
 			characterId: selected.characterId,
 			skillKey: resolvedSkill,
-			difficulty,
-			bonusDice,
-			penaltyDice,
+			options: { difficulty, bonusDice, penaltyDice },
 			hidden,
 		});
 	}
@@ -159,7 +155,7 @@ export function CocCheckPanel({ characters, onClose }: RuleCheckPanelProps) {
 								>
 									<Dices className="size-4" />
 									{type === "san"
-										? t("gm.workbench.performSan")
+										? t("coc7e.workbench.performSan")
 										: hidden
 											? t("gm.workbench.performHidden")
 											: t("gm.workbench.performDirect")}
@@ -192,7 +188,7 @@ export function CocCheckPanel({ characters, onClose }: RuleCheckPanelProps) {
 						<SelectItem value="skill">
 							{t("gm.workbench.skillCheck")}
 						</SelectItem>
-						<SelectItem value="san">{t("gm.workbench.sanCheck")}</SelectItem>
+						<SelectItem value="san">{t("coc7e.workbench.sanCheck")}</SelectItem>
 					</GmSelectField>
 					<GmSelectField
 						label={t("gm.workbench.checkTarget")}
@@ -224,7 +220,7 @@ export function CocCheckPanel({ characters, onClose }: RuleCheckPanelProps) {
 							{skills.map((key) => (
 								<SelectItem key={key} value={key}>
 									{key === "luck"
-										? t("gm.workbench.luckCheck")
+										? t("coc7e.workbench.luckCheck")
 										: coc7e.coc7eSkillLabel(key)}
 								</SelectItem>
 							))}
@@ -269,10 +265,10 @@ export function CocCheckPanel({ characters, onClose }: RuleCheckPanelProps) {
 						</div>
 					</>
 				) : (
-					<GmField label={t("gm.workbench.sanLoss")}>
+					<GmField label={t("coc7e.workbench.sanLoss")}>
 						<Input
 							value={sanLoss}
-							aria-label={t("gm.console.sanLossAria")}
+							aria-label={t("coc7e.gm.sanLossAria")}
 							className="h-7 rounded-none border-0 bg-transparent px-0 py-0 text-label-large hover:bg-transparent focus-visible:ring-0"
 							onChange={(event) => setSanLoss(event.target.value)}
 						/>

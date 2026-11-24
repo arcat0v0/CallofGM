@@ -3,14 +3,16 @@ import type {
 	CharacterDto,
 	CharacterSheetContextResponse,
 } from "@cogm/shared";
-import { ChevronLeft, Save, UserRound } from "lucide-react";
+import { BookOpen, ChevronLeft, Save, UserRound } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { SheetSection, TextField } from "@/components/shared/creation-form";
 import { EmptyState, ListSkeleton } from "@/components/shared/empty-state";
+import { UnsupportedRule } from "@/components/shared/unsupported-rule";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ContentLibraryDialog } from "@/features/content-library/content-library-dialog";
 import { CharacterBackgroundSummary } from "@/features/characters/character-background-summary";
 import type { PortraitBasePath } from "@/features/characters/expression-manager";
 import { ExpressionManager } from "@/features/characters/expression-manager";
@@ -19,6 +21,7 @@ import { t, useI18nVersion } from "@/i18n";
 import { api, mediaUrl } from "@/lib/api";
 import { errorText } from "@/lib/errors";
 import { getRuleComponent } from "@/rules/registry";
+import type { RuleComponent } from "@/rules/types";
 
 export function CharacterSheetPage({
 	scope,
@@ -98,22 +101,39 @@ export function CharacterSheetPage({
 	);
 }
 
-function CharacterSheetView({
-	scope,
-	basePath,
-	character,
-	backLabel,
-	onCharacterChange,
-	onBack,
-}: {
+type CharacterSheetViewProps = {
 	scope: "pl" | "gm";
 	basePath: PortraitBasePath;
 	character: CharacterDetailDto;
 	backLabel?: string;
 	onCharacterChange: (character: CharacterDetailDto) => void;
 	onBack: () => void;
-}) {
-	const rule = getRuleComponent(character.ruleId);
+};
+
+function CharacterSheetView(props: CharacterSheetViewProps) {
+	const rule = getRuleComponent(props.character.ruleId);
+	if (!rule) {
+		return (
+			<main className="mx-auto flex w-full max-w-xl flex-col gap-4 px-4 py-8">
+				<UnsupportedRule ruleId={props.character.ruleId} />
+				<Button type="button" variant="outline" onClick={props.onBack}>
+					{props.backLabel ?? t("characterCreation.back")}
+				</Button>
+			</main>
+		);
+	}
+	return <CharacterSheetViewContent {...props} rule={rule} />;
+}
+
+function CharacterSheetViewContent({
+	scope,
+	basePath,
+	character,
+	backLabel,
+	onCharacterChange,
+	onBack,
+	rule,
+}: CharacterSheetViewProps & { rule: RuleComponent }) {
 	const canEditCharacter = scope === "pl" || character.ownerKind === "gm";
 	const [name, setName] = useState(character.name);
 	const [background, setBackground] = useState(character.background);
@@ -129,6 +149,7 @@ function CharacterSheetView({
 	const [saving, setSaving] = useState(false);
 	const [sheetContext, setSheetContext] =
 		useState<CharacterSheetContextResponse | null>(null);
+	const [libraryOpen, setLibraryOpen] = useState(false);
 
 	useEffect(() => {
 		setName(character.name);
@@ -273,6 +294,17 @@ function CharacterSheetView({
 							</span>
 						</div>
 					</div>
+					<Button
+						type="button"
+						variant="ghost"
+						size="icon-sm"
+						className="shrink-0"
+						aria-label={t("contentLibrary.title")}
+						title={t("contentLibrary.title")}
+						onClick={() => setLibraryOpen(true)}
+					>
+						<BookOpen />
+					</Button>
 					{canEditCharacter ? (
 						<Button
 							type="button"
@@ -287,6 +319,11 @@ function CharacterSheetView({
 					) : null}
 				</div>
 			</header>
+			<ContentLibraryDialog
+				ruleId={character.ruleId}
+				open={libraryOpen}
+				onOpenChange={setLibraryOpen}
+			/>
 
 			<div className="mx-auto flex w-full max-w-[1080px] flex-col gap-5 px-4 py-6 md:px-6 lg:py-8">
 				{canEditCharacter ? null : (

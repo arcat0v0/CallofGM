@@ -2,6 +2,7 @@ import {
 	PortraitLayout,
 	PortraitScale,
 	type SnapshotCharacter,
+	TurnTrackerView,
 } from "@cogm/shared";
 import { toast } from "sonner";
 import { t } from "@/i18n";
@@ -13,6 +14,8 @@ export type StageSlice = {
 	portraitScale: PortraitScale;
 	characters: SnapshotCharacter[];
 	ruleState: unknown;
+	/** 规则回合/战斗顺序的通用视图（服务端已按观察者过滤） */
+	turnTracker: TurnTrackerView | null;
 	scene: { id: string; name: string; bgAssetId: string | null } | null;
 };
 
@@ -21,6 +24,7 @@ export const stageDefaults: StageSlice = {
 	portraitScale: "md",
 	characters: [],
 	ruleState: null,
+	turnTracker: null,
 	scene: null,
 };
 
@@ -158,7 +162,11 @@ export function reduceRuleState(
 	_state: PlayState,
 	payload: Record<string, unknown>,
 ): Partial<StageSlice> {
-	return { ruleState: payload.state ?? null };
+	const turnTracker = TurnTrackerView.safeParse(payload.turnTracker);
+	return {
+		ruleState: payload.state ?? null,
+		turnTracker: turnTracker.success ? turnTracker.data : null,
+	};
 }
 
 export function reduceStateHint(

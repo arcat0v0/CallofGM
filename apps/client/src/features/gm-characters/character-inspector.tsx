@@ -38,6 +38,7 @@ import { api, mediaUrl } from "@/lib/api";
 import { errorText } from "@/lib/errors";
 import { expressionLabel } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { UnsupportedRule } from "@/components/shared/unsupported-rule";
 import { getRuleComponent } from "@/rules/registry";
 import { PortraitFrame } from "./portrait-frame";
 
@@ -128,7 +129,7 @@ export function CharacterInspector({
 		: mediaUrl(item.portraitAssetId);
 
 	const summary = useMemo(() => {
-		if (!detail) return [];
+		if (!detail || !rule) return [];
 		const sheet = rule.parseSheetJson(detail.sheetJson);
 		if (!sheet) return [];
 		return [
@@ -306,7 +307,7 @@ export function CharacterInspector({
 								</Button>
 							</DropdownMenuTrigger>
 							<DropdownMenuContent align="end">
-								{rule.capabilities?.excelImport ? (
+								{rule?.capabilities?.excelImport ? (
 									<DropdownMenuItem onClick={() => onImportUpdate(item.id)}>
 										<FileSpreadsheet />
 										{t("gm.library.importUpdate")}
@@ -418,6 +419,8 @@ export function CharacterInspector({
 						<p className="text-body-medium text-md-error">
 							{t("gm.library.detailFailed")}
 						</p>
+					) : !rule ? (
+						<UnsupportedRule ruleId={item.ruleId} />
 					) : !detail ? (
 						<div className="grid grid-cols-2 gap-x-6 gap-y-3" aria-busy>
 							{[0, 1, 2, 3].map((index) => (

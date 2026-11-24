@@ -244,26 +244,33 @@ test("a player-created 5R character joins by review and plays through rewind and
 			),
 		).toMatchObject({ hp: 12, hitDice: 1 });
 		await expect(
-			reply(gm, "check:san", { characterId: pc.id, sanLossExpression: "0/1" }),
-		).resolves.toMatchObject({
-			type: "command:rejected",
-			payload: { code: "RULE_ACTION_UNSUPPORTED" },
-		});
-		await expect(
-			reply(gm, "luck:recover", { characterId: pc.id }),
-		).resolves.toMatchObject({
-			type: "command:rejected",
-			payload: { code: "RULE_ACTION_UNSUPPORTED" },
-		});
-		await expect(
-			reply(player, "check:spend-luck", {
+			reply(gm, "rule:action", {
+				action: "san-check",
 				characterId: pc.id,
-				eventId: 1,
-				points: 1,
+				input: { sanLossExpression: "0/1" },
 			}),
 		).resolves.toMatchObject({
 			type: "command:rejected",
-			payload: { code: "LUCK_SPEND_NOT_LATEST" },
+			payload: { code: "RULE_ACTION_UNSUPPORTED" },
+		});
+		await expect(
+			reply(gm, "rule:action", {
+				action: "recover-luck",
+				characterId: pc.id,
+			}),
+		).resolves.toMatchObject({
+			type: "command:rejected",
+			payload: { code: "RULE_ACTION_UNSUPPORTED" },
+		});
+		await expect(
+			reply(player, "rule:action", {
+				action: "spend-luck",
+				characterId: pc.id,
+				input: { eventId: 1, points: 1 },
+			}),
+		).resolves.toMatchObject({
+			type: "command:rejected",
+			payload: { code: "RULE_ACTION_UNSUPPORTED" },
 		});
 		await expect(
 			reply(ob, "check:perform", {
@@ -311,11 +318,63 @@ test("a player-created 5R character joins by review and plays through rewind and
 				{ characterId: goblin.id, initiative: 12 },
 			],
 		});
+		// 通用回合视图：GM 与玩家都收到按受众过滤的 turnTracker
+		expect(start.payload.turnTracker).toMatchObject({
+			mode: "initiative",
+			round: 1,
+			active: true,
+			combatants: [
+				{ characterId: pc.id, acting: true, order: 16, hidden: false },
+				{ characterId: goblin.id, acting: false, order: 12, hidden: false },
+			],
+		});
+		// GM 隐藏地精：玩家的事件与快照里不再出现，GM 仍能看到并带 hidden 标记
+		await accepted(gm, "rule:action", {
+			action: "encounter-hide",
+			characterId: goblin.id,
+			input: { hidden: true },
+		});
+		const hiddenForPlayer = await player.waitFor(
+			(item) =>
+				item.type === "rule:state-changed" &&
+				item.payload.turnTracker?.combatants.length === 1,
+		);
+		expect(
+			hiddenForPlayer.payload.state.combatants.map(
+				(item: { characterId: string }) => item.characterId,
+			),
+		).toEqual([pc.id]);
+		expect(JSON.stringify(hiddenForPlayer.payload)).not.toContain(goblin.id);
+		const hiddenForGm = await gm.waitFor(
+			(item) =>
+				item.type === "rule:state-changed" &&
+				item.payload.turnTracker?.combatants.some(
+					(entry: { hidden: boolean }) => entry.hidden,
+				),
+		);
+		expect(hiddenForGm.payload.turnTracker.combatants).toHaveLength(2);
+		const hiddenSnapshot = await snapshot(await connect(pcToken));
+		expect(hiddenSnapshot.turnTracker?.combatants).toHaveLength(1);
+		expect(JSON.stringify(hiddenSnapshot.ruleState)).not.toContain(goblin.id);
+		expect(
+			(await snapshot(await connect(gmToken))).turnTracker?.combatants,
+		).toHaveLength(2);
+		await expect(
+			reply(player, "check:perform", {
+				characterId: pc.id,
+				skillKey: "attack:longsword",
+				options: { targetId: goblin.id },
+			}),
+		).resolves.toMatchObject({ type: "command:rejected" });
+		await accepted(gm, "rule:action", {
+			action: "encounter-hide",
+			characterId: goblin.id,
+			input: { hidden: false },
+		});
+
 		const { requestId } = await accepted(gm, "check:request", {
 			characterId: pc.id,
 			skillKey: "save:con",
-			difficulty: "extreme",
-			bonusDice: 2,
 			options: { mode: "advantage", dc: 16 },
 			hidden: true,
 		});

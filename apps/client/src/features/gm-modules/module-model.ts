@@ -94,8 +94,8 @@ export function enrichModules(
 		return {
 			module,
 			summary,
-			ruleShortName: rule.shortName,
-			ruleFullName: rule.metadata.name,
+			ruleShortName: rule?.shortName ?? module.ruleId,
+			ruleFullName: rule?.metadata.name ?? module.ruleId,
 			themeName: module.themeId
 				? (themeMap.get(module.themeId) ?? module.themeId)
 				: null,

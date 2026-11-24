@@ -304,6 +304,7 @@ describe("play-store luck amendment replacement", () => {
 			type: "check:resolved",
 			occurredAt: 1_700_000_000_009,
 			payload: {
+				ruleId: "coc7e",
 				characterId: "c1",
 				characterName: "陈默",
 				skillKey: "侦查",
@@ -325,6 +326,7 @@ describe("play-store luck amendment replacement", () => {
 			type: "check:amended",
 			occurredAt: 1_700_000_000_012,
 			payload: {
+				ruleId: "coc7e",
 				amendsEventId: 9,
 				characterId: "c1",
 				characterName: "陈默",

@@ -1,4 +1,5 @@
 import type { SnapshotCharacter } from "@cogm/shared";
+import { UnsupportedRule } from "@/components/shared/unsupported-rule";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { t } from "@/i18n";
 import { getRuleComponent } from "@/rules/registry";
@@ -13,7 +14,7 @@ export function GmStateEditor({
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
 }) {
-	const Editor = getRuleComponent(character?.ruleId).stateEditor;
+	const Editor = getRuleComponent(character?.ruleId)?.stateEditor;
 	const onClose = () => onOpenChange(false);
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
@@ -21,7 +22,7 @@ export function GmStateEditor({
 				showCloseButton={false}
 				className="border-0! bg-transparent! p-0! shadow-none! rounded-none! w-auto! max-w-none!"
 			>
-				{character ? (
+				{character && Editor ? (
 					<Editor
 						key={character.characterId}
 						character={character}
@@ -34,9 +35,13 @@ export function GmStateEditor({
 						onClose={onClose}
 						className="max-h-[calc(100dvh-48px)] shadow-modal"
 					>
-						<p className="text-md-on-surface-variant text-body-medium">
-							{t("gm.console.noTarget")}
-						</p>
+						{character ? (
+							<UnsupportedRule ruleId={character.ruleId} />
+						) : (
+							<p className="text-md-on-surface-variant text-body-medium">
+								{t("gm.console.noTarget")}
+							</p>
+						)}
 					</GmPanelShell>
 				)}
 			</DialogContent>

@@ -2,6 +2,7 @@ import { dnd5r } from "@cogm/shared";
 import { t } from "@/i18n";
 import type { RuleComponent } from "../types";
 import { DndCharacterCreationEditor } from "./character-creation-editor";
+import { DndTurnTrackerControls } from "./encounter-controls";
 import { DndCheckCard } from "./check-card";
 import { DndDiceTray, DndGmCheckPanel } from "./check-controls";
 import {
@@ -210,4 +211,6 @@ export const dnd5rComponent: RuleComponent = {
 	formatCheckEvent,
 	buildCheckDiceAnimation,
 	renderCheckCardExtra: DndCheckCard,
+	turnTrackerControls: DndTurnTrackerControls,
+	formatRuleEvent: () => null,
 };

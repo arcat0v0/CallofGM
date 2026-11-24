@@ -38,7 +38,6 @@ import { api, fetchAllPages, isApiError } from "@/lib/api";
 import { errorText } from "@/lib/errors";
 import { formatStamp } from "@/lib/format";
 import { requireGmAuth } from "@/lib/identity";
-import { FALLBACK_RULE_ID } from "@/rules/registry";
 
 export const Route = createFileRoute("/gm/templates")({
 	beforeLoad: () => requireGmAuth(),
@@ -82,12 +81,16 @@ function TemplatesPage() {
 		setPending(true);
 		try {
 			const source = modules.find((item) => item.id === sourceModuleId);
+			if (!source) {
+				setPending(false);
+				return;
+			}
 			await api("/gm/templates", {
 				method: "POST",
 				body: JSON.stringify({
 					name: name.trim(),
 					description: "",
-					ruleId: source?.ruleId ?? FALLBACK_RULE_ID,
+					ruleId: source.ruleId,
 					sourceModuleId,
 				}),
 			});

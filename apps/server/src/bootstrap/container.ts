@@ -1,4 +1,12 @@
 import { type AppConfig, loadConfig } from "@/config/app-config";
+import {
+	type ContentAssetStore,
+	ContentImporterRegistry,
+	type ContentPackRepository,
+	DrizzleContentPackRepository,
+	FsContentAssetStore,
+	NativeCogmpackImporter,
+} from "@/modules/content-packs";
 import { DrizzleTrashRepository, type TrashRepository } from "@/modules/admin";
 import {
 	type CatalogRepository,
@@ -109,6 +117,9 @@ export class Container {
 	readonly musicTrackAccessRepo: MusicTrackAccessRepository;
 	readonly trashRepo: TrashRepository;
 	readonly themeUsageRepo: ThemeUsageRepository;
+	readonly contentPackRepo: ContentPackRepository;
+	readonly contentAssetStore: ContentAssetStore;
+	readonly contentImporters: ContentImporterRegistry;
 
 	readonly musicService: MusicService;
 	readonly connectionRegistry: ConnectionRegistry;
@@ -148,6 +159,12 @@ export class Container {
 		this.musicTrackAccessRepo = new DrizzleMusicTrackAccessRepository(this.db);
 		this.trashRepo = new DrizzleTrashRepository(this.db);
 		this.themeUsageRepo = new DrizzleThemeUsageRepository(this.db);
+		this.contentPackRepo = new DrizzleContentPackRepository(this.db);
+		this.contentAssetStore = new FsContentAssetStore(
+			this.config.contentPacksDir,
+		);
+		this.contentImporters = new ContentImporterRegistry();
+		this.contentImporters.register(new NativeCogmpackImporter());
 		this.transactionRunner = new DrizzleTransactionRunner(this.db);
 		this.clock = overrides.clock ?? new SystemClock();
 		this.idGenerator = overrides.idGenerator ?? new UuidGenerator();

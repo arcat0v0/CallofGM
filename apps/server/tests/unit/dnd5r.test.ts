@@ -25,6 +25,9 @@ function combat(sheet: dnd5r.CharacterSheet, rolls: number[]) {
 		async findCharacter(id) {
 			return id === character.id ? character : null;
 		},
+		async recentCheckEvents() {
+			return [];
+		},
 	};
 	return { character, runtime };
 }
@@ -114,4 +117,16 @@ test("Warlock pact slots recharge on a short rest without restoring all Hit Poin
 		hitDice: 1,
 		spellSlots: [0, 0, 2],
 	});
+});
+
+test("GM state edits are validated by the rule and only set HP", () => {
+	const state = rule.initializeSessionState(starter);
+	const lowered = rule.applyGmStateEdit(state, { hp: 1 });
+	expect(lowered.state.hp).toBe(1);
+	expect(() => rule.applyGmStateEdit(state, { hp: -1 })).toThrow(
+		expect.objectContaining({ code: "VALIDATION_FAILED" }),
+	);
+	expect(() => rule.applyGmStateEdit(state, {})).toThrow(
+		expect.objectContaining({ code: "RULE_ACTION_UNSUPPORTED" }),
+	);
 });

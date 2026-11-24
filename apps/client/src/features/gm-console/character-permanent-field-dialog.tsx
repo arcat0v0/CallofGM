@@ -55,14 +55,14 @@ export function CharacterPermanentFieldDialog({
 	const [pending, setPending] = useState(false);
 	const [error, setError] = useState("");
 	const rule = getRuleComponent(character?.ruleId);
-	const sheet = rule.parseSheetJson(character?.sheetJson ?? "");
-	const attributes = rule.attributeEntries(sheet);
+	const sheet = rule?.parseSheetJson(character?.sheetJson ?? "") ?? null;
+	const attributes = rule?.attributeEntries(sheet) ?? [];
 	const range = metadata?.permanentFieldRange;
 	const fields = (
-		metadata?.permanentSheetFields ?? rule.metadata.permanentSheetFields
+		metadata?.permanentSheetFields ?? rule?.metadata.permanentSheetFields ?? []
 	).map((key) => ({
 		key,
-		label: rule.attributeLabel(key) ?? key,
+		label: rule?.attributeLabel(key) ?? key,
 		value: attributes.find((entry) => entry.key === key)?.value ?? null,
 	}));
 	const selected = fields.find((entry) => entry.key === field) ?? fields[0];
@@ -96,11 +96,12 @@ export function CharacterPermanentFieldDialog({
 				setCharacter(detail);
 				setHistory(audit);
 				const nextRule = getRuleComponent(detail.ruleId);
-				const nextSheet = nextRule.parseSheetJson(detail.sheetJson);
-				const entries = nextRule.attributeEntries(nextSheet);
+				const nextSheet = nextRule?.parseSheetJson(detail.sheetJson) ?? null;
+				const entries = nextRule?.attributeEntries(nextSheet) ?? [];
 				const first =
 					(metadata?.permanentSheetFields ??
-						nextRule.metadata.permanentSheetFields)[0] ?? "";
+						nextRule?.metadata.permanentSheetFields ??
+						[])[0] ?? "";
 				setField(first);
 				setValue(
 					String(entries.find((entry) => entry.key === first)?.value ?? ""),
@@ -264,7 +265,7 @@ export function CharacterPermanentFieldDialog({
 											className="rounded-lg bg-md-surface-container px-3 py-2 text-label-small"
 										>
 											<span className="text-foreground">
-												{rule.attributeLabel(audit.field) ?? audit.field}{" "}
+												{rule?.attributeLabel(audit.field) ?? audit.field}{" "}
 												{audit.oldValue} → {audit.newValue}
 											</span>
 											<span className="text-foreground-tertiary">

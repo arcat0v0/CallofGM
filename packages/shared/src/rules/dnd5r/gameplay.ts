@@ -114,22 +114,29 @@ export const CheckResult = z.object({
 });
 export type CheckResult = z.infer<typeof CheckResult>;
 
+export const EncounterCombatant = z.object({
+	characterId,
+	name: z.string(),
+	kind: z.enum(["pc", "npc"]),
+	initiative: z.number().int(),
+	/** 敏捷值：同值先攻的次级排序（再按名字）。旧遭遇状态没有此字段 */
+	dex: z.number().int().default(0),
+	/** GM 隐藏的参战者，服务端对玩家过滤 */
+	hidden: z.boolean().default(false),
+	/** 延迟行动：轮转时跳过，直到被恢复 */
+	delayed: z.boolean().default(false),
+});
+export type EncounterCombatant = z.infer<typeof EncounterCombatant>;
+
 export const EncounterState = z.object({
 	round: z.number().int().positive(),
+	/** 当前行动者在 combatants 中的下标（永远指向未延迟者） */
 	turnIndex: z.number().int().nonnegative(),
-	combatants: z
-		.array(
-			z.object({
-				characterId,
-				name: z.string(),
-				kind: z.enum(["pc", "npc"]),
-				initiative: z.number().int(),
-			}),
-		)
-		.min(1)
-		.max(100),
+	combatants: z.array(EncounterCombatant).min(1).max(100),
 });
 export type EncounterState = z.infer<typeof EncounterState>;
+
+const initiativeValue = z.number().int().min(-30).max(100);
 
 const amount = z.number().int().min(1).max(9999);
 export const Action = z.discriminatedUnion("action", [
@@ -190,12 +197,40 @@ export const Action = z.discriminatedUnion("action", [
 		action: z.literal("encounter-start"),
 		input: z.strictObject({
 			characterIds: z.array(characterId).min(1).max(100),
-			initiatives: z
-				.record(characterId, z.number().int().min(-30).max(100))
-				.optional(),
+			initiatives: z.record(characterId, initiativeValue).optional(),
+			/** 开场即对玩家隐藏的参战者（须同时在 characterIds 内） */
+			hiddenCharacterIds: z.array(characterId).max(100).optional(),
 		}),
 	}),
 	z.strictObject({ action: z.literal("encounter-next") }),
 	z.strictObject({ action: z.literal("encounter-end") }),
+	/** 中途加入：缺省先攻值由服务端掷出 */
+	z.strictObject({
+		action: z.literal("encounter-add"),
+		characterId,
+		input: z
+			.strictObject({
+				initiative: initiativeValue.optional(),
+				hidden: z.boolean().optional(),
+			})
+			.optional(),
+	}),
+	z.strictObject({ action: z.literal("encounter-remove"), characterId }),
+	z.strictObject({
+		action: z.literal("encounter-set-order"),
+		characterId,
+		input: z.strictObject({ initiative: initiativeValue }),
+	}),
+	z.strictObject({
+		action: z.literal("encounter-hide"),
+		characterId,
+		input: z.strictObject({ hidden: z.boolean() }),
+	}),
+	z.strictObject({ action: z.literal("encounter-delay"), characterId }),
+	z.strictObject({ action: z.literal("encounter-resume"), characterId }),
 ]);
 export type Action = z.infer<typeof Action>;
+/** 本规则识别的规则动作名；其余动作名由服务端视为不支持而非校验失败 */
+export const ACTION_NAMES: readonly string[] = Action.options.map(
+	(option) => option.shape.action.value,
+);

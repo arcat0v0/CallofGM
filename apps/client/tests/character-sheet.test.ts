@@ -11,7 +11,7 @@ const detail: CharacterDetailDto = {
 	background: "",
 	kind: "npc",
 	ruleId: "coc7e",
-	sheetJson: JSON.stringify(getRuleComponent("coc7e").createEmptySheet()),
+	sheetJson: JSON.stringify(getRuleComponent("coc7e")?.createEmptySheet()),
 	sheetVersion: 1,
 	profileVersion: 1,
 	version: 1,

@@ -32,7 +32,7 @@ import { api, fetchAllPages, isApiError } from "@/lib/api";
 import { errorText } from "@/lib/errors";
 import { initialsOf } from "@/lib/format";
 import { logoutAccount, requireAccount } from "@/lib/identity";
-import { FALLBACK_RULE_ID, getRuleComponent } from "@/rules/registry";
+import { getRuleComponent } from "@/rules/registry";
 import { useIdentityStore } from "@/stores/identity-store";
 
 export const Route = createFileRoute("/pl/characters")({
@@ -178,7 +178,7 @@ function PlCharactersPage() {
 										<Pencil className="size-3.5" />
 										{t("common.edit")}
 									</Button>
-									{getRuleComponent(character.ruleId).capabilities
+									{getRuleComponent(character.ruleId)?.capabilities
 										?.excelImport ? (
 										<Button
 											type="button"
@@ -219,7 +219,7 @@ function PlCharactersPage() {
 						setImportTarget(null);
 					}
 				}}
-				ruleId={importTarget?.ruleId ?? FALLBACK_RULE_ID}
+				ruleId={importTarget?.ruleId}
 				scope="pl"
 				updateCharacterId={importTarget?.id ?? null}
 				expectedVersion={importTarget?.version}

@@ -1,6 +1,6 @@
 import type { RuleMetadata } from "@cogm/shared";
 import { useEffect, useState } from "react";
-import { FALLBACK_RULE_ID, listRuleComponents } from "@/rules/registry";
+import { listRuleComponents } from "@/rules/registry";
 import { api } from "./api";
 
 function localRules(): RuleMetadata[] {
@@ -14,7 +14,7 @@ export function useRuleOptions(): {
 	loading: boolean;
 } {
 	const [rules, setRules] = useState<RuleMetadata[]>(() => localRules());
-	const [ruleId, setRuleId] = useState<string>(FALLBACK_RULE_ID);
+	const [ruleId, setRuleId] = useState<string>(() => localRules()[0]?.id ?? "");
 	const [loading, setLoading] = useState(true);
 
 	useEffect(() => {

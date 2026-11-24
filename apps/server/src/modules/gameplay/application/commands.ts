@@ -5,16 +5,14 @@ import {
 	canPlayerInitiateDiceRoll,
 	type DiceSealedEvent,
 	EditCharacterStateCommand,
-	type LuckRecoveredEvent,
 	PerformCheckCommand,
-	PerformLuckRecoveryCommand,
-	PerformSanCheckCommand,
 	RespondCheckRequestCommand,
 	RollDiceCommand,
 	RuleActionCommand,
+	type RuleEvent,
 	type RuleId,
+	type RuleStateChangedEvent,
 	type SessionPhase,
-	SpendLuckCommand,
 } from "@cogm/shared";
 import { CharacterNotFoundError } from "@/modules/characters";
 import { ForbiddenError } from "@/modules/identity";
@@ -25,16 +23,13 @@ import type {
 	ProducedEvent,
 } from "@/modules/realtime";
 import {
+	SessionLifecycle,
 	SessionPhaseForbidsActionError,
 	SessionStateInvalidError,
 } from "@/modules/sessions";
 import type { DbClient } from "@/platform/db/client";
 import { AppError } from "@/platform/errors/app-error";
 import { validationFailed } from "@/platform/errors/validation";
-import {
-	requireLuckCapability,
-	requireSanityCheckCapability,
-} from "@/rules/capabilities";
 import {
 	formatExpression,
 	formatRollDetail,
@@ -44,6 +39,8 @@ import {
 import type { RuleRegistry } from "@/rules/registry";
 import {
 	type CheckInput,
+	type RecentCheckEvent,
+	type RuleEmittedEvent,
 	type RuleMutation,
 	type RuleRuntime,
 	type RuleSystem,
@@ -53,12 +50,6 @@ import {
 import {
 	CheckRequestAlreadyResolvedError,
 	CheckRequestNotFoundError,
-	InvalidSanLossExpressionError,
-	LuckSpendAlreadyUsedError,
-	LuckSpendInsufficientError,
-	LuckSpendInvalidPointsError,
-	LuckSpendNotAllowedError,
-	LuckSpendNotLatestError,
 } from "../domain/errors";
 import type { GameplayRepository } from "./ports";
 
@@ -143,6 +134,25 @@ function buildRuleRuntime(ctx: CommandHandlerContext, repo: GameplayRepository, 
 			}
 			return runtimeCharacter(loaded);
 		},
+		async recentCheckEvents(limit) {
+			const rows = await repo.findRecentCheckEvents(ctx.sessionId, limit);
+			const events: RecentCheckEvent[] = [];
+			for (const row of rows) {
+				try {
+					const value: unknown = JSON.parse(row.payloadJson);
+					if (value && typeof value === "object") {
+						events.push({
+							eventId: row.eventId,
+							type: row.type,
+							payload: value as Record<string, unknown>,
+						});
+					}
+				} catch {
+					continue;
+				}
+			}
+			return events;
+		},
 	};
 	return runtime;
 }
@@ -151,27 +161,8 @@ function runtimeCharacter(loaded: LoadedCharacterContext): RuntimeCharacter<unkn
 	return { id: loaded.character.id, name: loaded.sessionCharacter.name, kind: loaded.sessionCharacter.kind === "npc" ? "npc" : "pc", sheet: loaded.sheet, state: loaded.state };
 }
 
-function checkInput(
-	input: {
-		options?: unknown;
-		difficulty: string;
-		bonusDice: number;
-		penaltyDice: number;
-	},
-	payload: unknown = input,
-): CheckInput {
-	if (input.options !== undefined) return { options: input.options };
-	if (payload === null || typeof payload !== "object") return undefined;
-	if (
-		!(
-			"difficulty" in payload ||
-			"bonusDice" in payload ||
-			"penaltyDice" in payload
-		)
-	)
-		return undefined;
-	const { difficulty, bonusDice, penaltyDice } = input;
-	return { legacy: { difficulty, bonusDice, penaltyDice } };
+function checkInput(input: { options?: unknown }): CheckInput {
+	return input.options === undefined ? undefined : { options: input.options };
 }
 
 async function persistRuleMutations(ctx: CommandHandlerContext, repo: GameplayRepository, rule: RuleSystem<unknown, unknown>, runtime: RuleRuntime<unknown, unknown>, mutations: RuleMutation<unknown>[] | undefined, eventIsPrivate: boolean) {
@@ -324,26 +315,6 @@ function assertPlayerCanRoll(ctx: CommandHandlerContext): void {
 	}
 }
 
-function parseSanLossExpression(expression: string): {
-	successLoss: string;
-	failureLoss: string;
-} {
-	const parts = expression.split("/");
-	if (parts.length !== 2 || !parts[0] || !parts[1]) {
-		throw new InvalidSanLossExpressionError();
-	}
-	for (const part of parts) {
-		if (!/^\d+$/.test(part.trim())) {
-			try {
-				parseDiceExpression(part);
-			} catch {
-				throw new InvalidSanLossExpressionError();
-			}
-		}
-	}
-	return { successLoss: parts[0].trim(), failureLoss: parts[1].trim() };
-}
-
 export class RollDiceHandler implements CommandHandler {
 	readonly type = "dice:roll" as const;
 
@@ -432,7 +403,7 @@ export class PerformCheckHandler implements CommandHandler {
 		const { result, mutations } = await rule.resolveCheck(
 			runtimeCharacter(loaded),
 			input.skillKey,
-			checkInput(input, payload),
+			checkInput(input),
 			runtime,
 		);
 
@@ -441,6 +412,7 @@ export class PerformCheckHandler implements CommandHandler {
 				{
 					type: "check:resolved",
 					payload: {
+						ruleId: rule.id,
 						requestId: null,
 						characterId: input.characterId,
 						characterName: sessionCharacter.name,
@@ -456,91 +428,6 @@ export class PerformCheckHandler implements CommandHandler {
 		);
 
 		events.push(...await persistRuleMutations(ctx, repo, rule, runtime, mutations, hidden));
-
-		return { events, replyPayload: { rolled: true, hidden } };
-	}
-}
-
-/** GM 发起理智检定：立即判定、扣 SAN、广播。暗骰时结果与随之的状态变更都只发 GM。 */
-export class PerformSanCheckHandler implements CommandHandler {
-	readonly type = "check:san" as const;
-
-	constructor(
-		private readonly ruleRegistry: RuleRegistry,
-		private readonly repoFactory: (tx: DbClient) => GameplayRepository,
-	) {}
-
-	async execute(
-		ctx: CommandHandlerContext,
-		payload: unknown,
-	): Promise<CommandHandlerResult> {
-		if (ctx.actor.type !== "user" || ctx.actor.role !== "gm") {
-			throw new ForbiddenError("Only the GM can perform SAN checks");
-		}
-		const parsed = PerformSanCheckCommand.safeParse(payload);
-		if (!parsed.success) {
-			throw validationFailed(parsed.error);
-		}
-		const input = parsed.data;
-		const { successLoss, failureLoss } = parseSanLossExpression(
-			input.sanLossExpression,
-		);
-		const hidden = input.hidden === true;
-
-		const repo = this.repoFactory(ctx.tx);
-		const { character, sessionCharacter, rule, state } =
-			await loadCharacterContext(
-				ctx,
-				repo,
-				input.characterId,
-				this.ruleRegistry,
-			);
-
-		const sanRule = requireSanityCheckCapability(rule);
-		const sanCurrent = sanRule.getSanCurrent(state);
-		const sanResult = sanRule.evaluateSanCheck(
-			{
-				characterId: input.characterId,
-				sanCurrent,
-				successLoss,
-				failureLoss,
-			},
-			ctx.randomSource,
-		);
-
-		const events: ProducedEvent[] = withSealedDiceEvent(
-			[
-				{
-					type: "check:resolved",
-					payload: {
-						requestId: null,
-						characterId: input.characterId,
-						characterName: character.name,
-						skillKey: "san",
-						hidden,
-						result: sanResult,
-					},
-					visibility: checkVisibilityScope(hidden, sessionCharacter.kind),
-				},
-			],
-			"check:resolved",
-			hidden,
-		);
-
-		const mutated = sanRule.applySanLoss(state, sanResult.loss);
-		events.push(
-			...(await persistStateAndBuildEvents(
-				ctx,
-				repo,
-				input.characterId,
-				sessionCharacter.kind,
-				mutated.state,
-				mutated.hints,
-				rule,
-				hidden,
-				ctx.session.obSeePcState === 1,
-			)),
-		);
 
 		return { events, replyPayload: { rolled: true, hidden } };
 	}
@@ -592,7 +479,7 @@ export class CreateCheckRequestHandler implements CommandHandler {
 		const options = await rule.validateCheckOptions(
 			runtimeCharacter(loaded),
 			input.skillKey,
-			checkInput(input, payload),
+			checkInput(input),
 			runtime,
 		);
 
@@ -603,11 +490,7 @@ export class CreateCheckRequestHandler implements CommandHandler {
 			sessionId: ctx.sessionId,
 			characterId: input.characterId,
 			skillKey: input.skillKey,
-			difficulty: input.difficulty,
-			bonusDice: input.bonusDice,
-			penaltyDice: input.penaltyDice,
 			hidden: input.hidden === true ? 1 : 0,
-			sanLossExpression: null,
 			optionsJson: options === undefined ? null : JSON.stringify(options),
 			status: "pending",
 			resolvedCheckResultJson: null,
@@ -619,11 +502,7 @@ export class CreateCheckRequestHandler implements CommandHandler {
 			sessionId: ctx.sessionId,
 			characterId: input.characterId,
 			skillKey: input.skillKey,
-			difficulty: input.difficulty,
-			bonusDice: input.bonusDice,
-			penaltyDice: input.penaltyDice,
 			hidden: input.hidden === true,
-			sanLossExpression: null,
 			...(options === undefined ? {} : { options }),
 			status: "pending",
 			createdAt: now,
@@ -685,9 +564,9 @@ export class RespondCheckRequestHandler implements CommandHandler {
 			hidden,
 			true,
 		);
-		const input = request.optionsJson
+		const input: CheckInput = request.optionsJson
 			? { options: JSON.parse(request.optionsJson) }
-			: checkInput(request);
+			: undefined;
 		const { result: skillResult, mutations } = await rule.resolveCheck(
 			runtimeCharacter(loaded),
 			request.skillKey,
@@ -709,6 +588,7 @@ export class RespondCheckRequestHandler implements CommandHandler {
 				{
 					type: "check:resolved",
 					payload: {
+						ruleId: rule.id,
 						requestId: request.id,
 						characterId: request.characterId,
 						characterName: sessionCharacter.name,
@@ -728,240 +608,6 @@ export class RespondCheckRequestHandler implements CommandHandler {
 		return {
 			events,
 			replyPayload: { requestId: request.id, rolled: true, hidden },
-		};
-	}
-}
-
-/** 玩家花费自己的幸运，修正最近一次自己的检定结果。 */
-export class SpendLuckHandler implements CommandHandler {
-	readonly type = "check:spend-luck" as const;
-
-	constructor(
-		private readonly ruleRegistry: RuleRegistry,
-		private readonly repoFactory: (tx: DbClient) => GameplayRepository,
-	) {}
-
-	async execute(
-		ctx: CommandHandlerContext,
-		payload: unknown,
-	): Promise<CommandHandlerResult> {
-		const parsed = SpendLuckCommand.safeParse(payload);
-		if (!parsed.success) {
-			throw validationFailed(parsed.error);
-		}
-		const input = parsed.data;
-
-		const isGm = ctx.actor.type === "user" && ctx.actor.role === "gm";
-		if (isGm) {
-			throw new ForbiddenError("The GM cannot spend a player's luck");
-		}
-		if (
-			ctx.seat?.role !== "pc" ||
-			ctx.seat.characterId !== input.characterId
-		) {
-			throw new ForbiddenError(
-				"Players can only spend luck on their own character's checks",
-			);
-		}
-
-		const repo = this.repoFactory(ctx.tx);
-		const { character, sessionCharacter, rule, state } =
-			await loadCharacterContext(
-				ctx,
-				repo,
-				input.characterId,
-				this.ruleRegistry,
-			);
-		if (sessionCharacter.kind !== "pc") {
-			throw new LuckSpendNotAllowedError(
-				"Only player character checks can be amended",
-			);
-		}
-
-		const recent = await repo.findRecentCheckEvents(ctx.sessionId, 200);
-		const entries: Array<{
-			eventId: number;
-			type: string;
-			payload: Record<string, unknown>;
-		}> = [];
-		for (const row of recent) {
-			try {
-				const value: unknown = JSON.parse(row.payloadJson);
-				if (value && typeof value === "object") {
-					entries.push({
-						eventId: row.eventId,
-						type: row.type,
-						payload: value as Record<string, unknown>,
-					});
-				}
-			} catch {
-				continue;
-			}
-		}
-
-		const latest = entries.find(
-			(entry) =>
-				entry.type === "check:resolved" &&
-				entry.payload.characterId === input.characterId,
-		);
-		if (!latest || latest.eventId !== input.eventId) {
-			throw new LuckSpendNotLatestError();
-		}
-		if (latest.payload.hidden === true) {
-			throw new LuckSpendNotAllowedError(
-				"Hidden checks cannot be amended by players",
-			);
-		}
-		const alreadyAmended = entries.some(
-			(entry) =>
-				entry.type === "check:amended" &&
-				entry.payload.amendsEventId === input.eventId,
-		);
-		if (alreadyAmended) {
-			throw new LuckSpendAlreadyUsedError();
-		}
-
-		const luckRule = requireLuckCapability(rule);
-		const luckCurrent = luckRule.getLuckCurrent(state);
-		if (input.points > luckCurrent) {
-			throw new LuckSpendInsufficientError();
-		}
-		const mutated = luckRule.spendLuckOnCheck(
-			state,
-			latest.payload.result,
-			input.points,
-		);
-		const amended = mutated.result;
-		if (
-			amended.luckSpent !== input.points ||
-			typeof amended.luckAfter !== "number"
-		) {
-			throw new LuckSpendInvalidPointsError();
-		}
-
-		const amendedPayload: CheckAmendedEvent = {
-			amendsEventId: input.eventId,
-			characterId: input.characterId,
-			characterName: character.name,
-			skillKey:
-				typeof latest.payload.skillKey === "string"
-					? latest.payload.skillKey
-					: "",
-			hidden: false,
-			result: mutated.result,
-		};
-		const events: ProducedEvent[] = [
-			{
-				type: "check:amended",
-				payload: amendedPayload,
-				visibility: checkVisibilityScope(false, sessionCharacter.kind),
-			},
-		];
-		events.push(
-			...(await persistStateAndBuildEvents(
-				ctx,
-				repo,
-				input.characterId,
-				sessionCharacter.kind,
-				mutated.state,
-				[],
-				rule,
-				false,
-				ctx.session.obSeePcState === 1,
-			)),
-		);
-
-		return {
-			events,
-			replyPayload: {
-				ok: true,
-				luckSpent: amended.luckSpent,
-				luckAfter: amended.luckAfter,
-			},
-		};
-	}
-}
-
-/** GM 手动发起幸运恢复检定：团进行中或团后可用。 */
-export class LuckRecoverHandler implements CommandHandler {
-	readonly type = "luck:recover" as const;
-	readonly allowWhenEnded = true;
-
-	constructor(
-		private readonly ruleRegistry: RuleRegistry,
-		private readonly repoFactory: (tx: DbClient) => GameplayRepository,
-	) {}
-
-	async execute(
-		ctx: CommandHandlerContext,
-		payload: unknown,
-	): Promise<CommandHandlerResult> {
-		if (ctx.actor.type !== "user" || ctx.actor.role !== "gm") {
-			throw new ForbiddenError("Only the GM can recover luck");
-		}
-		const parsed = PerformLuckRecoveryCommand.safeParse(payload);
-		if (!parsed.success) {
-			throw validationFailed(parsed.error);
-		}
-		const input = parsed.data;
-
-		const repo = this.repoFactory(ctx.tx);
-		const { character, sessionCharacter, rule, state } =
-			await loadCharacterContext(
-				ctx,
-				repo,
-				input.characterId,
-				this.ruleRegistry,
-			);
-		if (sessionCharacter.kind !== "pc") {
-			throw new AppError(
-				"VALIDATION_FAILED",
-				"Luck recovery only applies to player characters",
-				400,
-			);
-		}
-
-		const recovered = requireLuckCapability(rule).recoverLuck(
-			state,
-			ctx.randomSource,
-		);
-		const recoveredPayload: LuckRecoveredEvent = {
-			characterId: input.characterId,
-			characterName: character.name,
-			roll: recovered.roll,
-			luckBefore: recovered.before,
-			luckAfter: recovered.after,
-			gain: recovered.gain,
-		};
-		const events: ProducedEvent[] = [
-			{
-				type: "luck:recovered",
-				payload: recoveredPayload,
-				visibility: checkVisibilityScope(false, sessionCharacter.kind),
-			},
-		];
-		events.push(
-			...(await persistStateAndBuildEvents(
-				ctx,
-				repo,
-				input.characterId,
-				sessionCharacter.kind,
-				recovered.state,
-				[],
-				rule,
-				false,
-				ctx.session.obSeePcState === 1,
-			)),
-		);
-
-		return {
-			events,
-			replyPayload: {
-				ok: true,
-				roll: recovered.roll,
-				gain: recovered.gain,
-				luckAfter: recovered.after,
-			},
 		};
 	}
 }
@@ -995,8 +641,7 @@ export class EditCharacterStateHandler implements CommandHandler {
 			this.ruleRegistry,
 		);
 
-		const { characterId: _characterId, ...editFields } = input;
-		const mutated = rule.applyGmStateEdit(state, editFields) as {
+		const mutated = rule.applyGmStateEdit(state, input.edit) as {
 			state: unknown;
 			hints: string[];
 		};
@@ -1017,34 +662,152 @@ export class EditCharacterStateHandler implements CommandHandler {
 	}
 }
 
+/**
+ * 规则运行态变更事件。规则声明了视图投影（viewRuleState / viewTurnTracker）时按受众拆成
+ * GM 完整版与玩家过滤版（隐藏的参战者等绝不下发），否则沿用单条公开事件。
+ */
+function ruleStateChangedEvents(
+	rule: RuleSystem<unknown, unknown>,
+	state: unknown,
+): ProducedEvent[] {
+	const gmViewer = { isGm: true, characterIds: [] as string[] };
+	const playerViewer = { isGm: false, characterIds: [] as string[] };
+	const turnTrackerFor = (viewer: typeof gmViewer) =>
+		state === null ? null : (rule.viewTurnTracker?.(state, viewer) ?? null);
+	if (!rule.viewRuleState && !rule.viewTurnTracker) {
+		return [
+			{
+				type: "rule:state-changed",
+				payload: { ruleId: rule.id, state } satisfies RuleStateChangedEvent,
+				visibility: { type: "public" },
+			},
+		];
+	}
+	return [
+		{
+			type: "rule:state-changed",
+			payload: {
+				ruleId: rule.id,
+				state,
+				turnTracker: turnTrackerFor(gmViewer),
+			} satisfies RuleStateChangedEvent,
+			visibility: { type: "gmOnly" },
+		},
+		{
+			type: "rule:state-changed",
+			payload: {
+				ruleId: rule.id,
+				state:
+					state === null
+						? null
+						: rule.viewRuleState
+							? rule.viewRuleState(state, playerViewer)
+							: state,
+				turnTracker: turnTrackerFor(playerViewer),
+			} satisfies RuleStateChangedEvent,
+			visibility: { type: "playerOnly" },
+		},
+	];
+}
+
+/**
+ * 规则动作入口：通用层核验席位/阶段并持久化，动作本身由团所属 RuleSystem 校验和执行。
+ * allowWhenEnded 由具体动作经 `RuleSystem.ruleActionPolicy` 声明，故处理器自身放行结团后的
+ * 命令并在 execute 内部按策略拒绝。
+ */
 class RuleActionHandler implements CommandHandler {
 	readonly type = "rule:action" as const;
+	readonly allowWhenEnded = true;
 
 	constructor(private readonly registry: RuleRegistry, private readonly repoFactory: (tx: DbClient) => GameplayRepository) {}
 
 	async execute(ctx: CommandHandlerContext, payload: unknown): Promise<CommandHandlerResult> {
 		const parsed = RuleActionCommand.safeParse(payload);
 		if (!parsed.success) throw validationFailed(parsed.error);
+		const rule = this.registry.get(ctx.session.ruleId);
+		if (!rule.applyRuleAction) unsupportedRuleAction();
+		const policy = rule.ruleActionPolicy?.(parsed.data) ?? {};
+		if (!policy.allowWhenEnded && new SessionLifecycle(ctx.session).isEnded()) {
+			throw new SessionStateInvalidError("Session has ended");
+		}
 		const repo = this.repoFactory(ctx.tx);
 		const runtime = buildRuleRuntime(ctx, repo, this.registry);
 		if (!runtime.isGm && (!parsed.data.characterId || ctx.seat?.role !== "pc" || ctx.seat.characterId !== parsed.data.characterId)) throw new ForbiddenError("Players can only act with their claimed character");
-		assertPlayerCanRoll(ctx);
-		const rule = this.registry.get(ctx.session.ruleId);
-		if (!rule.applyRuleAction) unsupportedRuleAction();
+		if (!policy.ignorePhase) assertPlayerCanRoll(ctx);
 		const update = await rule.applyRuleAction(parsed.data, runtime);
-		const events = await persistRuleMutations(ctx, repo, rule, runtime, update.mutations, false);
+		const hidden = update.hidden === true;
+		const events: ProducedEvent[] = [];
+		for (const emitted of update.events ?? []) {
+			events.push(...(await this.buildEvents(ctx, rule, runtime, emitted)));
+		}
+		events.push(...(await persistRuleMutations(ctx, repo, rule, runtime, update.mutations, hidden)));
 		if (update.ruleState !== undefined) {
 			await repo.updateSessionRuleState(
 				ctx.sessionId,
 				update.ruleState === null ? null : JSON.stringify(update.ruleState),
 			);
-			events.push({
-				type: "rule:state-changed",
-				payload: { ruleId: rule.id, state: update.ruleState },
-				visibility: { type: "public" },
-			});
+			events.push(...ruleStateChangedEvents(rule, update.ruleState));
 		}
-		return { events, replyPayload: { ok: true } };
+		return { events, replyPayload: update.replyPayload ?? { ok: true } };
+	}
+
+	/** 把规则描述的事件映射为带统一可见范围的 check:* / rule:event，暗骰追加封存提示 */
+	private async buildEvents(
+		ctx: CommandHandlerContext,
+		rule: RuleSystem<unknown, unknown>,
+		runtime: RuleRuntime<unknown, unknown>,
+		emitted: RuleEmittedEvent,
+	): Promise<ProducedEvent[]> {
+		const hidden = emitted.hidden === true;
+		const character = emitted.characterId
+			? await runtime.findCharacter(emitted.characterId)
+			: null;
+		const visibility = checkVisibilityScope(hidden, character?.kind ?? "pc");
+		if (emitted.kind === "rule") {
+			return [
+				{
+					type: "rule:event",
+					payload: {
+						ruleId: rule.id,
+						kind: emitted.ruleKind,
+						...(emitted.characterId ? { characterId: emitted.characterId } : {}),
+						payload: emitted.payload,
+					} satisfies RuleEvent,
+					visibility,
+				},
+			];
+		}
+		if (emitted.amendsEventId !== undefined) {
+			const amended: CheckAmendedEvent = {
+				ruleId: rule.id,
+				amendsEventId: emitted.amendsEventId,
+				characterId: emitted.characterId,
+				characterName: character?.name ?? null,
+				skillKey: emitted.skillKey,
+				hidden,
+				result: emitted.result,
+			};
+			return [{ type: "check:amended", payload: amended, visibility }];
+		}
+		return withSealedDiceEvent(
+			[
+				{
+					type: "check:resolved",
+					payload: {
+						ruleId: rule.id,
+						requestId: null,
+						characterId: emitted.characterId,
+						characterName: character?.name ?? null,
+						skillKey: emitted.skillKey,
+						hidden,
+						result: emitted.result,
+					},
+					visibility,
+				},
+			],
+			"check:resolved",
+			hidden,
+		);
 	}
 }
 
@@ -1055,11 +818,8 @@ export function createGameplayCommandHandlers(
 	return [
 		new RollDiceHandler(),
 		new PerformCheckHandler(ruleRegistry, repoFactory),
-		new PerformSanCheckHandler(ruleRegistry, repoFactory),
 		new CreateCheckRequestHandler(ruleRegistry, repoFactory),
 		new RespondCheckRequestHandler(ruleRegistry, repoFactory),
-		new SpendLuckHandler(ruleRegistry, repoFactory),
-		new LuckRecoverHandler(ruleRegistry, repoFactory),
 		new EditCharacterStateHandler(ruleRegistry, repoFactory),
 		new RuleActionHandler(ruleRegistry, repoFactory),
 	];

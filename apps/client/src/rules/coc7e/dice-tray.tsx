@@ -154,9 +154,11 @@ export function CocDiceTray({
 		const sent = sendSessionCommand("check:perform", {
 			characterId: resolvedId,
 			skillKey,
-			difficulty,
-			bonusDice: Math.max(amount, 0),
-			penaltyDice: Math.max(-amount, 0),
+			options: {
+				difficulty,
+				bonusDice: Math.max(amount, 0),
+				penaltyDice: Math.max(-amount, 0),
+			},
 			...(gm && hidden ? { hidden: true } : {}),
 		});
 		if (!sent) {

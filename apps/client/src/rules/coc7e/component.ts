@@ -15,7 +15,9 @@ import {
 	formatCheckRequest,
 } from "./check-view";
 import { CocDiceTray } from "./dice-tray";
+import { Coc7eTurnTrackerControls } from "./encounter-controls";
 import { luck } from "./luck";
+import { formatCoc7eLegacyEvent, formatCoc7eRuleEvent } from "./rule-events";
 import { CocSessionSheet } from "./session-sheet";
 import {
 	cocAttributeEntries,
@@ -119,6 +121,19 @@ export const coc7eComponent: RuleComponent = {
 	backgroundSource: "sheet",
 	capabilities: {
 		luck,
+		sanity: {
+			label: () => "SAN",
+			readCurrent: (state) => parseCocState(state)?.san ?? null,
+		},
+		growth: {
+			marks: (state) => {
+				const parsed = parseCocState(state);
+				return {
+					visible: parsed?.growthMarks ?? [],
+					hidden: parsed?.hiddenGrowthMarks ?? [],
+				};
+			},
+		},
 		characterCreation: {
 			optionsEditor: Coc7eCreationOptionsEditor,
 			describeOptions: describeCoc7eCreationOptions,
@@ -196,12 +211,12 @@ export const coc7eComponent: RuleComponent = {
 	stateFieldLabel: (key) =>
 		({
 			hp: "HP",
-			maxHp: t("sheet.maxHp"),
+			maxHp: t("coc7e.sheet.maxHp"),
 			mp: "MP",
 			maxMp: t("gm.console.maxMp"),
 			san: "SAN",
-			maxSan: t("sheet.maxSan"),
-			luck: t("sheet.luck"),
+			maxSan: t("coc7e.sheet.maxSan"),
+			luck: t("coc7e.sheet.luck"),
 		})[key] ?? key,
 	publicStateOptions: () => [
 		{ value: "hp", label: "HP" },
@@ -238,4 +253,7 @@ export const coc7eComponent: RuleComponent = {
 	formatCheckEvent,
 	buildCheckDiceAnimation,
 	renderCheckCardExtra: CocCheckCard,
+	turnTrackerControls: Coc7eTurnTrackerControls,
+	formatRuleEvent: formatCoc7eRuleEvent,
+	formatLegacyEvent: formatCoc7eLegacyEvent,
 };

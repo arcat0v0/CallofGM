@@ -37,6 +37,7 @@ describe("dice animation event mapping", () => {
 			type: "check:resolved",
 			occurredAt: 1,
 			payload: {
+				ruleId: "coc7e",
 				hidden: false,
 				result: { roll: 47, outcome: "regular_success" },
 			},
@@ -55,6 +56,7 @@ describe("dice animation event mapping", () => {
 			type: "check:resolved",
 			occurredAt: 1,
 			payload: {
+				ruleId: "coc7e",
 				hidden: false,
 				result: {
 					roll: 34,

@@ -196,7 +196,7 @@ export function ModuleSettingsTab({
 								{t("rules.label")}
 							</dt>
 							<dd className="text-body-medium text-md-on-surface">
-								{rule.shortName} · {rule.metadata.name}
+								{rule ? `${rule.shortName} · ${rule.metadata.name}` : module.ruleId}
 							</dd>
 							<dd className="text-body-small text-md-on-surface-variant">
 								{t("rules.hint")}

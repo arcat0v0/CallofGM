@@ -102,9 +102,9 @@ function PortraitLayer({
 					character.publicState !== undefined
 						? character.publicState
 						: character.state;
-				const bars = ruleComponent.stateBars(stateSource);
+				const bars = ruleComponent?.stateBars(stateSource) ?? [];
 				const statusLabels = stateSource
-					? ruleComponent.statusLabelsOfState(stateSource)
+					? (ruleComponent?.statusLabelsOfState(stateSource) ?? [])
 					: [];
 				const left = slots[index] ?? 50;
 				const speaking = !emphasizeSpeaker || character.name === latestSpeaker;

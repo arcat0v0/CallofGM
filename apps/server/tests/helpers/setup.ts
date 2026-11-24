@@ -8,6 +8,7 @@ import { Container } from "@/bootstrap/container";
 import { buildCommandHandlers } from "@/bootstrap/handlers";
 import { createAdminRoutes, createTrashRoutes } from "@/modules/admin";
 import { createCatalogRoutes } from "@/modules/catalog/transport/routes";
+import { createContentPackRoutes } from "@/modules/content-packs";
 import { createCharactersRoutes } from "@/modules/characters/transport/routes";
 import {
 	CreateUserUseCase,
@@ -217,6 +218,7 @@ export interface TestContext {
 	plTokens: Map<string, string>;
 	plIds: Map<string, string>;
 	themesDir: string;
+	contentPacksDir: string;
 }
 
 export interface TestSetupOptions {
@@ -237,6 +239,7 @@ export interface TestSetupOptions {
 	/** 需要创建 PL 账号的玩家名；每个名字会得到一个账号与其 token */
 	plAccounts?: string[];
 	themesDir?: string;
+	contentPacksDir?: string;
 	musicService?: MusicService;
 }
 
@@ -392,9 +395,13 @@ export async function setupTestApp(
 	const gmPassword = options.gmPassword ?? "test-gm-password";
 	const themesDir =
 		options.themesDir ?? (await mkdtemp(join(tmpdir(), "cogm-themes-")));
+	const contentPacksDir =
+		options.contentPacksDir ??
+		(await mkdtemp(join(tmpdir(), "cogm-content-packs-")));
 	const config = testAppConfig({
 		databaseUrl: options.databaseUrl ?? ":memory:",
 		themesDir,
+		contentPacksDir,
 		...(options.mediaDir ? { mediaDir: options.mediaDir } : {}),
 	});
 
@@ -439,6 +446,7 @@ export async function setupTestApp(
 		.use(createMusicRoutes(container))
 		.use(createCatalogRoutes(container))
 		.use(createThemeRoutes(container))
+		.use(createContentPackRoutes(container))
 		.use(createUiSettingsRoutes(container))
 		.use(createPreferencesRoutes(container))
 		.use(createAdminRoutes(container))
@@ -672,6 +680,7 @@ export async function setupTestApp(
 		plTokens,
 		plIds,
 		themesDir,
+		contentPacksDir,
 	};
 }
 

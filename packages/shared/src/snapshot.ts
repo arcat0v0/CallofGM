@@ -16,6 +16,7 @@ import {
 } from "./session";
 import { BgmState, PortraitLayout, PortraitScale } from "./stage";
 
+import { TurnTrackerView } from "./turn-tracker";
 export const SnapshotPortrait = z.object({
 	expressionKey: z.string(),
 	portraitAssetId: z.string(),
@@ -81,6 +82,8 @@ export const SessionSnapshotPayload = z.object({
 	}),
 	characters: z.array(SnapshotCharacter),
 	ruleState: z.unknown().nullable().optional(),
+	/** 规则回合/战斗顺序的通用视图（按请求者过滤；无进行中的回合时为 null） */
+	turnTracker: TurnTrackerView.nullable().optional(),
 	bgm: BgmState.nullable(),
 	recentHistory: z.array(HistoryItem),
 	history: HistoryCursor,

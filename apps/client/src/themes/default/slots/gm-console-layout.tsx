@@ -54,7 +54,7 @@ export function GmConsoleLayout({ nodes }: GmConsoleLayoutCtx) {
 			>
 				{nodes.chat}
 			</div>
-			<div className="z-40 flex shrink-0 justify-center px-3 py-2 lg:absolute lg:top-5 lg:left-1/2 lg:-translate-x-1/2 lg:p-0 max-xl:lg:top-24">
+			<div className="z-40 flex shrink-0 justify-center px-3 py-2 lg:absolute lg:top-5 lg:left-1/2 lg:-translate-x-1/2 lg:p-0 max-[1800px]:lg:top-24">
 				{nodes.dock}
 			</div>
 			{nodes.endedBanner}

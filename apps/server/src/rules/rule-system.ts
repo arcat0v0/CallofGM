@@ -1,4 +1,8 @@
-import type { RuleActionCommand, RuleMetadata } from "@cogm/shared";
+import type {
+	RuleActionCommand,
+	RuleMetadata,
+	TurnTrackerView,
+} from "@cogm/shared";
 import type { z } from "zod";
 import { AppError } from "@/platform/errors/app-error";
 import type { RandomSource } from "@/platform/ports";
@@ -30,7 +34,8 @@ export interface SessionStateContext {
 	characterId: string;
 }
 
-export type CheckInput = { options: unknown } | { legacy: unknown } | undefined;
+/** 规则专属的鉴定选项；未提供时为 undefined，由规则套用默认值 */
+export type CheckInput = { options: unknown } | undefined;
 
 export interface StateMutationResult<TSessionState> {
 	state: TSessionState;
@@ -51,6 +56,13 @@ export interface RuntimeCharacter<TSheet, TState> {
 	state: TState;
 }
 
+/** 团内最近的检定类事件（check:resolved / check:amended），按 eventId 倒序 */
+export interface RecentCheckEvent {
+	eventId: number;
+	type: string;
+	payload: Record<string, unknown>;
+}
+
 export interface RuleRuntime<TSheet, TState> {
 	isGm: boolean;
 	requested: boolean;
@@ -58,6 +70,8 @@ export interface RuleRuntime<TSheet, TState> {
 	random: RandomSource;
 	ruleState: unknown;
 	findCharacter(id: string): Promise<RuntimeCharacter<TSheet, TState> | null>;
+	/** 读取团内最近的检定事件，供规则动作（如修正已有检定）校验与定位目标 */
+	recentCheckEvents(limit: number): Promise<RecentCheckEvent[]>;
 }
 
 export interface RuleMutation<TState> extends StateMutationResult<TState> {
@@ -67,6 +81,47 @@ export interface RuleMutation<TState> extends StateMutationResult<TState> {
 export interface RuleCheckResult<TState> {
 	result: unknown;
 	mutations?: RuleMutation<TState>[];
+}
+
+/**
+ * 规则动作产出的事件。通用层负责分配 eventId 与按「暗骰/NPC」统一裁定可见范围，
+ * 规则只描述事件内容。
+ */
+export type RuleEmittedEvent =
+	| {
+			kind: "check";
+			characterId: string;
+			skillKey: string;
+			result: unknown;
+			hidden?: boolean;
+			/** 设置时作为对该检定事件的修正（check:amended），否则为新结算（check:resolved） */
+			amendsEventId?: number;
+	  }
+	| {
+			kind: "rule";
+			/** `rule:event` 的 kind，由规则自行定义 */
+			ruleKind: string;
+			characterId?: string;
+			payload: unknown;
+			hidden?: boolean;
+	  };
+
+export interface RuleActionResult<TState> {
+	mutations?: RuleMutation<TState>[];
+	ruleState?: unknown;
+	events?: RuleEmittedEvent[];
+	/** 暗骰：判定事件与随之的状态变更仅发 GM，并追加 dice:sealed 封存提示 */
+	hidden?: boolean;
+	/** command:accepted 回执载荷，缺省为 `{ ok: true }` */
+	replyPayload?: unknown;
+}
+
+/** 规则动作对通用层门控的声明（默认：仅进行中的团可用，玩家发起受发言阶段限制） */
+export interface RuleActionPolicy {
+	/** 团结束后仍可执行（如 CoC 7e 幸运恢复） */
+	allowWhenEnded?: boolean;
+	/** 玩家发起时不受阶段限制 */
+	ignorePhase?: boolean;
 }
 
 export function unsupportedRuleAction(): never {
@@ -81,6 +136,11 @@ export abstract class RuleSystem<TSheet, TSessionState> {
 	abstract readonly metadata: RuleMetadata;
 	abstract readonly characterSheetSchema: z.ZodType<TSheet>;
 	abstract readonly sessionStateSchema: z.ZodType<TSessionState>;
+	/**
+	 * 内容包条目的 schema（按条目 type 索引）；声明后该规则才接受内容包。
+	 * 安装时逐条校验 `data`，任何一条失败整包拒绝。
+	 */
+	readonly contentEntrySchemas?: Readonly<Record<string, z.ZodType>>;
 
 	abstract validateCheckOptions(
 		character: RuntimeCharacter<TSheet, TSessionState>,
@@ -97,14 +157,22 @@ export abstract class RuleSystem<TSheet, TSessionState> {
 	applyRuleAction?(
 		command: RuleActionCommand,
 		runtime: RuleRuntime<TSheet, TSessionState>,
-	): Promise<{
-		mutations?: RuleMutation<TSessionState>[];
-		ruleState?: unknown;
-	}>;
+	): Promise<RuleActionResult<TSessionState>>;
+	/** 声明规则动作的通用门控；未实现时按默认策略处理 */
+	ruleActionPolicy?(command: RuleActionCommand): RuleActionPolicy;
 	viewRuleState?(
 		state: unknown,
 		viewer: { isGm: boolean; characterIds: readonly string[] },
 	): unknown;
+	/**
+	 * 把规则运行态（`sessions.rule_state_json`）投影为通用回合视图。
+	 * 对 GM 返回完整视图（含被隐藏的参战者，带 hidden 标记）；对其他人必须在服务端滤掉隐藏者。
+	 * 无进行中的回合时返回 null。
+	 */
+	viewTurnTracker?(
+		state: unknown,
+		viewer: { isGm: boolean; characterIds: readonly string[] },
+	): TurnTrackerView | null;
 	reconcileRuleState?(
 		state: unknown,
 		isEnrolled: (characterId: string) => boolean,

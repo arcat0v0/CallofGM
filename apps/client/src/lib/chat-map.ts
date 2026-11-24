@@ -4,6 +4,7 @@ import {
 	type DiceSealedEvent as DiceSealedEventPayload,
 	type HistoryItem,
 	RewindEvent,
+	RuleEvent,
 	SessionPhase,
 	SessionPhaseLabel,
 	type SnapshotCharacter,
@@ -174,13 +175,16 @@ export function resolveActivityPayload(
 	return roller ? { ...payload, characterName: roller.name } : payload;
 }
 
+/** 映射活动事件时的观察者上下文；ruleId 为团的规则，作为事件缺少规则标识时的最后回退 */
+export type ChatMapViewer = { isGm?: boolean; ruleId?: string | null };
+
 export function mapActivityEvent(
 	type: string,
 	payload: unknown,
 	eventId: number,
 	occurredAt?: number,
 	characters: SnapshotCharacter[] = [],
-	viewer: { isGm?: boolean } = {},
+	viewer: ChatMapViewer = {},
 ): ChatMessage | null {
 	if (type === "dice:sealed" && isRecord(payload)) {
 		const parsed = DiceSealedEvent.safeParse(payload);
@@ -278,11 +282,14 @@ export function mapActivityEvent(
 			typeof payload.skillKey === "string" ? payload.skillKey : "";
 		const characterId =
 			typeof payload.characterId === "string" ? payload.characterId : undefined;
-		const rule = getRuleComponent(
-			typeof result.ruleId === "string"
-				? result.ruleId
-				: characterOf(characterId)?.ruleId,
-		);
+		const ruleId =
+			typeof payload.ruleId === "string"
+				? payload.ruleId
+				: typeof result.ruleId === "string"
+					? result.ruleId
+					: (characterOf(characterId)?.ruleId ?? viewer.ruleId);
+		const rule = getRuleComponent(ruleId);
+		if (!rule) return null;
 		const { check, summaryText, roleLabel } = rule.formatCheckEvent({
 			skillKey,
 			characterId,
@@ -314,17 +321,30 @@ export function mapActivityEvent(
 			...(hidden && !gmVisible ? {} : { check }),
 		};
 	}
+	if (type === "rule:event") {
+		const event = RuleEvent.safeParse(payload);
+		if (!event.success) return null;
+		const view = getRuleComponent(event.data.ruleId)?.formatRuleEvent({
+			kind: event.data.kind,
+			characterId: event.data.characterId,
+			payload: event.data.payload,
+		});
+		return view ? systemMessage(view.speaker, view.body, true) : null;
+	}
 	if (type === "luck:recovered") {
-		const character = characterOf(payload.characterId);
-		const luck = getRuleComponent(
-			typeof payload.ruleId === "string" ? payload.ruleId : character?.ruleId,
-		).capabilities?.luck;
-		if (!luck) return null;
-		const name =
-			typeof payload.characterName === "string" && payload.characterName
-				? payload.characterName
-				: characterNameOf(payload.characterId);
-		return systemMessage(name, luck.formatRecovery(payload), true);
+		// 旧版事件类型：历史中仍可能存在，交由所属规则的 legacy 格式化函数渲染
+		const view = getRuleComponent(
+			typeof payload.ruleId === "string"
+				? payload.ruleId
+				: (characterOf(payload.characterId)?.ruleId ?? viewer.ruleId),
+		)?.formatLegacyEvent?.(type, {
+			...payload,
+			characterName:
+				typeof payload.characterName === "string" && payload.characterName
+					? payload.characterName
+					: characterNameOf(payload.characterId),
+		});
+		return view ? systemMessage(view.speaker, view.body, true) : null;
 	}
 	if (type === "session:phase-changed") {
 		const phase = SessionPhase.safeParse(payload.phase);
@@ -373,8 +393,10 @@ export function mapActivityEvent(
 	}
 	if (type === "state:changed") {
 		const characterName = characterNameOf(payload.characterId);
-		const rule = getRuleComponent(characterOf(payload.characterId)?.ruleId);
-		const body = rule.stateSummary(payload.state) ?? t("history.event.state");
+		const rule = getRuleComponent(
+			characterOf(payload.characterId)?.ruleId ?? viewer.ruleId,
+		);
+		const body = rule?.stateSummary(payload.state) ?? t("history.event.state");
 		return systemMessage(characterName, body, true);
 	}
 	if (type === "session:rewound") {
@@ -396,7 +418,7 @@ export function mapActivityEvent(
 export function mapHistoryItem(
 	item: HistoryItem,
 	characters: SnapshotCharacter[],
-	viewer: { isGm?: boolean } = {},
+	viewer: ChatMapViewer = {},
 ): ChatMessage | null {
 	if (item.kind === "chat") {
 		return {

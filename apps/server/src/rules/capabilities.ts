@@ -1,48 +1,5 @@
 import type { RandomSource } from "@/platform/ports";
-import {
-	type RuleSystem,
-	type StateMutationResult,
-	unsupportedRuleAction,
-} from "./rule-system";
-
-export interface SanCheckInput {
-	characterId: string;
-	sanCurrent: number;
-	successLoss: string;
-	failureLoss: string;
-}
-
-export interface SanityCheckCapability<TState> {
-	getSanCurrent(state: TState): number;
-	evaluateSanCheck(
-		input: SanCheckInput,
-		random: RandomSource,
-	): { loss: number };
-	applySanLoss(state: TState, loss: number): StateMutationResult<TState>;
-}
-
-export interface LuckSpendResult<TState> {
-	state: TState;
-	result: { luckSpent?: number; luckAfter?: number };
-}
-
-export interface LuckRecoveryResult<TState> {
-	state: TState;
-	roll: number;
-	before: number;
-	after: number;
-	gain: number;
-}
-
-export interface LuckCapability<TState> {
-	getLuckCurrent(state: TState): number;
-	spendLuckOnCheck(
-		state: TState,
-		checkResult: unknown,
-		points: number,
-	): LuckSpendResult<TState>;
-	recoverLuck(state: TState, random: RandomSource): LuckRecoveryResult<TState>;
-}
+import { type RuleSystem, unsupportedRuleAction } from "./rule-system";
 
 export interface SkillGrowthCapability<TSheet> {
 	applySkillGrowthBatch(
@@ -54,48 +11,22 @@ export interface SkillGrowthCapability<TSheet> {
 	};
 }
 
-export function requireSanityCheckCapability<TSheet, TState>(
+/** 规则具备技能成长能力时返回该能力，否则 null（成长相关路由与生命周期据此门控） */
+export function findSkillGrowthCapability<TSheet, TState>(
 	rule: RuleSystem<TSheet, TState>,
-): SanityCheckCapability<TState> {
-	if (
-		!("getSanCurrent" in rule && typeof rule.getSanCurrent === "function") ||
-		!(
-			"evaluateSanCheck" in rule && typeof rule.evaluateSanCheck === "function"
-		) ||
-		!("applySanLoss" in rule && typeof rule.applySanLoss === "function")
-	) {
-		unsupportedRuleAction();
-	}
-	return rule as SanityCheckCapability<TState>;
-}
-
-export function requireLuckCapability<TSheet, TState>(
-	rule: RuleSystem<TSheet, TState>,
-): LuckCapability<TState> {
-	if (
-		!("getLuckCurrent" in rule && typeof rule.getLuckCurrent === "function") ||
-		!(
-			"spendLuckOnCheck" in rule && typeof rule.spendLuckOnCheck === "function"
-		) ||
-		!("recoverLuck" in rule && typeof rule.recoverLuck === "function")
-	) {
-		unsupportedRuleAction();
-	}
-	return rule as LuckCapability<TState>;
+): SkillGrowthCapability<TSheet> | null {
+	return "applySkillGrowthBatch" in rule &&
+		typeof rule.applySkillGrowthBatch === "function"
+		? (rule as SkillGrowthCapability<TSheet>)
+		: null;
 }
 
 export function requireSkillGrowthCapability<TSheet, TState>(
 	rule: RuleSystem<TSheet, TState>,
 ): SkillGrowthCapability<TSheet> {
-	if (
-		!(
-			"applySkillGrowthBatch" in rule &&
-			typeof rule.applySkillGrowthBatch === "function"
-		)
-	) {
-		unsupportedRuleAction();
-	}
-	return rule as SkillGrowthCapability<TSheet>;
+	const capability = findSkillGrowthCapability(rule);
+	if (!capability) unsupportedRuleAction();
+	return capability;
 }
 
 /**

@@ -14,6 +14,7 @@ export function stateEntries(
 	const entries: CharacterStateEntry[] = [];
 	for (const character of characters) {
 		const rule = getRuleComponent(character.ruleId);
+		if (!rule) continue;
 		const lines = rule.gmStateSummaryLines(character.state);
 		if (lines.length === 0) continue;
 		const hp = rule.stateBars(character.state).find(({ key }) => key === "hp");

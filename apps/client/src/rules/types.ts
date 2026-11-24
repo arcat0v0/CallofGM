@@ -2,8 +2,10 @@ import type {
 	CharacterCreationRollDto,
 	CharacterSheetContextResponse,
 	CheckRequestDto,
+	ContentEntryDto,
 	RuleMetadata,
 	SnapshotCharacter,
+	TurnTrackerView,
 } from "@cogm/shared";
 import type { ComponentType, ReactNode } from "react";
 import type { ChatCheckView } from "@/features/chat/types";
@@ -147,6 +149,31 @@ export type LuckSpendOption = {
 	success: boolean;
 };
 
+/** 规则提供的回合/战斗顺序操作区；通用 TurnTrackerPanel 把它放在顺序列表下方 */
+export type RuleTurnTrackerControlsProps = {
+	/** 当前请求者可见的回合视图；回合未开始时为 null */
+	view: TurnTrackerView | null;
+	isGm: boolean;
+	characters: SnapshotCharacter[];
+	/** 本团所有可见角色里属于当前玩家认领的角色 ID（GM 为空） */
+	ownCharacterIds: readonly string[];
+	/** 规则运行态（GM 为完整状态，其他人为已过滤版本） */
+	ruleState: unknown;
+};
+
+/** 规则专属结算事件（`rule:event`）在聊天区/历史中的展示 */
+export type RuleEventView = {
+	/** 系统消息发言人（通常是角色名） */
+	speaker: string;
+	body: string;
+};
+
+export type RuleEventInput = {
+	kind: string;
+	characterId?: string;
+	payload: unknown;
+};
+
 export type RuleComponent = {
 	metadata: RuleMetadata;
 	/** 界面用短名（如 “CoC 7e”），用于规则切换等紧凑位置 */
@@ -185,12 +212,37 @@ export type RuleComponent = {
 		result: Record<string, unknown>,
 	) => RuleCheckDiceAnimation | null;
 	renderCheckCardExtra?: ComponentType<RuleCheckCardProps>;
+	/**
+	 * 回合/战斗顺序的操作区（开始、推进、结束、增删参战者等）；声明即表示本规则支持回合追踪，
+	 * 通用 TurnTrackerPanel 负责渲染视图与入口。
+	 */
+	turnTrackerControls?: ComponentType<RuleTurnTrackerControlsProps>;
+	/** 资料库条目详情；缺省由通用资料库以字段表展示条目 data */
+	contentEntryView?: ComponentType<{ entry: ContentEntryDto }>;
+	/** 渲染本规则的 `rule:event`；不识别的 kind 返回 null */
+	formatRuleEvent: (event: RuleEventInput) => RuleEventView | null;
+	/** 渲染历史中已不再产生的旧版事件类型（如旧 `luck:recovered`）；不识别返回 null */
+	formatLegacyEvent?: (
+		type: string,
+		payload: Record<string, unknown>,
+	) => RuleEventView | null;
 	capabilities?: {
 		luck?: {
+			/** 幸运在界面上的名称（由规则的 i18n 提供） */
+			label: () => string;
 			readCurrent: (state: unknown) => number | null;
 			spendOptions: (check: unknown, current: number) => LuckSpendOption[];
 			recover: (characterId: string) => boolean;
-			formatRecovery: (payload: Record<string, unknown>) => string;
+		};
+		/** 理智：通用面板只经此能力渲染理智相关信息 */
+		sanity?: {
+			label: () => string;
+			readCurrent: (state: unknown) => number | null;
+		};
+		/** 技能成长：团后成长确认等 UI 只在规则声明此能力时出现 */
+		growth?: {
+			/** 当前团内状态里待确认的成长标记；hidden 为暗骰标记，仅 GM 可见 */
+			marks: (state: unknown) => { visible: string[]; hidden: string[] };
 		};
 		excelImport?: {
 			previewAttributes: (

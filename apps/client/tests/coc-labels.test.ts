@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { coc7e } from "@cogm/shared";
 import { mapActivityEvent } from "../src/lib/chat-map";
+import { coc7eComponent } from "../src/rules/coc7e/component";
 import { skillKeysFor, skillValue } from "../src/rules/coc7e/sheet-data";
 
 const sheet = coc7e.normalizeCoc7eSheet({
@@ -100,6 +101,7 @@ describe("check result display", () => {
 		const message = mapActivityEvent(
 			"check:resolved",
 			{
+				ruleId: "coc7e",
 				characterId: "c1",
 				characterName: "陈默",
 				skillKey: "str",
@@ -123,6 +125,7 @@ describe("check result display", () => {
 		const message = mapActivityEvent(
 			"check:resolved",
 			{
+				ruleId: "coc7e",
 				characterId: "c1",
 				characterName: "陈默",
 				skillKey: "san",
@@ -133,5 +136,38 @@ describe("check result display", () => {
 			1_700_000_000_000,
 		);
 		expect(message?.body).toBe("理智检定 42 · 成功 · 损失 3 → SAN 45");
+	});
+});
+
+describe("CoC check request formatting", () => {
+	const base = {
+		id: "r1",
+		sessionId: "s1",
+		characterId: "c1",
+		skillKey: "str",
+		hidden: false,
+		status: "pending" as const,
+		createdAt: 1,
+	};
+
+	test("reads the difficulty from options", () => {
+		expect(
+			coc7eComponent.formatCheckRequest({
+				...base,
+				options: { difficulty: "hard", bonusDice: 0, penaltyDice: 0 },
+			}),
+		).toBe("力量 · 困难");
+	});
+
+	test("still renders requests that carry the difficulty at the top level", () => {
+		const legacy = {
+			...base,
+			difficulty: "extreme",
+			bonusDice: 1,
+			penaltyDice: 0,
+			sanLossExpression: null,
+		};
+		expect(coc7eComponent.formatCheckRequest(legacy)).toBe("力量 · 极难");
+		expect(coc7eComponent.formatCheckRequest(base)).toBe("力量 · 常规");
 	});
 });

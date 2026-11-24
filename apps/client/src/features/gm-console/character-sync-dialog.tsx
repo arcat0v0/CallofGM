@@ -213,7 +213,7 @@ export function CharacterSyncDialog({
 								].map((key) => (
 									<div key={key} className="col-span-3 grid grid-cols-subgrid">
 										<span className="text-foreground-secondary">
-											{rule.stateFieldLabel(key)}
+											{rule?.stateFieldLabel(key) ?? key}
 										</span>
 										<span>{preview.statePreview?.current[key] ?? "—"}</span>
 										<span>{preview.statePreview?.next[key] ?? "—"}</span>

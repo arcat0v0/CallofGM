@@ -116,7 +116,7 @@ function seedDraft(context: string, name = "", background = "") {
 			name,
 			background,
 			ruleId: "coc7e",
-			sheet: createEmptyCharacterSheet(),
+			sheet: createEmptyCharacterSheet("coc7e"),
 		}),
 	);
 }
@@ -430,7 +430,7 @@ describe("character creation page", () => {
 	test("cancels soft-warning submission dialog without posting and serializes structured background when warnings are cleared", async () => {
 		const harness = setup();
 		cleanupHarness = harness.restore;
-		const sheet = coc7e.Coc7eCharacterSheet.parse(createEmptyCharacterSheet());
+		const sheet = coc7e.Coc7eCharacterSheet.parse(createEmptyCharacterSheet("coc7e"));
 		// Spend all 100 interest points (INT 50 -> 100) and set a key connection
 		sheet.skills = { 侦查: 75, 图书馆: 70 };
 		sheet.skillAllocation = {

@@ -40,3 +40,9 @@ export const PublicSessionState = SessionState.pick({
 	exhaustion: true,
 }).partial();
 export type PublicSessionState = z.infer<typeof PublicSessionState>;
+
+/** GM 通过通用 `state:edit` 提交的状态编辑：目前只支持直接设定当前 HP */
+export const StateEditInput = z.object({
+	hp: z.number().int().min(0).optional(),
+});
+export type StateEditInput = z.infer<typeof StateEditInput>;

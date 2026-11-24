@@ -19,11 +19,7 @@ export interface CheckRequestRecord {
 	sessionId: string;
 	characterId: string;
 	skillKey: string;
-	difficulty: string;
-	bonusDice: number;
-	penaltyDice: number;
 	hidden: number;
-	sanLossExpression: string | null;
 	optionsJson: string | null;
 	status: string;
 	resolvedCheckResultJson: string | null;
@@ -57,11 +53,7 @@ export interface GameplayRepository {
 		sessionId: string;
 		characterId: string;
 		skillKey: string;
-		difficulty: string;
-		bonusDice: number;
-		penaltyDice: number;
 		hidden: number;
-		sanLossExpression: string | null;
 		optionsJson?: string | null;
 		status: string;
 		resolvedCheckResultJson: string | null;

@@ -93,6 +93,7 @@ export function applyCommandReply(
 					state.messages,
 					mapHistoryItems(page.items, state.characters, {
 						isGm: state.viewer.isGm,
+						ruleId: state.ruleId,
 					}),
 				),
 				historyBeforeEventId: page.beforeEventId,
@@ -186,7 +187,8 @@ export function applyCommandReply(
 		? get().pendingChecks.find((item) => item.id === requestId)
 		: undefined;
 	const skillKey = pending
-		? getRuleComponent(get().ruleId).skillLabel(pending.skillKey)
+		? (getRuleComponent(get().ruleId)?.skillLabel(pending.skillKey) ??
+			pending.skillKey)
 		: t("chat.role.check");
 	const hiddenRolled = payload.rolled === true && payload.hidden === true;
 	if (requestId && hiddenRolled) {

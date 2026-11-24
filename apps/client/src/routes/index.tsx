@@ -179,7 +179,15 @@ export function HomePage() {
 					</Link>
 				</Button>
 			</div>
-			<VersionBadge />
+			<div className="flex flex-col items-center gap-1">
+				<VersionBadge />
+				<Link
+					to="/credits"
+					className="text-foreground-tertiary text-label-small underline-offset-2 hover:underline"
+				>
+					{t("credits.link")}
+				</Link>
+			</div>
 		</main>
 	);
 }
