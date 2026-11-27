@@ -147,6 +147,23 @@ export function settleMapCommand(
 	}
 }
 
+/**
+ * 等待所有待回执的地图命令落定（最多 `maxMs`）。
+ * 服务端会在某些命令（放置怪物实例等）的回执之前发 `session:refresh`；
+ * 客户端收到后会换连接，若此时还有命令在等回执，旧连接上随后到达的回执会丢失而误报超时，
+ * 所以换连接前先让回执有机会到达。
+ */
+export function hasPendingMapCommands(): boolean {
+	return commandWaiters.size > 0;
+}
+
+export async function waitForMapCommandsIdle(maxMs: number): Promise<void> {
+	const deadline = Date.now() + maxMs;
+	while (commandWaiters.size > 0 && Date.now() < deadline) {
+		await new Promise((resolve) => setTimeout(resolve, 20));
+	}
+}
+
 /** 断线/重置时拒绝全部待回执命令，避免永久悬挂 */
 export function failPendingMapCommands(message: string): void {
 	for (const [commandId, waiter] of commandWaiters) {

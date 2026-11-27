@@ -1,10 +1,11 @@
 import { ImageOff } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type DragEvent, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/shared/empty-state";
 import { SchemeIsland } from "@/components/shared/scheme-island";
 import { Spinner } from "@/components/ui/loading-indicator";
 import { t, useI18nVersion } from "@/i18n";
+import { errorText } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 import { getRuleComponent } from "@/rules/registry";
 import { useMapQualityStore } from "@/stores/map-quality-store";
@@ -15,8 +16,16 @@ import {
 	resolveQualityTier,
 } from "./engine/quality";
 import type { ViewState } from "./engine/view";
+import { TokenHudHost } from "./hud/token-hud-host";
+import { MapControls } from "./map-controls";
+import { type MapSession, MapSessionProvider } from "./map-session";
 import type { SceneDocStore } from "./store/scene-doc-store";
 import { createPlayStoreCharacterSource } from "./tokens/character-source";
+import {
+	decodeTokenSource,
+	placeToken,
+	TOKEN_SOURCE_MIME,
+} from "./tokens/placement-actions";
 
 type CanvasStatus = {
 	background: BackgroundStatus;
@@ -46,6 +55,7 @@ function MapCanvas({ className }: { className?: string }) {
 		[preference],
 	);
 	const [status, setStatus] = useState<CanvasStatus>(INITIAL_STATUS);
+	const [session, setSession] = useState<MapSession | null>(null);
 
 	useEffect(() => {
 		const host = hostRef.current;
@@ -57,6 +67,7 @@ function MapCanvas({ className }: { className?: string }) {
 		let store: SceneDocStore | null = null;
 		let disposeTokens: (() => void) | null = null;
 		setStatus(INITIAL_STATUS);
+		setSession(null);
 
 		void (async () => {
 			try {
@@ -89,6 +100,11 @@ function MapCanvas({ className }: { className?: string }) {
 					return;
 				}
 				engine = created;
+				setSession({
+					engine: created,
+					store,
+					selectSettings: tokens.settings,
+				});
 				setStatus((current) => ({
 					...current,
 					background: created.backgroundStatus,
@@ -116,11 +132,33 @@ function MapCanvas({ className }: { className?: string }) {
 
 		return () => {
 			controller.abort();
+			setSession(null);
 			engine?.destroy();
 			disposeTokens?.();
 			store?.dispose();
 		};
 	}, [tier]);
+
+	/** 把资料库 / 团内人物条目拖到地图上放置（GM；Shift 放下时不吸附网格） */
+	async function onDrop(event: DragEvent<HTMLDivElement>) {
+		const raw = event.dataTransfer.getData(TOKEN_SOURCE_MIME);
+		if (!session || !raw) {
+			return;
+		}
+		event.preventDefault();
+		const source = decodeTokenSource(raw);
+		if (!source || !session.store.permissions.isGm) {
+			return;
+		}
+		try {
+			await placeToken(session, source, {
+				point: session.engine.clientToScene(event.clientX, event.clientY),
+				snap: !event.shiftKey,
+			});
+		} catch (error) {
+			toast.error(errorText(error, "map.place.failed"));
+		}
+	}
 
 	return (
 		<SchemeIsland>
@@ -131,7 +169,20 @@ function MapCanvas({ className }: { className?: string }) {
 					ref={hostRef}
 					data-slot="map-canvas"
 					className="absolute inset-0 touch-none [&>canvas]:block [&>canvas]:outline-none"
+					onDragOver={(event) => {
+						if (event.dataTransfer.types.includes(TOKEN_SOURCE_MIME)) {
+							event.preventDefault();
+							event.dataTransfer.dropEffect = "copy";
+						}
+					}}
+					onDrop={(event) => void onDrop(event)}
 				/>
+				<MapSessionProvider value={session}>
+					<div className="pointer-events-none absolute inset-0 overflow-hidden">
+						<MapControls />
+						<TokenHudHost />
+					</div>
+				</MapSessionProvider>
 				{status.background === "loading" && !status.failed ? (
 					<div className="pointer-events-none absolute inset-0 grid place-items-center">
 						<Spinner label={t("map.loading")} />

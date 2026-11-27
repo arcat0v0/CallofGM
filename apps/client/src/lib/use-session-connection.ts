@@ -6,6 +6,10 @@ import {
 import { useCallback, useEffect, useRef, useState } from "react";
 import { VoiceController } from "@/features/voice/voice-controller";
 import { useIdentityStore } from "@/stores/identity-store";
+import {
+	hasPendingMapCommands,
+	waitForMapCommandsIdle,
+} from "@/stores/play/slices/map-slice";
 import { usePlayStore } from "@/stores/play-store";
 import { api, isApiError } from "./api";
 import { ensurePlayer } from "./identity";
@@ -13,6 +17,8 @@ import { connectSession, type SessionSocket } from "./session-socket";
 
 const MAX_HANDSHAKE_FAILURES = 5;
 const SESSION_ENDED_REASON = "session ended";
+/** 收到 `session:refresh` 后，等待在途命令回执的最长时间 */
+const REFRESH_REPLY_GRACE_MS = 1500;
 
 async function hasExpiredLogin(signal: AbortSignal): Promise<boolean> {
 	if (!useIdentityStore.getState().account) return false;
@@ -76,6 +82,10 @@ export function useSessionConnection(
 			}
 			refreshingSnapshot = true;
 			try {
+				// 没有在途命令时不让出事件循环，保持原有的同步换连接行为
+				if (hasPendingMapCommands()) {
+					await waitForMapCommandsIdle(REFRESH_REPLY_GRACE_MS);
+				}
 				await open();
 			} finally {
 				refreshingSnapshot = false;
