@@ -1,0 +1,141 @@
+/**
+ * 交互工具：每种交互模式（选择 / 标尺 / 模板 / 绘图 / 贴图 / 笔记 / 迷雾）由一个 `MapTool`
+ * 处理指针与键盘。引擎负责把 Pixi 联合事件转成 `MapPointerEvent`（场景坐标），
+ * 分发给当前模式的工具；工具在 `onPointerDown` 返回 `true` 表示接管这次手势，
+ * 引擎随即暂停视口的拖动平移，直到抬起或取消。
+ *
+ * 本文件不依赖 Pixi 运行时（仅类型引用）。
+ */
+import type { FederatedPointerEvent } from "pixi.js";
+import type { MapPoint } from "@cogm/shared";
+import type { MapEngine } from "./map-engine";
+import type { SceneDocStore } from "../store/scene-doc-store";
+
+export const MAP_TOOL_MODES = [
+	"select",
+	"ruler",
+	"template",
+	"drawing",
+	"tile",
+	"note",
+	"fog",
+] as const;
+export type MapToolMode = (typeof MAP_TOOL_MODES)[number];
+
+export interface MapPointerEvent {
+	/** 场景坐标 */
+	world: MapPoint;
+	/** 相对画布左上角的屏幕坐标（CSS 像素） */
+	screen: MapPoint;
+	button: number;
+	buttons: number;
+	pointerId: number;
+	pointerType: "mouse" | "touch" | "pen";
+	isPrimary: boolean;
+	shiftKey: boolean;
+	ctrlKey: boolean;
+	altKey: boolean;
+	metaKey: boolean;
+	/** Pixi 原始联合事件（需要命中的显示对象时使用） */
+	original: FederatedPointerEvent;
+}
+
+export interface MapToolContext {
+	readonly engine: MapEngine;
+	readonly store: SceneDocStore;
+}
+
+export interface MapTool {
+	activate?(): void;
+	deactivate?(): void;
+	/** 返回 true 接管手势：引擎暂停视口拖动，并保证配对的 up / cancel */
+	onPointerDown?(event: MapPointerEvent): boolean | undefined;
+	/** 悬停与拖动都会触发 */
+	onPointerMove?(event: MapPointerEvent): void;
+	onPointerUp?(event: MapPointerEvent): void;
+	/** 手势被打断（多指缩放、失去焦点、系统取消） */
+	onPointerCancel?(): void;
+	/** 返回 true 表示已处理，引擎对该按键 preventDefault */
+	onKeyDown?(event: KeyboardEvent): boolean | undefined;
+	/** 画布光标样式 */
+	getCursor?(): string;
+	destroy?(): void;
+}
+
+export interface MapToolRegistration {
+	mode: MapToolMode;
+	create(ctx: MapToolContext): MapTool;
+}
+
+export class ToolRegistry {
+	private readonly registrations = new Map<MapToolMode, MapToolRegistration>();
+
+	register(registration: MapToolRegistration): () => void {
+		if (this.registrations.has(registration.mode)) {
+			throw new Error(`Map tool already registered: ${registration.mode}`);
+		}
+		this.registrations.set(registration.mode, registration);
+		return () => {
+			if (this.registrations.get(registration.mode) === registration) {
+				this.registrations.delete(registration.mode);
+			}
+		};
+	}
+
+	has(mode: MapToolMode): boolean {
+		return this.registrations.has(mode);
+	}
+
+	get(mode: MapToolMode): MapToolRegistration | undefined {
+		return this.registrations.get(mode);
+	}
+
+	modes(): MapToolMode[] {
+		return MAP_TOOL_MODES.filter((mode) => this.registrations.has(mode));
+	}
+}
+
+/**
+ * 工具模式切换器（纯状态机）：持有当前模式与当前工具实例，保证
+ * 「先 deactivate 旧工具，再 activate 新工具」，未注册的模式被忽略。
+ */
+export class ToolSwitcher {
+	private current: { mode: MapToolMode; tool: MapTool } | null = null;
+
+	constructor(
+		private readonly registry: ToolRegistry,
+		private readonly context: MapToolContext,
+	) {}
+
+	get mode(): MapToolMode | null {
+		return this.current?.mode ?? null;
+	}
+
+	get tool(): MapTool | null {
+		return this.current?.tool ?? null;
+	}
+
+	set(mode: MapToolMode): boolean {
+		if (this.current?.mode === mode) {
+			return true;
+		}
+		const registration = this.registry.get(mode);
+		if (!registration) {
+			return false;
+		}
+		this.clear();
+		const tool = registration.create(this.context);
+		this.current = { mode, tool };
+		tool.activate?.();
+		return true;
+	}
+
+	clear(): void {
+		const previous = this.current;
+		this.current = null;
+		if (previous) {
+			previous.tool.deactivate?.();
+			previous.tool.destroy?.();
+		}
+	}
+}

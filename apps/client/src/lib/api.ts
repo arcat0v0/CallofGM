@@ -1,3 +1,4 @@
+import type { MediaVariant } from "@cogm/shared";
 import { errorCopy } from "./error-copy";
 import { getFingerprint } from "./fingerprint";
 
@@ -23,6 +24,20 @@ export function mediaUrl(assetId: string | null | undefined): string | null {
 		return null;
 	}
 	return `/api/v1/media/${encodeURIComponent(assetId)}`;
+}
+
+/** 派生图（缩略图 / 2048 预览）；服务端无对应派生时回退原图 */
+export function mediaVariantUrl(assetId: string, variant: MediaVariant): string {
+	return `/api/v1/media/${encodeURIComponent(assetId)}?variant=${variant}`;
+}
+
+/** 大图切片（webp）；最后一行/列可能小于 tileSize */
+export function mediaTileUrl(assetId: string, col: number, row: number): string {
+	return `/api/v1/media/${encodeURIComponent(assetId)}/tiles/${col}/${row}`;
+}
+
+export function mediaMetaUrl(assetId: string): string {
+	return `/api/v1/media/${encodeURIComponent(assetId)}/meta`;
 }
 
 export function unwrapItems<T>(value: unknown): T[] {
