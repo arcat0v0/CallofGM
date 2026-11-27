@@ -8,6 +8,7 @@ import type {
 	SnapshotCharacter,
 	TurnTrackerView,
 } from "@cogm/shared";
+import type { LucideIcon } from "lucide-react";
 import type { ComponentType, ReactNode } from "react";
 import type { ChatCheckView } from "@/features/chat/types";
 import type { DiceAnimationRequest } from "@/features/dice-animation/model";
@@ -67,6 +68,50 @@ export type RuleStateBar = {
 	current: number;
 	max: number;
 	barClassName: string;
+};
+
+/** 战斗地图 token 上的条/图标用的语义色阶：地图引擎把它映射到全站 CSS 颜色 token，规则只声明语义 */
+export type RuleTokenTone =
+	| "danger"
+	| "warning"
+	| "success"
+	| "info"
+	| "accent"
+	| "tertiary";
+
+/** token 上可显示的一根资源条（规则定义，键存进 `TokenData.bars`） */
+export type RuleTokenBarField = {
+	key: string;
+	label: string;
+	tone: RuleTokenTone;
+};
+
+export type RuleTokenBarValue = { current: number; max: number };
+
+/** 规则提供的 token 资源条：可选字段与当前值；通用地图代码只经此读取，不认识具体规则字段 */
+export type RuleTokenBars = {
+	fields: () => RuleTokenBarField[];
+	/** 新放置的 token 默认显示的条（按显示顺序） */
+	defaultKeys: () => string[];
+	/**
+	 * 从人物的团内状态（完整状态或按可见性裁剪后的公开状态）读取某根条的当前/最大值；
+	 * 状态里没有该字段（例如玩家看不到的 NPC 数值）返回 null，地图上不显示这根条。
+	 */
+	read: (state: unknown, key: string) => RuleTokenBarValue | null;
+};
+
+/** 一种可显示在 token 上的状态（规则状态标记的图标与标签，id 存进 `TokenData.statusIds`） */
+export type RuleStatusEffect = {
+	id: string;
+	label: string;
+	icon: LucideIcon;
+	tone: RuleTokenTone;
+};
+
+export type RuleStatusEffects = {
+	list: () => RuleStatusEffect[];
+	/** 人物当前团内状态里已生效的状态 id（自动显示，与手动标记合并） */
+	activeIds: (state: unknown) => string[];
 };
 
 export type RuleSummaryMetric = {
@@ -209,6 +254,10 @@ export type RuleComponent = {
 	statusLabelsOfState: (state: unknown) => string[];
 	stateBars: (state: unknown) => RuleStateBar[];
 	publicStateOptions: () => Array<{ value: string; label: string }>;
+	/** 战斗地图 token 的资源条；缺省则 token 不显示条 */
+	tokenBars?: RuleTokenBars;
+	/** 战斗地图 token 的状态图标；缺省则 token 不显示状态 */
+	statusEffects?: RuleStatusEffects;
 	stateFieldLabel: (key: string) => string;
 	stateHealthScore: (state: unknown) => number;
 	gmStateSummaryLines: (state: unknown) => string[];

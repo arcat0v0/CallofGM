@@ -23,6 +23,7 @@ import {
 import { DndSessionSheet } from "./session-sheet";
 import { DndSheetViewer } from "./sheet-viewer";
 import { DndStateEditor } from "./state-editor";
+import { dnd5rStatusEffects, dnd5rTokenBars } from "./token";
 
 function parseSheet(value: unknown): dnd5r.CharacterSheet | null {
 	const parsed = dnd5r.CharacterSheet.safeParse(value);
@@ -151,6 +152,8 @@ export const dnd5rComponent: RuleComponent = {
 			});
 		return bars;
 	},
+	tokenBars: dnd5rTokenBars,
+	statusEffects: dnd5rStatusEffects,
 	publicStateOptions: () => [
 		{ value: "hp", label: "HP" },
 		{ value: "tempHp", label: t("dnd5r.state.tempHp") },
