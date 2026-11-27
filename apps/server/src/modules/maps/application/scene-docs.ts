@@ -1,5 +1,14 @@
 import type { SceneDocCollection } from "@cogm/shared";
-import type { ProducedEvent } from "@/modules/realtime";
+import type { ProducedEvent, VisibilityScope } from "@/modules/realtime";
+import {
+	audienceScope,
+	type DocAudience,
+	docAudience,
+	groupByAudience,
+	type HandoutAudiences,
+	NO_HANDOUT_AUDIENCES,
+	sameAudience,
+} from "./note-audience";
 import type { StoredSceneDoc } from "./ports";
 
 /** 传输用文档：信封字段与数据字段平铺 */
@@ -21,60 +30,131 @@ export interface DocChange {
 /**
  * 按可见性拆分事件：hidden 文档只发 GM（服务端过滤，玩家端拿不到）；
  * 显隐切换对玩家表现为 created / deleted，对 GM 表现为 updated。
+ * 地图笔记另按关联情报的发放范围缩小受众（见 `note-audience.ts`）。
  */
 export function buildCreatedEvents(
 	sceneId: string,
 	collection: SceneDocCollection,
 	docs: StoredSceneDoc[],
+	audiences: HandoutAudiences = NO_HANDOUT_AUDIENCES,
 ): ProducedEvent[] {
-	return splitEvents("scene-doc:created", sceneId, collection, {
-		publicDocs: docs.filter((doc) => !doc.hidden).map(toWireDoc),
-		gmDocs: docs.filter((doc) => doc.hidden).map(toWireDoc),
-	});
+	return groupByAudience(collection, docs, audiences).map(
+		({ audience, docs: group }) => ({
+			type: "scene-doc:created",
+			payload: { sceneId, collection, docs: group.map(toWireDoc) },
+			visibility: audienceScope(audience),
+		}),
+	);
+}
+
+/** 受众变化时，需要从旧受众里「撤走」文档的那部分人（新受众里的人会收到 created） */
+function lostAudience(
+	before: DocAudience,
+	after: DocAudience,
+): VisibilityScope | null {
+	if (before.kind === "gm") {
+		return null;
+	}
+	if (before.kind === "public") {
+		// 无法表达「除某些人以外的所有人」：先对全体玩家撤回，再由 created 补给新受众
+		return { type: "playerOnly" };
+	}
+	if (after.kind === "public") {
+		return null;
+	}
+	const keep = new Set(after.kind === "pcs" ? after.characterIds : []);
+	const gone = before.characterIds.filter((id) => !keep.has(id));
+	return gone.length > 0 ? { type: "selectedPcIds", pcIds: gone } : null;
+}
+
+interface DocBucket {
+	scope: VisibilityScope;
+	docs: Record<string, unknown>[];
+}
+
+interface IdBucket {
+	scope: VisibilityScope;
+	ids: string[];
+}
+
+function bucketFor<T extends { scope: VisibilityScope }>(
+	map: Map<string, T>,
+	scope: VisibilityScope,
+	make: () => T,
+): T {
+	const key = JSON.stringify(scope);
+	let bucket = map.get(key);
+	if (!bucket) {
+		bucket = make();
+		map.set(key, bucket);
+	}
+	return bucket;
 }
 
 export function buildUpdatedEvents(
 	sceneId: string,
 	collection: SceneDocCollection,
 	changes: DocChange[],
+	audiences: HandoutAudiences = NO_HANDOUT_AUDIENCES,
 ): ProducedEvent[] {
-	const events: ProducedEvent[] = [];
-	const publicDocs: Record<string, unknown>[] = [];
+	const updated = new Map<string, DocBucket>();
+	const created = new Map<string, DocBucket>();
+	const deleted = new Map<string, IdBucket>();
 	const gmDocs: Record<string, unknown>[] = [];
-	const revealed: Record<string, unknown>[] = [];
-	const concealed: string[] = [];
+
 	for (const { before, after } of changes) {
 		const wire = toWireDoc(after);
-		if (!before.hidden && !after.hidden) {
-			publicDocs.push(wire);
-		} else if (before.hidden && after.hidden) {
-			gmDocs.push(wire);
-		} else if (before.hidden && !after.hidden) {
-			gmDocs.push(wire);
-			revealed.push(wire);
-		} else {
-			gmDocs.push(wire);
-			concealed.push(after.id);
+		const was = docAudience(collection, before, audiences);
+		const now = docAudience(collection, after, audiences);
+		if (sameAudience(was, now)) {
+			const scope = audienceScope(now);
+			bucketFor(updated, scope, () => ({ scope, docs: [] })).docs.push(wire);
+			continue;
+		}
+		// 受众变化：撤走的人收 deleted，新增（含原有）的人收 created，GM 收 updated
+		gmDocs.push(wire);
+		const lost = lostAudience(was, now);
+		if (lost) {
+			bucketFor(deleted, lost, () => ({ scope: lost, ids: [] })).ids.push(
+				after.id,
+			);
+		}
+		if (now.kind !== "gm") {
+			// GM 已经靠 updated 同步；公开受众只需补给玩家
+			const scope: VisibilityScope =
+				now.kind === "public" ? { type: "playerOnly" } : audienceScope(now);
+			bucketFor(created, scope, () => ({ scope, docs: [] })).docs.push(wire);
 		}
 	}
-	events.push(
-		...splitEvents("scene-doc:updated", sceneId, collection, {
-			publicDocs,
-			gmDocs,
-		}),
-	);
-	if (revealed.length > 0) {
+
+	const events: ProducedEvent[] = [];
+	for (const bucket of updated.values()) {
 		events.push({
-			type: "scene-doc:created",
-			payload: { sceneId, collection, docs: revealed },
-			visibility: { type: "playerOnly" },
+			type: "scene-doc:updated",
+			payload: { sceneId, collection, docs: bucket.docs },
+			visibility: bucket.scope,
 		});
 	}
-	if (concealed.length > 0) {
+	// deleted 的 selectedPcIds 范围 GM 也会收到：排在 GM 自己的 updated 之前，由后者纠正
+	for (const bucket of deleted.values()) {
 		events.push({
 			type: "scene-doc:deleted",
-			payload: { sceneId, collection, ids: concealed },
-			visibility: { type: "playerOnly" },
+			payload: { sceneId, collection, ids: bucket.ids },
+			visibility: bucket.scope,
+		});
+	}
+	for (const bucket of created.values()) {
+		events.push({
+			type: "scene-doc:created",
+			payload: { sceneId, collection, docs: bucket.docs },
+			visibility: bucket.scope,
+		});
+	}
+	if (gmDocs.length > 0) {
+		events.push({
+			type: "scene-doc:updated",
+			payload: { sceneId, collection, docs: gmDocs },
+			visibility: { type: "gmOnly" },
 		});
 	}
 	return events;
@@ -105,43 +185,42 @@ export function buildDeletedEvents(
 	return events;
 }
 
-function splitEvents(
-	type: "scene-doc:created" | "scene-doc:updated",
-	sceneId: string,
-	collection: SceneDocCollection,
-	docs: {
-		publicDocs: Record<string, unknown>[];
-		gmDocs: Record<string, unknown>[];
-	},
-): ProducedEvent[] {
-	const events: ProducedEvent[] = [];
-	if (docs.publicDocs.length > 0) {
-		events.push({
-			type,
-			payload: { sceneId, collection, docs: docs.publicDocs },
-			visibility: { type: "public" },
-		});
-	}
-	if (docs.gmDocs.length > 0) {
-		events.push({
-			type,
-			payload: { sceneId, collection, docs: docs.gmDocs },
-			visibility: { type: "gmOnly" },
-		});
-	}
-	return events;
-}
-
-/** 新场景快照：GM 全量，玩家只含非 hidden 文档 */
+/**
+ * 新场景快照：GM 全量，玩家快照只含「人人可见」的文档。
+ * 受众受限的笔记（关联了情报）不进共享的玩家快照，随后按受众单独补发 created。
+ */
 export function buildSnapshotEvents(
 	sceneId: string,
 	all: Record<SceneDocCollection, StoredSceneDoc[]>,
+	audiences: HandoutAudiences = NO_HANDOUT_AUDIENCES,
 ): ProducedEvent[] {
 	const gm: Record<string, unknown[]> = {};
 	const player: Record<string, unknown[]> = {};
-	for (const [collection, docs] of Object.entries(all)) {
+	const restricted: ProducedEvent[] = [];
+	for (const [collection, docs] of Object.entries(all) as Array<
+		[SceneDocCollection, StoredSceneDoc[]]
+	>) {
 		gm[collection] = docs.map(toWireDoc);
-		player[collection] = docs.filter((doc) => !doc.hidden).map(toWireDoc);
+		const shared: StoredSceneDoc[] = [];
+		for (const { audience, docs: group } of groupByAudience(
+			collection,
+			docs,
+			audiences,
+		)) {
+			if (audience.kind === "public") {
+				shared.push(...group);
+			} else if (audience.kind === "pcs") {
+				restricted.push({
+					type: "scene-doc:created",
+					payload: { sceneId, collection, docs: group.map(toWireDoc) },
+					visibility: audienceScope(audience),
+				});
+			}
+		}
+		// 分组会打乱顺序：还原为与 GM 快照一致的 sort 顺序
+		const order = new Map(docs.map((doc, index) => [doc.id, index]));
+		shared.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
+		player[collection] = shared.map(toWireDoc);
 	}
 	return [
 		{
@@ -153,6 +232,32 @@ export function buildSnapshotEvents(
 			type: "scene-doc:snapshot",
 			payload: { sceneId, docs: player },
 			visibility: { type: "playerOnly" },
+		},
+		...restricted,
+	];
+}
+
+/**
+ * 情报被发放（公开，或为秘密发放追加接收人）后，当前场景里关联该情报的笔记
+ * 要对新增的受众出现。`created` 是 upsert 语义，已经看得到的人收到重复事件也无副作用。
+ */
+export function buildNoteRevealEvents(
+	sceneId: string,
+	notes: readonly StoredSceneDoc[],
+	handoutId: string,
+	scope: VisibilityScope,
+): ProducedEvent[] {
+	const linked = notes.filter(
+		(note) => !note.hidden && note.data.handoutId === handoutId,
+	);
+	if (linked.length === 0) {
+		return [];
+	}
+	return [
+		{
+			type: "scene-doc:created",
+			payload: { sceneId, collection: "notes", docs: linked.map(toWireDoc) },
+			visibility: scope,
 		},
 	];
 }

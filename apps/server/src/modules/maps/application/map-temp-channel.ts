@@ -1,4 +1,5 @@
 import {
+	holderColor,
 	MAP_CURSOR_HZ,
 	MAP_DRAG_PREVIEW_HZ,
 	MapTempClientMessage,
@@ -36,14 +37,8 @@ const MIN_INTERVAL_MS: Record<MapTempClientMessage["type"], number> = {
 	"map:drag-preview": 1000 / MAP_DRAG_PREVIEW_HZ,
 };
 
-/** 颜色由席位稳定散列得出，让同一玩家在所有客户端颜色一致 */
-export function holderColor(holderKey: string): string {
-	let hash = 0;
-	for (const char of holderKey) {
-		hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
-	}
-	return `hsl(${hash % 360} 75% 62%)`;
-}
+// 颜色由席位稳定散列得出（实现在 @cogm/shared，客户端同源），让同一玩家在所有客户端颜色一致
+export { holderColor };
 
 /**
  * 地图临时通道（光标、ping、标尺、拖动预览）。
@@ -76,6 +71,14 @@ export class MapTempChannel {
 			return false;
 		}
 		const message = parsed.data;
+		// 「拉视角」会强行移动所有人的画面，只有 GM 可以发
+		if (
+			!connection.isGm &&
+			message.type === "map:ping" &&
+			message.style === "pull"
+		) {
+			return false;
+		}
 		// OB 只能 ping 与共享光标；标尺与拖动预览属于有权移动 token 的席位
 		if (
 			!connection.isGm &&

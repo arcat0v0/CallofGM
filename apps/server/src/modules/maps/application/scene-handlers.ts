@@ -42,6 +42,7 @@ async function mapChangedEvents(
 ): Promise<ProducedEvent[]> {
 	const config = parseMapConfig(scene.mapJson);
 	const docs = await repo.listAllDocs({ kind: "session", id: scene.id });
+	const audiences = await repo.listHandoutAudiences(scene.sessionId);
 	return [
 		{
 			type: "scene:changed",
@@ -55,7 +56,7 @@ async function mapChangedEvents(
 			},
 			visibility: { type: "public" },
 		},
-		...buildSnapshotEvents(scene.id, docs),
+		...buildSnapshotEvents(scene.id, docs, audiences),
 	];
 }
 

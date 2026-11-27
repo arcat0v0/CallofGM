@@ -246,7 +246,7 @@ export class BuildSessionSnapshotUseCase {
 				? await loadSceneDocsSnapshot(
 						this.db,
 						currentScene.sessionSceneId,
-						isGm,
+						{ isGm, claimedCharacterId },
 					)
 				: null,
 			sessionMaps: isGm ? await this.listSessionMaps(sessionId) : undefined,

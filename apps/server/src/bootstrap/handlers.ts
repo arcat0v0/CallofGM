@@ -4,6 +4,7 @@ import { createHandoutCommandHandlers } from "@/modules/handouts";
 import {
 	createMapCommandHandlers,
 	CreateSessionMapHandler,
+	revealNotesOnHandoutGrant,
 	SwitchSceneHandler,
 	UpdateSessionMapHandler,
 } from "@/modules/maps";
@@ -35,7 +36,10 @@ export function buildCommandHandlers(container: Container): CommandHandler[] {
 		new CreateSessionMapHandler(container.mapsRepoFactory),
 		new UpdateSessionMapHandler(container.mapsRepoFactory),
 		...createMapCommandHandlers(container.mapsRepoFactory, container.ruleRegistry),
-		...createHandoutCommandHandlers(),
+		// 发放情报后，关联该情报的地图笔记要对新受众出现
+		...createHandoutCommandHandlers().map((handler) =>
+			revealNotesOnHandoutGrant(handler, container.mapsRepoFactory),
+		),
 		...createModerationCommandHandlers(),
 		...createHistoryCommandHandlers(),
 		...createHistoryRewindCommandHandlers(container.ruleRegistry),

@@ -4,6 +4,7 @@ import type {
 	SceneDocsSnapshot,
 } from "@cogm/shared";
 import type { DbClient } from "@/platform/db/client";
+import type { HandoutAudiences } from "./note-audience";
 
 /** 场景引用：团内实例或模组模板 */
 export type SceneRef =
@@ -121,6 +122,9 @@ export interface MapsRepository {
 		now: number,
 	): Promise<void>;
 	maxSort(ref: SceneRef, collection: SceneDocCollection): Promise<number>;
+
+	/** 本团各情报的发放范围（决定关联情报的地图笔记对谁可见） */
+	listHandoutAudiences(sessionId: string): Promise<HandoutAudiences>;
 
 	findLibraryNpc(
 		ownerId: string,

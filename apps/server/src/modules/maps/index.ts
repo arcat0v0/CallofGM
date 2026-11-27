@@ -12,7 +12,12 @@ export {
 	UpdateSessionMapHandler,
 } from "./application/scene-handlers";
 export { parseMapConfig } from "./application/scene-doc-service";
-export { toWireDoc } from "./application/scene-docs";
+export {
+	buildNoteRevealEvents,
+	toWireDoc,
+} from "./application/scene-docs";
+export type { HandoutAudiences } from "./application/note-audience";
+export { revealNotesOnHandoutGrant } from "./application/note-reveal";
 export * from "./domain/errors";
 export {
 	DrizzleMapsRepository,

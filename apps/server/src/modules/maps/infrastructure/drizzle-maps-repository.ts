@@ -3,12 +3,15 @@ import { and, asc, eq, inArray, isNull, max } from "drizzle-orm";
 import type { DbClient } from "@/platform/db/client";
 import {
 	characters,
+	handoutGrantRecipients,
+	handoutGrants,
 	sceneDocTables,
 	scenes,
 	sessionCharacters,
 	sessionScenes,
 	sessions,
 } from "@/platform/db/schema";
+import type { HandoutAudience, HandoutAudiences } from "../application/note-audience";
 import type {
 	LibraryNpcRecord,
 	MapsRepository,
@@ -73,6 +76,56 @@ export async function loadAllDocs(
 		result[collection] = rows.map(toStoredDoc);
 	}
 	return result;
+}
+
+/** 本团各情报的发放范围：公开发放，或秘密发放的接收人物 */
+export async function loadHandoutAudiences(
+	db: DbClient,
+	sessionId: string,
+): Promise<HandoutAudiences> {
+	const grants = await db
+		.select({
+			id: handoutGrants.id,
+			handoutId: handoutGrants.handoutId,
+			isPublic: handoutGrants.isPublic,
+		})
+		.from(handoutGrants)
+		.where(eq(handoutGrants.sessionId, sessionId));
+	if (grants.length === 0) {
+		return new Map();
+	}
+	const recipients = await db
+		.select({
+			grantId: handoutGrantRecipients.grantId,
+			characterId: handoutGrantRecipients.characterId,
+		})
+		.from(handoutGrantRecipients)
+		.innerJoin(
+			handoutGrants,
+			eq(handoutGrantRecipients.grantId, handoutGrants.id),
+		)
+		.where(eq(handoutGrants.sessionId, sessionId));
+	const byGrant = new Map<string, string[]>();
+	for (const row of recipients) {
+		const list = byGrant.get(row.grantId) ?? [];
+		list.push(row.characterId);
+		byGrant.set(row.grantId, list);
+	}
+	const result = new Map<string, { isPublic: boolean; characterIds: Set<string> }>();
+	for (const grant of grants) {
+		const entry = result.get(grant.handoutId) ?? {
+			isPublic: false,
+			characterIds: new Set<string>(),
+		};
+		if (grant.isPublic === 1) {
+			entry.isPublic = true;
+		}
+		for (const characterId of byGrant.get(grant.id) ?? []) {
+			entry.characterIds.add(characterId);
+		}
+		result.set(grant.handoutId, entry);
+	}
+	return result as ReadonlyMap<string, HandoutAudience>;
 }
 
 export class DrizzleMapsRepository implements MapsRepository {
@@ -195,6 +248,10 @@ export class DrizzleMapsRepository implements MapsRepository {
 
 	listAllDocs(ref: SceneRef) {
 		return loadAllDocs(this.tx, ref);
+	}
+
+	listHandoutAudiences(sessionId: string) {
+		return loadHandoutAudiences(this.tx, sessionId);
 	}
 
 	async findDocs(

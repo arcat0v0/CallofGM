@@ -87,6 +87,18 @@ export const MapTempServerPayload = z.object({
 });
 export type MapTempServerPayload = z.infer<typeof MapTempServerPayload>;
 
+/**
+ * 席位在地图上的稳定颜色（光标、ping 共用）。由席位 holderKey 散列得出，
+ * 服务端写入转发载荷，客户端用同一函数给自己的 ping 上色，保证所有人看到同一种颜色。
+ */
+export function holderColor(holderKey: string): string {
+	let hash = 0;
+	for (const char of holderKey) {
+		hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+	}
+	return `hsl(${hash % 360} 75% 62%)`;
+}
+
 /** 拖动预览最高频率 */
 export const MAP_DRAG_PREVIEW_HZ = 15;
 export const MAP_CURSOR_HZ = 10;

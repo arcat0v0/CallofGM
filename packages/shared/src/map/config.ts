@@ -37,6 +37,12 @@ export const MapInitialView = z.object({
 });
 export type MapInitialView = z.infer<typeof MapInitialView>;
 
+/** 手动迷雾（P2）：启用后整张场景默认被遮住，由 `fogReveals` 序列逐步揭开 / 遮蔽 */
+export const MapFogConfig = z.object({
+	enabled: z.boolean().default(false),
+});
+export type MapFogConfig = z.infer<typeof MapFogConfig>;
+
 /** 没有底图时的画布像素尺寸 */
 export const DEFAULT_MAP_CANVAS = { width: 4000, height: 3000 } as const;
 
@@ -57,6 +63,8 @@ export const MapConfig = z.object({
 	initialView: MapInitialView.optional(),
 	backgroundColor: HexColor.default("#1c1b1f"),
 	measurement: z.object({ diagonals: MapDiagonalRule.optional() }).default({}),
+	/** 手动迷雾开关；旧配置没有该字段时视为关闭 */
+	fog: MapFogConfig.default(() => MapFogConfig.parse({})),
 	// P4 预留
 	tokenVision: z.boolean().optional(),
 	fogExploration: z.boolean().optional(),

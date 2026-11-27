@@ -14,6 +14,7 @@ import type {
 import { AppError } from "@/platform/errors/app-error";
 import type { RuleRegistry } from "@/rules/registry";
 import { MapSceneNotFoundError, SceneDocForbiddenError } from "../domain/errors";
+import { type HandoutAudiences, NO_HANDOUT_AUDIENCES } from "./note-audience";
 import type { MapsRepositoryFactory } from "./ports";
 import { SceneDocService, parseMapConfig } from "./scene-doc-service";
 import {
@@ -85,7 +86,12 @@ export class SceneDocHandler implements CommandHandler {
 				ruleId: ctx.session.ruleId,
 			},
 		});
-		return this.run(service, scene.id, collection, docs);
+		// 地图笔记的受众取决于关联情报的发放范围；其他集合不需要，省去查询
+		const audiences =
+			collection === "notes"
+				? await repo.listHandoutAudiences(ctx.sessionId)
+				: NO_HANDOUT_AUDIENCES;
+		return this.run(service, scene.id, collection, docs, audiences);
 	}
 
 	private async run(
@@ -93,18 +99,19 @@ export class SceneDocHandler implements CommandHandler {
 		sceneId: string,
 		collection: SceneDocCollection,
 		docs: Record<string, unknown>[],
+		audiences: HandoutAudiences,
 	): Promise<CommandHandlerResult> {
 		let events: ProducedEvent[];
 		let charactersChanged = false;
 		let ids: string[];
 		if (this.mode === "create") {
 			const result = await service.create(collection, docs);
-			events = buildCreatedEvents(sceneId, collection, result.docs);
+			events = buildCreatedEvents(sceneId, collection, result.docs, audiences);
 			charactersChanged = result.charactersChanged;
 			ids = result.docs.map((doc) => doc.id);
 		} else if (this.mode === "update") {
 			const changes = await service.update(collection, docs);
-			events = buildUpdatedEvents(sceneId, collection, changes);
+			events = buildUpdatedEvents(sceneId, collection, changes, audiences);
 			ids = changes.map((change) => change.after.id);
 		} else {
 			const result = await service.delete(collection, docs);
