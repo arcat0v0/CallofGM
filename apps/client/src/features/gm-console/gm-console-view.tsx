@@ -1,6 +1,6 @@
 import type { CatalogHandoutDto, SceneDto, TrackDto } from "@cogm/shared";
 import { useParams } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { SchemeIsland } from "@/components/shared/scheme-island";
 import { useDiceEventStore } from "@/features/dice-animation/dice-event-store";
 import { GmHistoryOverlay } from "@/features/history/gm-history-overlay";
@@ -10,6 +10,7 @@ import { DialogueBox } from "@/features/session-stage/dialogue-box";
 import { PortraitLayer } from "@/features/session-stage/portrait-layer";
 import { SceneAudioControl } from "@/features/session-stage/scene-audio-control";
 import { SessionLoadingTransition } from "@/features/session-stage/session-loading-transition";
+import { latestStageDialogue } from "@/features/session-stage/stage-dialogue";
 import { t, useI18nVersion } from "@/i18n";
 import { fetchAllPages, mediaUrl } from "@/lib/api";
 import { usePlayAudio } from "@/lib/bgm";
@@ -35,7 +36,7 @@ function GmConsoleView() {
 	const status = usePlayStore((state) => state.status);
 	const phase = usePlayStore((state) => state.phase);
 	const scene = usePlayStore((state) => state.scene);
-	const messages = usePlayStore((state) => state.messages);
+	const latest = usePlayStore((state) => latestStageDialogue(state.messages));
 	const moduleId = usePlayStore((state) => state.moduleId);
 	const snapshotReady = usePlayStore((state) => state.snapshotReady);
 	const storeSessionId = usePlayStore((state) => state.sessionId);
@@ -44,6 +45,7 @@ function GmConsoleView() {
 	const catalogRevision = usePlayStore((state) => state.catalogRevision);
 	const setCatalogStatus = usePlayStore((state) => state.setCatalogStatus);
 	const [historyOpen, setHistoryOpen] = useState(false);
+	const liveStageRef = useRef<HTMLDivElement>(null);
 	const ready = snapshotReady && storeSessionId === sessionId;
 
 	useEffect(() => {
@@ -86,10 +88,6 @@ function GmConsoleView() {
 		};
 	}, [catalogRevision, moduleId, setCatalog, setCatalogStatus]);
 
-	const latest = [...messages]
-		.reverse()
-		.find((message) => message.tone !== "ooc");
-
 	const dialogue = latest ? (
 		<DialogueBox
 			speaker={latest.speakerName}
@@ -105,24 +103,26 @@ function GmConsoleView() {
 
 	const stage = (
 		<SchemeIsland>
-			<ThemeSlot
-				name="gm-console.stage"
-				ctx={{
-					view: {
-						sceneName: scene?.name ?? t("play.consoleFallback"),
-						sceneBgUrl,
-						status,
-						phase,
-						hasDialogue: Boolean(latest),
-					},
-					nodes: {
-						sceneInfo: null,
-						portrait: <PortraitLayer showNameplate={false} />,
-						dialogue,
-						audio: <SceneAudioControl variant="desktop" />,
-					},
-				}}
-			/>
+			<div ref={liveStageRef} className="relative size-full">
+				<ThemeSlot
+					name="gm-console.stage"
+					ctx={{
+						view: {
+							sceneName: scene?.name ?? t("play.consoleFallback"),
+							sceneBgUrl,
+							status,
+							phase,
+							hasDialogue: Boolean(latest),
+						},
+						nodes: {
+							sceneInfo: null,
+							portrait: <PortraitLayer showNameplate={false} />,
+							dialogue,
+							audio: <SceneAudioControl variant="desktop" />,
+						},
+					}}
+				/>
+			</div>
 		</SchemeIsland>
 	);
 
@@ -148,7 +148,7 @@ function GmConsoleView() {
 							name="gm-console.layout"
 							ctx={{
 								nodes: {
-									topbar: <GmTopBar />,
+									topbar: <GmTopBar liveStageRef={liveStageRef} />,
 									controls: <GmPanel />,
 									stage,
 									chat: (

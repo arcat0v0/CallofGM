@@ -1,6 +1,8 @@
 import {
 	CharacterCreationRollDto,
 	type CharacterInviteInfoResponse,
+	hasUnsafeMultiLineChars,
+	hasUnsafeSingleLineChars,
 	type RuleMetadata,
 } from "@cogm/shared";
 import {
@@ -130,7 +132,9 @@ export function CharacterCreationPageView({
 				}
 			: null,
 	);
-	const [inviteLoading, setInviteLoading] = useState(mode === "invite" && !inviteRuleId);
+	const [inviteLoading, setInviteLoading] = useState(
+		mode === "invite" && !inviteRuleId,
+	);
 	const [inviteError, setInviteError] = useState(false);
 	const [errorMessage, setErrorMessage] = useState("");
 	const [rollPending, setRollPending] = useState(false);
@@ -280,9 +284,11 @@ export function CharacterCreationPageView({
 
 	const rule = getRuleComponent(ruleId || undefined);
 	const CreationEditor = rule?.creationEditor;
-	const nameError = name.trim() === "";
+	const nameError = name.trim() === "" || hasUnsafeSingleLineChars(name);
+	const backgroundError =
+		background.trim() === "" || hasUnsafeMultiLineChars(background);
 	const ruleError = ruleId.trim() === "";
-	const valid = !nameError && !ruleError && ruleValid;
+	const valid = !nameError && !backgroundError && !ruleError && ruleValid;
 
 	function pickPortraitFile(file: File) {
 		setCropFileName(file.name || "portrait.png");
@@ -343,9 +349,7 @@ export function CharacterCreationPageView({
 			return;
 		}
 		setWarningConfirmOpen(false);
-		const serializedBackground =
-			rule.capabilities?.sheetBackground?.serialize(parsed, background) ??
-			background;
+		const trimmedBackground = background.trim();
 		setPending(true);
 		setErrorMessage("");
 		try {
@@ -354,7 +358,7 @@ export function CharacterCreationPageView({
 					method: "POST",
 					body: JSON.stringify({
 						name: name.trim(),
-						background: serializedBackground,
+						background: trimmedBackground,
 						ruleId,
 						sheetData: parsed,
 					}),
@@ -373,7 +377,7 @@ export function CharacterCreationPageView({
 						body: JSON.stringify({
 							mode: "new",
 							name: name.trim(),
-							background: serializedBackground,
+							background: trimmedBackground,
 							sheetData: parsed,
 						}),
 					},
@@ -613,6 +617,7 @@ export function CharacterCreationPageView({
 						onCharacterNameChange={updateName}
 						background={background}
 						onBackgroundChange={updateBackground}
+						backgroundRequired
 						portraitPreviewUrl={pendingPortraitUrl}
 						portraitPending={Boolean(pendingPortraitBlob)}
 						onPickPortraitFile={pickPortraitFile}

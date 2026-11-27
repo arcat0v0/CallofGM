@@ -1,17 +1,28 @@
 import {
-	PortraitLayout,
-	PortraitScale,
+	type PortraitLayout,
+	type PortraitScale,
 	type SnapshotCharacter,
+	type StageComposition,
+	StageLayoutChangedEvent,
+	type StagePresetDto,
 	TurnTrackerView,
 } from "@cogm/shared";
 import { toast } from "sonner";
+import { stageCompositionsEqual } from "@/features/session-stage/portrait-layout";
 import { t } from "@/i18n";
-import type { PlayState } from "../types";
+import type { PlaySliceCreator, PlayState } from "../types";
 import { withActivityMessage } from "./chat-slice";
 
-export type StageSlice = {
+export type StageSliceData = {
 	portraitLayout: PortraitLayout;
 	portraitScale: PortraitScale;
+	stageComposition: StageComposition | null;
+	stagePresets: StagePresetDto[];
+	stageDraft: StageComposition | null;
+	stageExpressionDraft: Record<string, string>;
+	stageDraftBaseRevision: number;
+	stageLiveRevision: number;
+	stageLiveSync: boolean;
 	characters: SnapshotCharacter[];
 	ruleState: unknown;
 	/** 规则回合/战斗顺序的通用视图（服务端已按观察者过滤） */
@@ -19,14 +30,75 @@ export type StageSlice = {
 	scene: { id: string; name: string; bgAssetId: string | null } | null;
 };
 
-export const stageDefaults: StageSlice = {
+export type StageSliceActions = {
+	setStageDraft: (draft: StageComposition | null) => void;
+	setStageExpressionDraft: (draft: Record<string, string>) => void;
+	clearStageDraft: () => void;
+	setStageLiveSync: (enabled: boolean) => void;
+	setStagePresets: (presets: StagePresetDto[]) => void;
+};
+
+export type StageSlice = StageSliceData & StageSliceActions;
+
+export const stageDefaults: StageSliceData = {
 	portraitLayout: "auto",
 	portraitScale: "md",
+	stageComposition: null,
+	stagePresets: [],
+	stageDraft: null,
+	stageExpressionDraft: {},
+	stageDraftBaseRevision: 0,
+	stageLiveRevision: 0,
+	stageLiveSync: false,
 	characters: [],
 	ruleState: null,
 	turnTracker: null,
 	scene: null,
 };
+
+export const createStageSlice: PlaySliceCreator<StageSlice> = (set) => ({
+	...stageDefaults,
+	setStageDraft: (draft) =>
+		set((state) => ({
+			stageDraft: draft,
+			stageDraftBaseRevision:
+				!state.stageDraft &&
+				Object.keys(state.stageExpressionDraft).length === 0
+					? state.stageLiveRevision
+					: state.stageDraftBaseRevision,
+		})),
+	setStageExpressionDraft: (draft) =>
+		set((state) => ({
+			stageExpressionDraft: draft,
+			stageDraftBaseRevision:
+				!state.stageDraft &&
+				Object.keys(state.stageExpressionDraft).length === 0
+					? state.stageLiveRevision
+					: state.stageDraftBaseRevision,
+		})),
+	clearStageDraft: () =>
+		set((state) => ({
+			stageDraft: null,
+			stageExpressionDraft: {},
+			stageDraftBaseRevision: state.stageLiveRevision,
+		})),
+	setStageLiveSync: (enabled) => set({ stageLiveSync: enabled }),
+	setStagePresets: (presets) => set({ stagePresets: presets }),
+});
+
+export function keepUnappliedStageExpressions(
+	draft: Record<string, string>,
+	characters: SnapshotCharacter[],
+): Record<string, string> {
+	return Object.fromEntries(
+		characters.flatMap(({ characterId, currentExpressionKey }) => {
+			const expressionKey = draft[characterId];
+			return expressionKey && expressionKey !== currentExpressionKey
+				? [[characterId, expressionKey]]
+				: [];
+		}),
+	);
+}
 
 export function characterStatePatch(
 	state: StageSlice,
@@ -97,15 +169,50 @@ export function reduceScene(
 }
 
 export function reduceLayout(
-	_state: PlayState,
+	state: PlayState,
 	payload: Record<string, unknown>,
-): Partial<StageSlice> {
-	const layout = PortraitLayout.safeParse(payload.layout);
-	const scale = PortraitScale.safeParse(payload.scale);
-	if (!layout.success || !scale.success) {
-		return {};
-	}
-	return { portraitLayout: layout.data, portraitScale: scale.data };
+): Partial<StageSliceData> {
+	const parsed = StageLayoutChangedEvent.safeParse(payload);
+	if (!parsed.success) return {};
+	const {
+		layout,
+		scale,
+		composition: nextComposition = null,
+		expressions,
+	} = parsed.data;
+	const expressionsById = new Map(
+		expressions?.map(({ characterId, expressionKey }) => [
+			characterId,
+			expressionKey,
+		]),
+	);
+	const characters = expressionsById.size
+		? state.characters.map((character) => {
+				const expressionKey = expressionsById.get(character.characterId);
+				return expressionKey
+					? { ...character, currentExpressionKey: expressionKey }
+					: character;
+			})
+		: state.characters;
+	const nextRevision = state.stageLiveRevision + 1;
+	const draftMatchesLive =
+		state.stageDraft !== null &&
+		nextComposition !== null &&
+		stageCompositionsEqual(state.stageDraft, nextComposition);
+	return {
+		portraitLayout: layout,
+		portraitScale: scale,
+		stageComposition: nextComposition,
+		stageLiveRevision: nextRevision,
+		characters,
+		stageExpressionDraft: keepUnappliedStageExpressions(
+			state.stageExpressionDraft,
+			characters,
+		),
+		...(draftMatchesLive
+			? { stageDraft: null, stageDraftBaseRevision: nextRevision }
+			: {}),
+	};
 }
 
 export function reduceExpression(
@@ -133,7 +240,13 @@ export function reduceExpression(
 		payload,
 		eventId,
 		occurredAt,
-		{ characters: nextCharacters },
+		{
+			characters: nextCharacters,
+			stageExpressionDraft: keepUnappliedStageExpressions(
+				state.stageExpressionDraft,
+				nextCharacters,
+			),
+		},
 		nextCharacters,
 	);
 }
@@ -161,7 +274,7 @@ export function reduceCharacterActivity(
 export function reduceRuleState(
 	_state: PlayState,
 	payload: Record<string, unknown>,
-): Partial<StageSlice> {
+): Partial<StageSliceData> {
 	const turnTracker = TurnTrackerView.safeParse(payload.turnTracker);
 	return {
 		ruleState: payload.state ?? null,
@@ -172,7 +285,7 @@ export function reduceRuleState(
 export function reduceStateHint(
 	state: StageSlice,
 	payload: Record<string, unknown>,
-): Partial<StageSlice> {
+): Partial<StageSliceData> {
 	const characterId =
 		typeof payload.characterId === "string" ? payload.characterId : null;
 	const name =

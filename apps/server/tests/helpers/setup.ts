@@ -27,6 +27,7 @@ import {
 } from "@/modules/sessions/application/use-cases";
 import { DrizzleSessionsRepository } from "@/modules/sessions/infrastructure/drizzle-sessions-repository";
 import { createSessionsRoutes } from "@/modules/sessions/transport/routes";
+import { createSiteSettingsRoutes } from "@/modules/site-settings";
 import { createTemplatesRoutes } from "@/modules/templates";
 import { createThemeRoutes } from "@/modules/themes";
 import { createUiSettingsRoutes } from "@/modules/ui-settings";
@@ -449,6 +450,7 @@ export async function setupTestApp(
 		.use(createContentPackRoutes(container))
 		.use(createUiSettingsRoutes(container))
 		.use(createPreferencesRoutes(container))
+		.use(createSiteSettingsRoutes(container))
 		.use(createAdminRoutes(container))
 		.use(createTrashRoutes(container))
 		.use(createRulesRoutes(container))

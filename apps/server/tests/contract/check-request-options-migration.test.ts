@@ -31,7 +31,7 @@ describe("check request options migration (0013)", () => {
 			// D&D：options_json 已保存，顶层列只是默认值
 			insert.run("dnd", "s2", "c2", "save:con", "regular", 0, 0, 1, null, '{"mode":"advantage","dc":16}', "pending", 13);
 
-			await applyMigrations(database, (tag) => tag === "0013_check_request_options");
+			await applyMigrations(database, (tag) => tag === "0016_check_request_options");
 
 			const rows = database
 				.query("SELECT id, hidden, options_json, status FROM check_requests ORDER BY created_at")

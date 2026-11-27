@@ -75,8 +75,9 @@ CallofGM/
 - 事件可见范围 `visibility` 包括：`public`（全员）、`gmOnly`（仅 GM）、`pcPlayers`（GM + 有 PC 席位的玩家，用于 OB 不可见但 PC 可见的状态同步）、`playerOnly`（所有非 GM 连接，含 PC 与 OB）、`selectedPcIds`（指定 PC）与 `connectionOnly`（单连接）。投递、补发与快照共用同一套 `checkVisibility` 判定。
 - **断线补发**：服务端为每个进行中的团在内存维护一个环形事件日志（近 N 条），日志条目带可见范围（全体 / 指定 PC 集合 / GM + PC 席位）。客户端（partysocket 自动重连）重连时携带 `lastEventId`，服务端按请求者身份过滤后补发缺失事件；缺口超出日志范围则下发全量快照（团名与可见性设置、请求者身份 `viewer`（是否 GM、席位 PC/OB）、当前场景、在场立绘及表情、阶段、音频状态、对该玩家可见的情报及其已读状态、对该玩家可见的各角色团内状态与人物卡、待其响应的鉴定请求、最近聊天区时间线及回看游标、最近一次回溯提示 `lastRewind`）。
 - 新加入者直接走全量快照路径。
+- 舞台编排的 `stage:layout` 可随排布提交在台人物的表情变更。服务端校验本团人物和可用表情后在同一事务内保存，并通过 `stage:layout-changed` 一并更新客户端排布和表情。`expression:changed` 继续记录各角色的表情变化。
 - 团内 NPC 编组走 REST：`POST /api/v1/gm/sessions/:id/npcs` 校验 GM 所有权、`kind=npc` 与规则一致，未关联模组时自动关联后写入团内人物快照；`DELETE /api/v1/gm/sessions/:id/npcs/:characterId` 只软删该团内快照。两者成功后向全团发送 `session:refresh`，不删除人物本体与历史。
-- GM 舞台沿用 `play.stage` 的桌面视口布局，使立绘位置与玩家端一致；「玩家视角预览」复用同一舞台插槽但按模组 `themeId` 建立独立主题上下文，不改变 GM 界面主题，NPC 状态使用服务端公开投影。
+- GM 舞台沿用 `play.stage` 的桌面视口布局，使立绘位置与玩家端一致；顶栏统一的「舞台」编排弹窗复用同一 `play.stage` 插槽并按模组 `themeId` 建立独立主题上下文，不改变 GM 界面主题，NPC 状态使用服务端公开投影。自由摆台编排通过 `stage:layout` 命令提交结构化 `StageComposition`（`mode: auto | custom`、`emphasizeSpeaker`、`items[]` 含 `characterId/x/y/scale/flipX/zIndex`，上限 12），允许在 `waiting` / `preparing` / `active` 状态执行并持久化至 `sessions.stage_composition_json`（迁移 `0013_stage_composition_and_presets`，保留旧 `portrait_layout`/`portrait_scale` 列作自动模式回退）；本团机位快照经 `POST/DELETE /api/v1/gm/sessions/:id/stage-presets` 持久化至 `sessions.stage_presets_json`（上限 16，仅 GM 快照下发）；移出团内 NPC 时在同一事务内自动从 `stage_composition_json` 清理对应条目。客户端 `PortraitLayer` 使用容器查询单位（`cqh`/`cqw`）按安全区归一化坐标跨端渲染，并支持编排器的草稿覆写与本地预览表情覆写，不破坏 `@cogm/theme-sdk` 插槽契约。
 - **聊天区时间线**：快照与回看共用同一条持久化时间线——已呈现的聊天消息（`session_messages`）与时间线活动事件（`session_history_events`，含掷骰/已完成鉴定、场景切换、阶段变化、情报发放、表情变化与回溯事件）按 `eventId` 升序合并（`packages/shared` 的 `HistoryItem`）。活动事件逐条按 `visibility` 与 `playerVisible` 过滤，状态变更仅 GM 历史可见。快照下发最近 50 条，并附游标 `history: { beforeEventId, hasMore }`。
 - **历史回看分页**：客户端以命令 `history:page`（`HistoryPageQuery { beforeEventId?, limit? }`，limit 默认 50、上限 100）请求更早的记录，回执在 `command:accepted` 的 `payload.history` 中返回 `{ items, hasMore, beforeEventId }`。`beforeEventId` 为排他上界，`hasMore=false` 时为 null。分页与实时事件共用同一套按请求者身份的可见性过滤（秘密/暗骰事件永不外泄，待呈现与已丢弃消息不进入时间线），因此 OB/GM/PC 各自看到同一位置的不同切片；玩家历史不按加入时间截断（含加入前的公开记录），不包含自己的待审/未通过发言与因回溯归档的内容；结团后该命令仍可用（只读回看）。
 
@@ -113,7 +114,7 @@ CallofGM/
 - `packages/shared` 按规则命名空间组织：通用 schema 在 `src/` 顶层，规则专属 schema 在 `src/rules/{ruleId}/` 下，以 `coc7e`、`dnd5r` 等命名空间导出。`RuleId` 协议为受限字符串，具体合法性由服务端注册表校验。
 - 快照、日志与 WS 规则相关 payload 携带 `ruleId`，由对应规则模块的 zod schema 校验。
 - 骰点与鉴定入口统一使用 `packages/shared` 定义的结构化 WS command：普通骰点由骰点面板提交表达式，玩家自主鉴定由人物卡提交技能标识，GM 鉴定请求由控制台创建并由目标玩家确认响应。聊天消息只承载文本，不参与规则动作解析。
-- 鉴定信封只有 `{ characterId, skillKey, hidden?, options? }`：难度、奖惩骰、优劣势等规则参数一律放在 `options`，由所属规则的 zod schema 校验（CoC 7e 为 `{ difficulty, bonusDice, penaltyDice }`，缺省值由规则补全）。`check_requests.options_json` 保存规则校验后的选项，`CheckRequestDto` 不再有顶层难度字段。迁移 `0013_check_request_options` 先把旧的难度/奖惩骰列回填进 `options_json` 再删除这些列；回溯恢复旧检查点时由 `parseRuntimeSnapshot` 把旧形态折叠进 `options`。
+- 鉴定信封只有 `{ characterId, skillKey, hidden?, options? }`：难度、奖惩骰、优劣势等规则参数一律放在 `options`，由所属规则的 zod schema 校验（CoC 7e 为 `{ difficulty, bonusDice, penaltyDice }`，缺省值由规则补全）。`check_requests.options_json` 保存规则校验后的选项，`CheckRequestDto` 不再有顶层难度字段。迁移 `0016_check_request_options` 先把旧的难度/奖惩骰列回填进 `options_json` 再删除这些列；回溯恢复旧检查点时由 `parseRuntimeSnapshot` 把旧形态折叠进 `options`。
 - GM 状态编辑 `state:edit` 的载荷为 `{ characterId, edit }`，`edit` 对通用层不透明，字段与范围由规则的 `applyGmStateEdit` 校验（类型错误为 `VALIDATION_FAILED`，CoC 7e 超过 0–99 上限为 `STATE_EDIT_OUT_OF_RANGE`）。
 - `check:resolved` / `check:amended` 事件载荷携带 `ruleId`（团的规则），客户端据此选择规则组件；旧事件没有该字段时，客户端依次回退到结果内的 `ruleId`、角色所属规则与团规则，仍无法识别则不渲染。
 - D&D 按 `packages/shared/src/rules/dnd5r/` 定义的人物卡、目录和规则指令运行，服务端实现位于 `apps/server/src/rules/dnd5r/`。普通鉴定沿用 `check:perform` / `check:request` / `check:respond`。可选 `options` 交规则校验，`check_requests.options_json` 保存已校验的请求选项以供重连和回溯。攻击会读取目标团内人物卡，结果省略目标 AC。
@@ -138,7 +139,7 @@ CallofGM/
 
 - 规则代码只负责机制，职业、法术、怪物等数据以内容包安装。包为 zip：`manifest.json` + `entries/<type>.jsonl`（每行一个条目）+ 可选 `assets/`；协议在 `packages/shared/src/content-packs.ts`，清单区分 `kind: "content" | "language-overlay"`，含授权署名（`license`）与来源（`source`）。
 - 每个规则在 `packages/shared/src/rules/{ruleId}/content.ts` 导出 `contentEntrySchemas`（按条目 type 索引），服务端 `RuleSystem.contentEntrySchemas` 声明后该规则才接受内容包。安装整包校验：清单、条目类型、逐条 `data`、包内 id 唯一、图片引用、语言覆盖包的底包存在；任何一条失败整包拒绝（不做部分安装），错误响应的 `metadata.report` 列出失败条目与行号。同 id 只能以更高 semver 升级并保留启用状态。
-- 存储：迁移 `0014_content_packs` 新增 `content_packs`、`content_entries` 与 FTS5 虚表 `content_entries_fts`（trigram 分词，中日韩文本可按 ≥3 字符子串命中，更短的查询退回 LIKE；虚表由仓储在安装/删除时维护，不在 Drizzle 模型内）。图片存于配置 `[contentPacks] dir`（默认 `data/content-packs/<packId>/assets/…`），经 `GET /api/v1/content/assets/:packId/*` 提供，路径防逃逸且只允许位图格式。
+- 存储：迁移 `0017_content_packs` 新增 `content_packs`、`content_entries` 与 FTS5 虚表 `content_entries_fts`（trigram 分词，中日韩文本可按 ≥3 字符子串命中，更短的查询退回 LIKE；虚表由仓储在安装/删除时维护，不在 Drizzle 模型内）。图片存于配置 `[contentPacks] dir`（默认 `data/content-packs/<packId>/assets/…`），经 `GET /api/v1/content/assets/:packId/*` 提供，路径防逃逸且只允许位图格式。
 - API：管理员 `POST/GET /api/v1/admin/content-packs`、`PATCH/DELETE :id`、`GET /api/v1/admin/content-importers`；登录用户 `GET /api/v1/content/entries`（`ruleId`、`type`、`q`、`lang`、`limit`、`cursor`，键集分页）、`/entries/:packId/:entryId`、`/assets/:packId/*`；公开 `GET /api/v1/content/attributions`。停用的包对用户接口与资源不可见。
 - 语言覆盖包只含 `{ id, type, name, data 的可翻译字段 }`，读取时按请求语言深度合并进底包同 id/type 条目（译名替换，原名转入 `nameAlt`）；底包被覆盖包依赖时不可删除。
 - 导入器框架：`ContentImporter { id, ruleId, label, remoteSource?, accepts, convert }`，注册表按 ruleId 分组（规则专属优先，`*` 为通用）；P1 只有原生 `.cogmpack` 导入器（路径白名单、大小限制、jsonl 逐行解析）。FVTT、5e-bits、匕首之心 markdown 导入器与远程源安装留给后续各期。
@@ -184,7 +185,7 @@ BgmState = { trackId, playing, volume, mode: off|single|list|shuffle, seekOffset
 
 - 语音复用 `/api/v1/sessions/:id/ws`，协议在 `packages/shared/src/voice.ts` 定义，客户端/服务端消息均运行时 zod 校验。信封使用 `protocolVersion: 1` 与 `requestId`，但不使用 `ClientCommand`，不分配 `eventId`，不写 outbox、历史、聊天或补发日志。`voice:join` 携带权威 `voice:state.roomId`，避免状态下发与自动重入之间跨开启竞态；不匹配返回 `VOICE_ROOM_CHANGED`。
 - `VoiceService` 在单进程内保存当前开启、连接成员与按席位 claim id 索引的授权/静音。归属 GM 在准备中/进行中开启后，GM 断线不关闭；显式关闭、结团和进程重启清除。成员 UUID 每次加入重新签发，连接注册表的所有注销路径同步撤销成员，目标发送前再次核验来源、目标、团、开启与 active 连接。
-- `SessionLifecycle` 统一判断状态转换、阶段变更、席位认领、名单、同步、成长确认和命令的状态限制。语音是否可用、阶段是否允许发言与 GM 对成员的授权和静音分别判定。
+- `SessionLifecycle` 统一判断状态转换、阶段变更、席位认领、名单、同步、成长确认和命令的状态限制。语音房间是否可用取决于团状态，成员的语音发言权限只取决于授权和静音状态。
 - 同一 claim/GM 同时只能有一个媒体连接。准入在同团串行队列中原子完成，GM 保留一个名额，PC/OB 不抢占。`sessions.voice_limit` 仅保存可空单团上限；实例配置 `[voice] maxParticipants` 默认 8，实际取两者较小值。运行时成员、房间 UUID、SDP/ICE 和静音不持久化。
 - 服务端先完成普通 WS 快照 hydration，再下发 `voice:state`，之后才接受信令；加入时先更新成员状态再允许后续信令。SDP offer/answer 与 ICE candidate（包括 glare 中双向 candidate）只向同开启的目标成员单播。信令采用独立 5 秒 256 帧突发上限，其他语音控制与无效帧复用普通命令 5 秒 50 帧上限。
 - GM 获得完整管理列表，已加入成员获得对等列表，未加入的非 GM 只获得人数与自身可用状态。OB 默认 listen-only，授权与 GM 静音在同一 claim 的重连/主动离开再入间保留；替换、释放、踢出清除。阶段、回溯与撤销通过事件投递后的刷新重算 `canSpeak`，已结束团关闭整个语音开启。
@@ -192,7 +193,7 @@ BgmState = { trackId, playing, volume, mode: off|single|list|shuffle, seekOffset
 - `VoiceController` 在本地保存音频偏好并管理采集、麦克风测试及按键说话。采集链读取音轨报告的实际约束，使用 48 kHz AudioWorklet 运行降噪 WASM，并支持噪声门与 Web Audio 压限。默认引擎 DeepFilterNet3 由 `native/deepfilter-wasm` 从上游源码编译为无导入的 SIMD WASM，与 ONNX 模型一起作为自托管资源随客户端发布（`apps/client/src/features/voice/vendor/deepfilternet3/`），主线程后台下载后转交 worklet；在此之前及其失败时由 RNNoise 处理。DeepFilterNet3 运行时 RNNoise 仅分析原始帧，提供人声概率驱动噪声门。深度降噪生效时请求关闭浏览器降噪，增强处理不可用时使用可用的浏览器采集与处理。通话发送与本地测试使用同一套采集处理逻辑，回听仅连接本机音频输出。
 - 按键说话由客户端按发言权限及按住状态控制发送轨道。松开按键、窗口失焦或页面隐藏时，发送轨道静音，麦克风采集保持就绪。用户关闭麦克风、离开语音或失去发言权限时，客户端释放采集资源。
 - WebRTC 优先协商单声道 Opus。浏览器支持时，RTP 发送端设置 32 kbps 码率上限。DTX（不连续传输）与带内 FEC（前向纠错）取决于浏览器能力和协商结果。
-- ICE 配置默认空，浏览器可直接尝试 host candidate。`[voice] stunUrls` / `turnUrls`（本地 `config/cogm.toml`，容器 `config/cogm.docker.toml`）配置地址数组；`turnUrls` 与 `VOICE_TURN_REST_SECRET` 环境变量成对配置独立 TURN，服务端按 `turnTtlSeconds`（默认 600）生成 coturn REST 用户名与 HMAC-SHA1 临时凭据，仅向已加入成员下发。长期 REST secret 仅存在服务端环境，不下发前端。
+- ICE 配置默认空，浏览器可直接尝试 host candidate。`[voice] stunUrls` / `turnUrls`（本地 `config/cogm.toml`，容器 `config/cogm.docker.toml`，systemd `config/cogm.systemd.toml`）配置地址数组；`turnUrls` 与 `VOICE_TURN_REST_SECRET` 环境变量成对配置独立 TURN，服务端按 `turnTtlSeconds`（默认 600）生成 coturn REST 用户名与 HMAC-SHA1 临时凭据，仅向已加入成员下发。长期 REST secret 仅存在服务端环境，不下发前端。
 - 语音弱网、WS-only 中断与切网的隔离 Chromium 复验方法、实测证据和边界见 [WebRTC 语音弱网与切网验证](voice-network-testing.md)。
 
 ### 语音诊断与隐私
@@ -258,9 +259,9 @@ BgmState = { trackId, playing, volume, mode: off|single|list|shuffle, seekOffset
 
 ## 账号、所有权与在线
 
-- 统一账号表 `users`：`username_normalized` 全局唯一、`password_hash`、`role`（`admin` / `gm` / `pl`，创建后不可变）、`disabled_at`、`deleted_at`。角色之间无能力继承。
+- 统一账号表 `users`：`username_normalized` 全局唯一、`password_hash`、`role`（`admin` / `gm` / `pl`，创建后不可变）、`disabled_at`、`deleted_at`。玩家账号可记录创建归属 `created_under_gm_id` 与来源 `creation_source`，角色与创建归属均不可通过账号管理接口修改。角色之间无能力继承。
 - 统一会话表 `user_sessions`：只存 token 哈希；登录成功撤销该账号全部旧会话并签发新 HttpOnly Cookie `cogm_session`。同浏览器多标签页共享 Cookie；新浏览器登录会顶替并断开旧连接。密码修改保留当前会话、撤销其他会话；admin 重置密码和禁用账号撤销全部会话。
-- 无公开注册：`admin` 创建账号；首个 admin 由 `bun run setup:admin` 引导。至少保留一个可用 admin。软删除后用户名继续占用，可恢复。
+- 无公开注册。管理员可创建账号，GM 可在玩家账号页创建及查看归属自己的 PL。未登录玩家可凭有效人物提交链接注册 PL，注册事务同时写入归属主持人和首个登录会话。首个 admin 由 `bun run setup:admin` 引导。至少保留一个可用 admin。软删除后用户名继续占用，可恢复。
 - 匿名 OB：保留 `anonymous_players` 与 `player_tokens`，指纹签发 30 天 HttpOnly `player_token`；只能认领 OB。PC 席位必须由 `pl` 账号持有。
 - 服务端 actor 为判别联合：`{ type: 'user', userId, role } | { type: 'anonymous', anonymousPlayerId }`。
 - **所有权**：模组、团、人物、模板、媒体均带 `owner_id`。GM 列表/详情只查自己的资源；他人资源与不存在资源都返回 404。admin 不进入任何 GM/PL 内容路径。PC 人物归 PL（GM 预建后分配时转移所有者），NPC 始终归 GM。
@@ -276,7 +277,7 @@ BgmState = { trackId, playing, volume, mode: off|single|list|shuffle, seekOffset
 - `characters` 保存当前姓名、背景、`sheet_json`、`owner_id`、`kind`、`rule_id`、`sheet_version`、`profile_version`、`version` 与来源字段；`character_versions` 保存追加式完整快照。
 - 客户端规则组件声明背景来自人物卡时（CoC 7e：`backgroundSource=sheet`），顶层 `background` 是保存时由规则卡派生的展示摘要；服务端仍按请求字段独立存储，不反向推导，客户端不得为该规则提供第二套背景编辑入口。
 - 审核记录绑定 `sheet_version`；规则数值/技能/终生字段变化提升 `sheet_version` 并使旧审核过期，资料/立绘变化只提升 `profile_version`。
-- 提交链接 `character_invites`：目标为模组或团，token 哈希存储，默认 7 天，可撤销；PL 登录后提交新建人物或已有同规则人物，生成 `character_reviews`。审核通过只建立模组关联或团内 PC 席位，不自动认领。
+- 提交链接 `character_invites`：目标为模组或团，token 哈希存储，默认 7 天，可撤销；PL 注册或登录后提交新建人物或已有同规则人物，生成 `character_reviews`。审核通过后建立模组关联或将人物纳入团内 PC 列表。进入未结团时，服务端优先按提交者与当前审核版本匹配唯一可用角色，客户端沿用既有席位认领接口自动进团。
 - 链接可带规则专属的车卡生成方式 `creation_options_json`（NULL 为手填）。`character_creation_rolls` 以 `(invite_id, user_id)` 唯一：`POST /api/v1/pl/invites/:token/creation-roll` 首次调用时由服务端掷骰并保存，重复调用返回同一结果；`POST .../creation-roll/choice` 仅在未选定时写入 `chosen_index`（只有一套可选时掷骰即自动选定）。设定了生成方式的链接，新建人物提交前必须已选定，否则返回 `CREATION_ROLL_REQUIRED`；提交已有人物不受此限制。提交后人物卡仍可修改（如年龄调整），审核列表附带提交者在该链接的掷骰记录与提交版本卡面，由客户端规则组件比对差异，服务端不强制一致。
 - `session_characters` 保存入团快照（姓名、背景、`sheet_json`、`base_sheet_version`、`base_profile_version`），检定与状态初始化读取团内快照。主卡变化不会自动同步。GM 通过差异预览与显式同步更新所选字段，规则模块在同步规则卡时按新卡调整团内状态上限。
 - GM 修改规则声明的终生字段、结团成长确认都写入追加式 `character_audits` / `character_growth_entries`；成长确认对主卡技能做增量累加，历史团保持旧快照。
@@ -298,10 +299,11 @@ BgmState = { trackId, playing, volume, mode: off|single|list|shuffle, seekOffset
 | `/admin`                 | admin 控制台：账号、主题包、内容包、实例设置                                         |
 | `/credits`               | 公开授权与署名页：项目内置 SRD 署名与已安装内容包的授权署名                          |
 | `/pl`                    | PL 工作台：我的人物、参与的团、提交记录、回收站、账号设置                            |
-| `/submit/$token`         | PL 通过 GM 提交链接建卡或选择已有任务                                                |
-| `/join/$sessionId`       | 玩家进团：选 PC 或 OB 位（标题优先显示团名，未命名时回退模组名）；未登录 PC 先跳登录 |
+| `/submit/$token`         | 玩家注册或登录后建卡或选择已有角色，可返回个人工作台                                 |
+| `/join/$sessionId`       | 玩家进团：自动进入已确定的角色，其他玩家选择角色或观战，未登录玩家先登录              |
 | `/play/$sessionId`       | 玩家沉浸视图                                                                         |
 | `/gm`                    | GM 后台：模组/人物/团/模板/审核待办/回收站                                           |
+| `/gm/player-accounts`    | GM 创建玩家账号，查看归属自己的账号与注册来源                                         |
 | `/gm/session/$sessionId` | GM 控制台：控场、切场景/立绘/音乐、发放情报、演绎队列放行、历史与回溯、在线管理      |
 
 选 TanStack Router 而非 React Router：路由参数与 search params 全类型安全，`$sessionId` 这类参数不会出现手写字符串取参的运行时错误，与 Eden Treaty / Drizzle / zod 的端到端类型安全路线一致。路由树按角色挂守卫：`/admin/*` 仅 admin，`/gm/*` 仅 gm，`/pl/*` 仅 pl；未登录访问重定向到 `/login`，已登录但角色不符时重定向到当前角色自己的工作台，不继承其他角色权限。
@@ -313,5 +315,14 @@ GM 后台与 PL 工作台上传 `.xlsx` → 服务端 SheetJS 解析 → 按 `pa
 ## 渲染与部署
 
 - 场景画面用 DOM + CSS 实现（绝对定位立绘 + transition 切换表情/转场），不引入 Canvas/PixiJS；需要更复杂动画时再加 GSAP。
-- 生产部署：`vite build` 产物由 Elysia 静态托管，单 Bun 进程提供 HTTP + WS，Docker 镜像基于 `oven/bun`。
-- 已安装主题属于运行时数据，位于应用配置的 `[themes] dir`（本地默认 `data/themes`，容器 `/app/data/themes`），与数据库、上传媒资一并挂载持久卷；不进入镜像。内容包资源位于 `[contentPacks] dir`（默认 `data/content-packs`，容器 `/app/data/content-packs`），同样属于持久卷。
+- 生产部署：`vite build` 产物由 Elysia 静态托管，单 Bun 进程提供 HTTP + WS，支持基于 `oven/bun` 的 Docker 部署或直接由 `systemd`（`deploy/systemd/cogm.service`）托管。
+- 已安装主题属于运行时数据，位于应用配置的 `[themes] dir`（本地默认 `data/themes`，容器 `/app/data/themes`，systemd 默认 `/opt/cogm/data/themes`），与数据库、上传媒资一并持久化；不进入镜像。内容包资源位于 `[contentPacks] dir`（默认 `data/content-packs`，容器 `/app/data/content-packs`，systemd 默认 `/opt/cogm/data/content-packs`），同样需要持久化。
+
+## 全站配置与对象存储（S3 兼容 OSS）
+
+- **配置持久化与热生效**：SQLite 表 `site_settings` 按分组（`storage` / `voice` / `security`）覆写 `config/cogm.toml` 与环境变量默认值，实例级 `gmThemeId` 沿用 `ui_settings`；Admin 在 `/admin/settings`（`GET/PUT /api/v1/admin/settings`、`POST /api/v1/admin/settings/reset`）修改后立即在内存热生效（含存储模式、上传上限、STUN/TURN、CORS/trustProxy、HTTP 限流与 GM 主题），无需重启。`server.host/port`、`database.url`、`media.dir`、`themes.dir` 等启动期基础设施参数在面板只读展示。
+- **敏感密钥保护**：OSS `SecretAccessKey` 与 `turnRestSecret` 经 `SecretBox`（AES-256-GCM）静态加密存库；主密钥优先取环境变量 `COGM_SETTINGS_SECRET`，未配置时首次启动在数据库同目录自动生成 `0600` 权限 `settings.key`。所有读取接口永不回传明文，仅返回配置状态与脱敏尾号。
+- **防锁死保护**：更新或重置 `security` 分组前，服务端以新 `trustProxy` / `corsOrigins` 预检当前管理员请求的 Origin/Referer，会拒绝当前来源时返回 `400 ORIGIN_LOCKOUT`。
+- **S3 兼容直传与魔数校验**：开启 OSS（`mode = "s3"`）后，媒体上传由客户端调用 `POST /api/v1/media/presign` 取得临时 PUT 预签名 URL（支持独立公网 `publicUploadEndpoint`），浏览器直传 OSS 后调用 `POST /api/v1/media/complete`；服务端通过 `HEAD` 校验对象存在与大小一致，并仅用 `Range` 抽读头部（及 M4A 尾部 `moov`）做字节魔数检验，非法即删对象拒绝落库。过期未提交票据记录在 `pending_media_uploads`，由 `StartupService` 定期清理。
+- **指定域名下载与权限隔离**：媒体读取继续统一经 `GET /api/v1/media/:id` 完成团成员、当前场景与秘密情报可见性校验；通过后对 `storage_provider = "s3"` 资产返回 `302 Found`（`Cache-Control: private, no-store`）重定向至指定下载域名（支持「公有读 / CDN 自定义域名」与「私有桶 S3 短时预签名」两种模式）。
+- **主题包与骰子资产托管与混合迁移**：`.cogmtheme` 仍由服务端解压校验路径白名单与 `bundleHash`，OSS 模式下批量上传至 `<keyPrefix>/themes/<id>/<version>/` 并将元数据写入 `installed_themes`；公有读模式在 `GET /api/v1/themes/:id/manifest` 附带 `assetBaseUrl` 直连自定义域名，私有桶模式保持 `/api/v1/themes/:id/versions/:version/*` 逐文件 `302` 签名跳转。内置 3D 骰子资产（`*.gltf`、`orientations/*.json`、`previews/*.webp`）支持通过同一迁移任务上传至 `<keyPrefix>/dice/`；迁移完成后 `/api/v1/public/runtime-config` 下发 `diceAssetBaseUrl`（公有读直连自定义域名，私有桶经 `/api/v1/dice/*` 302 签名跳转，失败时回退本地 `/dice/`）。历史本地资产与 OSS 资产按各自 `storage_provider` 混合共存，Admin 面板提供端到端连通性 + 浏览器直传 CORS 自检及「本地资产、主题与 3D 骰子一键迁移到 OSS」后台任务（不删本地源文件）。

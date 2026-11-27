@@ -28,6 +28,8 @@ const sampleUsers: UserDto[] = [
 		id: "user-admin",
 		username: "admin",
 		role: "admin",
+		createdUnderGmId: null,
+		creationSource: null,
 		disabledAt: null,
 		deletedAt: null,
 		createdAt: 1,
@@ -37,6 +39,8 @@ const sampleUsers: UserDto[] = [
 		id: "user-enabled",
 		username: "alice",
 		role: "pl",
+		createdUnderGmId: "user-disabled",
+		creationSource: "invite",
 		disabledAt: null,
 		deletedAt: null,
 		createdAt: 2,
@@ -46,6 +50,8 @@ const sampleUsers: UserDto[] = [
 		id: "user-disabled",
 		username: "bob",
 		role: "gm",
+		createdUnderGmId: null,
+		creationSource: null,
 		disabledAt: 100,
 		deletedAt: null,
 		createdAt: 3,
@@ -65,13 +71,23 @@ function renderAdminUsersPage() {
 		path: "/admin/themes",
 		component: () => null,
 	});
+	const settingsRoute = createRoute({
+		getParentRoute: () => rootRoute,
+		path: "/admin/settings",
+		component: () => null,
+	});
 	const loginRoute = createRoute({
 		getParentRoute: () => rootRoute,
 		path: "/login",
 		component: () => null,
 	});
 	const router = createRouter({
-		routeTree: rootRoute.addChildren([usersRoute, themesRoute, loginRoute]),
+		routeTree: rootRoute.addChildren([
+			usersRoute,
+			themesRoute,
+			settingsRoute,
+			loginRoute,
+		]),
 		history: createMemoryHistory({ initialEntries: ["/admin/users"] }),
 	});
 	return render(<RouterProvider router={router} />);

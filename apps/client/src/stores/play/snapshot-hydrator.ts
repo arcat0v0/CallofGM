@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { t } from "@/i18n";
 import { mapChatMessage } from "@/lib/chat-map";
 import { mapHistoryItems, mergeMessages } from "./slices/chat-slice";
+import { keepUnappliedStageExpressions } from "./slices/stage-slice";
 import type { PlayState } from "./types";
 
 export function hydrateSnapshot(
@@ -26,11 +27,11 @@ export function hydrateSnapshot(
 		);
 	}
 	const ownPending = (payload.ownPendingMessages ?? []).map((dto) => ({
-		...mapChatMessage(dto),
+		...mapChatMessage(dto, payload.characters),
 		pending: true,
 	}));
 	const ownRejected = (payload.ownRejectedMessages ?? []).map((dto) => ({
-		...mapChatMessage(dto),
+		...mapChatMessage(dto, payload.characters),
 		rejected: true,
 		rejectionReason: dto.rejectionReason ?? null,
 	}));
@@ -45,6 +46,22 @@ export function hydrateSnapshot(
 			...ownRejected,
 		],
 	);
+	const sameSession = previous.sessionId === payload.session.id;
+	const activeCharIds = new Set(
+		payload.characters.map((character) => character.characterId),
+	);
+	const preservedDraft =
+		sameSession && previous.stageDraft
+			? {
+					...previous.stageDraft,
+					items: previous.stageDraft.items.filter((item) =>
+						activeCharIds.has(item.characterId),
+					),
+				}
+			: null;
+	const nextStageLiveRevision = sameSession
+		? previous.stageLiveRevision + 1
+		: 0;
 	return {
 		sessionId: payload.session.id,
 		moduleId: payload.session.moduleId,
@@ -61,6 +78,19 @@ export function hydrateSnapshot(
 		},
 		portraitLayout: payload.session.portraitLayout ?? "auto",
 		portraitScale: payload.session.portraitScale ?? "md",
+		stageComposition: payload.session.stageComposition ?? null,
+		stagePresets: payload.stagePresets ?? [],
+		stageDraft: preservedDraft,
+		stageExpressionDraft: sameSession
+			? keepUnappliedStageExpressions(
+					previous.stageExpressionDraft,
+					payload.characters,
+				)
+			: {},
+		stageLiveRevision: nextStageLiveRevision,
+		stageDraftBaseRevision: sameSession
+			? previous.stageDraftBaseRevision
+			: nextStageLiveRevision,
 		viewer: {
 			isGm: payload.viewer.isGm,
 			seatRole: payload.viewer.seatRole,

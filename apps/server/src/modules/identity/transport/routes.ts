@@ -2,9 +2,11 @@ import {
 	BanPlayerRequest,
 	BlacklistEntryDto,
 	ChangePasswordRequest,
+	CreatePlayerAccountRequest,
 	LoginRequest,
 	SessionCloseCode,
 	UnbanFingerprintRequest,
+	UserDto,
 } from "@cogm/shared";
 import { Elysia } from "elysia";
 import { z } from "zod";
@@ -19,6 +21,8 @@ import { requireGm } from "../application/guards";
 import { PlayerIdentityUseCase } from "../application/player-identity";
 import {
 	ChangeOwnPasswordUseCase,
+	CreateUserUseCase,
+	type LoginResult,
 	LoginUseCase,
 } from "../application/user-accounts";
 import {
@@ -31,10 +35,16 @@ import {
 	readBearer,
 	readCookie,
 	SESSION_COOKIE,
+	userSessionCookie,
 } from "./auth-middleware";
 
 export function createIdentityRoutes(container: Container) {
 	const { identityRepo: repo, moderationRepo, authPlugin } = container;
+	const createUser = new CreateUserUseCase(
+		container.idGenerator,
+		container.clock,
+		repo,
+	);
 	const loginUseCase = new LoginUseCase(
 		container.idGenerator,
 		container.clock,
@@ -50,22 +60,32 @@ export function createIdentityRoutes(container: Container) {
 		repo,
 	);
 
-	const allowedOrigins = container.config.corsOrigins;
+	const assertOrigin = (request: Request) => {
+		const security = container.siteSettings.getSecurityConfig();
+		assertTrustedOrigin(request, security.corsOrigins, security.trustProxy);
+	};
+	const requestIp = (
+		request: Request,
+		server: Parameters<typeof clientIp>[1],
+	) =>
+		clientIp(
+			request,
+			server,
+			container.siteSettings.getSecurityConfig().trustProxy,
+		);
 
 	return new Elysia()
 		.use(authPlugin)
 		.post("/api/v1/auth/login", async ({ body, cookie, request, server }) => {
-			assertTrustedOrigin(request, allowedOrigins, container.config.trustProxy);
-			container.httpLimits.loginRateLimiter.assert(
-				clientIp(request, server, container.config.trustProxy),
-			);
+			assertOrigin(request);
+			container.httpLimits.loginRateLimiter.assert(requestIp(request, server));
 
 			const parsed = LoginRequest.safeParse(body);
 			if (!parsed.success) {
 				throw validationFailed(parsed.error);
 			}
 
-			let result;
+			let result: LoginResult;
 			try {
 				result = await loginUseCase.execute(
 					parsed.data.username,
@@ -73,7 +93,7 @@ export function createIdentityRoutes(container: Container) {
 				);
 			} catch (err) {
 				logger.audit("auth.login.failed", {
-					ip: clientIp(request, server, container.config.trustProxy),
+					ip: requestIp(request, server),
 				});
 				throw err;
 			}
@@ -88,14 +108,13 @@ export function createIdentityRoutes(container: Container) {
 				"session replaced",
 			);
 
-			cookie?.[SESSION_COOKIE]?.set({
-				value: result.sessionToken,
-				httpOnly: true,
-				secure: container.config.environment === "production",
-				sameSite: "strict",
-				path: "/",
-				expires: new Date(result.expiresAt),
-			});
+			cookie?.[SESSION_COOKIE]?.set(
+				userSessionCookie(
+					result.sessionToken,
+					result.expiresAt,
+					container.config.environment === "production",
+				),
+			);
 
 			logger.audit("auth.login.ok", { role: result.user.role });
 			return {
@@ -109,7 +128,7 @@ export function createIdentityRoutes(container: Container) {
 			};
 		})
 		.post("/api/v1/auth/logout", async ({ actor, request, cookie }) => {
-			assertTrustedOrigin(request, allowedOrigins, container.config.trustProxy);
+			assertOrigin(request);
 			if (!actor || actor.type !== "user") {
 				throw new AuthRequiredError();
 			}
@@ -132,8 +151,34 @@ export function createIdentityRoutes(container: Container) {
 				role: actor.role,
 			};
 		})
+		.get("/api/v1/gm/player-accounts", async ({ actor }) => {
+			const gm = requireGm(actor);
+			const players = await repo.listPlayersCreatedUnderGm(gm.userId);
+			return { items: players.map((player) => UserDto.parse(player)) };
+		})
+		.post("/api/v1/gm/player-accounts", async ({ actor, body, request }) => {
+			assertOrigin(request);
+			const gm = requireGm(actor);
+			const parsed = CreatePlayerAccountRequest.safeParse(body);
+			if (!parsed.success) {
+				if (isPasswordFieldFailure(parsed.error)) {
+					throw new InvalidPasswordError();
+				}
+				throw validationFailed(parsed.error);
+			}
+			const player = await createUser.execute({
+				...parsed.data,
+				role: "pl",
+				createdUnderGmId: gm.userId,
+			});
+			logger.audit("gm.player_account.created", {
+				gmId: gm.userId,
+				userId: player.id,
+			});
+			return UserDto.parse(player);
+		})
 		.put("/api/v1/auth/password", async ({ actor, body, request, cookie }) => {
-			assertTrustedOrigin(request, allowedOrigins, container.config.trustProxy);
+			assertOrigin(request);
 			if (!actor || actor.type !== "user") {
 				throw new AuthRequiredError();
 			}
@@ -161,7 +206,7 @@ export function createIdentityRoutes(container: Container) {
 				.parse(await repo.listBlacklistEntries());
 		})
 		.post("/api/v1/gm/blacklist", async ({ actor, body, request }) => {
-			assertTrustedOrigin(request, allowedOrigins, container.config.trustProxy);
+			assertOrigin(request);
 			requireGm(actor);
 			const parsed = BanPlayerRequest.safeParse(body);
 			if (!parsed.success) {
@@ -232,7 +277,7 @@ export function createIdentityRoutes(container: Container) {
 			};
 		})
 		.post("/api/v1/gm/blacklist/unban", async ({ actor, body, request }) => {
-			assertTrustedOrigin(request, allowedOrigins, container.config.trustProxy);
+			assertOrigin(request);
 			requireGm(actor);
 			const parsed = UnbanFingerprintRequest.safeParse(body);
 			if (!parsed.success) {
@@ -254,13 +299,9 @@ export function createIdentityRoutes(container: Container) {
 		.post(
 			"/api/v1/player/identity",
 			async ({ body, cookie, request, server }) => {
-				assertTrustedOrigin(
-					request,
-					allowedOrigins,
-					container.config.trustProxy,
-				);
+				assertOrigin(request);
 				container.httpLimits.identityRateLimiter.assert(
-					clientIp(request, server, container.config.trustProxy),
+					requestIp(request, server),
 				);
 
 				const payload = body as Record<string, unknown> | null;

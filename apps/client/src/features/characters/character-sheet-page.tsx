@@ -1,7 +1,10 @@
-import type {
-	CharacterDetailDto,
-	CharacterDto,
-	CharacterSheetContextResponse,
+import {
+	type CharacterDetailDto,
+	type CharacterDto,
+	type CharacterHistoryResponse,
+	type CharacterSheetContextResponse,
+	hasUnsafeMultiLineChars,
+	hasUnsafeSingleLineChars,
 } from "@cogm/shared";
 import { BookOpen, ChevronLeft, Save, UserRound } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
@@ -16,7 +19,9 @@ import { ContentLibraryDialog } from "@/features/content-library/content-library
 import { CharacterBackgroundSummary } from "@/features/characters/character-background-summary";
 import type { PortraitBasePath } from "@/features/characters/expression-manager";
 import { ExpressionManager } from "@/features/characters/expression-manager";
+import { PortraitGalleryReadOnly } from "@/features/characters/portrait-gallery-readonly";
 import { SheetFullEditor } from "@/features/characters/sheet-full-editor";
+import { SheetFullViewer } from "@/features/characters/sheet-full-viewer";
 import { t, useI18nVersion } from "@/i18n";
 import { api, mediaUrl } from "@/lib/api";
 import { errorText } from "@/lib/errors";
@@ -135,46 +140,78 @@ function CharacterSheetViewContent({
 	rule,
 }: CharacterSheetViewProps & { rule: RuleComponent }) {
 	const canEditCharacter = scope === "pl" || character.ownerKind === "gm";
+	const backgroundRequired = scope === "pl";
+	const extractDetailedBackground = useCallback(
+		(sheet: unknown, raw: string | undefined) =>
+			rule.capabilities?.sheetBackground?.extractDetailedBackground?.(
+				sheet,
+				raw ?? "",
+			) ??
+			raw ??
+			"",
+		[rule],
+	);
 	const [name, setName] = useState(character.name);
-	const [background, setBackground] = useState(character.background);
-	const [version, setVersion] = useState(character.version);
 	const [fullSheet, setFullSheet] = useState<unknown>(
-		rule.parseSheetJson(character.sheetJson) ?? rule.createEmptySheet(),
+		() => rule.parseSheetJson(character.sheetJson) ?? rule.createEmptySheet(),
 	);
-	const [activeMainTab, setActiveMainTab] = useState(
-		canEditCharacter ? "sheet" : "profile",
+	const [background, setBackground] = useState(() =>
+		extractDetailedBackground(
+			rule.parseSheetJson(character.sheetJson) ?? rule.createEmptySheet(),
+			character.background,
+		),
 	);
+	const [version, setVersion] = useState(character.version);
+	const [activeMainTab, setActiveMainTab] = useState("sheet");
 	const [showValidation, setShowValidation] = useState(false);
 	const [sheetValid, setSheetValid] = useState(true);
 	const [saving, setSaving] = useState(false);
 	const [sheetContext, setSheetContext] =
 		useState<CharacterSheetContextResponse | null>(null);
 	const [libraryOpen, setLibraryOpen] = useState(false);
+	const [history, setHistory] = useState<CharacterHistoryResponse | null>(null);
 
 	useEffect(() => {
+		const parsed =
+			rule.parseSheetJson(character.sheetJson) ?? rule.createEmptySheet();
 		setName(character.name);
-		setBackground(character.background);
+		setFullSheet(parsed);
+		setBackground(extractDetailedBackground(parsed, character.background));
 		setVersion(character.version);
 		setShowValidation(false);
-		setFullSheet(
-			rule.parseSheetJson(character.sheetJson) ?? rule.createEmptySheet(),
-		);
 	}, [
 		character.name,
 		character.background,
 		character.version,
 		character.sheetJson,
+		extractDetailedBackground,
 		rule,
 	]);
 
 	useEffect(() => {
 		let cancelled = false;
+		setSheetContext(null);
+		setHistory(null);
 		void api<CharacterSheetContextResponse>(
 			`${basePath}/${encodeURIComponent(character.id)}/sheet-context`,
 		)
 			.then((context) => {
 				if (!cancelled && context && Array.isArray(context.companions)) {
 					setSheetContext(context);
+				}
+			})
+			.catch(() => undefined);
+		void api<CharacterHistoryResponse>(
+			`${basePath}/${encodeURIComponent(character.id)}/history`,
+		)
+			.then((nextHistory) => {
+				if (
+					!cancelled &&
+					nextHistory &&
+					Array.isArray(nextHistory.growth) &&
+					Array.isArray(nextHistory.audits)
+				) {
+					setHistory(nextHistory);
 				}
 			})
 			.catch(() => undefined);
@@ -188,14 +225,33 @@ function CharacterSheetViewContent({
 		character.portraits.find((portrait) => portrait.isDefault === 1) ??
 		character.portraits[0];
 	const portraitUrl = mediaUrl(defaultPortrait?.portraitAssetId);
-	const backgroundIsDerived = rule.backgroundSource === "sheet";
-	const backgroundSummary = backgroundIsDerived
-		? (rule.capabilities?.sheetBackground?.serialize(fullSheet, background) ??
-			background)
-		: background;
+	const hasStructuredBackground = Boolean(
+		rule.capabilities?.sheetBackground?.renderSummary,
+	);
 
 	async function save() {
 		if (saving || !canEditCharacter) {
+			return;
+		}
+		if (!name.trim() || hasUnsafeSingleLineChars(name)) {
+			setShowValidation(true);
+			toast.error(
+				hasUnsafeSingleLineChars(name)
+					? t("characterCreation.unsafeText")
+					: t("characterCreation.requiredText"),
+			);
+			return;
+		}
+		if (
+			(backgroundRequired && !background.trim()) ||
+			hasUnsafeMultiLineChars(background)
+		) {
+			setShowValidation(true);
+			toast.error(
+				hasUnsafeMultiLineChars(background)
+					? t("characterCreation.unsafeText")
+					: t("characterProfile.detailedBackgroundRequired"),
+			);
 			return;
 		}
 		const sheetData = canEditCharacter ? rule.parseSheet(fullSheet) : undefined;
@@ -204,13 +260,6 @@ function CharacterSheetViewContent({
 			toast.error(t("characterCreation.ruleValidationSummary"));
 			return;
 		}
-		const serializedBackground =
-			sheetData === undefined
-				? background
-				: (rule.capabilities?.sheetBackground?.serialize(
-						sheetData,
-						background,
-					) ?? background);
 		setSaving(true);
 		try {
 			const next = await api<CharacterDto>(
@@ -219,7 +268,7 @@ function CharacterSheetViewContent({
 					method: "PATCH",
 					body: JSON.stringify({
 						name: name.trim(),
-						background: serializedBackground,
+						background: background.trim(),
 						...(sheetData === undefined ? {} : { sheetData }),
 						expectedVersion: version,
 					}),
@@ -341,33 +390,44 @@ function CharacterSheetViewContent({
 				>
 					<div className="flex flex-col gap-2">
 						<TabsList>
-							{canEditCharacter ? (
-								<TabsTrigger value="sheet">
-									{t("characterProfile.sheetTab")}
-								</TabsTrigger>
-							) : null}
+							<TabsTrigger value="sheet">
+								{t("characterProfile.sheetTab")}
+							</TabsTrigger>
 							<TabsTrigger value="profile">
 								{t("characterProfile.profileTab")}
 							</TabsTrigger>
 						</TabsList>
 						{activeMainTab === "sheet" ? (
 							<p className="text-body-small text-foreground-tertiary">
-								{t("characterProfile.sheetHint")}
+								{canEditCharacter
+									? t("characterProfile.sheetHint")
+									: t("characterProfile.sheetReadOnlyHint")}
 							</p>
 						) : null}
 					</div>
-					{canEditCharacter ? (
-						<TabsContent value="sheet">
+					<TabsContent value="sheet">
+						{canEditCharacter ? (
 							<SheetFullEditor
 								ruleId={character.ruleId}
 								sheet={fullSheet}
 								onChange={setFullSheet}
+								background={background}
+								onBackgroundChange={setBackground}
+								backgroundRequired={backgroundRequired}
 								showValidation={showValidation}
 								onValidityChange={setSheetValid}
 								sheetContext={sheetContext}
 							/>
-						</TabsContent>
-					) : null}
+						) : (
+							<SheetFullViewer
+								ruleId={character.ruleId}
+								sheet={fullSheet}
+								background={background}
+								sheetContext={sheetContext}
+								history={history}
+							/>
+						)}
+					</TabsContent>
 					<TabsContent value="profile" className="flex flex-col gap-4">
 						<SheetSection
 							title={t("characterProfile.profileTab")}
@@ -406,16 +466,36 @@ function CharacterSheetViewContent({
 									</div>
 								</div>
 							</div>
-							{backgroundIsDerived ? (
-								<CharacterBackgroundSummary background={backgroundSummary} />
-							) : (
+							{hasStructuredBackground ? (
+								<CharacterBackgroundSummary
+									ruleId={character.ruleId}
+									sheet={fullSheet}
+								/>
+							) : null}
+							{canEditCharacter ? (
 								<TextField
-									label={t("characterProfile.background")}
+									label={t("characterProfile.detailedBackground")}
 									value={background}
 									multiline
+									required={backgroundRequired}
+									requiredMessage={t(
+										"characterProfile.detailedBackgroundRequired",
+									)}
+									showValidation={showValidation}
 									maxLength={4000}
+									placeholder={t("characterProfile.detailedBackgroundHint")}
 									onChange={setBackground}
 								/>
+							) : (
+								<div className="flex min-w-0 flex-col gap-1.5">
+									<span className="text-md-on-surface-variant text-label-medium">
+										{t("characterProfile.detailedBackground")}
+									</span>
+									<p className="text-foreground-secondary whitespace-pre-wrap rounded-2xl bg-md-surface-container px-4 py-3 text-body-medium select-text">
+										{background.trim() ||
+											t("characterProfile.detailedBackgroundEmpty")}
+									</p>
+								</div>
 							)}
 						</SheetSection>
 						{canEditCharacter ? (
@@ -425,7 +505,9 @@ function CharacterSheetViewContent({
 								basePath={basePath}
 								onChange={() => void refreshPortraits()}
 							/>
-						) : null}
+						) : (
+							<PortraitGalleryReadOnly portraits={character.portraits} />
+						)}
 					</TabsContent>
 				</Tabs>
 			</div>

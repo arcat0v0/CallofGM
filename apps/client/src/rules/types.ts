@@ -1,5 +1,6 @@
 import type {
 	CharacterCreationRollDto,
+	CharacterHistoryResponse,
 	CharacterSheetContextResponse,
 	CheckRequestDto,
 	ContentEntryDto,
@@ -44,6 +45,7 @@ export type RuleCreationEditorProps = {
 	onCharacterNameChange?: (name: string) => void;
 	background?: string;
 	onBackgroundChange?: (background: string) => void;
+	backgroundRequired?: boolean;
 	portraitPreviewUrl?: string | null;
 	portraitPending?: boolean;
 	onPickPortraitFile?: (file: File) => void;
@@ -74,6 +76,13 @@ export type RuleSummaryMetric = {
 	tone?: "default";
 };
 export type RuleSheetOverview = { label: string; value: string };
+
+export type RuleSheetViewerProps = {
+	sheet: unknown;
+	background: string;
+	sheetContext?: CharacterSheetContextResponse | null;
+	history?: CharacterHistoryResponse | null;
+};
 
 export type RuleSessionSheetProps = {
 	target: SnapshotCharacter;
@@ -180,6 +189,7 @@ export type RuleComponent = {
 	shortName: string;
 	createEmptySheet: () => unknown;
 	creationEditor: (props: RuleCreationEditorProps) => ReactNode;
+	sheetViewer: ComponentType<RuleSheetViewerProps>;
 	creationTitle?: () => string;
 	backgroundSource: RuleBackgroundSource;
 	parseSheet: (value: unknown) => unknown | null;
@@ -250,7 +260,13 @@ export type RuleComponent = {
 			) => Array<{ label: string; value: number }>;
 		};
 		sheetBackground?: {
-			serialize: (sheet: unknown, fallback: string) => string;
+			/** 以结构化 UI 渲染规则专属背景字段，替代纯文本摘要拼接 */
+			renderSummary: ComponentType<{ sheet: unknown }>;
+			/** 剥离旧版自动拼接的摘要文本，保留玩家独立书写的详细背景描述 */
+			extractDetailedBackground?: (
+				sheet: unknown,
+				rawBackground: string,
+			) => string;
 		};
 		/** 车卡属性生成方式（GM 在提交链接上设定，服务端掷骰） */
 		characterCreation?: {

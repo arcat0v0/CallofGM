@@ -17,17 +17,17 @@ import journal from "../../migrations/meta/_journal.json";
 import { testAppConfig } from "../helpers/setup";
 
 /**
- * 旧库迁移与回放：fixtures/legacy-p0-session.sql 由 P0（迁移停在 0012）的服务端真实生成，
+ * 旧库迁移与回放：fixtures/legacy-p0-session.sql 由 P0（迁移停在 0015_user_preferences；合并 main 后其前还有 0012–0014）的服务端真实生成，
  * 含一个 CoC 7e 团的检定、理智检定、幸运恢复（旧 luck:recovered 事件）、状态编辑、
  * 一个已响应与一个待响应（hard + 奖励骰）的鉴定请求，以及各事件处的运行检查点。
- * 这里按 P0 的迁移集建库、灌入旧数据，再用当前服务端启动（应用 0013 及之后的迁移）并验证。
+ * 这里按 P0 的迁移集建库、灌入旧数据，再用当前服务端启动（应用 0016 及之后的迁移）并验证。
  */
 const SESSION_ID = "661da9a3-bdc4-4bfc-b698-450a36723dac";
 const RESOLVED_REQUEST = "748db51a-ff6b-4f5f-b5c0-7178ec8d6ef1";
 const PENDING_REQUEST = "0800d038-f4c4-431d-ad3c-6d1b7edc044e";
 /** P0 库里最后一个事件：其检查点（旧形态）记录着已响应与待响应两个鉴定请求 */
 const LAST_P0_EVENT_ID = 13;
-const LAST_P0_MIGRATION = "0012_user_preferences";
+const LAST_P0_MIGRATION = "0015_user_preferences";
 
 const GM: ActorContext = {
 	type: "user",

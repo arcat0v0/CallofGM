@@ -308,7 +308,7 @@ function QueueRow({
 			className={cn(
 				"bg-md-surface-container-high border border-md-outline-variant/50 flex shrink-0 flex-col gap-2.5 rounded-3xl p-4 transition-opacity duration-150",
 				drag?.dragging && "opacity-40",
-				drag?.over && "ring-2 ring-md-primary",
+				drag?.over && "ring-2 ring-inset ring-md-primary",
 			)}
 		>
 			<div className="flex items-center gap-2.5">
@@ -529,7 +529,7 @@ function QueueCard({ className }: { className?: string }) {
 			) : null}
 			<div
 				className={cn(
-					"flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-0.5",
+					"-m-1 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-1 pr-1.5",
 					pending.length === 0 && discarded.length === 0 && "hidden",
 				)}
 			>
@@ -778,6 +778,7 @@ function AudioMiniCard() {
 				</Button>
 			</div>
 			<Slider
+				size="sm"
 				wavy
 				value={[displayPosition]}
 				min={0}
@@ -785,10 +786,7 @@ function AudioMiniCard() {
 				playing={Boolean(bgm?.playing)}
 				disabled={durationMs <= 0}
 				aria-label={t("gm.console.progressAria")}
-				className={cn(
-					durationMs <= 0 && "opacity-40",
-					"min-h-7! [&_[data-slot=slider-track]]:bg-md-outline-variant! [&_[data-slot=slider-thumb]]:h-6! [&_[data-slot=slider-thumb]]:w-1!",
-				)}
+				className={cn(durationMs <= 0 && "opacity-40", "min-h-7!")}
 				onValueChange={(value) => setSeekDraft(value[0] ?? 0)}
 				onValueCommit={(value) => seek(value[0] ?? 0)}
 			/>

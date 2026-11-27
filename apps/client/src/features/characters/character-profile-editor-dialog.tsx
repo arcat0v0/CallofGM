@@ -1,6 +1,12 @@
-import type { CharacterDetailDto, CharacterDto } from "@cogm/shared";
+import {
+	type CharacterDetailDto,
+	type CharacterDto,
+	hasUnsafeMultiLineChars,
+	hasUnsafeSingleLineChars,
+} from "@cogm/shared";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { TextField } from "@/components/shared/creation-form";
 import { UnsupportedRuleDialog } from "@/components/shared/unsupported-rule";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -15,11 +21,12 @@ import {
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Textarea } from "@/components/ui/textarea";
 import { CharacterBackgroundSummary } from "@/features/characters/character-background-summary";
 import type { PortraitBasePath } from "@/features/characters/expression-manager";
 import { ExpressionManager } from "@/features/characters/expression-manager";
+import { PortraitGalleryReadOnly } from "@/features/characters/portrait-gallery-readonly";
 import { SheetFullEditor } from "@/features/characters/sheet-full-editor";
+import { SheetFullViewer } from "@/features/characters/sheet-full-viewer";
 import { t } from "@/i18n";
 import { api } from "@/lib/api";
 import { errorText } from "@/lib/errors";
@@ -60,32 +67,46 @@ function CharacterProfileEditorDialogContent({
 }: CharacterProfileEditorDialogProps & { rule: RuleComponent }) {
 	const basePath: PortraitBasePath =
 		scope === "gm" ? "/gm/characters" : "/pl/characters";
+	const canEditCharacter = scope === "pl" || character.ownerKind === "gm";
+	const backgroundRequired = scope === "pl";
+	const extractDetailedBackground = (sheet: unknown, raw: string | undefined) =>
+		rule.capabilities?.sheetBackground?.extractDetailedBackground?.(
+			sheet,
+			raw ?? "",
+		) ??
+		raw ??
+		"";
+	const initialSheet =
+		rule.parseSheetJson(character.sheetJson) ?? rule.createEmptySheet();
 	const [name, setName] = useState(character.name);
-	const [background, setBackground] = useState(character.background);
+	const [background, setBackground] = useState(() =>
+		extractDetailedBackground(initialSheet, character.background),
+	);
 	const [version, setVersion] = useState(character.version);
 	const [saving, setSaving] = useState(false);
 	const [showValidation, setShowValidation] = useState(false);
 	const [sheetValid, setSheetValid] = useState(true);
 	const characterRef = useRef(character);
-	const canEditCharacter = scope === "pl" || character.ownerKind === "gm";
-	const initialSheet = rule.parseSheetJson(character.sheetJson);
-	const [fullSheet, setFullSheet] = useState<unknown>(
-		initialSheet ?? rule.createEmptySheet(),
+	const [fullSheet, setFullSheet] = useState<unknown>(initialSheet);
+	const hasStructuredBackground = Boolean(
+		rule.capabilities?.sheetBackground?.renderSummary,
 	);
-	const backgroundIsDerived = rule.backgroundSource === "sheet";
-	const backgroundSummary = backgroundIsDerived
-		? (rule.capabilities?.sheetBackground?.serialize(fullSheet, background) ??
-			background)
-		: background;
 
 	useEffect(() => {
+		const parsed =
+			rule.parseSheetJson(character.sheetJson) ?? rule.createEmptySheet();
 		setName(character.name);
-		setBackground(character.background);
+		setBackground(
+			rule.capabilities?.sheetBackground?.extractDetailedBackground?.(
+				parsed,
+				character.background ?? "",
+			) ??
+				character.background ??
+				"",
+		);
 		setVersion(character.version);
 		setShowValidation(false);
-		setFullSheet(
-			rule.parseSheetJson(character.sheetJson) ?? rule.createEmptySheet(),
-		);
+		setFullSheet(parsed);
 	}, [
 		character.version,
 		character.name,
@@ -102,19 +123,33 @@ function CharacterProfileEditorDialogContent({
 		if (saving || !canEditCharacter) {
 			return;
 		}
+		if (!name.trim() || hasUnsafeSingleLineChars(name)) {
+			setShowValidation(true);
+			toast.error(
+				hasUnsafeSingleLineChars(name)
+					? t("characterCreation.unsafeText")
+					: t("characterCreation.requiredText"),
+			);
+			return;
+		}
+		if (
+			(backgroundRequired && !background.trim()) ||
+			hasUnsafeMultiLineChars(background)
+		) {
+			setShowValidation(true);
+			toast.error(
+				hasUnsafeMultiLineChars(background)
+					? t("characterCreation.unsafeText")
+					: t("characterProfile.detailedBackgroundRequired"),
+			);
+			return;
+		}
 		const sheetData = canEditCharacter ? rule.parseSheet(fullSheet) : undefined;
 		if (canEditCharacter && (!sheetData || !sheetValid)) {
 			setShowValidation(true);
 			toast.error(t("characterCreation.ruleValidationSummary"));
 			return;
 		}
-		const serializedBackground =
-			sheetData === undefined
-				? background
-				: (rule.capabilities?.sheetBackground?.serialize(
-						sheetData,
-						background,
-					) ?? background);
 		setSaving(true);
 		try {
 			const next = await api<CharacterDto>(
@@ -123,7 +158,7 @@ function CharacterProfileEditorDialogContent({
 					method: "PATCH",
 					body: JSON.stringify({
 						name: name.trim(),
-						background: serializedBackground,
+						background: background.trim(),
 						...(sheetData === undefined ? {} : { sheetData }),
 						expectedVersion: version,
 					}),
@@ -172,16 +207,11 @@ function CharacterProfileEditorDialogContent({
 						{t("characterProfile.description")}
 					</DialogDescription>
 				</DialogHeader>
-				<Tabs
-					defaultValue={canEditCharacter ? "sheet" : "profile"}
-					className="min-h-0 flex-1 gap-0"
-				>
+				<Tabs defaultValue="sheet" className="min-h-0 flex-1 gap-0">
 					<TabsList className="mx-6 mt-4 shrink-0">
-						{canEditCharacter ? (
-							<TabsTrigger value="sheet">
-								{t("characterProfile.sheetTab")}
-							</TabsTrigger>
-						) : null}
+						<TabsTrigger value="sheet">
+							{t("characterProfile.sheetTab")}
+						</TabsTrigger>
 						<TabsTrigger value="profile">
 							{t("characterProfile.profileTab")}
 						</TabsTrigger>
@@ -211,19 +241,35 @@ function CharacterProfileEditorDialogContent({
 								</Badge>
 							</div>
 						</div>
-						{backgroundIsDerived ? (
-							<CharacterBackgroundSummary background={backgroundSummary} />
+						{hasStructuredBackground ? (
+							<CharacterBackgroundSummary
+								ruleId={character.ruleId}
+								sheet={fullSheet}
+							/>
+						) : null}
+						{canEditCharacter ? (
+							<TextField
+								label={t("characterProfile.detailedBackground")}
+								value={background}
+								multiline
+								required={backgroundRequired}
+								requiredMessage={t(
+									"characterProfile.detailedBackgroundRequired",
+								)}
+								showValidation={showValidation}
+								maxLength={4000}
+								placeholder={t("characterProfile.detailedBackgroundHint")}
+								onChange={setBackground}
+							/>
 						) : (
 							<div className="flex flex-col gap-1.5">
 								<span className="text-md-on-surface-variant text-label-medium">
-									{t("characterProfile.background")}
+									{t("characterProfile.detailedBackground")}
 								</span>
-								<Textarea
-									value={background}
-									maxLength={4000}
-									rows={4}
-									onChange={(event) => setBackground(event.target.value)}
-								/>
+								<p className="text-foreground-secondary whitespace-pre-wrap rounded-2xl bg-md-surface-container px-4 py-3 text-body-medium select-text">
+									{background.trim() ||
+										t("characterProfile.detailedBackgroundEmpty")}
+								</p>
 							</div>
 						)}
 						{canEditCharacter ? (
@@ -233,7 +279,9 @@ function CharacterProfileEditorDialogContent({
 								basePath={basePath}
 								onChange={() => void refreshPortraits()}
 							/>
-						) : null}
+						) : (
+							<PortraitGalleryReadOnly portraits={character.portraits} />
+						)}
 						{canEditCharacter ? null : (
 							<p className="text-foreground-secondary text-body-medium">
 								{t("characterProfile.permanentOnly")}
@@ -241,20 +289,29 @@ function CharacterProfileEditorDialogContent({
 						)}
 						<Separator />
 					</TabsContent>
-					{canEditCharacter ? (
-						<TabsContent
-							value="sheet"
-							className="min-h-0 flex-1 overflow-y-auto px-6 py-5"
-						>
+					<TabsContent
+						value="sheet"
+						className="min-h-0 flex-1 overflow-y-auto px-6 py-5"
+					>
+						{canEditCharacter ? (
 							<SheetFullEditor
 								ruleId={character.ruleId}
 								sheet={fullSheet}
 								onChange={setFullSheet}
+								background={background}
+								onBackgroundChange={setBackground}
+								backgroundRequired={backgroundRequired}
 								showValidation={showValidation}
 								onValidityChange={setSheetValid}
 							/>
-						</TabsContent>
-					) : null}
+						) : (
+							<SheetFullViewer
+								ruleId={character.ruleId}
+								sheet={fullSheet}
+								background={background}
+							/>
+						)}
+					</TabsContent>
 				</Tabs>
 				<DialogFooter className="border-separator-secondary/50 shrink-0 border-t px-6 py-4">
 					<Button type="button" variant="tertiary" onClick={onClose}>

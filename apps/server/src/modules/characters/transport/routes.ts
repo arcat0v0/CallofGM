@@ -2,20 +2,22 @@ import {
 	AddPortraitRequest,
 	ApplyCharacterSyncRequest,
 	AssignCharacterOwnerRequest,
+	CharacterCreationRollDto,
 	CharacterDetailDto,
 	CharacterDto,
 	CharacterHistoryResponse,
 	CharacterImportPreviewResponse,
-	CharacterCreationRollDto,
 	CharacterInviteDto,
 	CharacterInviteInfoResponse,
+	CharacterInviteRegistrationInfo,
 	CharacterPortraitDto,
 	CharacterReviewDto,
-	ChooseCreationRollRequest,
 	CharacterSheetContextResponse,
 	CharacterSyncDiffDto,
+	ChooseCreationRollRequest,
 	CreateCharacterInviteRequest,
 	CreateCharacterRequest,
+	CreatePlayerAccountRequest,
 	CreatePlCharacterRequest,
 	CursorPageQuery,
 	CursorPageResponse,
@@ -25,26 +27,40 @@ import {
 	GmPermanentFieldEditRequest,
 	ImportConfirmRequest,
 	LinkModuleCharacterRequest,
+	LoginResponse,
 	ModuleCharacterLinkDto,
 	RuleId,
+	SubmitCharacterRequest,
 	UpdateCharacterRequest,
+	UpdatePlCharacterRequest,
 	UpdatePortraitRequest,
 } from "@cogm/shared";
 import { Elysia, t } from "elysia";
 import type { Container } from "@/bootstrap/container";
 import { ModuleNotFoundError } from "@/modules/catalog";
-import { AuthRequiredError, requireGm } from "@/modules/identity";
+import {
+	AuthRequiredError,
+	CreateUserUseCase,
+	InvalidPasswordError,
+	isPasswordFieldFailure,
+	requireGm,
+	SESSION_COOKIE,
+	userSessionCookie,
+} from "@/modules/identity";
 import { AddSessionCharacterUseCase } from "@/modules/sessions";
 import { AppError } from "@/platform/errors/app-error";
 import { validationFailed } from "@/platform/errors/validation";
 import { assertXlsxUploadSize } from "@/platform/file-type";
+import { logger } from "@/platform/logging/logger";
 import { assertTrustedOrigin } from "@/platform/security/origin";
+import { clientIp } from "@/platform/security/request-ip";
+import { GetInviteRegistrationUseCase } from "../application/lifecycle";
 import type { CharacterReviewDetail } from "../application/ports";
 import {
 	AddPortraitUseCase,
-	ChooseCreationRollUseCase,
 	ApplyCharacterSyncUseCase,
 	AssignCharacterOwnerUseCase,
+	ChooseCreationRollUseCase,
 	CreateCharacterInviteUseCase,
 	CreateCharacterUseCase,
 	DecideReviewUseCase,
@@ -174,6 +190,16 @@ export function createCharactersRoutes(container: Container) {
 	const listInvites = new ListCharacterInvitesUseCase(repo);
 	const revokeInvite = new RevokeCharacterInviteUseCase(repo, container.clock);
 	const inviteInfo = new GetInviteInfoUseCase(repo, container.clock);
+	const inviteRegistration = new GetInviteRegistrationUseCase(
+		repo,
+		container.identityRepo,
+		container.clock,
+	);
+	const createUser = new CreateUserUseCase(
+		container.idGenerator,
+		container.clock,
+		container.identityRepo,
+	);
 	const rollCreation = new RollCreationUseCase(
 		repo,
 		container.ruleRegistry,
@@ -222,8 +248,6 @@ export function createCharactersRoutes(container: Container) {
 		container.clock,
 	);
 
-	const allowedOrigins = container.config.corsOrigins;
-
 	const requireUser = (actor: { type: string } | null | undefined) => {
 		if (!actor || actor.type !== "user") {
 			throw new AuthRequiredError();
@@ -233,7 +257,8 @@ export function createCharactersRoutes(container: Container) {
 
 	const writeGuard = (request: Request) => {
 		if (request.method !== "GET" && request.method !== "HEAD") {
-			assertTrustedOrigin(request, allowedOrigins, container.config.trustProxy);
+			const security = container.siteSettings.getSecurityConfig();
+			assertTrustedOrigin(request, security.corsOrigins, security.trustProxy);
 		}
 	};
 
@@ -639,7 +664,7 @@ export function createCharactersRoutes(container: Container) {
 		})
 		.patch("/:id", async ({ actor, params, body }) => {
 			const user = requireUser(actor);
-			const data = parseBody(UpdateCharacterRequest, body);
+			const data = parseBody(UpdatePlCharacterRequest, body);
 			return CharacterDto.parse(
 				await updateCharacter.execute({
 					actorUserId: user.userId,
@@ -761,6 +786,69 @@ export function createCharactersRoutes(container: Container) {
 			);
 		});
 
+	const inviteRegistrationRoutes = new Elysia({
+		prefix: "/api/v1/public/character-invites",
+	})
+		.use(authPlugin)
+		.get("/:token", async ({ params, set }) => {
+			set.headers["cache-control"] = "no-store";
+			return CharacterInviteRegistrationInfo.parse(
+				await inviteRegistration.execute(params.token),
+			);
+		})
+		.post(
+			"/:token/register",
+			async ({ params, actor, body, cookie, request, server }) => {
+				writeGuard(request);
+				if (actor?.type === "user") {
+					throw new AppError(
+						"INVITE_REGISTRATION_SIGNED_IN",
+						"An account is already signed in",
+						409,
+					);
+				}
+				container.httpLimits.identityRateLimiter.assert(
+					clientIp(
+						request,
+						server,
+						container.siteSettings.getSecurityConfig().trustProxy,
+					),
+				);
+				const parsed = CreatePlayerAccountRequest.safeParse(body);
+				if (!parsed.success) {
+					if (isPasswordFieldFailure(parsed.error)) {
+						throw new InvalidPasswordError();
+					}
+					throw validationFailed(parsed.error);
+				}
+				await inviteRegistration.execute(params.token);
+				const result = await createUser.registerInvitedPlayer(
+					parsed.data,
+					async () => {
+						const invite = await inviteRegistration.execute(params.token);
+						return invite.gmId;
+					},
+				);
+				cookie[SESSION_COOKIE]?.set(
+					userSessionCookie(
+						result.sessionToken,
+						result.expiresAt,
+						container.config.environment === "production",
+					),
+				);
+				logger.audit("invite.player_account.created", {
+					gmId: result.user.createdUnderGmId,
+					userId: result.user.id,
+				});
+				return LoginResponse.parse({
+					userId: result.user.id,
+					username: result.user.username,
+					role: result.user.role,
+					expiresAt: result.expiresAt,
+				});
+			},
+		);
+
 	const plSubmitRoutes = new Elysia({ prefix: "/api/v1/pl" })
 		.use(authPlugin)
 		.onBeforeHandle(({ actor, request }) => {
@@ -798,35 +886,19 @@ export function createCharactersRoutes(container: Container) {
 		)
 		.post("/invites/:token/submissions", async ({ actor, params, body }) => {
 			const user = requireUser(actor);
-			const data = parseBody(
-				{
-					safeParse: (input: unknown) => {
-						const value = input as Record<string, unknown> | null;
-						if (!value || (value.mode !== "new" && value.mode !== "existing")) {
-							return {
-								success: false as const,
-								error: new Error("mode must be new or existing"),
-							};
-						}
-						return {
-							success: true as const,
-							data: value as {
-								mode: "new" | "existing";
-								characterId?: string;
-								name?: string;
-								background?: string;
-								sheetData?: unknown;
-							},
-						};
-					},
-				},
-				body,
-			);
+			const data = parseBody(SubmitCharacterRequest, body);
+			if (data.mode === "existing") {
+				return submitCharacter.execute({
+					token: params.token,
+					userId: user.userId,
+					mode: "existing",
+					characterId: data.characterId,
+				});
+			}
 			return submitCharacter.execute({
 				token: params.token,
 				userId: user.userId,
-				mode: data.mode,
-				characterId: data.characterId,
+				mode: "new",
 				name: data.name,
 				background: data.background,
 				sheetData: data.sheetData,
@@ -847,6 +919,7 @@ export function createCharactersRoutes(container: Container) {
 		.use(gmModuleCharacterRoutes)
 		.use(gmInviteRoutes)
 		.use(gmReviewRoutes)
+		.use(inviteRegistrationRoutes)
 		.use(plCharacterRoutes)
 		.use(plSubmitRoutes);
 }
