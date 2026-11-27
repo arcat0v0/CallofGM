@@ -92,6 +92,26 @@ export function transformForView(
 	};
 }
 
+/** 场景坐标 → 画布内的屏幕坐标（CSS 像素）；HUD 等 DOM 浮层据此定位 */
+export function sceneToScreen(
+	point: MapPoint,
+	view: ViewState,
+	screen: ScreenSize,
+): MapPoint {
+	const t = transformForView(view, screen);
+	return { x: point.x * t.scale + t.x, y: point.y * t.scale + t.y };
+}
+
+/** 画布内的屏幕坐标 → 场景坐标（拖放落点、触摸点换算） */
+export function screenToScene(
+	point: MapPoint,
+	view: ViewState,
+	screen: ScreenSize,
+): MapPoint {
+	const t = transformForView(view, screen);
+	return { x: (point.x - t.x) / t.scale, y: (point.y - t.y) / t.scale };
+}
+
 /** 单轴夹取：内容比屏幕小时居中，否则保证屏幕不越出内容 */
 function clampAxis(
 	offset: number,

@@ -16,7 +16,9 @@ import type {
 	SceneDocStore,
 	SceneDocStoreChange,
 } from "../store/scene-doc-store";
+import { MapColorResolver } from "./colors";
 import { DisposableBag, TypedEmitter } from "./emitter";
+import { PressGesture } from "./gesture";
 import {
 	LayerRendererRegistry,
 	MAP_LAYER_ORDER,
@@ -46,6 +48,7 @@ import {
 	clampView,
 	initialViewState,
 	type Rect,
+	screenToScene,
 	type ViewState,
 	zoomLimits,
 } from "./view";
@@ -60,10 +63,26 @@ export interface MapEngineEvents {
 	viewport: MapViewInfo;
 	/** 指针在场景中的位置；离开画布时为 null */
 	pointer: { world: MapPoint | null; screen: MapPoint | null };
-	/** 选中集合变化（token 选择在后续任务接入，这里是占位通道） */
+	/** 选中集合变化（文档 id；token 选择由 select 工具维护） */
 	selection: { ids: readonly string[] };
+	/** 本机用户的目标集合（FVTT 式 targeting，仅本地，不进协议） */
+	targets: { ids: readonly string[] };
+	/** 指针悬停的文档 id（无悬停为 null） */
+	hover: { id: string | null };
 	tool: { mode: MapToolMode };
 	background: { status: BackgroundStatus; error?: Error };
+	/** 选中的 token 请求删除（Delete 键）：由 React 层确认后执行，没有监听者时不做任何事 */
+	"delete-request": { ids: readonly string[] };
+	/** 触屏长按 token：打开环形菜单；`screen` 为相对画布的屏幕坐标 */
+	"token-menu": { tokenId: string; screen: MapPoint };
+	/** 长按空白处（触屏与按住不动的指针）：预留给 ping（任务 9），选择工具只负责转发 */
+	"long-press": {
+		world: MapPoint;
+		screen: MapPoint;
+		pointerType: MapPointerEvent["pointerType"];
+	};
+	/** 文档命令被服务端拒绝或失败：React 层负责提示 */
+	"command-error": { error: Error };
 }
 
 export interface MapEngineOptions {
@@ -142,11 +161,17 @@ export class MapEngine {
 		{ renderer: MapLayerRenderer; bag: DisposableBag }
 	>();
 	private readonly bag = new DisposableBag();
+	/** CSS 变量颜色解析（明暗 / 深色孤岛感知），渲染器经它取 token 颜色 */
+	readonly colors: MapColorResolver;
+	private readonly press = new PressGesture();
+	private lastPointer: MapPointerEvent | null = null;
 	private currentConfig: MapConfig;
 	private canvasRect: Rect;
 	private sceneDims: { width: number; height: number };
 	private desiredTool: MapToolMode = "select";
 	private selection: readonly string[] = [];
+	private targetIds: readonly string[] = [];
+	private hoverId: string | null = null;
 	private capturedPointer: number | null = null;
 	private viewPending = false;
 	private destroyed = false;
@@ -161,6 +186,7 @@ export class MapEngine {
 		config: MapConfig,
 	) {
 		this.host = host;
+		this.colors = new MapColorResolver(host);
 		this.app = app;
 		this.store = options.store;
 		this.profile = profile;
@@ -295,7 +321,9 @@ export class MapEngine {
 			}
 		}
 		this.mounted.clear();
+		this.press.cancel();
 		this.bag.dispose();
+		this.colors.dispose();
 		this.events.clear();
 		const gl = (this.app.renderer as Partial<WebGLRenderer> | undefined)?.gl;
 		const loseContext = gl?.getExtension("WEBGL_lose_context");
@@ -394,8 +422,50 @@ export class MapEngine {
 	}
 
 	setSelection(ids: readonly string[]): void {
+		if (sameIds(this.selection, ids)) {
+			return;
+		}
 		this.selection = ids;
 		this.events.emit("selection", { ids });
+	}
+
+	/** 本机的目标集合（FVTT 式 targeting）：仅本地，不广播 */
+	getTargets(): readonly string[] {
+		return this.targetIds;
+	}
+
+	setTargets(ids: readonly string[]): void {
+		if (sameIds(this.targetIds, ids)) {
+			return;
+		}
+		this.targetIds = ids;
+		this.events.emit("targets", { ids });
+	}
+
+	/** 切换单个目标；`exclusive` 为 true 时替换整个目标集合（单选目标） */
+	toggleTarget(id: string, exclusive = false): void {
+		const present = this.targetIds.includes(id);
+		if (exclusive) {
+			this.setTargets(present && this.targetIds.length === 1 ? [] : [id]);
+			return;
+		}
+		this.setTargets(
+			present
+				? this.targetIds.filter((current) => current !== id)
+				: [...this.targetIds, id],
+		);
+	}
+
+	getHover(): string | null {
+		return this.hoverId;
+	}
+
+	setHover(id: string | null): void {
+		if (this.hoverId === id) {
+			return;
+		}
+		this.hoverId = id;
+		this.events.emit("hover", { id });
 	}
 
 	/** 交给 React 展示的状态汇报（底图加载进度等） */
@@ -416,6 +486,13 @@ export class MapEngine {
 	reportError(error: unknown, fatal: boolean): void {
 		if (!this.destroyed) {
 			this.events.emit("error", { error: toError(error), fatal });
+		}
+	}
+
+	/** 文档命令失败（权限、越界、断线等）：交给 React 层提示，不影响引擎运行 */
+	reportCommandError(error: unknown): void {
+		if (!this.destroyed) {
+			this.events.emit("command-error", { error: toError(error) });
 		}
 	}
 
@@ -443,6 +520,16 @@ export class MapEngine {
 			center: this.worldToScene({ x: center.x, y: center.y }),
 			scale: this.viewport.scaled,
 		};
+	}
+
+	/** 页面坐标（`clientX/Y`，如拖放事件）→ 场景坐标 */
+	clientToScene(clientX: number, clientY: number): MapPoint {
+		const rect = this.app.canvas.getBoundingClientRect();
+		return screenToScene(
+			{ x: clientX - rect.left, y: clientY - rect.top },
+			this.getView(),
+			this.screenSize(),
+		);
 	}
 
 	/** 设置视图（会被夹取到画布范围内） */
@@ -587,6 +674,9 @@ export class MapEngine {
 			return;
 		}
 		if (change.type === "reset") {
+			this.setSelection([]);
+			this.setTargets([]);
+			this.setHover(null);
 			const config = this.store.getMapConfig();
 			if (config) {
 				this.reconfigure(config, true);
@@ -595,6 +685,15 @@ export class MapEngine {
 		}
 		if (change.type === "config") {
 			this.reconfigure(change.config, false);
+			return;
+		}
+		if (change.type === "docs" && change.removedIds.length > 0) {
+			const gone = new Set(change.removedIds);
+			this.setSelection(this.selection.filter((id) => !gone.has(id)));
+			this.setTargets(this.targetIds.filter((id) => !gone.has(id)));
+			if (this.hoverId !== null && gone.has(this.hoverId)) {
+				this.setHover(null);
+			}
 		}
 	}
 
@@ -691,34 +790,51 @@ export class MapEngine {
 
 		const onDown = (event: FederatedPointerEvent) => {
 			canvas.focus({ preventScroll: true });
-			// 多指手势（捏合缩放）打断工具接管，把控制权还给视口
-			if (this.capturedPointer !== null && event.pointerId !== this.capturedPointer) {
+			// 多指手势（捏合缩放）打断工具接管与点按 / 长按判定，把控制权还给视口
+			const otherPointer =
+				(this.capturedPointer !== null && event.pointerId !== this.capturedPointer) ||
+				(this.press.pointerId !== null && event.pointerId !== this.press.pointerId);
+			if (otherPointer) {
+				this.press.cancel();
 				this.cancelCapture();
 				return;
 			}
+			const info = this.toolEvent(event);
+			this.lastPointer = info;
+			this.press.down(event.pointerId, info.screen, performance.now(), () => {
+				const latest = this.lastPointer ?? info;
+				this.switcher.tool?.onLongPress?.(latest);
+			});
 			const tool = this.switcher.tool;
 			if (!tool?.onPointerDown) {
 				return;
 			}
-			if (tool.onPointerDown(this.toolEvent(event)) === true) {
+			if (tool.onPointerDown(info) === true) {
 				this.capturedPointer = event.pointerId;
 				viewport.plugins.pause("drag");
 			}
 		};
 		const onMove = (event: FederatedPointerEvent) => {
 			const info = this.toolEvent(event);
+			this.lastPointer = info;
+			this.press.move(event.pointerId, info.screen);
 			this.events.emit("pointer", { world: info.world, screen: info.screen });
 			const tool = this.switcher.tool;
 			tool?.onPointerMove?.(info);
 			canvas.style.cursor = tool?.getCursor?.() ?? "";
 		};
 		const onUp = (event: FederatedPointerEvent) => {
+			const info = this.toolEvent(event);
+			const outcome = this.press.up(event.pointerId, performance.now());
 			if (this.capturedPointer === event.pointerId) {
 				this.releaseCapture();
-				this.switcher.tool?.onPointerUp?.(this.toolEvent(event));
+				this.switcher.tool?.onPointerUp?.(info);
+			} else if (outcome === "tap") {
+				this.switcher.tool?.onTap?.(info);
 			}
 		};
 		const onCancel = (event: FederatedPointerEvent) => {
+			this.press.cancel();
 			if (this.capturedPointer === event.pointerId) {
 				this.cancelCapture();
 			}
@@ -749,6 +865,10 @@ export class MapEngine {
 			canvas.removeEventListener("keydown", onKeyDown);
 		});
 	}
+}
+
+function sameIds(a: readonly string[], b: readonly string[]): boolean {
+	return a.length === b.length && a.every((id, index) => id === b[index]);
 }
 
 function readMaxTextureSize(app: Application): number {

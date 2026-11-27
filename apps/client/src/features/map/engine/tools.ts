@@ -55,6 +55,13 @@ export interface MapTool {
 	onPointerUp?(event: MapPointerEvent): void;
 	/** 手势被打断（多指缩放、失去焦点、系统取消） */
 	onPointerCancel?(): void;
+	/** 未被工具接管的手势：短按且几乎没移动（如点空白处取消选择） */
+	onTap?(event: MapPointerEvent): void;
+	/**
+	 * 同一手势按住不动超过长按阈值（触屏上的环形菜单、空地 ping）。
+	 * 被工具接管的手势也会触发；返回 true 表示已处理，工具应忽略该手势随后的抬起。
+	 */
+	onLongPress?(event: MapPointerEvent): boolean | undefined;
 	/** 返回 true 表示已处理，引擎对该按键 preventDefault */
 	onKeyDown?(event: KeyboardEvent): boolean | undefined;
 	/** 画布光标样式 */
