@@ -30,6 +30,7 @@ import {
 	PopoverTrigger,
 } from "@/components/ui/popover";
 import { Switch } from "@/components/ui/switch";
+import { MapQualityControl } from "@/features/map/map-quality-control";
 import { ColorSchemeControl } from "@/features/preferences/color-scheme-control";
 import { CharacterSheetPanel } from "@/features/session-live/character-sheet-panel";
 import {
@@ -83,6 +84,12 @@ function DisplaySettings() {
 					{t("colorScheme.label")}
 				</span>
 				<ColorSchemeControl />
+			</div>
+			<div className="flex flex-col gap-1.5 px-2 pt-1 pb-2">
+				<span className="text-md-on-surface text-label-medium">
+					{t("map.quality.label")}
+				</span>
+				<MapQualityControl />
 			</div>
 			{DISPLAY_OPTIONS.map((option) => (
 				<div

@@ -5,6 +5,7 @@ import { SchemeIsland } from "@/components/shared/scheme-island";
 import { Button } from "@/components/ui/button";
 import { isSystemMessage } from "@/features/chat/message-list";
 import { useDiceEventStore } from "@/features/dice-animation/dice-event-store";
+import { MapCanvas } from "@/features/map/map-canvas";
 import { Composer } from "@/features/play/composer";
 import { ConnectionBanner } from "@/features/play/connection-banner";
 import { PlayOverlays } from "@/features/play/play-overlays";
@@ -164,6 +165,7 @@ function PlaySession({ sessionId }: { sessionId: string }) {
 	const status = usePlayStore((state) => state.status);
 	const phase = usePlayStore((state) => state.phase);
 	const scene = usePlayStore((state) => state.scene);
+	const isMapScene = usePlayStore((state) => state.mapScene !== null);
 	const messages = usePlayStore((state) => state.messages);
 	const characters = usePlayStore((state) => state.characters);
 	const snapshotReady = usePlayStore((state) => state.snapshotReady);
@@ -231,7 +233,8 @@ function PlaySession({ sessionId }: { sessionId: string }) {
 	}, []);
 
 	const ready = snapshotReady && storeSessionId === sessionId;
-	const sceneBgUrl = mediaUrl(scene?.bgAssetId);
+	// 地图场景的底图可能是数百 MB 的原图，由地图引擎按需加载，不参与进团预加载
+	const sceneBgUrl = isMapScene ? null : mediaUrl(scene?.bgAssetId);
 
 	const sceneInfo = display.sceneInfo ? (
 		<ThemeSlot name="play.scene-info" ctx={{ variant: viewport }} />
@@ -266,7 +269,9 @@ function PlaySession({ sessionId }: { sessionId: string }) {
 			/>
 		) : null;
 
-	const stage = (
+	const stage = isMapScene ? (
+		<MapCanvas />
+	) : (
 		<SchemeIsland>
 			<ThemeSlot
 				name="play.stage"

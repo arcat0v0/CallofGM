@@ -1,0 +1,139 @@
+import { ImageOff } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
+import { EmptyState } from "@/components/shared/empty-state";
+import { SchemeIsland } from "@/components/shared/scheme-island";
+import { Spinner } from "@/components/ui/loading-indicator";
+import { t, useI18nVersion } from "@/i18n";
+import { cn } from "@/lib/utils";
+import { useMapQualityStore } from "@/stores/map-quality-store";
+import type { BackgroundStatus, MapEngine } from "./engine/map-engine";
+import {
+	readDeviceSignals,
+	resolveQualityTier,
+} from "./engine/quality";
+import type { ViewState } from "./engine/view";
+import type { SceneDocStore } from "./store/scene-doc-store";
+
+type CanvasStatus = {
+	background: BackgroundStatus;
+	failed: boolean;
+};
+
+const INITIAL_STATUS: CanvasStatus = { background: "idle", failed: false };
+
+function isAbortError(error: unknown): boolean {
+	return error instanceof DOMException && error.name === "AbortError";
+}
+
+/**
+ * 团内地图画布：把 `MapEngine` 挂到一个宿主元素上。
+ * PixiJS 与引擎代码按需动态加载，只有进入地图场景才会下载。
+ *
+ * 引擎创建是异步的：effect 清理时先中止，创建完成后再销毁，因此 StrictMode 的双挂载
+ * 不会泄漏 WebGL 上下文。切换画质档会重建引擎，并沿用上次的视角。
+ */
+function MapCanvas({ className }: { className?: string }) {
+	useI18nVersion();
+	const hostRef = useRef<HTMLDivElement>(null);
+	const lastView = useRef<ViewState | undefined>(undefined);
+	const preference = useMapQualityStore((state) => state.preference);
+	const tier = useMemo(
+		() => resolveQualityTier(preference, readDeviceSignals()),
+		[preference],
+	);
+	const [status, setStatus] = useState<CanvasStatus>(INITIAL_STATUS);
+
+	useEffect(() => {
+		const host = hostRef.current;
+		if (!host) {
+			return;
+		}
+		const controller = new AbortController();
+		let engine: MapEngine | null = null;
+		let store: SceneDocStore | null = null;
+		setStatus(INITIAL_STATUS);
+
+		void (async () => {
+			try {
+				const [{ MapEngine }, { SessionSceneDocStore }] = await Promise.all([
+					import("./engine/map-engine"),
+					import("./store/session-scene-doc-store"),
+				]);
+				if (controller.signal.aborted) {
+					return;
+				}
+				store = new SessionSceneDocStore();
+				const created = await MapEngine.create(host, {
+					store,
+					quality: tier,
+					initialView: lastView.current,
+					signal: controller.signal,
+				});
+				if (controller.signal.aborted) {
+					created.destroy();
+					return;
+				}
+				engine = created;
+				setStatus((current) => ({
+					...current,
+					background: created.backgroundStatus,
+				}));
+				created.events.on("viewport", (info) => {
+					lastView.current = info.view;
+				});
+				created.events.on("background", ({ status: background }) => {
+					setStatus((current) => ({ ...current, background }));
+					if (background === "error") {
+						toast.error(t("map.backgroundFailed"));
+					}
+				});
+				created.events.on("error", ({ fatal }) => {
+					if (fatal) {
+						setStatus((current) => ({ ...current, failed: true }));
+					}
+				});
+			} catch (error) {
+				if (!isAbortError(error) && !controller.signal.aborted) {
+					setStatus((current) => ({ ...current, failed: true }));
+				}
+			}
+		})();
+
+		return () => {
+			controller.abort();
+			engine?.destroy();
+			store?.dispose();
+		};
+	}, [tier]);
+
+	return (
+		<SchemeIsland>
+			<div
+				className={cn("relative size-full overflow-hidden select-none", className)}
+			>
+				<div
+					ref={hostRef}
+					data-slot="map-canvas"
+					className="absolute inset-0 touch-none [&>canvas]:block [&>canvas]:outline-none"
+				/>
+				{status.background === "loading" && !status.failed ? (
+					<div className="pointer-events-none absolute inset-0 grid place-items-center">
+						<Spinner label={t("map.loading")} />
+					</div>
+				) : null}
+				{status.failed ? (
+					<div className="absolute inset-0 grid place-items-center p-6">
+						<EmptyState
+							icon={ImageOff}
+							title={t("map.loadFailed")}
+							description={t("map.loadFailedDescription")}
+						/>
+					</div>
+				) : null}
+			</div>
+		</SchemeIsland>
+	);
+}
+
+export { MapCanvas };

@@ -11,6 +11,7 @@ import { t } from "@/i18n";
 import { sendSessionCommand } from "@/lib/session-socket";
 import { usePlayStore } from "@/stores/play-store";
 import { DiceSkinSelector } from "@/features/dice-skin/dice-skin-selector";
+import { MapQualityControl } from "@/features/map/map-quality-control";
 import { ColorSchemeControl } from "@/features/preferences/color-scheme-control";
 
 function GmSessionSettingsDialog({
@@ -94,6 +95,17 @@ function GmSessionSettingsDialog({
 						</span>
 					</div>
 					<ColorSchemeControl />
+				</div>
+				<div className="bg-md-surface-container flex flex-col gap-3 rounded-lg px-4 py-3">
+					<div className="flex min-w-0 flex-col">
+						<span className="text-foreground text-label-large">
+							{t("map.quality.label")}
+						</span>
+						<span className="text-md-on-surface-variant text-label-small">
+							{t("map.quality.description")}
+						</span>
+					</div>
+					<MapQualityControl />
 				</div>
 			</DialogContent>
 		</Dialog>
