@@ -6,7 +6,9 @@ import { SchemeIsland } from "@/components/shared/scheme-island";
 import { Spinner } from "@/components/ui/loading-indicator";
 import { t, useI18nVersion } from "@/i18n";
 import { cn } from "@/lib/utils";
+import { getRuleComponent } from "@/rules/registry";
 import { useMapQualityStore } from "@/stores/map-quality-store";
+import { usePlayStore } from "@/stores/play-store";
 import type { BackgroundStatus, MapEngine } from "./engine/map-engine";
 import {
 	readDeviceSignals,
@@ -14,6 +16,7 @@ import {
 } from "./engine/quality";
 import type { ViewState } from "./engine/view";
 import type { SceneDocStore } from "./store/scene-doc-store";
+import { createPlayStoreCharacterSource } from "./tokens/character-source";
 
 type CanvasStatus = {
 	background: BackgroundStatus;
@@ -52,23 +55,34 @@ function MapCanvas({ className }: { className?: string }) {
 		const controller = new AbortController();
 		let engine: MapEngine | null = null;
 		let store: SceneDocStore | null = null;
+		let disposeTokens: (() => void) | null = null;
 		setStatus(INITIAL_STATUS);
 
 		void (async () => {
 			try {
-				const [{ MapEngine }, { SessionSceneDocStore }] = await Promise.all([
-					import("./engine/map-engine"),
-					import("./store/session-scene-doc-store"),
-				]);
+				const [{ MapEngine }, { SessionSceneDocStore }, { createTokenFeature }] =
+					await Promise.all([
+						import("./engine/map-engine"),
+						import("./store/session-scene-doc-store"),
+						import("./tokens"),
+					]);
 				if (controller.signal.aborted) {
 					return;
 				}
 				store = new SessionSceneDocStore();
+				const tokens = createTokenFeature({
+					characters: createPlayStoreCharacterSource(usePlayStore),
+					getRule: getRuleComponent,
+					getSessionRule: () => getRuleComponent(usePlayStore.getState().ruleId),
+				});
+				disposeTokens = tokens.dispose;
 				const created = await MapEngine.create(host, {
 					store,
 					quality: tier,
 					initialView: lastView.current,
 					signal: controller.signal,
+					renderers: [tokens.renderer],
+					tools: [tokens.tool],
 				});
 				if (controller.signal.aborted) {
 					created.destroy();
@@ -103,6 +117,7 @@ function MapCanvas({ className }: { className?: string }) {
 		return () => {
 			controller.abort();
 			engine?.destroy();
+			disposeTokens?.();
 			store?.dispose();
 		};
 	}, [tier]);
