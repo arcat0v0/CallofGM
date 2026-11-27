@@ -1,7 +1,6 @@
 import { createHash } from "crypto";
 import {
-	MAX_MEDIA_UPLOAD_BYTES,
-	MAX_MEDIA_UPLOAD_MB,
+	type MediaAssetMetadata,
 	type PresignMediaUploadResponse,
 } from "@cogm/shared";
 import {
@@ -19,9 +18,17 @@ import type { Clock, IdGenerator } from "@/platform/ports";
 import {
 	extensionForMimeType,
 	joinObjectKey,
+	type S3CompatibleClient,
 } from "@/platform/storage/s3-client";
 import {
+	type ByteRangeReader,
+	bufferRangeReader,
+	detectVideoMimeType,
+} from "@/platform/video-probe";
+import {
 	FileSizeExceededError,
+	ImageDimensionsExceededError,
+	InvalidFileContentError,
 	PendingUploadExpiredError,
 	PendingUploadNotFoundError,
 	StorageUnavailableError,
@@ -29,8 +36,24 @@ import {
 	UploadedObjectMissingError,
 	UploadSizeMismatchError,
 } from "../domain/media-errors";
+import { derivativeStorageKeys } from "../domain/media-keys";
+import {
+	assertDeclaredTypeAllowedForPurpose,
+	assertMimeAllowedForPurpose,
+	assertWithinPurposeSize,
+	megabytesLabel,
+	type PurposeUploadRule,
+	resolvePurposeRule,
+} from "../domain/media-purpose-rules";
+import { MediaIngest } from "./media-ingest";
+import {
+	type AssetObjectStore,
+	localObjectStore,
+	s3ObjectStore,
+} from "./media-objects";
 import type {
 	MediaAsset,
+	MediaImageProcessor,
 	MediaRepository,
 	MediaRuntimeStoragePort,
 	MediaStorage,
@@ -74,131 +97,97 @@ export function requireMediaUploader(actor: ActorContext | null): string {
 	return authenticated.userId;
 }
 
-function defaultRuntimeStorage(): MediaRuntimeStoragePort {
-	return {
-		getStorageConfig: () => ({
-			mode: "local",
-			maxMediaUploadMb: MAX_MEDIA_UPLOAD_MB,
-			maxMediaUploadBytes: MAX_MEDIA_UPLOAD_BYTES,
-			s3: {
-				bucket: "",
-				keyPrefix: "",
-				accessMode: "public",
-				signedUrlTtlSeconds: 600,
-			},
-		}),
-		getS3Client: () => null,
-	};
+/** 完整字节上的魔数嗅探；该用途允许视频时再补一轮视频容器检测 */
+function detectUploadMimeType(
+	data: Uint8Array,
+	rule: PurposeUploadRule,
+): string | null {
+	return (
+		detectFileMimeType(data) ??
+		(rule.allowVideo ? detectVideoMimeType(data) : null)
+	);
+}
+
+async function removeAll(
+	store: AssetObjectStore,
+	keys: readonly string[],
+): Promise<void> {
+	await Promise.allSettled(keys.map((key) => store.remove(key)));
 }
 
 export class UploadMediaUseCase {
-	private readonly runtimeStorage: MediaRuntimeStoragePort;
+	private readonly ingest: MediaIngest;
 
 	constructor(
 		private readonly repo: MediaRepository,
 		private readonly mediaStorage: MediaStorage,
 		private readonly idGenerator: IdGenerator,
 		private readonly clock: Clock,
-		runtimeStorage?: MediaRuntimeStoragePort,
+		private readonly runtimeStorage: MediaRuntimeStoragePort,
+		imageProcessor: MediaImageProcessor,
 	) {
-		this.runtimeStorage = runtimeStorage ?? defaultRuntimeStorage();
+		this.ingest = new MediaIngest(imageProcessor);
 	}
 
 	async execute(input: UploadMediaInput): Promise<MediaAsset> {
 		const storageConfig = this.runtimeStorage.getStorageConfig();
-		const maxBytes = storageConfig.maxMediaUploadBytes;
-		const maxMb = storageConfig.maxMediaUploadMb;
+		const purpose = input.purpose || "general";
+		const rule = resolvePurposeRule(purpose, storageConfig.maxMediaUploadBytes);
 
-		if (input.blob.size > maxBytes) {
-			throw new FileSizeExceededError(
-				`File size exceeds the maximum limit of ${maxMb}MB`,
-			);
-		}
+		assertWithinPurposeSize(rule, input.blob.size);
 		const arrayBuffer = await input.blob.arrayBuffer();
 		const data = new Uint8Array(arrayBuffer);
 
 		const size = data.length;
-		if (size > maxBytes) {
-			throw new FileSizeExceededError(
-				`File size exceeds the maximum limit of ${maxMb}MB`,
-			);
-		}
+		assertWithinPurposeSize(rule, size);
 
-		const mimeType = detectFileMimeType(data);
+		const mimeType = detectUploadMimeType(data, rule);
 		if (!mimeType) {
 			throw new UnsupportedMimeTypeError();
 		}
+		assertMimeAllowedForPurpose(purpose, rule, mimeType);
 
 		const sha256 = createHash("sha256").update(data).digest("hex");
 		const id = this.idGenerator.nextId();
 		const now = this.clock.nowEpochMs();
 
-		if (storageConfig.mode === "s3") {
-			const s3Client = this.runtimeStorage.getS3Client();
-			if (!s3Client) {
-				throw new StorageUnavailableError(
-					"Object storage is enabled but not configured",
-				);
-			}
-			const ext = extensionForMimeType(mimeType, input.filename);
-			const storageKey = joinObjectKey(
-				storageConfig.s3.keyPrefix,
-				"media",
-				`${id}${ext}`,
-			);
-			try {
-				await s3Client.putObject(storageKey, data, {
-					contentType: mimeType,
-					cacheControl: "public, max-age=31536000, immutable",
-				});
-			} catch (error) {
-				throw new StorageUnavailableError(
-					error instanceof Error
-						? error.message
-						: "Failed to upload media to object storage",
-				);
-			}
+		const target = this.resolveTarget(storageConfig, id, mimeType, input.filename);
 
-			const asset: MediaAsset = {
-				id,
-				ownerId: input.ownerId,
-				purpose: input.purpose || "general",
-				storageProvider: "s3",
-				storageBucket: storageConfig.s3.bucket,
-				storageKey,
-				filename: input.filename,
-				mimeType,
-				size,
-				sha256,
-				metadataJson: JSON.stringify({}),
-				deletedAt: null,
-				createdAt: now,
-			};
+		// 先生成并写入派生文件，再写原图；任何一步失败都回滚已写入的内容，
+		// 不留下没有数据库行的孤儿文件
+		const metadata = await this.ingest.buildMetadata({
+			purpose,
+			rule,
+			mimeType,
+			storageKey: target.storageKey,
+			store: target.store,
+			readImage: async () => data,
+			videoReader: bufferRangeReader(data),
+		});
+		const createdKeys = [
+			...derivativeStorageKeys(target.storageKey, metadata),
+			target.storageKey,
+		];
 
-			try {
-				await this.repo.insert(asset);
-			} catch (error) {
-				await s3Client.deleteObject(storageKey).catch(() => undefined);
-				throw error;
-			}
-			return asset;
+		try {
+			await target.store.put(target.storageKey, data, mimeType);
+		} catch (error) {
+			await removeAll(target.store, createdKeys);
+			throw error;
 		}
-
-		const storageKey = crypto.randomUUID();
-		await this.mediaStorage.store(storageKey, data);
 
 		const asset: MediaAsset = {
 			id,
 			ownerId: input.ownerId,
-			purpose: input.purpose || "general",
-			storageProvider: "local",
-			storageBucket: null,
-			storageKey,
+			purpose,
+			storageProvider: target.store.provider,
+			storageBucket: target.store.bucket,
+			storageKey: target.storageKey,
 			filename: input.filename,
 			mimeType,
 			size,
 			sha256,
-			metadataJson: JSON.stringify({}),
+			metadataJson: JSON.stringify(metadata),
 			deletedAt: null,
 			createdAt: now,
 		};
@@ -206,11 +195,39 @@ export class UploadMediaUseCase {
 		try {
 			await this.repo.insert(asset);
 		} catch (error) {
-			await this.mediaStorage.delete(storageKey).catch(() => undefined);
+			await removeAll(target.store, createdKeys);
 			throw error;
 		}
-
 		return asset;
+	}
+
+	private resolveTarget(
+		storageConfig: ReturnType<MediaRuntimeStoragePort["getStorageConfig"]>,
+		id: string,
+		mimeType: string,
+		filename: string,
+	): { store: AssetObjectStore; storageKey: string } {
+		if (storageConfig.mode === "s3") {
+			const s3Client = this.runtimeStorage.getS3Client();
+			if (!s3Client) {
+				throw new StorageUnavailableError(
+					"Object storage is enabled but not configured",
+				);
+			}
+			const ext = extensionForMimeType(mimeType, filename);
+			return {
+				store: s3ObjectStore(s3Client, storageConfig.s3.bucket),
+				storageKey: joinObjectKey(
+					storageConfig.s3.keyPrefix,
+					"media",
+					`${id}${ext}`,
+				),
+			};
+		}
+		return {
+			store: localObjectStore(this.mediaStorage),
+			storageKey: crypto.randomUUID(),
+		};
 	}
 }
 
@@ -226,16 +243,15 @@ export class PresignMediaUploadUseCase {
 		input: PresignMediaUploadInput,
 	): Promise<PresignMediaUploadResponse> {
 		const storageConfig = this.runtimeStorage.getStorageConfig();
-		if (input.size > storageConfig.maxMediaUploadBytes) {
-			throw new FileSizeExceededError(
-				`File size exceeds the maximum limit of ${storageConfig.maxMediaUploadMb}MB`,
-			);
-		}
+		const purpose = input.purpose || "general";
+		const rule = resolvePurposeRule(purpose, storageConfig.maxMediaUploadBytes);
+		assertWithinPurposeSize(rule, input.size);
+		assertDeclaredTypeAllowedForPurpose(purpose, rule, input.contentType);
 
 		if (storageConfig.mode !== "s3") {
 			return {
 				mode: "local",
-				maxUploadBytes: storageConfig.maxMediaUploadBytes,
+				maxUploadBytes: rule.maxBytes,
 			};
 		}
 
@@ -265,7 +281,7 @@ export class PresignMediaUploadUseCase {
 		await this.repo.insertPendingUpload({
 			id: uploadToken,
 			ownerId: input.ownerId,
-			purpose: input.purpose || "general",
+			purpose,
 			storageKey,
 			storageBucket: storageConfig.s3.bucket,
 			filename: input.filename,
@@ -277,7 +293,7 @@ export class PresignMediaUploadUseCase {
 
 		return {
 			mode: "direct",
-			maxUploadBytes: storageConfig.maxMediaUploadBytes,
+			maxUploadBytes: rule.maxBytes,
 			uploadToken,
 			uploadUrl: presigned.url,
 			method: "PUT",
@@ -287,13 +303,30 @@ export class PresignMediaUploadUseCase {
 	}
 }
 
+function s3RangeReader(
+	client: S3CompatibleClient,
+	key: string,
+	size: number,
+): ByteRangeReader {
+	return {
+		size,
+		read: (start, endInclusive) =>
+			client.getObjectRange(key, start, Math.min(endInclusive, size - 1)),
+	};
+}
+
 export class CompleteMediaUploadUseCase {
+	private readonly ingest: MediaIngest;
+
 	constructor(
 		private readonly repo: MediaRepository,
 		private readonly runtimeStorage: MediaRuntimeStoragePort,
 		private readonly idGenerator: IdGenerator,
 		private readonly clock: Clock,
-	) {}
+		imageProcessor: MediaImageProcessor,
+	) {
+		this.ingest = new MediaIngest(imageProcessor);
+	}
 
 	async execute(input: CompleteMediaUploadInput): Promise<MediaAsset> {
 		const pending = await this.repo.findPendingUploadById(input.uploadToken);
@@ -319,6 +352,8 @@ export class CompleteMediaUploadUseCase {
 		}
 
 		const storageConfig = this.runtimeStorage.getStorageConfig();
+		const purpose = pending.purpose || "general";
+		const rule = resolvePurposeRule(purpose, storageConfig.maxMediaUploadBytes);
 
 		let head;
 		try {
@@ -339,13 +374,10 @@ export class CompleteMediaUploadUseCase {
 			await this.repo.deletePendingUpload(pending.id).catch(() => undefined);
 		};
 
-		if (
-			head.contentLength <= 0 ||
-			head.contentLength > storageConfig.maxMediaUploadBytes
-		) {
+		if (head.contentLength <= 0 || head.contentLength > rule.maxBytes) {
 			await cleanupBadObject();
 			throw new FileSizeExceededError(
-				`File size exceeds the maximum limit of ${storageConfig.maxMediaUploadMb}MB`,
+				`File size exceeds the maximum limit of ${megabytesLabel(rule.maxBytes)}`,
 			);
 		}
 
@@ -387,24 +419,67 @@ export class CompleteMediaUploadUseCase {
 				});
 			}
 		}
+		if (!detectedMime && rule.allowVideo) {
+			detectedMime = detectVideoMimeType(headBytes);
+		}
 
 		if (!detectedMime) {
 			await cleanupBadObject();
 			throw new UnsupportedMimeTypeError();
 		}
+		try {
+			assertMimeAllowedForPurpose(purpose, rule, detectedMime);
+		} catch (error) {
+			await cleanupBadObject();
+			throw error;
+		}
+
+		const store = s3ObjectStore(s3Client, storageConfig.s3.bucket);
+		const contentLength = head.contentLength;
+		let metadata: MediaAssetMetadata;
+		try {
+			metadata = await this.ingest.buildMetadata({
+				purpose,
+				rule,
+				mimeType: detectedMime,
+				storageKey: pending.storageKey,
+				store,
+				readImage: async () => {
+					try {
+						return await s3Client.getObject(pending.storageKey);
+					} catch (error) {
+						throw new StorageUnavailableError(
+							error instanceof Error
+								? error.message
+								: "Failed to read uploaded object for processing",
+						);
+					}
+				},
+				videoReader: s3RangeReader(s3Client, pending.storageKey, contentLength),
+			});
+		} catch (error) {
+			// 内容问题（不可解码、像素超限）：丢弃对象与票据；存储故障保留以便重试
+			if (
+				error instanceof InvalidFileContentError ||
+				error instanceof ImageDimensionsExceededError
+			) {
+				await cleanupBadObject();
+			}
+			throw error;
+		}
 
 		const asset: MediaAsset = {
 			id: this.idGenerator.nextId(),
 			ownerId: pending.ownerId,
-			purpose: pending.purpose || "general",
+			purpose,
 			storageProvider: "s3",
 			storageBucket: pending.storageBucket,
 			storageKey: pending.storageKey,
 			filename: pending.filename,
 			mimeType: detectedMime,
-			size: head.contentLength,
+			size: contentLength,
 			sha256: input.sha256?.toLowerCase() ?? "",
-			metadataJson: JSON.stringify({}),
+			metadataJson: JSON.stringify(metadata),
 			deletedAt: null,
 			createdAt: now,
 		};
@@ -413,7 +488,10 @@ export class CompleteMediaUploadUseCase {
 			await this.repo.insert(asset);
 			await this.repo.deletePendingUpload(pending.id);
 		} catch (error) {
-			await s3Client.deleteObject(pending.storageKey).catch(() => undefined);
+			await removeAll(store, [
+				...derivativeStorageKeys(pending.storageKey, metadata),
+				pending.storageKey,
+			]);
 			throw error;
 		}
 

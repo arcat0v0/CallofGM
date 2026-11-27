@@ -16,7 +16,7 @@ import {
 } from "@/modules/identity";
 import { createIdentityRoutes } from "@/modules/identity/transport/routes";
 import { createMapRoutes } from "@/modules/maps";
-import { createMediaRoutes } from "@/modules/media";
+import { createMediaRoutes, type MediaImageProcessor } from "@/modules/media";
 import { createMusicRoutes, type MusicService } from "@/modules/music";
 import { createPreferencesRoutes } from "@/modules/preferences";
 import type { CommandHandler } from "@/modules/realtime";
@@ -243,6 +243,8 @@ export interface TestSetupOptions {
 	themesDir?: string;
 	contentPacksDir?: string;
 	musicService?: MusicService;
+	/** 替换图片处理实现（例如收紧像素上限以测试解压炸弹防护） */
+	mediaImageProcessor?: MediaImageProcessor;
 }
 
 export function testAppConfig(
@@ -411,6 +413,7 @@ export async function setupTestApp(
 		config,
 		randomSource: options.randomSource,
 		musicService: options.musicService,
+		mediaImageProcessor: options.mediaImageProcessor,
 	});
 	await container.startupService.startup();
 	const seeded = await seedAccounts(container.db, gmPassword);

@@ -30,6 +30,9 @@ import {
 	CleanupExpiredPendingUploadsUseCase,
 	DrizzleMediaRepository,
 	LocalMediaStorage,
+	MediaFileCleaner,
+	type MediaImageProcessor,
+	SharpImageProcessor,
 	type MediaRepository,
 	type MediaStorage,
 } from "@/modules/media";
@@ -135,6 +138,8 @@ export class Container {
 	readonly siteSettings: SiteSettingsService;
 	readonly storageMigration: StorageMigrationService;
 	readonly mediaStorage: MediaStorage;
+	readonly mediaImageProcessor: MediaImageProcessor;
+	readonly mediaFileCleaner: MediaFileCleaner;
 	readonly mediaRepo: MediaRepository;
 	readonly musicTrackAccessRepo: MusicTrackAccessRepository;
 	readonly trashRepo: TrashRepository;
@@ -167,6 +172,7 @@ export class Container {
 			musicService?: MusicService;
 			secretBox?: SecretBox;
 			fetchImpl?: typeof fetch;
+			mediaImageProcessor?: MediaImageProcessor;
 		} = {},
 	) {
 		this.config = overrides.config ?? loadConfig();
@@ -183,6 +189,8 @@ export class Container {
 		this.userPreferencesRepo = new DrizzleUserPreferencesRepository(this.db);
 		this.siteSettingsRepo = new DrizzleSiteSettingsRepository(this.db);
 		this.mediaStorage = new LocalMediaStorage(this.config.mediaDir);
+		this.mediaImageProcessor =
+			overrides.mediaImageProcessor ?? new SharpImageProcessor();
 		this.mediaRepo = new DrizzleMediaRepository(this.db);
 		this.musicTrackAccessRepo = new DrizzleMusicTrackAccessRepository(this.db);
 		this.trashRepo = new DrizzleTrashRepository(this.db);
@@ -242,6 +250,11 @@ export class Container {
 			this.siteSettings,
 		);
 		themeRegistryRef = this.themeRegistry;
+
+		this.mediaFileCleaner = new MediaFileCleaner(
+			this.mediaStorage,
+			this.siteSettings,
+		);
 
 		this.storageMigration = new StorageMigrationService(
 			this.siteSettings,

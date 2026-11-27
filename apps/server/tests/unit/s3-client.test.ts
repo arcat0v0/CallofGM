@@ -130,4 +130,33 @@ describe("S3CompatibleClient URL & SigV4 signing", () => {
 		);
 		expect(detectFileMimeTypeFromRanges(head, videoTail)).toBeNull();
 	});
+	test("getObject downloads the whole object without a Range header and surfaces S3 errors", async () => {
+		const requests: Array<{ url: string; method: string; range: string | null }> = [];
+		const fetchImpl = (async (url: string | URL | Request, init?: RequestInit) => {
+			const headers = new Headers(init?.headers);
+			requests.push({
+				url: String(url),
+				method: init?.method ?? "GET",
+				range: headers.get("range"),
+			});
+			return String(url).includes("missing")
+				? new Response("<Error><Code>NoSuchKey</Code></Error>", { status: 404 })
+				: new Response(new Uint8Array([1, 2, 3, 4]), { status: 200 });
+		}) as unknown as typeof fetch;
+		const client = new S3CompatibleClient(baseConfig, fetchImpl);
+
+		expect(Array.from(await client.getObject("prod/assets/media/a.png"))).toEqual([
+			1, 2, 3, 4,
+		]);
+		expect(requests[0]?.method).toBe("GET");
+		expect(requests[0]?.range).toBeNull();
+		await expect(client.getObject("prod/assets/media/missing.png")).rejects.toThrow(
+			/NoSuchKey/,
+		);
+	});
+
+	test("derives video extensions for object keys", () => {
+		expect(extensionForMimeType("video/webm", "loop.bin")).toBe(".webm");
+		expect(extensionForMimeType("video/mp4", "loop.bin")).toBe(".mp4");
+	});
 });

@@ -2,7 +2,12 @@ import type {
 	StorageMigrationErrorItemDto,
 	StorageMigrationStatusDto,
 } from "@cogm/shared";
-import type { MediaStorage } from "@/modules/media";
+import { parseMediaAssetMetadata } from "@cogm/shared";
+import {
+	DERIVATIVE_CONTENT_TYPE,
+	derivativeKeySuffixes,
+	type MediaStorage,
+} from "@/modules/media";
 import { logger } from "@/platform/logging/logger";
 import type { Clock } from "@/platform/ports";
 import {
@@ -93,6 +98,22 @@ export class StorageMigrationService {
 							contentType: asset.mimeType,
 							cacheControl: "public, max-age=31536000, immutable",
 						});
+						// 缩略图、预览与瓦片沿用“原图键 + 后缀”的规则，随原图一起迁移
+						const suffixes = derivativeKeySuffixes(
+							parseMediaAssetMetadata(asset.metadataJson),
+						);
+						for (const suffix of suffixes) {
+							await client.putObject(
+								`${objectKey}${suffix}`,
+								await this.localMediaStorage.read(
+									`${asset.storageKey}${suffix}`,
+								),
+								{
+									contentType: DERIVATIVE_CONTENT_TYPE,
+									cacheControl: "public, max-age=31536000, immutable",
+								},
+							);
+						}
 						await this.mediaMigrationRepo.markAssetMigratedToS3(
 							asset.id,
 							objectKey,

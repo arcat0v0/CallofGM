@@ -48,6 +48,8 @@ const MIME_EXTENSIONS: Record<string, string> = {
 	"audio/ogg": ".ogg",
 	"audio/flac": ".flac",
 	"audio/mp4": ".m4a",
+	"video/webm": ".webm",
+	"video/mp4": ".mp4",
 	"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": ".xlsx",
 };
 
@@ -381,6 +383,35 @@ export class S3CompatibleClient {
 			const s3Code = extractS3ErrorCode(text);
 			throw new S3RequestError(
 				`S3 GetObject Range failed (${response.status}${s3Code ? `: ${s3Code}` : ""})`,
+				response.status,
+				s3Code,
+			);
+		}
+		return new Uint8Array(await response.arrayBuffer());
+	}
+
+	/** 整对象下载（服务端生成派生图时读取原图）；大文件默认放宽超时 */
+	async getObject(
+		key: string,
+		options: { timeoutMs?: number } = {},
+	): Promise<Uint8Array> {
+		const target = buildTargetUrl(
+			this.config.endpoint,
+			this.config.bucket,
+			key,
+			this.config.forcePathStyle,
+		);
+		const headers = this.signHeaders("GET", target, "");
+		const response = await this.fetchImpl(target.href, {
+			method: "GET",
+			headers,
+			signal: AbortSignal.timeout(options.timeoutMs ?? 120_000),
+		});
+		if (!response.ok) {
+			const text = await response.text().catch(() => "");
+			const s3Code = extractS3ErrorCode(text);
+			throw new S3RequestError(
+				`S3 GetObject failed (${response.status}${s3Code ? `: ${s3Code}` : ""})`,
 				response.status,
 				s3Code,
 			);
