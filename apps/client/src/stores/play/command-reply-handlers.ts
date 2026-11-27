@@ -16,6 +16,7 @@ import {
 	mapHistoryItems,
 	mergeMessages,
 } from "./slices/chat-slice";
+import { settleMapCommand } from "./slices/map-slice";
 import {
 	isEventPayload,
 	type PlayGet,
@@ -73,6 +74,11 @@ export function applyCommandReply(
 		const errorMsg = errorCopy({
 			code: typeof payload.code === "string" ? payload.code : null,
 		});
+		settleMapCommand(commandId, {
+			ok: false,
+			code: typeof payload.code === "string" ? payload.code : null,
+			message: errorMsg,
+		});
 		showCommandError(errorMsg);
 		set((state) => ({
 			lastRejection: { commandId, message: errorMsg },
@@ -81,6 +87,7 @@ export function applyCommandReply(
 		return;
 	}
 
+	settleMapCommand(commandId, { ok: true, payload });
 	const historyReply = HistoryPageReply.safeParse(message.payload);
 	if (historyReply.success) {
 		set((state) => {

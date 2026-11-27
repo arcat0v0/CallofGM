@@ -1,6 +1,7 @@
 import {
 	type ClientCommand,
 	type ClientCommandType,
+	type MapTempClientMessage,
 	type ServerMessage,
 	type VoiceClientMessage,
 	VoiceServerMessage,
@@ -11,6 +12,8 @@ import { randomUuid } from "./uuid";
 
 export type SessionSocket = {
 	sendCommand: (type: ClientCommandType, payload: unknown) => string;
+	/** 地图临时通道（光标 / ping / 标尺 / 拖动预览）：不分配命令 id，不期待回执 */
+	sendMapTemp?: (message: MapTempClientMessage) => boolean;
 	sendVoice: (message: VoiceClientMessage) => boolean;
 	close: () => void;
 };
@@ -131,6 +134,11 @@ export async function connectSession(
 
 	const socket: NonNullable<typeof active> = {
 		sendCommand,
+		sendMapTemp: (message) => {
+			if (closedByClient || ws.readyState !== WebSocket.OPEN) return false;
+			ws.send(JSON.stringify(message));
+			return true;
+		},
 		sendVoice: (message) => {
 			if (closedByClient || ws.readyState !== WebSocket.OPEN) return false;
 			ws.send(JSON.stringify(message));
@@ -244,4 +252,9 @@ export function sendSessionCommand(
 	payload: unknown,
 ): string | null {
 	return active?.sendCommand(type, payload) ?? null;
+}
+
+/** 发送地图临时通道消息；没有活动连接时返回 false */
+export function sendSessionMapTemp(message: MapTempClientMessage): boolean {
+	return active?.sendMapTemp?.(message) ?? false;
 }

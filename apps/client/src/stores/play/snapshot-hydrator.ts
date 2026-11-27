@@ -4,6 +4,7 @@ import {
 } from "@cogm/shared";
 import { toast } from "sonner";
 import { t } from "@/i18n";
+import { stateFromSnapshot } from "@/features/map/store/map-state";
 import { mapChatMessage } from "@/lib/chat-map";
 import { mapHistoryItems, mergeMessages } from "./slices/chat-slice";
 import { keepUnappliedStageExpressions } from "./slices/stage-slice";
@@ -59,6 +60,11 @@ export function hydrateSnapshot(
 					),
 				}
 			: null;
+	const map = stateFromSnapshot(
+		previous,
+		payload.currentScene,
+		payload.sceneDocs,
+	);
 	const nextStageLiveRevision = sameSession
 		? previous.stageLiveRevision + 1
 		: 0;
@@ -105,6 +111,9 @@ export function hydrateSnapshot(
 		discardedQueue: payload.discardedQueue ?? [],
 		bgm: payload.bgm,
 		scene: payload.currentScene,
+		mapScene: map.mapScene,
+		mapDocs: map.mapDocs,
+		mapTemp: map.mapTemp,
 		handouts: payload.visibleHandouts,
 		handoutGrants: payload.handoutGrants ?? [],
 		presence: payload.online ?? [],

@@ -21,6 +21,11 @@ import {
 	createHistorySlice,
 	historyDefaults,
 } from "./play/slices/history-slice";
+import {
+	createMapSlice,
+	failPendingMapCommands,
+	mapDefaults,
+} from "./play/slices/map-slice";
 import { presenceDefaults } from "./play/slices/presence-slice";
 import {
 	createSessionSlice,
@@ -53,6 +58,7 @@ const empty = {
 	...checksDefaults,
 	...historyDefaults,
 	...catalogDefaults,
+	...mapDefaults,
 	...coordinatorDefaults,
 };
 
@@ -98,7 +104,10 @@ const createCoordinatorSlice: PlaySliceCreator<CoordinatorSlice> = (
 		}
 		applyDirectEvent(set, message.type, message.payload);
 	},
-	reset: () => set({ ...empty, ...readAudioPreferences() }),
+	reset: () => {
+		failPendingMapCommands("Session reset");
+		set({ ...empty, ...readAudioPreferences() });
+	},
 });
 
 export const usePlayStore = create<PlayState>((...args) => ({
@@ -111,5 +120,6 @@ export const usePlayStore = create<PlayState>((...args) => ({
 	...createChecksSlice(...args),
 	...createHistorySlice(...args),
 	...createCatalogSlice(...args),
+	...createMapSlice(...args),
 	...createCoordinatorSlice(...args),
 }));

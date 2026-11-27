@@ -3,6 +3,7 @@ import {
 	type CheckRequestDto,
 	DiceSealedEvent,
 	type DirectControlMessageType,
+	type MapTempMessageType,
 	RewindEvent,
 	SessionSettingsChangedEvent,
 } from "@cogm/shared";
@@ -26,6 +27,14 @@ import {
 	applyHandoutOverview,
 	reduceHandoutGrant,
 } from "./slices/handouts-slice";
+import {
+	applyMapTemp,
+	reduceMapConfigUpdated,
+	reduceMapSceneChanged,
+	reduceSceneDocSnapshot,
+	reduceSceneDocsDeleted,
+	reduceSceneDocsUpserted,
+} from "./slices/map-slice";
 import { applyKick, applyPresence } from "./slices/presence-slice";
 import {
 	characterStatePatch,
@@ -48,6 +57,11 @@ type EventType =
 	| "session:settings-changed"
 	| "session:phase-changed"
 	| "scene:changed"
+	| "scene:map-updated"
+	| "scene-doc:snapshot"
+	| "scene-doc:created"
+	| "scene-doc:updated"
+	| "scene-doc:deleted"
 	| "stage:layout-changed"
 	| "expression:changed"
 	| "audio:bgm"
@@ -166,7 +180,15 @@ const eventHandlers: Record<EventType, EventReducer> = {
 		}
 		return {};
 	},
-	"scene:changed": reduceScene,
+	"scene:changed": (state, payload, type, eventId, occurredAt) => ({
+		...reduceScene(state, payload, type, eventId, occurredAt),
+		...reduceMapSceneChanged(state, payload),
+	}),
+	"scene:map-updated": reduceMapConfigUpdated,
+	"scene-doc:snapshot": reduceSceneDocSnapshot,
+	"scene-doc:created": reduceSceneDocsUpserted,
+	"scene-doc:updated": reduceSceneDocsUpserted,
+	"scene-doc:deleted": reduceSceneDocsDeleted,
 	"stage:layout-changed": reduceLayout,
 	"expression:changed": reduceExpression,
 	"audio:bgm": reduceBgm,
@@ -235,7 +257,8 @@ type DirectEventType =
 			(typeof DirectControlMessageType.options)[number],
 			"session:refresh"
 	  >
-	| "audio:se";
+	| "audio:se"
+	| MapTempMessageType;
 
 const directEventHandlers: Record<
 	DirectEventType,
@@ -250,6 +273,10 @@ const directEventHandlers: Record<
 	"audio:se": (set, payload) => {
 		set(() => reduceSeCue(payload));
 	},
+	"map:cursor": applyMapTemp,
+	"map:ping": applyMapTemp,
+	"map:ruler": applyMapTemp,
+	"map:drag-preview": applyMapTemp,
 };
 
 export function applyDirectEvent(
