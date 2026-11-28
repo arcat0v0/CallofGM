@@ -227,17 +227,37 @@ describe("fog toggle goes through the host config adapter", () => {
 		).rejects.toThrow();
 	});
 
-	test("module adapter works with the plain store handle too", async () => {
-		const stored: unknown[] = [];
-		const adapter = createModuleConfigAdapter(
-			"scene-9",
-			{ setMapConfig: (config) => stored.push(config) },
-			(async () => ({ map: null })) as never,
-		);
-		const config = defaultMapConfig();
-		await adapter.save({} as never, config);
-		// 服务端没返回规范化配置时沿用提交的配置
-		expect(stored).toEqual([config]);
+	test("module: a failed save rolls the store back unless newer edits arrived meanwhile", async () => {
+		const original = defaultMapConfig();
+		const store = new ModuleSceneDocStore({
+			sceneId: "scene-9",
+			name: "洞穴",
+			config: original,
+		});
+		let fail = true;
+		const adapter = createModuleConfigAdapter("scene-9", store, (async () => {
+			if (fail) {
+				throw new Error("boom");
+			}
+			return {};
+		}) as never);
+
+		const grown = { ...original, grid: { ...original.grid, size: 140 } };
+		await expect(adapter.save({} as never, grown)).rejects.toThrow("boom");
+		expect(store.getMapConfig()).toBe(original);
+
+		// 保存期间又有更新的修改：失败也不回滚，避免吞掉用户刚改的内容
+		const first = { ...original, grid: { ...original.grid, size: 150 } };
+		const newer = { ...original, grid: { ...original.grid, size: 160 } };
+		const failing = adapter.save({} as never, first);
+		store.setMapConfig(newer);
+		await expect(failing).rejects.toThrow("boom");
+		expect(store.getMapConfig()).toBe(newer);
+
+		fail = false;
+		const saved = { ...original, fog: { enabled: true } };
+		await adapter.save({} as never, saved);
+		expect(store.getMapConfig()).toBe(saved);
 	});
 });
 

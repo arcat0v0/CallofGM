@@ -48,19 +48,30 @@ export class ModuleHandoutList implements ExternalList<CatalogHandoutDto> {
 	}
 }
 
-/** 模组里改地图配置：PATCH 场景，成功后用服务端规范化的结果刷新存储（引擎随之重配） */
+/**
+ * 模组里改地图配置：先把新配置应用到存储（引擎立即重绘，编辑中的网格实时可见），再 PATCH 场景保存；
+ * 保存失败时若期间没有更新的修改就回滚到之前的配置并抛出错误。
+ */
 export function createModuleConfigAdapter(
 	sceneId: string,
-	moduleStore: Pick<ModuleSceneDocStore, "setMapConfig">,
+	moduleStore: Pick<ModuleSceneDocStore, "setMapConfig" | "getMapConfig">,
 	request: Request = api,
 ): MapConfigAdapter {
 	return {
 		async save(_store: SceneDocStore, config: MapConfig): Promise<void> {
-			const scene = await request<SceneDto>(
-				`/gm/modules/scenes/${encodeURIComponent(sceneId)}`,
-				{ method: "PATCH", body: JSON.stringify({ map: config }) },
-			);
-			moduleStore.setMapConfig(scene.map ?? config);
+			const previous = moduleStore.getMapConfig();
+			moduleStore.setMapConfig(config);
+			try {
+				await request<SceneDto>(
+					`/gm/modules/scenes/${encodeURIComponent(sceneId)}`,
+					{ method: "PATCH", body: JSON.stringify({ map: config }) },
+				);
+			} catch (error) {
+				if (previous && moduleStore.getMapConfig() === config) {
+					moduleStore.setMapConfig(previous);
+				}
+				throw error;
+			}
 		},
 	};
 }
@@ -84,6 +95,22 @@ export function createModuleMapHost(options: {
 			options.store,
 			options.request,
 		),
+	};
+}
+
+/** 向导的实时预览：只显示底图与网格，没有任何可保存的东西 */
+export function createPreviewMapHost(ruleId: string | null): MapHost {
+	return {
+		kind: "preview",
+		getRuleId: () => ruleId,
+		characters: EMPTY_LIST,
+		tokens: { sessionCharacters: null, moduleId: null },
+		handouts: { catalog: EMPTY_LIST, granted: EMPTY_LIST },
+		config: {
+			async save(): Promise<void> {
+				throw new Error("A preview map cannot be saved");
+			},
+		},
 	};
 }
 

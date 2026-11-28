@@ -20,7 +20,14 @@ export const MAP_TOOL_MODES = [
 	"note",
 	"fog",
 ] as const;
-export type MapToolMode = (typeof MAP_TOOL_MODES)[number];
+/**
+ * 只在特定界面（如模组向导的网格对齐）注册的模式：不属于团内与模组编辑器共有的七种交互模式，
+ * 因此不进 `MAP_TOOL_MODES`。
+ */
+export const EXTRA_TOOL_MODES = ["align"] as const;
+export type MapToolMode =
+	| (typeof MAP_TOOL_MODES)[number]
+	| (typeof EXTRA_TOOL_MODES)[number];
 
 export interface MapPointerEvent {
 	/** 场景坐标 */
@@ -109,7 +116,9 @@ export class ToolRegistry {
 	}
 
 	modes(): MapToolMode[] {
-		return MAP_TOOL_MODES.filter((mode) => this.registrations.has(mode));
+		return [...MAP_TOOL_MODES, ...EXTRA_TOOL_MODES].filter((mode) =>
+			this.registrations.has(mode),
+		);
 	}
 
 	/** 当前模式下按住 `modifier` 时可借用的临时工具（没有则 undefined） */
