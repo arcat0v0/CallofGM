@@ -75,6 +75,9 @@ export async function loadVideoTexture(
 	options: { updateFps: number },
 	signal: AbortSignal,
 ): Promise<LoadedVideo> {
+	if (signal.aborted) {
+		throw abortError();
+	}
 	const video = document.createElement("video");
 	video.muted = true;
 	video.loop = true;
@@ -84,15 +87,7 @@ export async function loadVideoTexture(
 	video.preload = "auto";
 	video.src = url;
 
-	const source = new VideoSource({
-		resource: video,
-		autoLoad: false,
-		autoPlay: false,
-		loop: true,
-		muted: true,
-		playsinline: true,
-		updateFPS: options.updateFps,
-	});
+	let source: VideoSource | undefined;
 	const cleanup = () => {
 		video.pause();
 		video.removeAttribute("src");
@@ -100,20 +95,43 @@ export async function loadVideoTexture(
 	};
 	try {
 		await new Promise<void>((resolve, reject) => {
-			const onReady = () => resolve();
-			const onError = () => reject(new Error(`Failed to load video ${url}`));
-			const onAbort = () => reject(abortError());
-			video.addEventListener("loadeddata", onReady, { once: true });
-			video.addEventListener("error", onError, { once: true });
-			signal.addEventListener("abort", onAbort, { once: true });
-			if (video.readyState >= 2) {
+			const listeners = new AbortController();
+			const onReady = () => {
+				listeners.abort();
 				resolve();
+			};
+			const onError = () => {
+				listeners.abort();
+				reject(new Error(`Failed to load video ${url}`));
+			};
+			const onAbort = () => {
+				listeners.abort();
+				reject(abortError());
+			};
+			const options = { signal: listeners.signal };
+			video.addEventListener("loadeddata", onReady, options);
+			video.addEventListener("error", onError, options);
+			signal.addEventListener("abort", onAbort, options);
+			if (video.readyState >= 2) {
+				onReady();
 			}
 		});
 		if (signal.aborted) {
 			throw abortError();
 		}
-		const texture = new Texture({ source });
+		// Pixi 要在 load() 中注册播放事件并开始更新纹理；loadeddata 只保证浏览器解码了首帧。
+		const videoSource = new VideoSource({
+			resource: video,
+			autoLoad: false,
+			autoPlay: false,
+			updateFPS: options.updateFps,
+		});
+		source = videoSource;
+		await videoSource.load();
+		if (signal.aborted) {
+			throw abortError();
+		}
+		const texture = new Texture({ source: videoSource });
 		void video.play().catch(() => {
 			// 自动播放被拦截：由 playOnGesture 在手势后重试
 		});
@@ -130,12 +148,16 @@ export async function loadVideoTexture(
 				return () => target.removeEventListener("pointerdown", retry);
 			},
 			dispose: () => {
+				videoSource.autoUpdate = false;
 				texture.destroy(true);
 				cleanup();
 			},
 		};
 	} catch (error) {
-		source.destroy();
+		if (source) {
+			source.autoUpdate = false;
+			source.destroy();
+		}
 		cleanup();
 		throw error;
 	}
