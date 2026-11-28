@@ -9,3 +9,5 @@ export * from "./types";
 export * from "./permissions";
 export * from "./regions";
 export * from "./senses";
+
+export * from "./levels";

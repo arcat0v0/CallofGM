@@ -3,6 +3,7 @@ import {
 	FogExplorationResetQuery,
 	type FogExplorationResetMessage,
 	FogExplorationUpload,
+	MapLevelId,
 } from "@cogm/shared";
 import { Elysia } from "elysia";
 import type { Container } from "@/bootstrap/container";
@@ -24,13 +25,19 @@ export function createFogExplorationRoutes(container: Container) {
 	const assertOrigin = (request: Request) =>
 		assertTrustedOrigin(request, container.config.corsOrigins, container.config.trustProxy);
 
+	function levelFromQuery(query: Record<string, unknown>) {
+		const level = MapLevelId.optional().safeParse(query.levelId);
+		if (!level.success) throw validationFailed(level.error);
+		return level.data;
+	}
+
 	return new Elysia()
 		.use(container.authPlugin)
-		.get(route, ({ actor, params: { id, sceneId }, set }) => {
+		.get(route, ({ actor, params: { id, sceneId }, query, set }) => {
 			set.headers["Cache-Control"] = "private, no-store";
-			return exploration.read({ sessionId: id, sceneId }, requireExplorationAccount(actor));
+			return exploration.read({ sessionId: id, sceneId, levelId: levelFromQuery(query) }, requireExplorationAccount(actor));
 		})
-		.put(route, ({ actor, params: { id, sceneId }, request, body, set }) => {
+		.put(route, ({ actor, params: { id, sceneId }, query, request, body, set }) => {
 			assertOrigin(request);
 			const account = requireExplorationAccount(actor);
 			const runs = (body as { runs?: unknown } | null)?.runs;
@@ -40,7 +47,7 @@ export function createFogExplorationRoutes(container: Container) {
 			const parsed = FogExplorationUpload.safeParse(body);
 			if (!parsed.success) throw validationFailed(parsed.error);
 			exploration.write(
-				{ sessionId: id, sceneId }, account, parsed.data, container.clock.nowEpochMs(),
+				{ sessionId: id, sceneId, levelId: levelFromQuery(query) }, account, parsed.data, container.clock.nowEpochMs(),
 			);
 			set.status = 204;
 		}, {

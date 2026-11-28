@@ -117,7 +117,7 @@ export const RegionTriggeredEvent = z.object({
 	regionId: z.string(),
 	tokenId: z.string(),
 	event: z.enum(["enter", "leave", "turnStart", "turnEnd"]),
-	action: z.enum(["ruleAction", "damage", "status", "teleport", "switchScene", "showNote"]),
+	action: z.enum(["ruleAction", "damage", "status", "teleport", "changeLevel", "switchScene", "showNote"]),
 });
 export type RegionTriggeredEvent = z.infer<typeof RegionTriggeredEvent>;
 

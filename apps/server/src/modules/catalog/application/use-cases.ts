@@ -36,7 +36,7 @@ async function requireMapMedia(
 	repo: CatalogRepository,
 	map: MapConfig,
 ): Promise<void> {
-	for (const layer of [map.background, map.foreground]) {
+	for (const layer of [map.background, map.foreground, ...map.levels.map(({ background }) => background)]) {
 		if (!layer) {
 			continue;
 		}

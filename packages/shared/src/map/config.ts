@@ -66,6 +66,18 @@ export const MapWeatherConfig = z.object({
 });
 export type MapWeatherConfig = z.infer<typeof MapWeatherConfig>;
 
+export const MapLevelId = z.string().min(1).max(64);
+export const MapDocumentLevelId = MapLevelId.nullable().optional();
+
+export const MapLevel = z.object({
+	id: MapLevelId,
+	name: z.string().trim().min(1).max(80),
+	bottom: z.number().min(-10_000).max(10_000),
+	top: z.number().min(-10_000).max(10_000),
+	background: MapMediaLayer.nullable().optional(),
+}).refine(({ bottom, top }) => bottom < top, { path: ["top"], message: "Invalid elevation range" });
+export type MapLevel = z.infer<typeof MapLevel>;
+
 /** 没有底图时的画布像素尺寸 */
 export const DEFAULT_MAP_CANVAS = { width: 4000, height: 3000 } as const;
 
@@ -100,6 +112,11 @@ export const MapConfig = z.object({
 	),
 	darkness: z.number().min(0).max(1).default(0),
 	fogColors: MapFogColors.prefault({}),
+	levels: z.array(MapLevel).max(32).refine(
+		(levels) => new Set(levels.map(({ id }) => id)).size === levels.length,
+		"Duplicate level ID",
+	).default([]),
+	showLowerLevels: z.boolean().default(false),
 	weather: MapWeatherConfig.default(() => MapWeatherConfig.parse({})),
 });
 export type MapConfig = z.infer<typeof MapConfig>;

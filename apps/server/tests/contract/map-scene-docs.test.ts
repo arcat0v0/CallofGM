@@ -181,6 +181,46 @@ describe("Map scene documents", () => {
 		}
 	});
 
+	test("stairs move PCs to a new level and collision uses that level's walls", async () => {
+		const { gm, pc1, pc2, ob } = await openAll();
+		try {
+			const sceneId = (await command(gm, "scene:switch", { sceneId: "scene-map" })).payload.sessionSceneId;
+			const levels = [{ id: "upper", name: "二楼", bottom: 10, top: 20 }];
+			expect((await command(gm, "scene-map:update", { sceneId, map: { ...MAP_CONFIG, levels } })).type).toBe("command:accepted");
+			const create = async (collection: string, doc: unknown) => {
+				const reply = await command(gm, "scene-doc:create", { sceneId, collection, docs: [doc] });
+				expect(reply.type).toBe("command:accepted");
+				return reply.payload.ids[0] as string;
+			};
+			const stairs = await create("regions", { shapes: [{ type: "rect", x: 250, y: 500, width: 100, height: 100 }],
+				behaviors: [{ type: "changeLevel", levelId: "upper" }] });
+			const wall = await create("walls", { c: [200, 400, 200, 700], levelId: "upper" });
+			const token = await create("tokens", { x: 100, y: 500, characterId: "char-pc1" });
+			const move = (x: number) => command(pc1, "scene-doc:update", { sceneId, collection: "tokens", docs: [{ id: token, x }] });
+			expect((await move(250)).type).toBe("command:accepted");
+			await gm.waitFor((event) => event.type === "region:triggered" && event.payload.regionId === stairs);
+			const [moved] = await ctx.container.mapsRepoFactory(ctx.container.db)
+				.findDocs({ kind: "session", id: sceneId }, "tokens", [token]);
+			expect(moved?.data).toMatchObject({ x: 250, elevation: 10, levelId: "upper" });
+			expect((await move(100)).type).toBe("command:rejected");
+			const denied = await command(pc1, "scene-doc:update", { sceneId, collection: "tokens", docs: [{ id: token, levelId: null }] });
+			expect(denied.type).toBe("command:rejected");
+			const returnPortal = await create("regions", { levelId: "upper",
+				shapes: [{ type: "rect", x: 400, y: 500, width: 100, height: 100 }],
+				behaviors: [{ type: "trigger", events: ["enter"], action: { type: "teleport", x: 150, y: 550, levelId: null } }] });
+			expect((await move(400)).type).toBe("command:accepted");
+			const [returned] = await ctx.container.mapsRepoFactory(ctx.container.db)
+				.findDocs({ kind: "session", id: sceneId }, "tokens", [token]);
+			expect(returned?.data).toMatchObject({ x: 100, y: 500, levelId: null, elevation: 0 });
+			for (const [collection, id] of [["tokens", token], ["walls", wall], ["regions", stairs], ["regions", returnPortal]]) {
+				await command(gm, "scene-doc:delete", { sceneId, collection, docs: [{ id }] });
+			}
+			await command(gm, "scene-map:update", { sceneId, map: MAP_CONFIG });
+		} finally {
+			await closeAll(gm, pc1, pc2, ob);
+		}
+	});
+
 	test("turn start runs rule mutations and turn end reveals notes and requests scene confirmation", async () => {
 		const { gm, pc1, pc2, ob } = await openAll();
 		try {

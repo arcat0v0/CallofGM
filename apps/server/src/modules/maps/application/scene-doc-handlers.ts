@@ -1,5 +1,6 @@
 import {
-	DoorToggleCommand, regionMovementTransitions, TokenData, tokenCenter,
+	DoorToggleCommand, docsOnLevel, levelOfDoc, regionMovementTransitions, TokenData, tokenCenter,
+	type MapConfig,
 	SceneDocCreateCommand,
 	SceneDocDeleteCommand,
 	SceneDocUpdateCommand,
@@ -81,13 +82,14 @@ export class SceneDocHandler implements CommandHandler {
 		if (!actor.isGm && ctx.session.currentSessionSceneId !== scene.id) {
 			throw new SceneDocForbiddenError("This map is not the active scene");
 		}
+		const mapConfig = parseMapConfig(scene.mapJson);
 		const service = new SceneDocService({
 			repo,
 			ids: ctx.idGenerator,
 			ruleRegistry: this.ruleRegistry,
 			now: ctx.clock.nowEpochMs(),
 			ref: { kind: "session", id: scene.id },
-			mapConfig: parseMapConfig(scene.mapJson),
+			mapConfig,
 			actor,
 			policy: { allowPlayerDrawings: ctx.session.allowPlayerDrawings === 1 },
 			session: {
@@ -101,7 +103,7 @@ export class SceneDocHandler implements CommandHandler {
 			collection === "notes"
 				? await repo.listHandoutAudiences(ctx.sessionId)
 				: NO_HANDOUT_AUDIENCES;
-		return this.run(service, scene.id, collection, docs, audiences, ctx, repo, parseMapConfig(scene.mapJson).grid.size);
+		return this.run(service, scene.id, collection, docs, audiences, ctx, repo, mapConfig);
 	}
 
 	private async run(
@@ -112,7 +114,7 @@ export class SceneDocHandler implements CommandHandler {
 		audiences: HandoutAudiences,
 		ctx: CommandHandlerContext,
 		repo: ReturnType<MapsRepositoryFactory>,
-		gridSize: number,
+		mapConfig: MapConfig,
 	): Promise<CommandHandlerResult> {
 		let events: ProducedEvent[];
 		let charactersChanged = false;
@@ -129,13 +131,19 @@ export class SceneDocHandler implements CommandHandler {
 			if (collection === "tokens" && ctx.session.currentSessionSceneId === sceneId) {
 				const moved = changes.filter(({ before, after }) => before.data.x !== after.data.x || before.data.y !== after.data.y);
 				if (moved.length) {
-					const regions = (await repo.listDocs({ kind: "session", id: sceneId }, "regions")).map(storedRegion);
-					const triggers = new RegionTriggers(ctx, repo, sceneId, gridSize, regions, this.commands);
+					const regions = (await repo.listDocs({ kind: "session", id: sceneId }, "regions")).map((doc) => {
+					const region = storedRegion(doc);
+					return { ...region, levelId: levelOfDoc(mapConfig, region) };
+				});
+					const triggers = new RegionTriggers(ctx, repo, sceneId, mapConfig, regions, this.commands);
 					for (const movement of moved) {
-						const from = tokenCenter(TokenData.parse(movement.before.data), gridSize);
+						const from = tokenCenter(TokenData.parse(movement.before.data), mapConfig.grid.size);
 						const token = TokenData.parse(movement.after.data);
-						for (const hit of regionMovementTransitions(regions, from, tokenCenter(token, gridSize), token.elevation)) {
+						const current = movement.after;
+						const floorRegions = docsOnLevel(regions, levelOfDoc(mapConfig, token));
+						for (const hit of regionMovementTransitions(floorRegions, from, tokenCenter(token, mapConfig.grid.size), token.elevation)) {
 							events.push(...await triggers.fire(hit.region, hit.type, movement));
+							if (movement.after !== current) break;
 						}
 					}
 				}

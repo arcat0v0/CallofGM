@@ -1,6 +1,8 @@
 import {
 	FOG_EXPLORATION_UPLOAD_INTERVAL_MS,
 	fogExplorationResolution,
+	mapConfigForLevel,
+	sceneLevelExists,
 	type FogExplorationSnapshot,
 	type FogExplorationUpload,
 } from "@cogm/shared";
@@ -26,6 +28,7 @@ interface ExplorationActor {
 interface SceneRef {
 	sessionId: string;
 	sceneId: string;
+	levelId?: string;
 }
 
 function hasActiveSeat(db: DbClient, sessionId: string, userId: string): boolean {
@@ -48,7 +51,7 @@ function hasActiveSeat(db: DbClient, sessionId: string, userId: string): boolean
 	return seat !== undefined;
 }
 
-function authorizedScene(db: DbClient, { sessionId, sceneId }: SceneRef, actor: ExplorationActor) {
+function authorizedScene(db: DbClient, { sessionId, sceneId, levelId }: SceneRef, actor: ExplorationActor) {
 	const scene = db.select({
 		mapJson: sessionScenes.mapJson,
 		revision: sessionScenes.explorationRevision,
@@ -73,7 +76,13 @@ function authorizedScene(db: DbClient, { sessionId, sceneId }: SceneRef, actor: 
 	if (!map.fogExploration) {
 		throw new AppError("FOG_EXPLORATION_DISABLED", "Exploration fog is disabled", 403);
 	}
-	return { ...fogExplorationResolution(map), revision: scene.revision, ownerId: scene.ownerId };
+	if (!sceneLevelExists(map, levelId ?? null)) throw new MapSceneNotFoundError();
+	return {
+		...fogExplorationResolution(mapConfigForLevel(map, levelId ?? null)),
+		revision: scene.revision,
+		ownerId: scene.ownerId,
+		levelIds: ["", ...map.levels.map(({ id }) => id)],
+	};
 }
 
 function forUser(sceneId: string, userId: string) {
@@ -83,7 +92,11 @@ function forUser(sceneId: string, userId: string) {
 	);
 }
 
-const fogKey = [sceneFogExplorations.sceneId, sceneFogExplorations.userId];
+function forFloor(ref: SceneRef, userId: string) {
+	return and(forUser(ref.sceneId, userId), eq(sceneFogExplorations.levelId, ref.levelId ?? ""));
+}
+
+const fogKey = [sceneFogExplorations.sceneId, sceneFogExplorations.userId, sceneFogExplorations.levelId];
 const emptyBitmap = { width: null, height: null, runsJson: null };
 
 /** Bun SQLite 的事务回调保持同步，保证限频检查、写入以及重置全部原子完成。 */
@@ -95,7 +108,7 @@ export class DrizzleFogExploration {
 			const scene = authorizedScene(tx, ref, actor);
 			const row = tx.select()
 				.from(sceneFogExplorations)
-				.where(forUser(ref.sceneId, actor.userId))
+				.where(forFloor(ref, actor.userId))
 				.get();
 			const runsJson =
 				row?.width === scene.width && row.height === scene.height ? row.runsJson : null;
@@ -116,7 +129,7 @@ export class DrizzleFogExploration {
 				uploadedAt: sceneFogExplorations.uploadedAt,
 			})
 				.from(sceneFogExplorations)
-				.where(forUser(ref.sceneId, actor.userId))
+				.where(forFloor(ref, actor.userId))
 				.get();
 			const { width, height, revision, runs } = upload;
 			if (width !== scene.width || height !== scene.height) {
@@ -138,7 +151,7 @@ export class DrizzleFogExploration {
 			}
 			const values = { width, height, runsJson: JSON.stringify(runs), uploadedAt: now };
 			tx.insert(sceneFogExplorations)
-				.values({ ...values, sceneId: ref.sceneId, userId: actor.userId })
+				.values({ ...values, sceneId: ref.sceneId, userId: actor.userId, levelId: ref.levelId ?? "" })
 				.onConflictDoUpdate({ target: fogKey, set: values })
 				.run();
 		}, { behavior: "immediate" });
@@ -157,7 +170,7 @@ export class DrizzleFogExploration {
 					throw new AppError("FOG_EXPLORATION_USER_NOT_FOUND", "User has no exploration in this session", 404);
 				}
 				tx.insert(sceneFogExplorations)
-					.values({ sceneId: ref.sceneId, userId, revision: 1 })
+					.values(scene.levelIds.map((levelId) => ({ sceneId: ref.sceneId, userId, revision: 1, levelId })))
 					.onConflictDoUpdate({
 						target: fogKey,
 						set: { ...emptyBitmap, revision: sql`${sceneFogExplorations.revision} + 1` },

@@ -141,3 +141,30 @@ test("P4 map collections migrate a populated P2 database", async () => {
 		});
 	}
 });
+
+test("P7 migration indexes JSON level IDs and keeps existing ground exploration", async () => {
+	using database = new Database(":memory:");
+	const migration = journal.entries.find(({ tag }) => tag.endsWith("_p7_scene_levels"))!.tag;
+	await applyMigrations(database, (tag) => tag < migration);
+	database.exec(`
+		INSERT INTO users (id,username,username_normalized,password_hash,role,created_at,updated_at)
+			VALUES ('g','GM','gm','hash','gm',1,1);
+		INSERT INTO modules (id,owner_id,name,description,rule_id,created_at,updated_at)
+			VALUES ('m','g','Module','','coc7e',1,1);
+		INSERT INTO sessions (id,module_id,owner_id,rule_id,status,phase,created_at)
+			VALUES ('s','m','g','coc7e','active','free_discussion',1);
+		INSERT INTO session_scenes (id,session_id,name,map_json,created_at,updated_at)
+			VALUES ('map','s','Map','{}',1,1);
+		INSERT INTO scene_tokens (id,session_scene_id,data_json,created_at,updated_at)
+			VALUES ('t','map','{"x":10,"y":20}',1,1);
+		INSERT INTO scene_fog_explorations (scene_id,user_id,revision)
+			VALUES ('map','g',4);
+	`);
+	await applyMigrations(database, (tag) => tag === migration);
+	expect(database.query("PRAGMA foreign_key_check").all()).toEqual([]);
+	expect(database.query("SELECT level_id, revision FROM scene_fog_explorations").get())
+		.toEqual({ level_id: "", revision: 4 });
+	expect(database.query("SELECT level_id FROM scene_tokens").get()).toEqual({ level_id: null });
+	database.query("UPDATE scene_tokens SET data_json = ?").run('{"levelId":"upper"}');
+	expect(database.query("SELECT level_id FROM scene_tokens").get()).toEqual({ level_id: "upper" });
+});

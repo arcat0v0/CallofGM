@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
 	index,
 	integer,
@@ -44,6 +45,7 @@ export const sceneFogExplorations = sqliteTable(
 	{
 		sceneId: text("scene_id").notNull().references(() => sessionScenes.id, { onDelete: "cascade" }),
 		userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+		levelId: text("level_id").notNull().default(""),
 		width: integer("width"),
 		height: integer("height"),
 		runsJson: text("runs_json"),
@@ -51,7 +53,7 @@ export const sceneFogExplorations = sqliteTable(
 		/** 即使 GM 清图，仍保留上一次上传时间用于限频。 */
 		uploadedAt: integer("uploaded_at"),
 	},
-	(table) => [primaryKey({ columns: [table.sceneId, table.userId] })],
+	(table) => [primaryKey({ columns: [table.sceneId, table.userId, table.levelId] })],
 );
 
 function sceneDocTable(name: string) {
@@ -66,6 +68,8 @@ function sceneDocTable(name: string) {
 			/** 模组地图模板 */
 			moduleSceneId: text("module_scene_id").references(() => scenes.id),
 			dataJson: text("data_json").notNull(),
+			// JSON remains the document source for snapshots, copies and history restores.
+			levelId: text("level_id").generatedAlwaysAs(sql`json_extract(data_json, '$.levelId')`, { mode: "virtual" }),
 			sort: integer("sort").notNull().default(0),
 			hidden: integer("hidden").notNull().default(0),
 			createdBy: text("created_by"),

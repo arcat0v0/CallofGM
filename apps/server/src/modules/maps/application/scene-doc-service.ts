@@ -2,6 +2,11 @@ import {
 	MapConfig,
 	PrototypeToken,
 	mapCanvasRect,
+	mapConfigForLevel,
+	levelOfDoc,
+	docsOnLevel,
+	sceneLevelExists,
+	type SceneLevelId,
 	SCENE_DOC_DATA,
 	type SceneActor,
 	type SceneDocCollection,
@@ -11,6 +16,7 @@ import {
 	WallData,
 	WallQuadtree,
 	canCreateSceneDoc,
+	playerOwnsToken,
 	canDeleteSceneDoc,
 	canUpdateSceneDoc,
 	testMovement,
@@ -102,7 +108,8 @@ export class SceneDocService {
 		if (this.input.actor.isGm || collection !== "tokens") {
 			return;
 		}
-		const rect = mapCanvasRect(this.input.mapConfig);
+		const config = this.input.mapConfig;
+		const rect = mapCanvasRect(mapConfigForLevel(config, (data.levelId ?? null) as SceneLevelId));
 		const x = Number(data.x);
 		const y = Number(data.y);
 		if (
@@ -112,6 +119,12 @@ export class SceneDocService {
 			y > rect.y + rect.height
 		) {
 			throw new SceneDocOutOfBoundsError();
+		}
+	}
+
+	private assertLevel(data: Record<string, unknown>): void {
+		if (!sceneLevelExists(this.input.mapConfig, (data.levelId ?? null) as SceneLevelId)) {
+			throw new SceneDocInvalidError("Unknown scene level");
 		}
 	}
 
@@ -138,7 +151,13 @@ export class SceneDocService {
 				throw new SceneDocInvalidError(parsed.error.message);
 			}
 			const data = parsed.data as Record<string, unknown>;
+			this.assertLevel(data);
 			this.assertBounds(collection, data);
+			if (!actor.isGm && data.levelId != null) {
+				const tokens = await repo.listDocs(ref, "tokens");
+				if (!tokens.some((doc) => doc.data.levelId === data.levelId && !doc.hidden &&
+					playerOwnsToken(actor, TokenData.parse(doc.data)))) throw new SceneDocForbiddenError();
+			}
 			sort += 1;
 			created.push({
 				id: ids.nextId(),
@@ -294,7 +313,8 @@ export class SceneDocService {
 			(await repo.findDocs(ref, collection, idsList)).map((doc) => [doc.id, doc]),
 		);
 		const changes: DocChange[] = [];
-		let walls: WallQuadtree | undefined;
+		let wallDocs: WallData[] | undefined;
+		const wallsByLevel = new Map<SceneLevelId, WallQuadtree>();
 		for (const raw of rawDocs) {
 			const before = existing.get(String(raw.id ?? ""));
 			if (!before) {
@@ -324,22 +344,32 @@ export class SceneDocService {
 			) {
 				throw new SceneDocForbiddenError();
 			}
+			const oldLevelId = (before.data.levelId ?? null) as SceneLevelId;
+			const levelId = levelOfDoc(this.input.mapConfig, { levelId: oldLevelId });
 			const parsed = SCENE_DOC_DATA[collection].safeParse({
 				...before.data,
+				...oldLevelId !== levelId && { levelId },
 				...patch,
 			});
 			if (!parsed.success) {
 				throw new SceneDocInvalidError(parsed.error.message);
 			}
 			const data = parsed.data as Record<string, unknown>;
+			this.assertLevel(data);
 			this.assertBounds(collection, data);
 			if (
 				!actor.isGm && collection === "tokens" &&
 				(data.x !== before.data.x || data.y !== before.data.y)
 			) {
-				walls ??= new WallQuadtree(
-					(await repo.listDocs(ref, "walls")).map((doc) => WallData.parse(doc.data)),
-				);
+				let walls = wallsByLevel.get(levelId);
+				if (!walls) {
+					wallDocs ??= (await repo.listDocs(ref, "walls")).map((doc) => {
+						const wall = WallData.parse(doc.data);
+						return { ...wall, levelId: levelOfDoc(this.input.mapConfig, wall) };
+					});
+					walls = new WallQuadtree(docsOnLevel(wallDocs, levelId));
+					wallsByLevel.set(levelId, walls);
+				}
 				const gridSize = this.input.mapConfig.grid.size;
 				const from = tokenCenter(TokenData.parse(before.data), gridSize);
 				const to = tokenCenter(parsed.data as TokenData, gridSize);
