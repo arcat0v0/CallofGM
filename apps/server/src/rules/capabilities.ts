@@ -39,6 +39,7 @@ export interface CharacterCreationCapability {
 	rollCreation(options: unknown, random: RandomSource): unknown;
 	/** 结果中可供玩家选择的套数（无需选择时为 1） */
 	creationChoiceCount(result: unknown): number;
+	validateCreationSheet?(sheet: unknown, result: unknown, chosenIndex: number): void;
 }
 
 export function findCharacterCreationCapability<TSheet, TState>(

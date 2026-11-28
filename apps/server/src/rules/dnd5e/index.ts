@@ -1,4 +1,8 @@
-import { dnd5e, type RuleActionCommand, type TurnTrackerView } from "@cogm/shared";
+import {
+	dnd5e,
+	type RuleActionCommand,
+	type TurnTrackerView,
+} from "@cogm/shared";
 import { AppError } from "@/platform/errors/app-error";
 import { validationFailed } from "@/platform/errors/validation";
 import type { RandomSource } from "@/platform/ports";
@@ -190,6 +194,29 @@ export class Dnd5eRuleSystem extends RuleSystem<Sheet, State> {
 	readonly measurement = dnd5e.dnd5eMeasurementPolicy;
 	readonly publicStateFields = dnd5e.SESSION_PUBLIC_FIELDS;
 
+	parseCreationOptions(input: unknown) {
+		const result = dnd5e.CreationOptions.safeParse(input);
+		if (!result.success) throw validationFailed(result.error);
+		return result.data;
+	}
+	rollCreation(options: unknown, random: RandomSource) {
+		this.parseCreationOptions(options);
+		return dnd5e.rollAbilities(() => random.randomInt(1, 6));
+	}
+	creationChoiceCount(result: unknown) {
+		dnd5e.CreationRoll.parse(result);
+		return 1;
+	}
+
+	validateCreationSheet(sheet: unknown, result: unknown) {
+		const { abilities } = this.characterSheetSchema.parse(sheet);
+		const { scores } = dnd5e.CreationRoll.parse(result);
+		if (!dnd5e.matchesRolledAbilities(abilities, scores))
+			ruleError(
+				"The base ability scores must match the character creation roll",
+			);
+	}
+
 	createEmptySheet() {
 		return dnd5e.createBlankSheet();
 	}
@@ -207,6 +234,8 @@ export class Dnd5eRuleSystem extends RuleSystem<Sheet, State> {
 			maxHitDice: derived.maxHitDice,
 			spellSlots: [...derived.spellSlots],
 			maxSpellSlots: [...derived.spellSlots],
+			pactSlots: [...derived.pactSlots],
+			maxPactSlots: [...derived.pactSlots],
 			resources: Object.fromEntries(
 				derived.resources.map((resource) => [
 					resource.id,
@@ -226,12 +255,21 @@ export class Dnd5eRuleSystem extends RuleSystem<Sheet, State> {
 		const next = this.initializeSessionState(newSheet);
 		const preserveSpent = (max: number, oldMax: number, current: number) =>
 			Math.max(0, Math.min(max, max - (oldMax - current)));
-		const pactSlot =
+		const pureWarlock =
 			newSheet.classId === "warlock" &&
 			!newSheet.creatureId &&
-			!newSheet.spellSlotsOverride
-				? state.maxSpellSlots.findIndex((max) => max > 0)
-				: -1;
+			!newSheet.spellSlotsOverride;
+		const oldPactInSpellSlots = pureWarlock && !state.maxPactSlots?.length;
+		const oldPact = oldPactInSpellSlots ? state.spellSlots : state.pactSlots;
+		const oldMaxPact = oldPactInSpellSlots
+			? state.maxSpellSlots
+			: state.maxPactSlots;
+		const preservePact = (max: number) =>
+			preserveSpent(
+				max,
+				Math.max(0, ...(oldMaxPact ?? [])),
+				Math.max(0, ...(oldPact ?? [])),
+			);
 		return {
 			...state,
 			hp: Math.min(state.hp, effectiveMaxHp(next.maxHp, state.exhaustion)),
@@ -239,13 +277,17 @@ export class Dnd5eRuleSystem extends RuleSystem<Sheet, State> {
 			hitDice: preserveSpent(next.maxHitDice, state.maxHitDice, state.hitDice),
 			maxHitDice: next.maxHitDice,
 			spellSlots: next.maxSpellSlots.map((max, i) =>
-				preserveSpent(
-					max,
-					state.maxSpellSlots[pactSlot >= 0 ? pactSlot : i] ?? 0,
-					state.spellSlots[pactSlot >= 0 ? pactSlot : i] ?? 0,
-				),
+				pureWarlock && !next.maxPactSlots.length
+					? preservePact(max)
+					: preserveSpent(
+							max,
+							oldPactInSpellSlots ? 0 : (state.maxSpellSlots[i] ?? 0),
+							oldPactInSpellSlots ? 0 : (state.spellSlots[i] ?? 0),
+						),
 			),
 			maxSpellSlots: next.maxSpellSlots,
+			pactSlots: next.maxPactSlots.map(preservePact),
+			maxPactSlots: next.maxPactSlots,
 			resources: Object.fromEntries(
 				Object.entries(next.resources).map(([id, resource]) => [
 					id,
@@ -563,13 +605,14 @@ export class Dnd5eRuleSystem extends RuleSystem<Sheet, State> {
 			);
 		const champion =
 			character.sheet.classId === "fighter" &&
-			character.sheet.subclass.toLowerCase() === "champion";
+			dnd5e.classProgress(character.sheet)[0]?.subclass.toLowerCase() ===
+				"champion";
 		const criticalRoll =
 			attack !== undefined &&
 			dice.roll >=
-				(champion && character.sheet.level >= 15
+				(champion && dnd5e.classProgress(character.sheet)[0]!.level >= 15
 					? 18
-					: champion && character.sheet.level >= 3
+					: champion && dnd5e.classProgress(character.sheet)[0]!.level >= 3
 						? 19
 						: 20);
 		const success = incapacitatedSave
@@ -740,18 +783,24 @@ export class Dnd5eRuleSystem extends RuleSystem<Sheet, State> {
 			}
 			case "spell-slot": {
 				const i = action.input.level - 1;
-				const value =
-					(state.spellSlots[i] ?? 0) + (action.input.restore ? 1 : -1);
-				if (value < 0 || value > (state.maxSpellSlots[i] ?? 0))
+				const slots = action.input.pact ? state.pactSlots : state.spellSlots;
+				const maxSlots = action.input.pact
+					? state.maxPactSlots
+					: state.maxSpellSlots;
+				const value = (slots[i] ?? 0) + (action.input.restore ? 1 : -1);
+				if (value < 0 || value > (maxSlots[i] ?? 0))
 					ruleError("No available slot of that level");
 				if (
 					!action.input.restore &&
 					!deriveCharacter(character.sheet).armorTrained
 				)
 					ruleError("Spellcasting requires armor training");
-				const spellSlots = state.spellSlots.slice();
-				spellSlots[i] = value;
-				next = { ...state, spellSlots };
+				const updated = slots.slice();
+				updated[i] = value;
+				next = {
+					...state,
+					[action.input.pact ? "pactSlots" : "spellSlots"]: updated,
+				};
 				break;
 			}
 			case "resource": {
@@ -820,6 +869,7 @@ export class Dnd5eRuleSystem extends RuleSystem<Sheet, State> {
 						long || profile.pactMagic
 							? state.maxSpellSlots.slice()
 							: state.spellSlots,
+					pactSlots: state.maxPactSlots.slice(),
 					resources,
 					exhaustion,
 					conditions: exhaustion

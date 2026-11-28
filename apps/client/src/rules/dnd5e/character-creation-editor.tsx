@@ -1,5 +1,5 @@
 import { dnd5e } from "@cogm/shared";
-import { useEffect, useId } from "react";
+import { useEffect, useId, useState } from "react";
 import {
 	Field,
 	FieldDescription,
@@ -15,10 +15,13 @@ import { Input } from "@/components/ui/input";
 import { t } from "@/i18n";
 import type { RuleCreationEditorProps } from "../types";
 import { DndChoiceGrid, DndSelectField } from "./editor-controls";
+import { useCreationOptions } from "./creation-source";
+import { DndLevelUp } from "./level-up";
 import { ABILITIES, abilityLabel, SKILLS, skillLabel } from "./labels";
 
 export function DndCharacterCreationEditor({
 	sheet: raw,
+	creation,
 	onChange,
 	onValidityChange,
 	showValidation,
@@ -44,20 +47,55 @@ export function DndCharacterCreationEditor({
 		label: abilityLabel(value),
 	}));
 	const parsed = dnd5e.CharacterSheet.safeParse(raw);
-	useEffect(
-		() => onValidityChange(parsed.success),
-		[onValidityChange, parsed.success],
-	);
+
 	// Keep invalid drafts editable while displaying schema errors.
 	const sheet =
 		raw && typeof raw === "object"
 			? ({ ...dnd5e.createBlankSheet(), ...raw } as dnd5e.CharacterSheet)
 			: dnd5e.createBlankSheet();
+	const source = useCreationOptions();
+	const raceFamily = Object.entries(dnd5e.RACE_FAMILIES).find(([, members]) =>
+		members.includes(sheet.raceId),
+	)?.[0];
+	const familyOptions = Object.keys(dnd5e.RACE_FAMILIES).map((value) => ({
+		value,
+		label: t(`dnd5e.creation.race.${value}`),
+	}));
+	const raceOptions = [
+		...familyOptions,
+		...source
+			.options("race")
+			.filter(
+				({ value }) =>
+					!Object.values(dnd5e.RACE_FAMILIES).some((members) =>
+						members.includes(value),
+					),
+			),
+	];
+	const [method, setMethod] = useState("manual");
+	const creationMode = dnd5e.CreationOptions.safeParse(creation?.options)
+		.success
+		? "rolled"
+		: method;
+	const roll = dnd5e.CreationRoll.safeParse(creation?.roll?.result);
+	const [rollPending, setRollPending] = useState(false);
+	const cost = dnd5e.pointBuyCost(sheet.abilities);
+	const validScores =
+		creationMode === "manual" ||
+		(creationMode === "standard" && dnd5e.isStandardArray(sheet.abilities)) ||
+		(creationMode === "point-buy" && cost <= dnd5e.POINT_BUY_BUDGET) ||
+		(creationMode === "rolled" &&
+			roll.success &&
+			dnd5e.matchesRolledAbilities(sheet.abilities, roll.data.scores));
+	useEffect(
+		() => onValidityChange(parsed.success && validScores),
+		[onValidityChange, parsed.success, validScores],
+	);
 	const update = (patch: Partial<dnd5e.CharacterSheet>) =>
 		onChange({ ...sheet, ...patch });
 	const levels = dnd5e
 		.abilityImprovementLevels(sheet.classId)
-		.filter((level) => level <= sheet.level);
+		.filter((level) => level <= sheet.level - sheet.levelHistory.length);
 	const setChoice = (level: number, choice?: dnd5e.AdvancementChoice) => {
 		const advancement = sheet.advancement.filter(
 			(item) => item.level !== level,
@@ -65,6 +103,20 @@ export function DndCharacterCreationEditor({
 		update({ advancement: choice ? [...advancement, choice] : advancement });
 	};
 	const scores = dnd5e.applyAbilityIncreases(sheet);
+	const baseLevel = sheet.level - sheet.levelHistory.length;
+	const spellAbility = dnd5e.CLASSES[sheet.classId]?.spellcastingAbility;
+	const spellOptions = source
+		.options("spell")
+		.filter(({ value }) =>
+			dnd5e.canLearnSpell(sheet.classId, baseLevel, value),
+		);
+	const spellLimit = spellAbility
+		? dnd5e.spellChoiceLimit(
+				sheet.classId,
+				baseLevel,
+				dnd5e.abilityModifier(scores[spellAbility]),
+			)
+		: 0;
 	return (
 		<div className="flex flex-col gap-5">
 			{onCharacterNameChange && (
@@ -82,6 +134,19 @@ export function DndCharacterCreationEditor({
 				</Field>
 			)}
 			{identityHeaderSlot}
+			{source.fallback && (
+				<FieldDescription>{t("dnd5e.creation.emptySource")}</FieldDescription>
+			)}
+			<nav
+				className="flex flex-wrap gap-2"
+				aria-label={t("dnd5e.creation.guide")}
+			>
+				{["identity", "abilities", "training", "levelUp"].map((id) => (
+					<Button key={id} type="button" asChild variant="ghost" size="sm">
+						<a href={`#${prefix}-${id}`}>{t(`dnd5e.creation.${id}`)}</a>
+					</Button>
+				))}
+			</nav>
 			{onPickPortraitFile && (
 				<Field>
 					{portraitPreviewUrl && (
@@ -141,23 +206,23 @@ export function DndCharacterCreationEditor({
 				</Field>
 			)}
 			{children}
-			<div className="grid gap-4 sm:grid-cols-2">
+			<div id={prefix + "-identity"} className="grid gap-4 sm:grid-cols-2">
 				{(
 					[
-						["classId", "className", "class", dnd5e.CLASSES],
-						["raceId", "raceName", "race", dnd5e.RACES],
-						["backgroundId", "backgroundName", "background", dnd5e.BACKGROUNDS],
+						["classId", "className", "class"],
+						["raceId", "raceName", "race"],
+						["backgroundId", "backgroundName", "background"],
 					] as const
-				).map(([key, custom, label, entries]) => (
+				).map(([key, custom, label]) => (
 					<div className="flex flex-col gap-2" key={key}>
 						<DndSelectField
 							label={t(`dnd5e.concept.${label}`)}
-							value={sheet[key]}
+							value={
+								key === "raceId" ? (raceFamily ?? sheet.raceId) : sheet[key]
+							}
+							disabled={key === "classId" && sheet.levelHistory.length > 0}
 							options={[
-								...Object.entries(entries).map(([value, entry]) => ({
-									value,
-									label: entry.name,
-								})),
+								...(key === "raceId" ? raceOptions : source.options(label)),
 								{ value: "custom", label: t(`dnd5e.custom.${label}`) },
 							]}
 							onChange={(value) => {
@@ -165,13 +230,29 @@ export function DndCharacterCreationEditor({
 									const permitted = dnd5e.abilityImprovementLevels(value);
 									update({
 										classId: value,
+										subclass: "",
+										spellIds: [],
 										advancement: sheet.advancement.filter(({ level }) =>
 											permitted.includes(level),
 										),
 									});
+								} else if (key === "raceId") {
+									update({ raceId: dnd5e.RACE_FAMILIES[value]?.[0] ?? value });
 								} else update({ [key]: value });
 							}}
 						/>
+						{key === "raceId" && raceFamily && (
+							<DndSelectField
+								label={t("dnd5e.creation.subrace")}
+								value={sheet.raceId}
+								options={source
+									.options("race")
+									.filter(({ value }) =>
+										dnd5e.RACE_FAMILIES[raceFamily]?.includes(value),
+									)}
+								onChange={(raceId) => update({ raceId })}
+							/>
+						)}
 						{sheet[key] === "custom" && (
 							<Input
 								aria-label={t(`dnd5e.custom.${label}`)}
@@ -192,6 +273,7 @@ export function DndCharacterCreationEditor({
 						type="number"
 						min={1}
 						max={20}
+						disabled={sheet.levelHistory.length > 0}
 						value={sheet.level}
 						onChange={(event) => {
 							const level = Number(event.target.value);
@@ -204,9 +286,100 @@ export function DndCharacterCreationEditor({
 						}}
 					/>
 				</Field>
+				{sheet.level - sheet.levelHistory.length >=
+					(dnd5e.SUBCLASS_LEVELS[sheet.classId] ?? Infinity) &&
+					dnd5e.CLASSES[sheet.classId] && (
+						<DndSelectField
+							label={t("dnd5e.creation.initialSubclass")}
+							value={sheet.subclass || "none"}
+							options={[
+								{ value: "none", label: t("dnd5e.advancement.none") },
+								{
+									value: dnd5e.CLASSES[sheet.classId]!.subclass,
+									label: dnd5e.CLASSES[sheet.classId]!.subclass,
+								},
+							]}
+							onChange={(value) =>
+								update({ subclass: value === "none" ? "" : value })
+							}
+						/>
+					)}
 			</div>
-			<FieldSet>
+			<FieldSet id={prefix + "-abilities"}>
 				<FieldLegend>{t("dnd5e.abilities.base")}</FieldLegend>
+				<DndSelectField
+					label={t("dnd5e.creation.abilityMethod")}
+					value={creationMode}
+					disabled={creationMode === "rolled"}
+					options={(creationMode === "rolled"
+						? ["rolled"]
+						: ["manual", "standard", "point-buy"]
+					).map((value) => ({ value, label: t(`dnd5e.creation.${value}`) }))}
+					onChange={(value) => {
+						setMethod(value);
+						if (value === "standard") {
+							const abilities = Object.fromEntries(
+								ABILITIES.map((ability, index) => [
+									ability,
+									dnd5e.STANDARD_ARRAY[index],
+								]),
+							);
+							update({ abilities: dnd5e.AbilityScores.parse(abilities) });
+						}
+						if (value === "point-buy")
+							update({
+								abilities: { str: 8, dex: 8, con: 8, int: 8, wis: 8, cha: 8 },
+							});
+					}}
+				/>
+				{creationMode === "rolled" &&
+					creation &&
+					(roll.success ? (
+						<FieldDescription>
+							{t("dnd5e.creation.rollResult", {
+								scores: roll.data.scores.join(" / "),
+							})}
+						</FieldDescription>
+					) : (
+						<Button
+							type="button"
+							disabled={rollPending || creation.pending}
+							onClick={async () => {
+								setRollPending(true);
+								try {
+									const result = dnd5e.CreationRoll.safeParse(
+										(await creation.onRoll())?.result,
+									);
+									if (result.success)
+										update({
+											abilities: dnd5e.AbilityScores.parse(
+												Object.fromEntries(
+													ABILITIES.map((ability, index) => [
+														ability,
+														result.data.scores[index],
+													]),
+												),
+											),
+										});
+								} finally {
+									setRollPending(false);
+								}
+							}}
+						>
+							{t("dnd5e.creation.roll")}
+						</Button>
+					))}
+				{creationMode === "point-buy" && (
+					<FieldDescription>
+						{t("dnd5e.creation.budget", {
+							cost: Number.isFinite(cost) ? cost : "—",
+							max: dnd5e.POINT_BUY_BUDGET,
+						})}
+					</FieldDescription>
+				)}
+				{!validScores && (
+					<FieldError>{t("dnd5e.creation.invalidScores")}</FieldError>
+				)}
 				<div className="grid gap-3 sm:grid-cols-3">
 					{ABILITIES.map((ability) => (
 						<Field key={ability}>
@@ -285,58 +458,124 @@ export function DndCharacterCreationEditor({
 					</FieldSet>
 				);
 			})}
-			<DndChoiceGrid
-				legend={t("dnd5e.proficiencies.skills")}
-				options={SKILLS.map((value) => ({ value, label: skillLabel(value) }))}
-				selected={sheet.skills}
-				onToggle={(value) => {
-					const skill = dnd5e.Skill.parse(value);
-					update({
-						skills: sheet.skills.includes(skill)
-							? sheet.skills.filter((item) => item !== skill)
-							: [...sheet.skills, skill],
-					});
-				}}
-			/>
-			<DndSelectField
-				label={t("dnd5e.equipment.armor")}
-				value={sheet.armorId ?? "none"}
-				options={[
-					{ value: "none", label: t("dnd5e.equipment.noArmor") },
-					...Object.entries(dnd5e.ARMORS).map(([value, entry]) => ({
-						value,
-						label: entry.name,
-					})),
-				]}
-				onChange={(value) =>
-					update({ armorId: value === "none" ? null : value })
-				}
-			/>
-			<Field orientation="horizontal">
-				<Checkbox
-					id={prefix + "-shield"}
-					checked={sheet.shield}
-					onCheckedChange={(value) => update({ shield: value === true })}
+			<div id={prefix + "-training"} className="flex flex-col gap-5">
+				<DndChoiceGrid
+					legend={t("dnd5e.proficiencies.skills")}
+					options={SKILLS.map((value) => ({ value, label: skillLabel(value) }))}
+					selected={sheet.skills}
+					onToggle={(value) => {
+						const skill = dnd5e.Skill.parse(value);
+						update({
+							skills: sheet.skills.includes(skill)
+								? sheet.skills.filter((item) => item !== skill)
+								: [...sheet.skills, skill],
+						});
+					}}
 				/>
-				<FieldLabel htmlFor={prefix + "-shield"}>
-					{t("dnd5e.equipment.shield")}
-				</FieldLabel>
-			</Field>
-			<DndChoiceGrid
-				legend={t("dnd5e.equipment.weaponsTitle")}
-				options={Object.entries(dnd5e.WEAPONS).map(([value, entry]) => ({
-					value,
-					label: entry.name,
-				}))}
-				selected={sheet.weaponIds}
-				onToggle={(weapon) =>
-					update({
-						weaponIds: sheet.weaponIds.includes(weapon)
-							? sheet.weaponIds.filter((item) => item !== weapon)
-							: [...sheet.weaponIds, weapon],
-					})
-				}
-			/>
+				<DndSelectField
+					label={t("dnd5e.equipment.armor")}
+					value={sheet.armorId ?? "none"}
+					options={[
+						{ value: "none", label: t("dnd5e.equipment.noArmor") },
+						...Object.entries(dnd5e.ARMORS).map(([value, entry]) => ({
+							value,
+							label: entry.name,
+						})),
+					]}
+					onChange={(value) =>
+						update({ armorId: value === "none" ? null : value })
+					}
+				/>
+				<Field orientation="horizontal">
+					<Checkbox
+						id={prefix + "-shield"}
+						checked={sheet.shield}
+						onCheckedChange={(value) => update({ shield: value === true })}
+					/>
+					<FieldLabel htmlFor={prefix + "-shield"}>
+						{t("dnd5e.equipment.shield")}
+					</FieldLabel>
+				</Field>
+				<DndChoiceGrid
+					legend={t("dnd5e.equipment.weaponsTitle")}
+					options={source.options("weapon")}
+					selected={sheet.weaponIds}
+					onToggle={(weapon) =>
+						update({
+							weaponIds: sheet.weaponIds.includes(weapon)
+								? sheet.weaponIds.filter((item) => item !== weapon)
+								: [...sheet.weaponIds, weapon],
+						})
+					}
+				/>
+				{sheet.backgroundId === "acolyte" && (
+					<div className="flex flex-wrap items-center gap-2">
+						<FieldDescription>
+							{t("dnd5e.creation.acolyteKit")}
+						</FieldDescription>
+						<Button
+							type="button"
+							variant="outline"
+							onClick={() => {
+								const kit = [
+									{ name: t("dnd5e.creation.kitSymbol"), quantity: 1 },
+									{ name: t("dnd5e.creation.kitPrayer"), quantity: 1 },
+									{ name: t("dnd5e.creation.kitIncense"), quantity: 5 },
+									{ name: t("dnd5e.creation.kitVestments"), quantity: 1 },
+									{ name: t("dnd5e.creation.kitClothes"), quantity: 1 },
+									{ name: t("dnd5e.creation.kitGold"), quantity: 15 },
+								];
+								update({
+									inventory: [
+										...sheet.inventory,
+										...kit.filter(
+											({ name }) =>
+												!sheet.inventory.some((item) => item.name === name),
+										),
+									],
+								});
+							}}
+						>
+							{t("dnd5e.creation.addKit")}
+						</Button>
+					</div>
+				)}
+				{spellOptions.length > 0 && (
+					<DndChoiceGrid
+						legend={t("dnd5e.spells.title")}
+						description={t(
+							["cleric", "druid", "wizard", "paladin"].includes(sheet.classId)
+								? "dnd5e.creation.prepared"
+								: "dnd5e.creation.known",
+							{ max: spellLimit },
+						)}
+						options={spellOptions}
+						selected={sheet.spellIds}
+						disabled={(id) =>
+							!sheet.spellIds.includes(id) &&
+							sheet.spellIds.length >= spellLimit
+						}
+						onToggle={(id) =>
+							update({
+								spellIds: sheet.spellIds.includes(id)
+									? sheet.spellIds.filter((item) => item !== id)
+									: [...sheet.spellIds, id],
+							})
+						}
+					/>
+				)}
+			</div>
+			<div id={prefix + "-levelUp"}>
+				{parsed.success && (
+					<DndLevelUp
+						sheet={parsed.data}
+						classOptions={source.options("class")}
+						spellOptions={source.options("spell")}
+						onChange={onChange}
+					/>
+				)}
+			</div>
+
 			{showValidation && !parsed.success && (
 				<FieldError>
 					{t("dnd5e.validation.sheet", {

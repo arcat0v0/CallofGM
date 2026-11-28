@@ -205,6 +205,13 @@ export const RACES: Readonly<Record<string, RaceEntry>> = {
 	},
 };
 
+export const RACE_FAMILIES: Readonly<Record<string, readonly string[]>> = {
+	dwarf: ["hill-dwarf"],
+	elf: ["high-elf"],
+	gnome: ["rock-gnome"],
+	halfling: ["lightfoot-halfling"],
+};
+
 type ArmorCategory = "light" | "medium" | "heavy";
 type ArmorEntry = {
 	name: string;

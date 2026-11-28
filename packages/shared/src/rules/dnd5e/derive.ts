@@ -1,4 +1,10 @@
 import {
+	classProgress,
+	multiclassCasterLevel,
+	MULTICLASS_ARMOR,
+	MULTICLASS_WEAPONS,
+} from "./progression";
+import {
 	ARMORS,
 	BACKGROUNDS,
 	CLASSES,
@@ -90,6 +96,7 @@ export interface DerivedCharacter {
 	saveProficiencies: readonly Ability[];
 	savingThrows: Record<Ability, number>;
 	skillProficiencies: readonly Skill[];
+	toolProficiencies: readonly string[];
 	skillModifiers: Record<Skill, number>;
 	maxHp: number;
 	armorClass: number;
@@ -104,6 +111,7 @@ export interface DerivedCharacter {
 	spellAttackBonus: number | null;
 	spellSlots: readonly number[];
 	pactMagic: boolean;
+	pactSlots: readonly number[];
 	passivePerception: number;
 	attacks: readonly DerivedAttack[];
 	resources: readonly Resource[];
@@ -123,6 +131,16 @@ export function deriveCharacter(sheet: CharacterSheet): DerivedCharacter {
 	const background = creature ? undefined : BACKGROUNDS[sheet.backgroundId];
 	const abilities = creature?.abilities ?? applyAbilityIncreases(sheet);
 	const { level } = sheet;
+	const career = classProgress(sheet);
+	const firstClassLevel = career[0]!.level;
+	const baseLevel = level - sheet.levelHistory.length;
+	const multiclass = career.length > 1;
+	const trainedArmor = new Set([
+		...(cls?.armor ?? []),
+		...career
+			.slice(1)
+			.flatMap((entry) => MULTICLASS_ARMOR[entry.classId] ?? []),
+	]);
 	const abilityModifiers = Object.fromEntries(
 		ABILITIES.map((ability) => [ability, abilityModifier(abilities[ability])]),
 	) as Record<Ability, number>;
@@ -137,7 +155,11 @@ export function deriveCharacter(sheet: CharacterSheet): DerivedCharacter {
 		creature?.maxHp ??
 		hitDie +
 			con +
-			(level - 1) * Math.max(1, hitDie / 2 + 1 + con) +
+			(baseLevel - 1) * Math.max(1, hitDie / 2 + 1 + con) +
+			sheet.levelHistory.reduce(
+				(total, choice) => total + Math.max(1, choice.hp + con),
+				0,
+			) +
 			(race?.hpPerLevel ?? 0) * level;
 	const armor = sheet.armorId ? ARMORS[sheet.armorId] : undefined;
 	const armorTrained =
@@ -146,11 +168,6 @@ export function deriveCharacter(sheet: CharacterSheet): DerivedCharacter {
 			creature ||
 			sheet.classId === "custom" ||
 			cls?.armor.includes(armor.category),
-		);
-	const shieldTrained =
-		sheet.shield &&
-		Boolean(
-			creature || sheet.classId === "custom" || cls?.armor.includes("shield"),
 		);
 	let baseAc = 10 + dex;
 	if (armor)
@@ -166,7 +183,7 @@ export function deriveCharacter(sheet: CharacterSheet): DerivedCharacter {
 	const armorClass =
 		sheet.armorClassOverride ??
 		creature?.armorClass ??
-		baseAc + (shieldTrained ? 2 : 0);
+		baseAc + (sheet.shield ? 2 : 0);
 	const speed =
 		sheet.speedOverride ??
 		creature?.speed ??
@@ -179,12 +196,15 @@ export function deriveCharacter(sheet: CharacterSheet): DerivedCharacter {
 					? 10
 					: 0) +
 				(sheet.classId === "barbarian" &&
-				level >= 5 &&
+				firstClassLevel >= 5 &&
 				armor?.category !== "heavy"
 					? 10
 					: 0) +
-				(sheet.classId === "monk" && level >= 2 && !armor && !sheet.shield
-					? 10 + 5 * Math.floor((level + 2) / 4 - 1)
+				(sheet.classId === "monk" &&
+				firstClassLevel >= 2 &&
+				!armor &&
+				!sheet.shield
+					? 10 + 5 * Math.floor((firstClassLevel + 2) / 4 - 1)
 					: 0),
 		);
 	const saveProficiencies =
@@ -202,10 +222,11 @@ export function deriveCharacter(sheet: CharacterSheet): DerivedCharacter {
 			...(background?.skills ?? []),
 			...(race?.skills ?? []),
 			...sheet.skills,
+			...sheet.levelHistory.flatMap((choice) => choice.skills),
 		]),
 	];
 	const jackOfAllTrades =
-		sheet.classId === "bard" && level >= 2
+		sheet.classId === "bard" && firstClassLevel >= 2
 			? Math.floor(proficiencyBonus / 2)
 			: 0;
 	const skillModifiers = Object.fromEntries(
@@ -220,25 +241,56 @@ export function deriveCharacter(sheet: CharacterSheet): DerivedCharacter {
 			];
 		}),
 	) as Record<Skill, number>;
+	const spellClass = career
+		.map(({ classId }) => CLASSES[classId])
+		.find((entry) => entry?.spellcastingAbility);
 	const spellcastingAbility =
 		sheet.spellcastingAbility ??
-		(creature ? undefined : cls?.spellcastingAbility) ??
+		(creature ? undefined : spellClass?.spellcastingAbility) ??
 		null;
 	const spellAttackBonus = spellcastingAbility
 		? abilityModifiers[spellcastingAbility] + proficiencyBonus
 		: null;
 	let spellSlots: readonly number[] = [];
-	const casting = creature ? undefined : cls?.casting;
-	if (casting === "full") spellSlots = FULL_SLOTS[level - 1]!;
-	else if (casting === "half") spellSlots = HALF_SLOTS[level - 1]!;
-	else if (casting === "pact") {
-		spellSlots = Array<number>(Math.min(5, Math.ceil(level / 2))).fill(0);
-		(spellSlots as number[])[spellSlots.length - 1] =
-			level === 1 ? 1 : level < 11 ? 2 : level < 17 ? 3 : 4;
-	}
+	const slotClasses = career.filter(
+		({ classId, level: classLevel }) =>
+			CLASSES[classId]?.casting === "full" ||
+			(CLASSES[classId]?.casting === "half" && classLevel >= 2),
+	);
+	const warlockLevel = creature
+		? 0
+		: (career.find((entry) => entry.classId === "warlock")?.level ?? 0);
+	const pactSlots = warlockLevel
+		? Array<number>(Math.min(5, Math.ceil(warlockLevel / 2))).fill(0)
+		: [];
+	if (warlockLevel)
+		pactSlots[pactSlots.length - 1] =
+			warlockLevel === 1
+				? 1
+				: warlockLevel < 11
+					? 2
+					: warlockLevel < 17
+						? 3
+						: 4;
+	if (!creature && slotClasses.length > 1)
+		spellSlots = FULL_SLOTS[multiclassCasterLevel(slotClasses) - 1] ?? [];
+	else if (!creature && slotClasses.length === 1) {
+		const entry = slotClasses[0]!;
+		spellSlots =
+			(CLASSES[entry.classId]?.casting === "full" ? FULL_SLOTS : HALF_SLOTS)[
+				entry.level - 1
+			] ?? [];
+	} else if (!multiclass) spellSlots = pactSlots;
 	spellSlots = sheet.spellSlotsOverride ?? spellSlots;
 	const monk = !creature && sheet.classId === "monk" && !armor && !sheet.shield;
-	const martialArtsDie = level < 5 ? 4 : level < 11 ? 6 : level < 17 ? 8 : 10;
+	const martialArtsDie =
+		firstClassLevel < 5
+			? 4
+			: firstClassLevel < 11
+				? 6
+				: firstClassLevel < 17
+					? 8
+					: 10;
 	const attacks: DerivedAttack[] = creature
 		? creature.attacks.map((attack) => ({ ...attack, ability: "str" }))
 		: [];
@@ -275,6 +327,9 @@ export function deriveCharacter(sheet: CharacterSheet): DerivedCharacter {
 		const proficient =
 			weapon.category === "simple" ||
 			cls?.weapons === "martial" ||
+			career
+				.slice(1)
+				.some((entry) => MULTICLASS_WEAPONS[entry.classId] === "martial") ||
 			(sheet.classId === "monk" && id === "shortsword") ||
 			(["bard", "rogue"].includes(sheet.classId) &&
 				["hand-crossbow", "longsword", "rapier", "shortsword"].includes(id));
@@ -320,13 +375,13 @@ export function deriveCharacter(sheet: CharacterSheet): DerivedCharacter {
 				id: "rage",
 				name: "Rage",
 				max:
-					level >= 17
+					firstClassLevel >= 17
 						? 6
-						: level >= 12
+						: firstClassLevel >= 12
 							? 5
-							: level >= 6
+							: firstClassLevel >= 6
 								? 4
-								: level >= 3
+								: firstClassLevel >= 3
 									? 3
 									: 2,
 				recharge: "long",
@@ -339,34 +394,37 @@ export function deriveCharacter(sheet: CharacterSheet): DerivedCharacter {
 					max: 1,
 					recharge: "short",
 				});
-			if (level >= 2 && !resources.some(({ id }) => id === "action-surge"))
+			if (
+				firstClassLevel >= 2 &&
+				!resources.some(({ id }) => id === "action-surge")
+			)
 				resources.push({
 					id: "action-surge",
 					name: "Action Surge",
-					max: level < 17 ? 1 : 2,
+					max: firstClassLevel < 17 ? 1 : 2,
 					recharge: "short",
 				});
 		}
 		if (
 			sheet.classId === "monk" &&
-			level >= 2 &&
+			firstClassLevel >= 2 &&
 			!resources.some(({ id }) => id === "ki")
 		)
 			resources.push({
 				id: "ki",
 				name: "Ki Points",
-				max: level,
+				max: firstClassLevel,
 				recharge: "short",
 			});
 		if (
 			sheet.classId === "sorcerer" &&
-			level >= 2 &&
+			firstClassLevel >= 2 &&
 			!resources.some(({ id }) => id === "sorcery")
 		)
 			resources.push({
 				id: "sorcery",
 				name: "Sorcery Points",
-				max: level,
+				max: firstClassLevel,
 				recharge: "long",
 			});
 		if (
@@ -376,7 +434,7 @@ export function deriveCharacter(sheet: CharacterSheet): DerivedCharacter {
 			resources.push({
 				id: "lay-on-hands",
 				name: "Lay on Hands",
-				max: level * 5,
+				max: firstClassLevel * 5,
 				recharge: "long",
 			});
 		if (
@@ -387,7 +445,7 @@ export function deriveCharacter(sheet: CharacterSheet): DerivedCharacter {
 				id: "bardic-inspiration",
 				name: "Bardic Inspiration",
 				max: Math.max(1, abilityModifiers.cha),
-				recharge: level >= 5 ? "short" : "long",
+				recharge: firstClassLevel >= 5 ? "short" : "long",
 			});
 	}
 	return {
@@ -397,6 +455,16 @@ export function deriveCharacter(sheet: CharacterSheet): DerivedCharacter {
 		saveProficiencies,
 		savingThrows,
 		skillProficiencies,
+		toolProficiencies: [
+			...new Set([
+				...sheet.levelHistory.flatMap((entry) =>
+					entry.tool ? [entry.tool] : [],
+				),
+				...(career.some((entry) => entry.classId === "rogue")
+					? ["thieves-tools"]
+					: []),
+			]),
+		],
 		skillModifiers,
 		maxHp: Math.max(1, maxHp),
 		armorClass,
@@ -411,7 +479,8 @@ export function deriveCharacter(sheet: CharacterSheet): DerivedCharacter {
 		spellSaveDc: spellAttackBonus === null ? null : 8 + spellAttackBonus,
 		spellAttackBonus,
 		spellSlots,
-		pactMagic: casting === "pact",
+		pactMagic: warlockLevel > 0 && !multiclass,
+		pactSlots: multiclass ? pactSlots : [],
 		passivePerception:
 			creature?.passivePerception ?? 10 + skillModifiers.perception,
 		attacks,

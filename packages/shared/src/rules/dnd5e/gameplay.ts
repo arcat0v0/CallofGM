@@ -184,6 +184,7 @@ export const Action = z.discriminatedUnion("action", [
 		input: z.strictObject({
 			level: z.number().int().min(1).max(9),
 			restore: z.boolean().optional(),
+			pact: z.boolean().optional(),
 		}),
 	}),
 	z.strictObject({

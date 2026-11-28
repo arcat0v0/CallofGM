@@ -58,6 +58,12 @@ export function DndSheetViewer({
 	}
 
 	const sheet = parsed.data;
+	const spellIds = [
+		...new Set([
+			...sheet.spellIds,
+			...sheet.levelHistory.flatMap((entry) => entry.spellIds),
+		]),
+	];
 	const saveProfSet = new Set(derived.saveProficiencies);
 	const skillProfSet = new Set(derived.skillProficiencies);
 	const expertiseSet = new Set(sheet.expertise);
@@ -71,7 +77,7 @@ export function DndSheetViewer({
 	const hasSpellsOrResources =
 		derived.spellcastingAbility !== null ||
 		activeSpellSlots.length > 0 ||
-		sheet.spellIds.length > 0 ||
+		spellIds.length > 0 ||
 		sheet.customSpells.length > 0 ||
 		derived.resources.length > 0;
 	const auditRows = history?.audits ?? [];
@@ -139,11 +145,22 @@ export function DndSheetViewer({
 					{[
 						{
 							label: t("dnd5e.concept.class"),
-							value: `${classLabel(sheet)} · Lv.${sheet.level}`,
+							value: dnd5e
+								.classProgress(sheet)
+								.map(
+									(entry) =>
+										`${entry.classId === sheet.classId ? classLabel(sheet) : (dnd5e.CLASSES[entry.classId]?.name ?? entry.classId)} · Lv.${entry.level}`,
+								)
+								.join(" / "),
 						},
 						{
 							label: t("dnd5e.view.subclass"),
-							value: sheet.subclass || "—",
+							value:
+								dnd5e
+									.classProgress(sheet)
+									.map((entry) => entry.subclass)
+									.filter(Boolean)
+									.join(" / ") || "—",
 						},
 						{
 							label: t("dnd5e.concept.race"),
@@ -254,6 +271,18 @@ export function DndSheetViewer({
 			</SheetSection>
 
 			<SheetSection title={t("dnd5e.view.skills")}>
+				{derived.toolProficiencies.length > 0 && (
+					<p className="text-body-small">
+						{t("dnd5e.creation.tools")} ·{" "}
+						{derived.toolProficiencies
+							.map((tool) =>
+								tool === "thieves-tools"
+									? t("dnd5e.creation.thievesTools")
+									: tool,
+							)
+							.join(" · ")}
+					</p>
+				)}
 				<div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
 					<SegmentedControl
 						aria-label={t("dnd5e.view.skillFilter")}
@@ -457,17 +486,17 @@ export function DndSheetViewer({
 						</div>
 					) : null}
 
-					{sheet.spellIds.length + sheet.customSpells.length > 0 ? (
+					{spellIds.length + sheet.customSpells.length > 0 ? (
 						<div className="flex flex-col gap-2">
 							<div className="flex items-center gap-2">
 								<Sparkles className="text-foreground-secondary size-4" />
 								<h3 className="text-foreground text-title-small-emph">
 									{t("dnd5e.spells.title")}（
-									{sheet.spellIds.length + sheet.customSpells.length}）
+									{spellIds.length + sheet.customSpells.length}）
 								</h3>
 							</div>
 							<div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-								{sheet.spellIds.map((id) => (
+								{spellIds.map((id) => (
 									<div
 										key={id}
 										className="rounded-xl bg-md-surface-container px-3.5 py-2.5"

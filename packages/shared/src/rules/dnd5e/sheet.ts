@@ -11,6 +11,16 @@ import {
 } from "./catalog";
 import { ABILITIES, Ability, catalogId, DamageType, Skill } from "./gameplay";
 
+import {
+	canLearnSpell,
+	spellChoiceLimit,
+	LevelChoice,
+	meetsMulticlassPrerequisite,
+	MULTICLASS_SKILL_COUNT,
+	RANGER_SKILLS,
+	SUBCLASS_LEVELS,
+} from "./progression";
+
 export const AbilityScores = z.strictObject({
 	str: z.number().int().min(1).max(30),
 	dex: z.number().int().min(1).max(30),
@@ -98,6 +108,7 @@ export function applyAbilityIncreases(
 export const CharacterSheet = z
 	.strictObject({
 		level: z.number().int().min(1).max(20),
+		levelHistory: z.array(LevelChoice).max(19).default([]),
 		abilities: AbilityScores,
 		classId,
 		className: label.optional(),
@@ -129,7 +140,7 @@ export const CharacterSheet = z
 			)
 			.max(100)
 			.default([]),
-		advancement: z.array(AdvancementChoice).max(7).default([]),
+		advancement: z.array(AdvancementChoice).max(19).default([]),
 		languages: z.array(label).max(32).default([]),
 		notes: safeMultiLineText({ max: 8000 }).default(""),
 		maxHpOverride: z.number().int().min(1).max(9999).optional(),
@@ -181,7 +192,96 @@ export const CharacterSheet = z
 			)
 		)
 			invalid("customAttacks", "Attack ID is already in use");
-		const eligibleLevels = abilityImprovementLevels(sheet.classId);
+		const firstLevel = sheet.level - sheet.levelHistory.length;
+		const knownSpells = new Map([[sheet.classId, new Set(sheet.spellIds)]]);
+		const eligibleLevels = new Set(
+			abilityImprovementLevels(sheet.classId).filter(
+				(level) => level <= firstLevel,
+			),
+		);
+		const known = new Map([[sheet.classId, firstLevel]]);
+		if (firstLevel < 1)
+			invalid("levelHistory", "History must leave at least one starting level");
+		for (const [index, entry] of sheet.levelHistory.entries()) {
+			const totalLevel = firstLevel + index + 1;
+			const classLevel = (known.get(entry.classId) ?? 0) + 1;
+			const classEntry = CLASSES[entry.classId];
+			const scores = applyAbilityIncreases({
+				...sheet,
+				advancement: sheet.advancement.filter(
+					({ level }) => level < totalLevel,
+				),
+			});
+			if (
+				!classEntry ||
+				entry.hp > classEntry.hitDie ||
+				(entry.hpMethod === "average" && entry.hp !== classEntry.hitDie / 2 + 1)
+			) {
+				invalid("levelHistory", "Invalid class or Hit Die choice");
+			}
+			if (
+				entry.classId !== sheet.classId &&
+				(!meetsMulticlassPrerequisite(sheet.classId, scores) ||
+					!meetsMulticlassPrerequisite(entry.classId, scores))
+			) {
+				invalid("levelHistory", "Multiclass ability prerequisites are not met");
+			}
+			if (entry.subclass && classLevel !== SUBCLASS_LEVELS[entry.classId])
+				invalid("levelHistory", "Subclass is unavailable at this class level");
+			if (
+				entry.spellIds.some(
+					(id) => !canLearnSpell(entry.classId, classLevel, id),
+				)
+			)
+				invalid("levelHistory", "Spell is unavailable for this class");
+			const classSpells = knownSpells.get(entry.classId) ?? new Set<string>();
+			for (const id of entry.spellIds) {
+				if (classSpells.has(id))
+					invalid("levelHistory", "Spell is already known for this class");
+				classSpells.add(id);
+			}
+			knownSpells.set(entry.classId, classSpells);
+			const spellAbility = classEntry?.spellcastingAbility;
+			if (
+				entry.spellIds.length &&
+				spellAbility &&
+				classSpells.size >
+					spellChoiceLimit(
+						entry.classId,
+						classLevel,
+						Math.floor((scores[spellAbility] - 10) / 2),
+					)
+			)
+				invalid("levelHistory", "Too many spells for this class level");
+			if (abilityImprovementLevels(entry.classId).includes(classLevel))
+				eligibleLevels.add(totalLevel);
+			if (
+				entry.skills.length >
+				(classLevel === 1 && entry.classId !== sheet.classId
+					? (MULTICLASS_SKILL_COUNT[entry.classId] ?? 0)
+					: 0)
+			)
+				invalid(
+					"levelHistory",
+					"This class level does not grant additional skill proficiency",
+				);
+			if (
+				entry.classId === "ranger" &&
+				entry.skills.some((skill) => !RANGER_SKILLS.includes(skill))
+			)
+				invalid("levelHistory", "Ranger skill proficiency is unavailable");
+			if (
+				entry.tool &&
+				(entry.classId !== "bard" ||
+					classLevel !== 1 ||
+					entry.classId === sheet.classId)
+			)
+				invalid(
+					"levelHistory",
+					"Only a new bard multiclass grants an instrument choice",
+				);
+			known.set(entry.classId, classLevel);
+		}
 		const chosenLevels = new Set<number>();
 		const chosenFeats = new Set<string>();
 		if (sheet.creatureId && sheet.advancement.length)
@@ -190,7 +290,7 @@ export const CharacterSheet = z
 			if (
 				chosenLevels.has(choice.level) ||
 				choice.level > sheet.level ||
-				!eligibleLevels.includes(choice.level)
+				!eligibleLevels.has(choice.level)
 			)
 				invalid(
 					"advancement",
@@ -224,6 +324,7 @@ export const CharacterSheet = z
 			sheet.expertise.some(
 				(skill) =>
 					!sheet.skills.includes(skill) &&
+					!sheet.levelHistory.some((entry) => entry.skills.includes(skill)) &&
 					!background?.skills.includes(skill) &&
 					!race?.skills?.includes(skill),
 			)
@@ -244,5 +345,41 @@ export function createBlankSheet(): CharacterSheet {
 		shield: true,
 		weaponIds: ["longsword", "javelin"],
 		languages: ["Common", "Dwarvish", "Elvish"],
+	});
+}
+
+export function advanceCharacter(
+	sheet: CharacterSheet,
+	choice: LevelChoice,
+	improvement?: AdvancementChoice,
+): CharacterSheet {
+	const level = sheet.level + 1;
+	return CharacterSheet.parse({
+		...sheet,
+		level,
+		levelHistory: [...sheet.levelHistory, choice],
+		advancement: improvement
+			? [...sheet.advancement, { ...improvement, level }]
+			: sheet.advancement,
+	});
+}
+
+export function undoLevel(sheet: CharacterSheet): CharacterSheet {
+	if (!sheet.levelHistory.length) return sheet;
+	return CharacterSheet.parse({
+		...sheet,
+		level: sheet.level - 1,
+		levelHistory: sheet.levelHistory.slice(0, -1),
+		expertise: sheet.expertise.filter(
+			(skill) =>
+				sheet.skills.includes(skill) ||
+				BACKGROUNDS[sheet.backgroundId]?.skills.includes(skill) ||
+				RACES[sheet.raceId]?.skills?.includes(skill) ||
+				sheet.levelHistory
+					.slice(0, -1)
+					.some((entry) => entry.skills.includes(skill)),
+		),
+
+		advancement: sheet.advancement.filter(({ level }) => level < sheet.level),
 	});
 }

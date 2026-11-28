@@ -1,6 +1,11 @@
 import { dnd5e } from "@cogm/shared";
 import { t } from "@/i18n";
 import type { RuleComponent } from "../types";
+import {
+	describeOptions,
+	DndCreationOptionsEditor,
+	DndCreationReview,
+} from "./creation-roll";
 import { DndCharacterCreationEditor } from "./character-creation-editor";
 import { DndCheckCard } from "./check-card";
 import { DndDiceTray, DndGmCheckPanel } from "./check-controls";
@@ -218,5 +223,12 @@ export const dnd5eComponent: RuleComponent = {
 	buildCheckDiceAnimation,
 	renderCheckCardExtra: DndCheckCard,
 	turnTrackerControls: DndTurnTrackerControls,
+	capabilities: {
+		characterCreation: {
+			optionsEditor: DndCreationOptionsEditor,
+			describeOptions,
+			reviewSummary: DndCreationReview,
+		},
+	},
 	formatRuleEvent: () => null,
 };

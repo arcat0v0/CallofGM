@@ -216,58 +216,71 @@ export function DndStateActions({
 					</div>
 				</>
 			) : null}
-			{state.maxSpellSlots.length > 0 ? (
-				<Field>
-					<FieldLabel>{t("dnd5e.actions.spellSlots")}</FieldLabel>
-					<div className="flex flex-wrap gap-2">
-						{Array.from(state.maxSpellSlots.entries()).map(([index, max]) =>
-							max > 0 ? (
-								<div
-									key={index + 1}
-									className="flex items-center gap-1 rounded-xl bg-md-surface-container p-2"
-								>
-									<span className="px-1 text-label-medium">
-										{t("dnd5e.spells.level", { level: index + 1 })} ·{" "}
-										{state.spellSlots[index] ?? 0}/{max}
-									</span>
-									<Button
-										type="button"
-										variant="outline"
-										size="sm"
-										disabled={(state.spellSlots[index] ?? 0) <= 0}
-										onClick={() =>
-											sendDndAction({
-												action: "spell-slot",
-												characterId: character.characterId,
-												input: { level: index + 1 },
-											})
-										}
+			{[
+				{
+					pact: false,
+					current: state.spellSlots,
+					maximum: state.maxSpellSlots,
+				},
+				{ pact: true, current: state.pactSlots, maximum: state.maxPactSlots },
+			]
+				.filter(({ maximum }) => maximum.length > 0)
+				.map(({ pact, current, maximum }) => (
+					<Field key={pact ? "pact" : "standard"}>
+						<FieldLabel>
+							{t(
+								pact ? "dnd5e.creation.pactSlots" : "dnd5e.actions.spellSlots",
+							)}
+						</FieldLabel>
+						<div className="flex flex-wrap gap-2">
+							{Array.from(maximum.entries()).map(([index, max]) =>
+								max > 0 ? (
+									<div
+										key={index + 1}
+										className="flex items-center gap-1 rounded-xl bg-md-surface-container p-2"
 									>
-										{t("dnd5e.actions.useSlot")}
-									</Button>
-									{gm ? (
+										<span className="px-1 text-label-medium">
+											{t("dnd5e.spells.level", { level: index + 1 })} ·{" "}
+											{current[index] ?? 0}/{max}
+										</span>
 										<Button
 											type="button"
-											variant="ghost"
+											variant="outline"
 											size="sm"
-											disabled={(state.spellSlots[index] ?? 0) >= max}
+											disabled={(current[index] ?? 0) <= 0}
 											onClick={() =>
 												sendDndAction({
 													action: "spell-slot",
 													characterId: character.characterId,
-													input: { level: index + 1, restore: true },
+													input: { level: index + 1, pact },
 												})
 											}
 										>
-											{t("dnd5e.actions.restoreSlot")}
+											{t("dnd5e.actions.useSlot")}
 										</Button>
-									) : null}
-								</div>
-							) : null,
-						)}
-					</div>
-				</Field>
-			) : null}
+										{gm ? (
+											<Button
+												type="button"
+												variant="ghost"
+												size="sm"
+												disabled={(current[index] ?? 0) >= max}
+												onClick={() =>
+													sendDndAction({
+														action: "spell-slot",
+														characterId: character.characterId,
+														input: { level: index + 1, restore: true, pact },
+													})
+												}
+											>
+												{t("dnd5e.actions.restoreSlot")}
+											</Button>
+										) : null}
+									</div>
+								) : null,
+							)}
+						</div>
+					</Field>
+				))}
 			{Object.keys(state.resources).length > 0 ? (
 				<Field>
 					<FieldLabel>{t("dnd5e.details.resourcesTitle")}</FieldLabel>

@@ -19,6 +19,8 @@ export const SessionState = z.object({
 	maxHitDice: z.number().int().min(0).max(20),
 	spellSlots: slots,
 	maxSpellSlots: slots,
+	pactSlots: slots.default([]),
+	maxPactSlots: slots.default([]),
 	resources: z.record(
 		catalogId,
 		z.object({

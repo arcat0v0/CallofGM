@@ -6,3 +6,4 @@ export * from "./sheet";
 export * from "./state";
 export * from "./measurement";
 export * from "./senses";
+export * from "./progression";

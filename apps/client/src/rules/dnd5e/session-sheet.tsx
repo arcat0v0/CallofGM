@@ -54,6 +54,12 @@ export function DndSessionSheet({
 		);
 	}
 	const sheet = parsed.data;
+	const spellIds = [
+		...new Set([
+			...sheet.spellIds,
+			...sheet.levelHistory.flatMap((entry) => entry.spellIds),
+		]),
+	];
 	const state = stateParsed.success ? stateParsed.data : null;
 
 	const feats = sheet.advancement.flatMap((choice) =>
@@ -291,13 +297,13 @@ export function DndSessionSheet({
 						<h3 className="text-title-medium-emph">
 							{t("dnd5e.spells.title")}
 						</h3>
-						{sheet.spellIds.length + sheet.customSpells.length === 0 ? (
+						{spellIds.length + sheet.customSpells.length === 0 ? (
 							<p className="text-body-medium text-foreground-secondary">
 								{t("dnd5e.session.noSpells")}
 							</p>
 						) : (
 							<div className="grid gap-2 sm:grid-cols-2">
-								{sheet.spellIds.map((id) => (
+								{spellIds.map((id) => (
 									<div
 										key={id}
 										className="rounded-xl bg-md-surface-container p-3"
