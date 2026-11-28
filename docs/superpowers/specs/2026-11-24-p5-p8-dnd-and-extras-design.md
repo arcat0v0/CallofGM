@@ -61,3 +61,28 @@
 | [Wizards 官方 SRD](https://www.dndbeyond.com/srd) / [WPN 简中产品页](https://wpn.wizards.com/zh-Hans/products/2024-players-handbook) | 官方有英文 5.1/5.2.1 PDF 和德、西、法、意文 SRD PDF，无中文 SRD。WPN 有 2024 PHB 简中介绍页，[官方语言公告](https://www.dndbeyond.com/posts/1669-change-to-supported-languages-in-d-d-product)未列中文；未找到 Wizards 或发行商确认 2014 或 2024 正式中文 PHB 的可核实公告。 | SRD 5.1 可选 CC BY 4.0 或 OGL，SRD 5.2.1 是 CC BY 4.0；遵循各版 PDF 的署名要求并标译制变更。官方 SRD 英文本可用于独立翻译，商业 PHB 整书、扫描件或未获授权的民间整书不进入安装流程。 |
 
 术语可从授权明确的 SRD 子集提取：按版本与英文 SRD 条目 ID 对齐塞壬舵 HTML 标题，或对照共库的中英文 JSON 名称与术语标记。共库产生的词表沿用其 BY-NC-SA 条件；需要随 CC BY 覆盖包入库的词表，独立整理或只使用授权明确兼容的材料，保留来源与变更说明。本阶段仓库仅保存调研和转换逻辑，不保存社区译文。整书来源里同名条目也要核对规则版本、英文正文与 SRD 范围，缺失部分可依据官方 SRD 独立补译。
+
+#### 塞壬舵转换实跑
+
+锁定 [SRD5.2Chm 提交](https://github.com/DND5eChm/SRD5.2Chm/tree/dec9e054585905b40ab66a12cb12ab13416e822d) 的 [codeload 源码 ZIP](https://codeload.github.com/DND5eChm/SRD5.2Chm/zip/dec9e054585905b40ab66a12cb12ab13416e822d)，SHA-256 为 `be712ca2e9db949f5e2cefa21e3175308d32170d3a49ac713931d63888f8778d`。离线上传使用同一归档。覆盖包依赖 `dnd5r-srd@1.7.0`，优先级默认 10，记录原作者、翻译来源、许可和 CoGM 整理说明。
+
+通过已知目录将候选限定在对应的条目类型，再对 GB18030 解码后的双语标题与底包英文名做完整匹配。重复标题仅在译名一致时接受。英文名称须出现在两个锁定的 SRD PDF 中，法术正文还要求底包英文正文出现在两版对应法术章节。准确字符匹配只忽略空白与排版引号差异，未能证实一致的正文保留底包原文。其他文本暂缺可验证的标题与段落对应关系。2014 目录接入时应重新生成独立的英文核对证据及目录映射。
+
+| 底包类型 | 译名匹配 | 未匹配 | 版本未通过正文复核 | 正文匹配 |
+| --- | ---: | ---: | ---: | ---: |
+| background | 4 | 0 | 0 | 0 |
+| class | 12 | 0 | 0 | 0 |
+| consumable | 0 | 129 | 0 | 0 |
+| container | 0 | 33 | 0 | 0 |
+| equipment | 0 | 258 | 0 | 0 |
+| feat | 0 | 299 | 0 | 0 |
+| loot | 0 | 35 | 0 | 0 |
+| monster | 324 | 29 | 0 | 0 |
+| species | 9 | 8 | 0 | 0 |
+| spell | 322 | 17 | 296 | 26 |
+| subclass | 11 | 1 | 0 | 0 |
+| tool | 0 | 36 | 0 | 0 |
+| weapon | 0 | 87 | 0 | 0 |
+| 合计 | 682 | 932 | 296 | 26 |
+
+术语表独立整理，仅含常用短术语。补译脚本按字段跳过社区覆盖包已有译文，从 CC BY 英文底包读取缺失字段，按术语表分批请求 Claude Opus 5.5，缓存按模型、提示词及批次内容计算。运行 `bun apps/server/scripts/translate-dnd5r-srd.ts /path/to/pinned-source.zip` 生成可通过管理员安装的 `dnd5r-srd-zh-llm` 内容包目录。当前环境无 `ANTHROPIC_API_KEY`，已用模拟客户端验证，实际译包待带密钥运行。5etools-cn 是另一个可选的非商业来源，本次只实现塞壬舵导入。
