@@ -336,7 +336,17 @@ export function CharacterCreationPageView({
 		}
 		setShowValidation(true);
 		if (!valid || inviteLoading || inviteError) {
-			setErrorMessage(t("characterCreation.validationSummary"));
+			const invalidFields = [
+				...(nameError ? [t("characterCreation.name")] : []),
+				...(backgroundError ? [t("characterProfile.detailedBackground")] : []),
+			];
+			setErrorMessage(rule?.unfinishedCreationText
+				? [
+					...invalidFields.length ? [t("characterCreation.invalidFields", { fields: invalidFields.join("、") })] : [],
+					...ruleValid ? [] : [rule.unfinishedCreationText()],
+					...inviteLoading || inviteError ? [t("characterCreation.inviteInvalid")] : [],
+				].join(" ")
+				: t("characterCreation.validationSummary"));
 			return;
 		}
 		const parsed = rule?.parseSheet(sheet);
@@ -416,6 +426,7 @@ export function CharacterCreationPageView({
 		setSheet(nextRuleId ? createEmptyCharacterSheet(nextRuleId) : null);
 		clearPendingPortrait();
 		setShowValidation(false);
+		setErrorMessage("");
 		setRestoredNotice(false);
 		setDraftSaved(false);
 		dirty.current = false;
@@ -608,6 +619,7 @@ export function CharacterCreationPageView({
 				) : ruleId && sheet !== null && CreationEditor ? (
 					<CreationEditor
 						guidedCreation
+						onDraftInteraction={() => { setShowValidation(false); setErrorMessage(""); }}
 						creation={creation}
 						sheet={sheet}
 						onChange={updateSheet}

@@ -39,6 +39,7 @@ export type RuleCreationReviewProps = {
 
 export type RuleCreationEditorProps = {
 	guidedCreation?: boolean;
+	onDraftInteraction?: () => void;
 	onSheetAction?: (input: unknown) => Promise<void>;
 	creation?: RuleCreationRollContext | null;
 	sheet: unknown;
@@ -258,6 +259,7 @@ export type RuleComponent = {
 	creationEditor: (props: RuleCreationEditorProps) => ReactNode;
 	sheetViewer: ComponentType<RuleSheetViewerProps>;
 	creationTitle?: () => string;
+	unfinishedCreationText?: () => string;
 	backgroundSource: RuleBackgroundSource;
 	parseSheet: (value: unknown) => unknown | null;
 	parseSheetJson: (json: string) => unknown | null;

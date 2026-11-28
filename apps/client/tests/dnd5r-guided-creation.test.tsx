@@ -1,7 +1,8 @@
 import { afterEach, expect, test } from "bun:test";
+import { useState } from "react";
 import { dnd5r } from "@cogm/shared";
-import { act, cleanup, fireEvent, render } from "@testing-library/react";
-import { DndGuidedCreation } from "@/rules/dnd5r/guided-creation";
+import { act, cleanup, fireEvent, render, within } from "@testing-library/react";
+import { Choices, DndGuidedCreation, IncreaseInputs } from "@/rules/dnd5r/guided-creation";
 import { DndGuidedLevel } from "@/rules/dnd5r/guided-level";
 
 const packId = "dnd5r-srd";
@@ -46,8 +47,37 @@ for (const width of [390, 1440]) {
 		const actions: unknown[] = [];
 		const view = render(<DndGuidedLevel sheet={sheet} catalog={catalog} onAction={async (action) => { actions.push(action); }} />);
 		fireEvent.click(view.getByRole("button", { name: "提升一级" }));
-		fireEvent.change(view.getByRole("combobox", { name: "生命值增加方式" }), { target: { value: "roll" } });
+		fireEvent.keyDown(view.getByRole("combobox", { name: "生命值增加方式" }), { key: "Enter" });
+		fireEvent.click(await view.findByRole("option", { name: "掷骰" }));
 		await act(async () => { fireEvent.click(view.getByRole("button", { name: "确认升级" })); });
 		expect(actions).toMatchObject([{ action: "level-up", hp: "roll", class: ref("fighter") }]);
 	});
 }
+
+test("background increases use constrained modes and named ability choices", () => {
+	const view = render(<IncreasesHarness />);
+	const groups = () => view.container.querySelectorAll('[data-slot="toggle-group"]');
+	fireEvent.click(within(groups()[1] as HTMLElement).getByText("力量"));
+	fireEvent.click(within(groups()[2] as HTMLElement).getByText("体质"));
+	expect(view.getByText('{"str":2,"con":1}')).toBeTruthy();
+	fireEvent.click(view.getByText("+1 / +1 / +1"));
+	for (const name of ["力量", "敏捷", "体质"]) fireEvent.click(within(groups()[1] as HTMLElement).getByText(name));
+	expect(view.getByText('{"str":1,"dex":1,"con":1}')).toBeTruthy();
+	expect(view.queryByRole("spinbutton")).toBeNull();
+});
+
+function IncreasesHarness() {
+	const [value, setValue] = useState<dnd5r.CreationPlan["increases"]>({});
+	return <><IncreaseInputs background allowed={["str", "dex", "con"]} value={value} onChange={setValue} />
+		<output>{JSON.stringify(value)}</output></>;
+}
+
+test("long option lists can be searched without losing selected options", () => {
+	const options = Array.from({ length: 12 }, (_, index) => ({ value: String(index), label: "Spell " + index }));
+	const view = render(<Choices label="法术" options={options} selected={["0"]} onChange={() => {}} />);
+	fireEvent.input(view.getByRole("searchbox"), { target: { value: "Spell 11" } });
+	expect(view.queryByRole("checkbox", { name: "Spell 0" })).toBeNull();
+	expect(view.getByRole("checkbox", { name: "Spell 11" })).toBeTruthy();
+	fireEvent.input(view.getByRole("searchbox"), { target: { value: "" } });
+	expect(view.getByRole("checkbox", { name: "Spell 0" }).getAttribute("aria-checked")).toBe("true");
+});

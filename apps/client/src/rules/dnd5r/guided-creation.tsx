@@ -1,6 +1,9 @@
 import { dnd5r } from "@cogm/shared";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { t } from "@/i18n";
@@ -20,14 +23,16 @@ export function Choice({
 	options: readonly { value: string; label: string }[];
 	onChange: (value: string) => void;
 }) {
-	return <label className="flex min-w-0 flex-col gap-2 text-label-large">
-		{label}
-		<select className="min-h-11 w-full rounded-lg border border-separator-secondary bg-md-surface-container px-3 text-body-medium"
-			value={value} onChange={(event) => onChange(event.target.value)}>
-			<option value="">{guideText("select")}</option>
-			{options.map((row) => <option key={row.value} value={row.value}>{row.label}</option>)}
-		</select>
-	</label>;
+	const id = useId();
+	return <div className="flex min-w-0 flex-col gap-2 text-label-large">
+		<label htmlFor={id}>{label}</label>
+		<Select value={value} onValueChange={onChange}>
+			<SelectTrigger className="min-h-11 w-full" id={id}><SelectValue placeholder={guideText("select")} /></SelectTrigger>
+			<SelectContent position="popper">
+				{options.map((row) => <SelectItem key={row.value} value={row.value}>{row.label}</SelectItem>)}
+			</SelectContent>
+		</Select>
+	</div>;
 }
 
 export function Choices<T extends string>({
@@ -38,14 +43,20 @@ export function Choices<T extends string>({
 	selected: readonly T[];
 	onChange: (value: T[]) => void;
 }) {
+	const [query, setQuery] = useState("");
+	const search = query.trim().toLocaleLowerCase();
+	const visible = options.filter(({ label }) => label.toLocaleLowerCase().includes(search));
 	return <fieldset className="min-w-0">
 		<legend className="mb-2 text-label-large">{label}</legend>
+		{options.length > 8 && <Input type="search" className="mb-2" aria-label={guideText("searchChoices") + " " + label}
+			placeholder={guideText("searchChoices")} value={query} onInput={(event) => setQuery(event.currentTarget.value)} />}
 		<div className="grid max-h-56 grid-cols-1 overflow-auto rounded-xl border border-separator-secondary p-2 sm:grid-cols-2">
-			{options.map(({ value, label }) => <label className="flex min-h-10 items-center gap-2 px-2 text-body-medium" key={value}>
-				<input type="checkbox" checked={selected.includes(value)}
-					onChange={(event) => onChange(event.target.checked ? [...selected, value] : selected.filter((id) => id !== value))} />
+			{visible.map(({ value, label }) => <label className="flex min-h-10 items-center gap-2 px-2 text-body-medium" key={value}>
+				<Checkbox aria-label={label} checked={selected.includes(value)}
+					onCheckedChange={(checked) => onChange(checked === true ? [...selected, value] : selected.filter((id) => id !== value))} />
 				{label}
 			</label>)}
+			{!visible.length && <p className="p-2 text-body-small" role="status">{guideText("noChoices")}</p>}
 		</div>
 	</fieldset>;
 }
@@ -96,32 +107,51 @@ export function ClassSelections({
 	</>;
 }
 
-export function IncreaseInputs({
-	allowed, value, maximum, onChange,
-}: {
+export function IncreaseInputs({ allowed, value, background = false, onChange }: {
 	allowed: readonly dnd5r.Ability[];
 	value: dnd5r.CreationPlan["increases"];
-	maximum: number;
+	background?: boolean;
 	onChange: (value: dnd5r.CreationPlan["increases"]) => void;
 }) {
-	return <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-		{allowed.map((ability) => <label key={ability} className="flex flex-col gap-1">
-			{abilityLabel(ability)}
-			<Input type="number" min={0} max={maximum} value={value[ability] ?? 0}
-				onInput={(event) => {
-					const next = { ...value };
-					const count = Number(event.currentTarget.value);
-					if (count === 1 || (count === 2 && maximum === 2)) next[ability] = count;
-					else delete next[ability];
-					onChange(next);
-				}} />
-		</label>)}
+	const [mode, setMode] = useState(Object.values(value).some((count) => count === 2) ? "focused" :
+		Object.keys(value).length ? "spread" : "focused");
+	const major = allowed.find((ability) => value[ability] === 2) ?? "";
+	const minor = allowed.filter((ability) => value[ability] === 1);
+	function chooseMode(next: string) {
+		if (!next || next === mode) return;
+		setMode(next);
+		onChange({});
+	}
+	return <div className="flex flex-col gap-3">
+		<ToggleGroup type="single" value={mode} onValueChange={chooseMode} aria-label={guideText("increaseMode")}>
+			<ToggleGroupItem value="focused">{background ? "+2 / +1" : "+2"}</ToggleGroupItem>
+			<ToggleGroupItem value="spread">{background ? "+1 / +1 / +1" : "+1 / +1"}</ToggleGroupItem>
+		</ToggleGroup>
+		{mode === "focused" && <ToggleGroup type="single" className="flex-wrap" aria-label="+2" value={major}
+			onValueChange={(next) => onChange(Object.fromEntries([
+				...minor.filter((ability) => ability !== next).map((ability) => [ability, 1]),
+				...(next ? [[next, 2]] : []),
+			]))}>
+			{allowed.map((ability) => <ToggleGroupItem key={ability} value={ability}>{abilityLabel(ability)}</ToggleGroupItem>)}
+		</ToggleGroup>}
+		{mode === "focused" && background && <ToggleGroup type="single" className="flex-wrap" aria-label="+1"
+			value={minor[0] ?? ""} onValueChange={(next) => onChange(Object.fromEntries([
+				...(major ? [[major, 2]] : []), ...(next ? [[next, 1]] : []),
+			]))}>
+			{allowed.map((ability) => <ToggleGroupItem key={ability} value={ability} disabled={ability === major}>{abilityLabel(ability)}</ToggleGroupItem>)}
+		</ToggleGroup>}
+		{mode === "spread" && <ToggleGroup type="multiple" className="flex-wrap" aria-label="+1"
+			value={minor} onValueChange={(next) => {
+				if (next.length <= (background ? 3 : 2)) onChange(Object.fromEntries(next.map((ability) => [ability, 1])));
+			}}>
+			{allowed.map((ability) => <ToggleGroupItem key={ability} value={ability}>{abilityLabel(ability)}</ToggleGroupItem>)}
+		</ToggleGroup>}
 	</div>;
 }
 
 export function DndGuidedCreation({
 	sheet, catalog, onChange, onValidityChange, creation, identityHeaderSlot, characterName,
-	onCharacterNameChange, background, onBackgroundChange, onPickPortraitFile, portraitPreviewUrl, showValidation,
+	onCharacterNameChange, background, onBackgroundChange, onPickPortraitFile, portraitPreviewUrl, showValidation, onDraftInteraction,
 }: Omit<RuleCreationEditorProps, "sheet"> & { sheet: dnd5r.CharacterSheet; catalog: dnd5r.DndCatalog }) {
 	const [step, setStep] = useState(0);
 	const [visited, setVisited] = useState(sheet.creationPlan ? steps.length - 1 : 0);
@@ -175,7 +205,7 @@ export function DndGuidedCreation({
 		!!plan.scores && rolledValid && (plan.method === "point-buy" ? dnd5r.pointBuyCost(plan.scores) <= 27
 			: plan.method !== "standard" || Object.values(plan.scores).sort((a, b) => b - a).join() === dnd5r.STANDARD_ARRAY.join()),
 		!!result.value && rolledValid, true][step];
-	return <section className="flex flex-col gap-5 rounded-2xl bg-md-surface-container-low p-4 sm:p-6">
+	return <section onClickCapture={onDraftInteraction} onInputCapture={onDraftInteraction} className="flex flex-col gap-5 rounded-2xl bg-md-surface-container-low p-4 sm:p-6">
 		{identityHeaderSlot}
 		<nav aria-label={guideText("title")} className="flex flex-wrap gap-2">
 			{steps.map((key, index) => <Button key={key} type="button" size="sm" variant={index === step ? "primary" : "outline"}
@@ -195,7 +225,7 @@ export function DndGuidedCreation({
 			})}
 			{bg && <>
 				<p>{guideText("backgroundAsi")}</p>
-				<IncreaseInputs allowed={bg.abilities} value={plan.increases ?? {}} maximum={2} onChange={(increases) => patch({ increases })} />
+				<IncreaseInputs key={plan.background?.entryId} allowed={bg.abilities} value={plan.increases ?? {}} background onChange={(increases) => patch({ increases })} />
 				<p>{bg.proficiencies.skills?.map(skillLabel).join(" · ")} {bg.proficiencies.tools?.join(" · ")}
 					{bg.feat && " · " + (catalog.entries.get((bg.feat.packId ?? plan.background?.packId) + "/" + bg.feat.entryId)?.name ?? "")}</p>
 				{bg.proficiencies.toolChoices && <Choices
@@ -292,7 +322,7 @@ export function DndGuidedCreation({
 			{onPickPortraitFile && <label className="flex flex-col gap-2">{guideText("portrait")}<Input type="file" accept="image/*"
 				onChange={(event) => { const file = event.target.files?.[0]; if (file) onPickPortraitFile(file); }} /></label>}
 		</>}
-		{attempted && !canContinue && <p role="alert" className="text-danger">{active === "choices" ? result.error : guideText("incomplete")}</p>}
+		{attempted && !canContinue && <p role="alert" className="text-danger">{active === "choices" ? result.error : guideText(active!) + " · " + guideText("incomplete")}</p>}
 		<footer className="flex flex-wrap justify-between gap-2">
 			<Button type="button" variant="outline" disabled={step === 0} onClick={() => { setStep(step - 1); setAttempted(false); }}>{guideText("back")}</Button>
 			{step < steps.length - 1 && <Button type="button" onClick={() => {
@@ -305,8 +335,8 @@ export function DndGuidedCreation({
 
 export function DndCreationRollEditor({ value, onChange, disabled }: RuleCreationOptionsEditorProps) {
 	return <label className="flex items-center gap-2">
-		<input type="checkbox" disabled={disabled} checked={dnd5r.CreationRollOptions.safeParse(value).success}
-			onChange={(event) => onChange(event.target.checked ? { mode: "rolled" } : null)} />
+		<Checkbox aria-label={guideText("rolled")} disabled={disabled} checked={dnd5r.CreationRollOptions.safeParse(value).success}
+			onCheckedChange={(checked) => onChange(checked === true ? { mode: "rolled" } : null)} />
 		{guideText("rolled")}
 	</label>;
 }

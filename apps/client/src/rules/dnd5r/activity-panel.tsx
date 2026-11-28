@@ -1,3 +1,5 @@
+import { Checkbox } from "@/components/ui/checkbox";
+import { Choice } from "./guided-creation";
 import { dnd5r } from "@cogm/shared";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -207,23 +209,15 @@ export function DndActivityPanel({
 							<p>{activityCost(selected, slot)}</p>
 						)}
 						{context && requiresSlot && selected?.spellLevel && slots.length > 0 ? (
-							<label className="flex gap-2">
-								{t("dnd5r.activity.slot")}
-								<select
-									value={pool + ":" + slot}
-									onChange={({ target }) => {
-										const choice = slots.find(({ pool, rank }) => pool + ":" + rank === target.value);
-										if (choice) { setSlot(choice.rank); setPool(choice.pool); }
-									}}
-									className="bg-md-surface-container rounded px-2"
-								>
-									{slots.map(({ pool, rank }) => (
-										<option key={pool + ":" + rank} value={pool + ":" + rank}>
-											{rank}{pool === "pact" ? " · " + t("dnd5r.actions.pactSlots") : ""}
-										</option>
-									))}
-								</select>
-							</label>
+							<Choice label={t("dnd5r.activity.slot")} value={pool + ":" + slot}
+								options={slots.map(({ pool, rank }) => ({
+									value: pool + ":" + rank,
+									label: rank + (pool === "pact" ? " · " + t("dnd5r.actions.pactSlots") : ""),
+								}))}
+								onChange={(value) => {
+									const choice = slots.find(({ pool, rank }) => pool + ":" + rank === value);
+									if (choice) { setSlot(choice.rank); setPool(choice.pool); }
+								}} />
 						) : null}
 						{context &&
 						!(map && template) &&
@@ -235,11 +229,11 @@ export function DndActivityPanel({
 										key={character.characterId}
 										className="flex min-h-9 items-center gap-2"
 									>
-										<input
-											type="checkbox"
+										<Checkbox
+											aria-label={character.name}
 											checked={targets.includes(character.characterId)}
-											onChange={({ target }) => {
-												const next = target.checked
+											onCheckedChange={(checked) => {
+												const next = checked === true
 													? [...targets, character.characterId]
 													: targets.filter(
 															(id) => id !== character.characterId,
@@ -256,12 +250,12 @@ export function DndActivityPanel({
 							<p>{t("dnd5r.activity.templateCenter")}</p>
 						) : null}
 						{replaces && <label className="flex items-center gap-2">
-							<input type="checkbox" checked={replaceConcentration} onChange={(event) => confirmReplacement(event.target.checked)} />
+							<Checkbox aria-label={t("dnd5r.concentration.replace", { spell: state?.concentration?.name ?? "" })} checked={replaceConcentration} onCheckedChange={(checked) => confirmReplacement(checked === true)} />
 							{t("dnd5r.concentration.replace", { spell: state?.concentration?.name ?? "" })}
 						</label>}
 						{context?.isGm && selected?.activity.consumption?.length ? (
 							<label className="flex items-center gap-2">
-								<input type="checkbox" checked={overrideCosts} onChange={(event) => setOverrideCosts(event.target.checked)} />
+								<Checkbox aria-label={t("dnd5r.activity.overrideCosts")} checked={overrideCosts} onCheckedChange={(checked) => setOverrideCosts(checked === true)} />
 								{t("dnd5r.activity.overrideCosts")}
 							</label>
 						) : null}

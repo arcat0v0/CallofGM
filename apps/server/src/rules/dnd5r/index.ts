@@ -154,7 +154,7 @@ export class Dnd5rRuleSystem extends RuleSystem<Sheet, State> {
 	readonly id = "dnd5r";
 	readonly metadata = {
 		id: this.id,
-		name: "D&D 5e (2024)",
+		name: "D&D 5e（2024）",
 		version: "1.0.0",
 		apiVersion: RULE_API_VERSION,
 		description: "2024 fifth-edition compatibility based on SRD 5.2.1",

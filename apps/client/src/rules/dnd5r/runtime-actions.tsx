@@ -1,3 +1,4 @@
+import { Checkbox } from "@/components/ui/checkbox";
 import type { SnapshotCharacter } from "@cogm/shared";
 import { dnd5r } from "@cogm/shared";
 import { Moon, Play, SkipForward, Square, Sun } from "lucide-react";
@@ -187,7 +188,7 @@ export function DndStateActions({
 				</>
 			) : null}
 			{gm && <label className="flex gap-2">
-				<input type="checkbox" checked={recoverHalfHitDice} onChange={(event) => setRecoverHalfHitDice(event.target.checked)} />
+				<Checkbox aria-label={t("dnd5r.partyRest.halfHouseRule")} checked={recoverHalfHitDice} onCheckedChange={(checked) => setRecoverHalfHitDice(checked === true)} />
 				{t("dnd5r.partyRest.halfHouseRule")}
 			</label>}
 			{gm && <div className="flex flex-wrap gap-2">

@@ -227,12 +227,18 @@ describe("character creation page", () => {
 		await waitFor(() =>
 			expect(
 				within(view.container).getByRole("heading", {
-					name: "新建角色 · Dungeons & Dragons 2024",
+					name: "新建角色 · D&D 5e（2024）",
 				}),
 			).toBeTruthy(),
 		);
 		expect(await within(view.container).findByRole("navigation", { name: "建卡步骤" })).toBeTruthy();
-		expect(within(view.container).getByRole("option", { name: "Fighter" })).toBeTruthy();
+		expect(within(view.container).queryByText(/请完成建卡步骤/)).toBeNull();
+		submitPage(view, "创建人物");
+		expect(within(view.container).getByText(/请检查：姓名、详细背景描述/)).toBeTruthy();
+		fireEvent.click(within(view.container).getByRole("button", { name: "职业" }));
+		expect(within(view.container).queryByText(/请完成建卡步骤/)).toBeNull();
+		fireEvent.keyDown(within(view.container).getByRole("combobox", { name: "职业" }), { key: "Enter" });
+		expect(await within(document.body).findByRole("option", { name: "Fighter" })).toBeTruthy();
 		expect(harness.calls.some(({ url }) => url.endsWith(dndCatalogUrl))).toBe(true);
 	});
 

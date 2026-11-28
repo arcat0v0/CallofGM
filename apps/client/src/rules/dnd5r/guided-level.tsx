@@ -107,7 +107,7 @@ export function DndGuidedLevel({ sheet, catalog, onAction }: {
 						const row = catalog.entries.get(key);
 						patch({ advancement: row ? { type: "feat", feat: rowRef(row) } : undefined });
 					}} />}
-				{draft.advancement?.type === "asi" && <IncreaseInputs allowed={dnd5r.ABILITIES} maximum={2}
+				{draft.advancement?.type === "asi" && <IncreaseInputs allowed={dnd5r.ABILITIES}
 					value={draft.advancement.increases} onChange={(increases) => patch({ advancement: { type: "asi", increases } })} />}
 				{draft.advancement?.type === "feat" && featAbilities.length > 0 && <Choice label={guideText("asi")}
 					value={Object.keys(draft.advancement.increases ?? {})[0] ?? ""}
