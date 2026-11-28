@@ -1,7 +1,9 @@
 import {
 	CompleteMediaUploadRequest,
 	MediaAssetDto,
+	MediaAssetMetadata,
 	MediaPurpose,
+	MediaVariant,
 	PresignMediaUploadRequest,
 	PresignMediaUploadResponse,
 } from "@cogm/shared";
@@ -10,7 +12,12 @@ import type { Container } from "@/bootstrap/container";
 import { validationFailed } from "@/platform/errors/validation";
 import { assertTrustedOrigin } from "@/platform/security/origin";
 import { clientIp } from "@/platform/security/request-ip";
-import { ReadMediaUseCase } from "../application/read-media";
+import { MediaAssetNotFoundError } from "../domain/media-errors";
+import {
+	type MediaReadTarget,
+	ReadMediaUseCase,
+	type ReadMediaResult,
+} from "../application/read-media";
 import {
 	CompleteMediaUploadUseCase,
 	PresignMediaUploadUseCase,
@@ -25,6 +32,7 @@ export function createMediaRoutes(container: Container) {
 		container.idGenerator,
 		container.clock,
 		container.siteSettings,
+		container.mediaImageProcessor,
 	);
 
 	const presignUseCase = new PresignMediaUploadUseCase(
@@ -39,6 +47,7 @@ export function createMediaRoutes(container: Container) {
 		container.siteSettings,
 		container.idGenerator,
 		container.clock,
+		container.mediaImageProcessor,
 	);
 
 	const readUseCase = new ReadMediaUseCase(
@@ -118,46 +127,84 @@ export function createMediaRoutes(container: Container) {
 				}),
 			},
 		)
-		.get("/api/v1/media/:id", async ({ params, actor, request }) => {
-			const result = await readUseCase.execute(actor, params.id);
-			if (result.kind === "redirect") {
-				return new Response(null, {
-					status: 302,
-					headers: {
-						Location: result.url,
-						"Cache-Control": "private, no-store",
-					},
+		.get("/api/v1/media/:id/meta", async ({ params, actor }) => {
+			const metadata = await readUseCase.metadata(actor, params.id);
+			return MediaAssetMetadata.parse(metadata);
+		})
+		.get(
+			"/api/v1/media/:id/tiles/:col/:row",
+			async ({ params, actor, request }) => {
+				const col = parseTileIndex(params.col);
+				const row = parseTileIndex(params.row);
+				if (col === null || row === null) {
+					throw new MediaAssetNotFoundError("Media tile not found");
+				}
+				const result = await readUseCase.execute(actor, params.id, {
+					kind: "tile",
+					col,
+					row,
 				});
+				return respondWithMedia(result, request);
+			},
+		)
+		.get("/api/v1/media/:id", async ({ params, query, actor, request }) => {
+			let target: MediaReadTarget = { kind: "original" };
+			if (query.variant !== undefined) {
+				const variant = MediaVariant.safeParse(query.variant);
+				if (!variant.success) {
+					throw validationFailed(variant.error);
+				}
+				target = { kind: "variant", variant: variant.data };
 			}
-
-			const { data, mimeType } = result;
-			const total = data.byteLength;
-			const baseHeaders = {
-				"Content-Type": mimeType,
-				"Accept-Ranges": "bytes",
-			};
-			const range = parseByteRange(request.headers.get("range"), total);
-			if (range === "unsatisfiable") {
-				return new Response(null, {
-					status: 416,
-					headers: { ...baseHeaders, "Content-Range": `bytes */${total}` },
-				});
-			}
-			if (range) {
-				const chunk = data.subarray(range.start, range.end + 1);
-				return new Response(chunk, {
-					status: 206,
-					headers: {
-						...baseHeaders,
-						"Content-Length": chunk.byteLength.toString(),
-						"Content-Range": `bytes ${range.start}-${range.end}/${total}`,
-					},
-				});
-			}
-			return new Response(data, {
-				headers: { ...baseHeaders, "Content-Length": total.toString() },
-			});
+			const result = await readUseCase.execute(actor, params.id, target);
+			return respondWithMedia(result, request);
 		});
+}
+
+/** 原图、派生图与瓦片共用的响应：OSS 302 跳转（不缓存）；本地支持单段 Range */
+function respondWithMedia(result: ReadMediaResult, request: Request): Response {
+	if (result.kind === "redirect") {
+		return new Response(null, {
+			status: 302,
+			headers: {
+				Location: result.url,
+				"Cache-Control": "private, no-store",
+			},
+		});
+	}
+
+	const { data, mimeType } = result;
+	const total = data.byteLength;
+	const baseHeaders = {
+		"Content-Type": mimeType,
+		"Accept-Ranges": "bytes",
+	};
+	const range = parseByteRange(request.headers.get("range"), total);
+	if (range === "unsatisfiable") {
+		return new Response(null, {
+			status: 416,
+			headers: { ...baseHeaders, "Content-Range": `bytes */${total}` },
+		});
+	}
+	if (range) {
+		const chunk = data.subarray(range.start, range.end + 1);
+		return new Response(chunk, {
+			status: 206,
+			headers: {
+				...baseHeaders,
+				"Content-Length": chunk.byteLength.toString(),
+				"Content-Range": `bytes ${range.start}-${range.end}/${total}`,
+			},
+		});
+	}
+	return new Response(data, {
+		headers: { ...baseHeaders, "Content-Length": total.toString() },
+	});
+}
+
+/** 瓦片行列：非负十进制整数，否则按不存在处理 */
+function parseTileIndex(raw: string): number | null {
+	return /^\d{1,6}$/.test(raw) ? Number(raw) : null;
 }
 
 /**

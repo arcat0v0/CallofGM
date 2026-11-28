@@ -19,6 +19,8 @@ export interface LocalMediaMigrationItem {
 	filename: string;
 	mimeType: string;
 	size: number;
+	/** 含派生图/瓦片登记；迁移时随原图一起搬到 OSS */
+	metadataJson: string;
 }
 
 export interface MediaMigrationRepository {

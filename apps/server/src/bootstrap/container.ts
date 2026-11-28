@@ -22,9 +22,17 @@ import {
 	type IdentityRepository,
 } from "@/modules/identity";
 import {
+	DrizzleMapsRepository,
+	MapTempChannel,
+	type MapsRepositoryFactory,
+} from "@/modules/maps";
+import {
 	CleanupExpiredPendingUploadsUseCase,
 	DrizzleMediaRepository,
 	LocalMediaStorage,
+	MediaFileCleaner,
+	type MediaImageProcessor,
+	SharpImageProcessor,
 	type MediaRepository,
 	type MediaStorage,
 } from "@/modules/media";
@@ -101,6 +109,8 @@ import { Dnd5rRuleSystem } from "@/rules/dnd5r";
 import { RuleRegistry } from "@/rules/registry";
 import { StartupService } from "./startup";
 
+const CURSOR_SETTING_TTL_MS = 3_000;
+
 export class Container {
 	readonly config: AppConfig;
 	readonly dbContext: DbContext;
@@ -128,6 +138,8 @@ export class Container {
 	readonly siteSettings: SiteSettingsService;
 	readonly storageMigration: StorageMigrationService;
 	readonly mediaStorage: MediaStorage;
+	readonly mediaImageProcessor: MediaImageProcessor;
+	readonly mediaFileCleaner: MediaFileCleaner;
 	readonly mediaRepo: MediaRepository;
 	readonly musicTrackAccessRepo: MusicTrackAccessRepository;
 	readonly trashRepo: TrashRepository;
@@ -146,6 +158,8 @@ export class Container {
 	readonly sessionEventBus: SessionEventBus;
 	readonly sessionCommandExecutor: SessionCommandExecutor;
 	readonly snapshotBuilder: BuildSessionSnapshotUseCase;
+	readonly mapsRepoFactory: MapsRepositoryFactory;
+	readonly mapTempChannel: MapTempChannel;
 
 	constructor(
 		commandHandlers: CommandHandler[] = [],
@@ -158,6 +172,7 @@ export class Container {
 			musicService?: MusicService;
 			secretBox?: SecretBox;
 			fetchImpl?: typeof fetch;
+			mediaImageProcessor?: MediaImageProcessor;
 		} = {},
 	) {
 		this.config = overrides.config ?? loadConfig();
@@ -174,6 +189,8 @@ export class Container {
 		this.userPreferencesRepo = new DrizzleUserPreferencesRepository(this.db);
 		this.siteSettingsRepo = new DrizzleSiteSettingsRepository(this.db);
 		this.mediaStorage = new LocalMediaStorage(this.config.mediaDir);
+		this.mediaImageProcessor =
+			overrides.mediaImageProcessor ?? new SharpImageProcessor();
 		this.mediaRepo = new DrizzleMediaRepository(this.db);
 		this.musicTrackAccessRepo = new DrizzleMusicTrackAccessRepository(this.db);
 		this.trashRepo = new DrizzleTrashRepository(this.db);
@@ -233,6 +250,11 @@ export class Container {
 			this.siteSettings,
 		);
 		themeRegistryRef = this.themeRegistry;
+
+		this.mediaFileCleaner = new MediaFileCleaner(
+			this.mediaStorage,
+			this.siteSettings,
+		);
 
 		this.storageMigration = new StorageMigrationService(
 			this.siteSettings,
@@ -306,11 +328,42 @@ export class Container {
 			this.historyRecorder,
 			this.voiceService,
 		);
+		this.mapsRepoFactory = (tx) => new DrizzleMapsRepository(tx);
+		this.mapTempChannel = new MapTempChannel(
+			{
+				broadcast: (sessionId, exceptConnectionId, message, options) =>
+					this.connectionRegistry.sendToSessionExcept(
+						sessionId,
+						exceptConnectionId,
+						message,
+						options,
+					),
+			},
+			this.cursorSettings(),
+		);
 		this.sessionCommandExecutor.registerHandlers(commandHandlers);
 		this.snapshotBuilder = new BuildSessionSnapshotUseCase(
 			this.db,
 			this.ruleRegistry,
 			this.presenceService,
 		);
+	}
+
+	/** 团设置「共享光标」的短缓存读取，避免每条光标消息都查库 */
+	private cursorSettings() {
+		const cache = new Map<string, { value: boolean; at: number }>();
+		return {
+			shareCursors: async (sessionId: string): Promise<boolean> => {
+				const cached = cache.get(sessionId);
+				const now = Date.now();
+				if (cached && now - cached.at < CURSOR_SETTING_TTL_MS) {
+					return cached.value;
+				}
+				const session = await this.sessionsRepo.findSessionById(sessionId);
+				const value = session ? session.shareCursors === 1 : false;
+				cache.set(sessionId, { value, at: now });
+				return value;
+			},
+		};
 	}
 }

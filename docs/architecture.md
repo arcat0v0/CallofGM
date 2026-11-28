@@ -128,7 +128,7 @@ CallofGM/
 
 通用层只管「谁在场、谁在行动」的展示与同步，判定与状态推进由规则实现，各规则允许重复代码。
 
-- `packages/shared/src/turn-tracker.ts` 定义 `TurnTrackerView { mode, round, active, combatants[] }`；参战者含稳定 `id`、`characterId`、`tokenId`（P2 起填写）、`kind`、`hidden`、`acting`、`order` 与规则提供的 `badges`。
+- `packages/shared/src/turn-tracker.ts` 定义 `TurnTrackerView { mode, round, active, combatants[] }`；参战者含稳定 `id`、`characterId`、`tokenId`（规则可选填写；客户端未填时按 `characterId` 关联地图 token）、`kind`、`hidden`、`acting`、`order` 与规则提供的 `badges`。
 - `RuleSystem.viewTurnTracker(ruleState, viewer)`：对 GM 返回完整视图（隐藏者带 `hidden` 标记，便于取消隐藏）；对其他人必须在服务端滤掉 `hidden` 的参战者，当前行动者是隐藏者时玩家看不到谁在行动。动作仍走 `rule:action`（`encounter-start` / `next` / `end` / `add` / `remove` / `set-order` / `hide` 等，均为 GM 专属）。
 - 同步：快照携带按请求者投影的 `ruleState` 与 `turnTracker`；一次规则状态变更拆成两条 `rule:state-changed` 事件——`gmOnly` 带完整状态与 GM 视图，`playerOnly` 带经 `viewRuleState` 过滤的状态与玩家视图，隐藏的参战者不会出现在任何下发给非 GM 的载荷里。规则运行态在检查点内，回溯自动恢复，无需额外处理。
 - dnd5r：先攻排序按先攻值、DEX、名字；支持延迟行动（轮转跳过，恢复后紧排在当前行动者之后）、中途加入与移除、重设先攻、隐藏。旧遭遇状态缺少 `dex` / `hidden` / `delayed` 时由 schema 默认值补全。
@@ -144,6 +144,25 @@ CallofGM/
 - 语言覆盖包只含 `{ id, type, name, data 的可翻译字段 }`，读取时按请求语言深度合并进底包同 id/type 条目（译名替换，原名转入 `nameAlt`）；底包被覆盖包依赖时不可删除。
 - 导入器框架：`ContentImporter { id, ruleId, label, remoteSource?, accepts, convert }`，注册表按 ruleId 分组（规则专属优先，`*` 为通用）；P1 只有原生 `.cogmpack` 导入器（路径白名单、大小限制、jsonl 逐行解析）。FVTT、5e-bits、匕首之心 markdown 导入器与远程源安装留给后续各期。
 - 客户端：管理后台 `/admin/content-packs`、通用资料库 `ContentLibrary`（搜索 + 类型筛选 + 列表 + 详情抽屉，条目详情由 `RuleComponent.contentEntryView` 渲染，缺省为字段表；入口为 GM 工具坞与人物卡页）、公开页 `/credits`。
+
+## 战斗地图（P2）
+
+场景分舞台（`kind = stage`，DOM 立绘舞台，见「渲染与部署」）与地图（`kind = map`）。地图的数据、权限与可见性全部服务端权威，客户端只负责渲染与交互。
+
+- **数据模型**：`scenes.kind/map_json`；模组内的地图场景即地图模板。团内实例表 `session_scenes`：GM 首次切到某模组地图时按模板整体复制（copy-on-first-use，文档换新 id），团内新建的地图只有实例（`module_scene_id` 为空）；团内修改不回写模组，舞台场景不复制。`MapConfig`（`packages/shared/src/map/config.ts`）含网格（方格、四种六角偏移、无网格；size/distance/units/颜色/透明度/偏移）、底图与前景（图片或视频，带尺寸）、`padding`、`initialView`、`backgroundColor`、规则可读的 `measurement` 覆盖项与 `fog.enabled`（缺省关闭）；P4 字段预留为可选。
+- **文档集合**：`tokens`、`tiles`、`drawings`、`templates`、`notes`、`fogReveals` 各一张表，共用信封（`id`、`scene_ref` 二选一指向实例或模板、`data_json`、`sort`、`hidden`、`created_by`、时间戳），各集合一份 zod schema（`packages/shared/src/map/docs.ts`）。模板文档与实例文档同 schema。
+- **Token 与角色**：PC token `linked`，指向 `session_characters`，地图上改状态即改角色；NPC/怪物 token 默认不关联，放置时（`TokenSpawn`）为每只生成一个 `session_characters` 实例（标记 `tokenInstance`），复用全部规则状态机制，删除 token 时一并删除。人物卡的 `prototypeToken` 作为放置默认值。
+- **协议**：`scene-map:create | update`（团内新建地图 / 改地图配置）、`scene:switch`（支持地图实例，切换时下发 `scene-doc:snapshot`）、`scene-doc:create | update | delete`（`{ sceneId, collection, docs }`，单次最多 200 条）。权限矩阵在 `packages/shared/src/map/permissions.ts`，两端共用：GM 全部；玩家只能移动/旋转自己拥有的 token（`ownerUserIds`，PC token 默认为其玩家），创建/修改/删除自己的 templates，团设置 `allowPlayerDrawings`（默认开）时创建/删除自己的 drawings；玩家不能改 `hidden`、tiles、notes、fogReveals。移动只校验所有权与场景边界（P4 加墙体碰撞）。
+- **可见性**：`hidden` 文档只发 GM（快照、事件、补发统一经服务端过滤）；关联情报的 note 只发给持有该情报发放记录的玩家，发放/追加情报时补发（`note-reveal`）；未关联情报且未隐藏的 note 对所有人可见。迷雾遮蔽区内的 note 由客户端对非 GM 隐藏（与迷雾同为客户端遮罩，不是保密边界）。地图素材的读取授权见下文素材链路中的「地图素材可见性」（`checkMediaAccess`）。
+- **临时通道**（`DirectControlMessage`，不分配 eventId、不进日志、不补发）：`map:cursor`（团设置 `shareCursors` 可关）、`map:ping`（`ping | alert | pull`，`pull` 拉动所有人视角，仅 GM，服务端丢弃玩家的 pull）、`map:ruler`（含中途点，`gmOnly` 私下测量）、`map:drag-preview`（限频 15Hz，松手后由 `scene-doc:update` 提交；隐藏 token 的预览只发 GM）。服务端转发时附发送者名与座位色（`holderColor`，两端共用）。
+- **历史与回滚**：tokens 与 templates 随回溯恢复（含 token 实例角色）；tiles、drawings、notes、fogReveals、地图配置不回滚。检查点记录各实例的 tokens/templates，超过 `MAPS_DELTA_THRESHOLD`（6000 字节）时改存相对上一检查点的差量。
+- **网格与测量**（`packages/shared/src/map/grid/`、`template.ts`，纯 TS 两端共用）：统一网格接口（`getOffset`、`getCenter`、`getNeighbors`、`getDirectPath`、`snap`、`measurePath`，六角内部用 cube 坐标）；测量模板覆盖计算。测量策略是规则职责：`packages/shared/src/rules/{ruleId}/measurement.ts` 导出 `MeasurementPolicy`（`diagonals` 取值与 FVTT v12 对齐、默认单位与格距、可选 `rangeBand`、`templateCoverage`），客户端经 `RuleComponent.measurementPolicy` 读取；dnd5r 每格 5 尺 equidistant，coc7e 米制 exact。通用代码不判断 `ruleId`。
+- **前端引擎**（`apps/client/src/features/map/`）：命令式 `MapEngine`（PixiJS v8 + pixi-viewport），图层自下而上 background → grid → tilesBelow → drawings → templates → tokens → tilesOverhead（含前景）→ fog → notes → controls；各功能以渲染器（`registerRenderer`，一文档一显示对象的 `DocLayerRenderer`）与工具（`MapTool`，按 `select | ruler | template | drawing | tile | note | fog` 模式切换，另有 Ctrl 组合键临时工具）接入。React 只做 HUD、面板与菜单（shadcn），经引擎事件通信。颜色经 `MapColorResolver` 从 CSS 变量解析（`--color-map-*`，跟随明暗与深色孤岛）。画质分 `low | medium | high`（按设备自动，可手动，存本地），影响分辨率、抗锯齿、帧率上限与底图来源：完整图、2048 预览、或预览 + 按视口加载的 4096 瓦片（LRU）；`/meta` 不可用时回退原图。视频底图用静音循环的 `HTMLVideoElement` 纹理。
+- **按需绘制**：静止的图片地图停止地图实例的 ticker。文档修改、交互和异步纹理就绪会唤醒绘制，惯性、ping、屋顶淡出及视频播放在需要时持续绘制。视口与 Pixi 资源维护使用实例 ticker，合成指针事件的系统监听只在地图醒着且拥有事件系统时挂接。
+- **文档存储**：`SceneDocStore` 接口两种实现——团内 `SessionSceneDocStore`（play store 的 `map-slice`，从快照与 `scene-doc:*` 事件归约，命令走 WS，带临时通道）与模组编辑器的 `ModuleSceneDocStore`（REST `/api/v1/gm/scenes/:id/docs`，无临时通道）；两者共用纯归约函数，同一套地图组件用于团前准备和团内。
+- **模组地图编辑器**：路由 `/gm/module/:moduleId/map/:sceneId`，与团内共用 `MapCanvas` 与 `MapToolbar`，差异经宿主适配器（`features/map/host/`：`MapHost` / `MapEnvironment`，团内与模组两种实现）注入——放置面板列本模组 NPC 与 GM 人物库、笔记的情报选择器列本模组情报、迷雾开关与网格设置经模组 REST 保存，无临时通道。新建地图向导选底图（`map` 用途上传或复用模组场景底图）→ 经 `/meta` 读尺寸（失败时浏览器解码）→ 设网格（默认格距与单位取规则 `MeasurementPolicy`，支持方格两交点、六角两格心的两点对齐 `alignGrid`）→ 创建。模组 token 引用 GM 人物库 NPC（校验归属、规则与 NPC 类型并套用 `prototypeToken`）；copy-on-first-use 时为每个预置 token 创建团内实例并改指向新实例，清空玩家所有者，来源失效时退化为保留名称与图片的普通 token。创建/更新地图场景时校验底图与前景素材存在且与声明的图片/视频类型一致。
+- **Token 显示与规则钩子**：资源条与状态图标经 `RuleComponent.tokenBars`（可选字段与当前/最大值，支持公开投影状态）与 `RuleComponent.statusEffects`（图标、标签、当前生效项）提供，coc7e 为 HP/MP/SAN 与 6 种状态，dnd5r 为 HP/临时 HP 与 15 种状态；名牌六档显示模式、性情边框、目标标记（目标仅本地，不广播）。
+- **团内布局**：`selectMapLayoutMode` 在地图场景下切到 `map-sidebar`（桌面与手机横屏：地图占主区，聊天/掷骰/回合追踪在侧栏）或 `map-compact`（手机竖屏：地图铺满，聊天收进可折叠底部面板）；`MapStage` 以 `--map-stage-inset` 让画布避开侧栏。主题插槽 `PlayLayoutCtx.view.mapMode?` / `GmConsoleLayoutCtx.view.mapMode?` 为可选新增字段，旧主题不受影响。演绎发言在地图底部以浮动对话框显示（深色孤岛）；立绘默认隐藏，团设置 `showMapPortraits` 打开。统一工具栏 `MapToolbar`（桌面竖条 / 移动底部抽屉，按权限与 `capabilities` 过滤工具与面板）。回合追踪按 `characterId`（规则给出 `tokenId` 时优先）关联 token：当前行动者高亮，点击参战者平移到其 token。
 
 ## 掷骰与鉴定引擎
 
@@ -214,6 +233,8 @@ BgmState = { trackId, playing, volume, mode: off|single|list|shuffle, seekOffset
 - 网易云歌单通过官方 `v6/playlist/detail` 的完整 `trackIds` 与每页 `song/detail` 分块获取，按 ID 列表重排；QQ 音乐通过官方 `CgiGetDiss` 的 `song_begin/song_num` 分块获取。客户端可按 `nextOffset` 串行连续加载并跨页保留选择；整份导入必须加载至 `nextOffset=null` 且选择全部，部分导入只能包含当前已加载并勾选的歌曲且须明确标示范围，不能只导入第一页却宣称完整。客户端先在所选歌曲内按官方歌曲 ID 去重，再按模组内 `provider + externalId` 去重，最后逐首调用现有 `POST /api/v1/gm/modules/:id/tracks`，以获得真实进度与部分失败；没有歌单持久化实体、持续同步或批量长事务，数据库结构不变。
 - 曲库列表：`GET /api/v1/gm/modules/:id/tracks`（单个模组）与 `GET /api/v1/gm/modules/tracks`（当前 GM 所有未删除模组的曲目，游标分页，项为 `GmTrackLibraryItemDto = TrackDto + moduleName`）。两者都不返回已软删除曲目；`DELETE /api/v1/gm/modules/tracks/:id` 只写 `deleted_at`（已被团引用的历史保持不变），之后该曲目对列表、模组 `trackCount`、单曲查询/修改/重复删除（404）与音频流代理均不可见。
 - 媒体下载 `GET /api/v1/media/:id` 支持单段 `Range: bytes=a-b`（含 `a-`、`-n`）：返回 `206` 与 `Content-Range`，越界 `416`，其余写法忽略并返回整文件；所有响应带 `Accept-Ranges: bytes`。浏览器 `<audio>` 跳转到未缓冲位置（GM 试听进度条、BGM 进度同步）依赖这一点。
+- 素材链路（地图用）：`MediaPurpose` 含 `map | token | tile`。`map` 上限 200MB（管理员把全站上限调得更高时随之放宽）、允许 png/jpeg/webp/gif/webm/mp4；`token`/`tile` 沿用全站上限且仅允许四种位图；其余用途不变。上限与 MIME 白名单在本地上传、`presign`（声明类型明确且不在白名单时直接拒绝）与 `complete`（魔数嗅探后复核）三处一致生效。位图（`audio` 用途除外）上传后由 sharp 读尺寸（已应用 EXIF 方向）并生成 512px 缩略图、宽高大于 2048px 时的 2048px 预览、宽或高大于 4096px 时的 4096 webp 瓦片（动图只出缩略图），登记进 `media_assets.metadata_json`（`MediaAssetMetadata`）；视频只解析容器头（MP4 `tkhd`、WebM `PixelWidth/Height`，OSS 直传按 Range 读取，不整文件下载）记录尺寸，超过 4096 写入 `warnings`，解析失败仅记 `kind`。派生文件与原图同后端，键为原图 `storageKey` 追加 `.thumb.webp`、`.preview.webp`、`.tile-<col>-<row>.webp`；存储迁移到 OSS 时随原图一起搬运，`MediaFileCleaner` 在彻底清除资产时连同派生文件一并删除（软删除仍保留文件）。读取：`GET /api/v1/media/:id/meta`（`MediaAssetMetadata`）、`GET /api/v1/media/:id?variant=thumb|preview`（无派生时回退原图）、`GET /api/v1/media/:id/tiles/:col/:row`（越界 404），三者与原图共用同一套可见性校验，OSS 模式同样 `302` + `Cache-Control: private, no-store`。失败策略：像素数超过 16384×16384（防解压炸弹）一律以 `IMAGE_DIMENSIONS_EXCEEDED` 拒绝；`map/token/tile` 的位图无法解码或派生文件写入失败则整体失败（不留文件）；其余用途保留原图、不带派生图并记 warn 日志。
+- 地图素材可见性（`checkMediaAccess`，`/api/v1/media/:id`、`/meta`、`?variant=`、`/tiles/:col/:row` 共用）：持有效（未释放）claim 的玩家/OB 可读其所在团**当前地图实例**（`sessions.current_session_scene_id` 指向的 `session_scenes`）引用的素材——`map_json` 的底图与前景 `assetId`，实例内**未隐藏、未删除**的 token 与 tile 的 `img`，以及未隐藏的关联 token（`linked`）在自身没有 `img` 时回退展示的人物 `prototypeToken.img`。`hidden` 文档、非当前实例、模组模板（`module_scene_id` 文档）、已删除文档都不授权，避免 GM 可见的内容经可猜 URL 泄漏；note 的 `icon` 是内置图标枚举、不引用素材，note 关联的情报图片仍按情报发放规则授权。GM 通过所有权读取自己上传的素材（本期只有 GM 能在文档里放素材引用，玩家只能改自己 token 的 `x/y/rotation`，也没有协同 GM）。查询经文档表的 `*_session_scene_idx` 先按当前实例收窄，再对 `data_json` 做 `json_extract`，不新增索引。
 - `TrackDto` 增加 `source`、`externalId`、`artists`、`album`、`sourceUrl`，`audioAssetId` 对平台曲目为 null。BGM 快照/事件与 SE 事件增加内部 `playbackUrl`：上传曲目为 `/api/v1/media/:assetId`，平台曲目为 `/api/v1/music/tracks/:trackId/stream`。客户端不接触临时官方直链。
 - 平台流接口仅允许曲目所属模组的 GM 或在该模组团内持有效席位的玩家/OB 读取，其他 GM 的资源统一 404。接口接受单个 `Range: bytes=start-end`（也支持开放尾部/后缀范围），转发官方 200/206、Content-Length、Content-Range 与 Accept-Ranges；多重 Range 返回 416。
 - 代理只从代码内官方端点构造目标：网易云 `music.163.com` 与 `*.music.126.net`，QQ 音乐 `*.stream.qqmusic.qq.com` / `aqqmusic.tc.qq.com`。每次重定向重新校验 hostname，禁止凭据、端口、非 HTTPS 与非白名单目标；官方返回的 HTTP CDN 地址仅升级 HTTPS 后读取。没有任意 URL 代理入口。
@@ -314,7 +335,7 @@ GM 后台与 PL 工作台上传 `.xlsx` → 服务端 SheetJS 解析 → 按 `pa
 
 ## 渲染与部署
 
-- 场景画面用 DOM + CSS 实现（绝对定位立绘 + transition 切换表情/转场），不引入 Canvas/PixiJS；需要更复杂动画时再加 GSAP。
+- 舞台场景用 DOM + CSS 实现（绝对定位立绘 + transition 切换表情/转场）；地图场景用 PixiJS v8（WebGL，见「战斗地图」），引擎代码按需懒加载，不进首屏包。需要更复杂的舞台动画时再加 GSAP。
 - 生产部署：`vite build` 产物由 Elysia 静态托管，单 Bun 进程提供 HTTP + WS，支持基于 `oven/bun` 的 Docker 部署或直接由 `systemd`（`deploy/systemd/cogm.service`）托管。
 - 已安装主题属于运行时数据，位于应用配置的 `[themes] dir`（本地默认 `data/themes`，容器 `/app/data/themes`，systemd 默认 `/opt/cogm/data/themes`），与数据库、上传媒资一并持久化；不进入镜像。内容包资源位于 `[contentPacks] dir`（默认 `data/content-packs`，容器 `/app/data/content-packs`，systemd 默认 `/opt/cogm/data/content-packs`），同样需要持久化。
 

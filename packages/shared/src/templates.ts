@@ -61,6 +61,7 @@ export const TemplateSceneDto = z.object({
 	name: z.string(),
 	sortOrder: z.number().int(),
 	bgAssetId: z.string().nullable(),
+	kind: z.enum(["stage", "map"]).default("stage"),
 	createdAt: z.number().int(),
 });
 export type TemplateSceneDto = z.infer<typeof TemplateSceneDto>;

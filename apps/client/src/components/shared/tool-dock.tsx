@@ -5,10 +5,13 @@ import { cn } from "@/lib/utils";
 
 function ToolDock({
 	label,
+	orientation = "horizontal",
 	className,
 	children,
 }: {
 	label: string;
+	/** 竖向排列（地图工具栏的左侧竖条） */
+	orientation?: "horizontal" | "vertical";
 	className?: string;
 	children: ReactNode;
 }) {
@@ -16,8 +19,10 @@ function ToolDock({
 		<div
 			role="toolbar"
 			aria-label={label}
+			aria-orientation={orientation}
 			className={cn(
-				"stage-glass flex items-center gap-1 rounded-full",
+				"stage-glass flex items-center gap-1",
+				orientation === "vertical" ? "flex-col rounded-2xl" : "rounded-full",
 				className,
 			)}
 		>

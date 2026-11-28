@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { TurnTrackerView } from "@cogm/shared";
-import { cleanup, render, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, within } from "@testing-library/react";
+import { setActiveMapSession } from "../src/features/map/active-session";
 import { TurnTrackerPanel } from "../src/features/turn-tracker/turn-tracker-panel";
 import { coc7eComponent } from "../src/rules/coc7e/component";
 import { dnd5rComponent } from "../src/rules/dnd5r/component";
@@ -57,7 +58,7 @@ function snapshotFor(isGm: boolean, turnTracker: TurnTrackerView | null) {
 				phase: "free_discussion",
 				currentSceneId: null,
 				lastEventId: 0,
-				settings: { sharePcSheets: true, obSeePcState: true, diceSkin: "olive" },
+				settings: { sharePcSheets: true, obSeePcState: true, diceSkin: "olive", allowPlayerDrawings: true, shareCursors: true, showMapPortraits: false },
 			},
 			currentScene: null,
 			characters: [],
@@ -144,5 +145,54 @@ describe("TurnTrackerPanel", () => {
 		const panel = render(<TurnTrackerPanel />);
 		expect(panel.queryByTestId("controls")).toBeNull();
 		expect(panel.getAllByRole("listitem")).toHaveLength(2);
+	});
+
+	test("团内显示地图时，点击在地图上有 token 的参战者让地图平移到它，没有 token 的不可点", () => {
+		const focused: unknown[] = [];
+		const tokens = [
+			{ id: "t-a", characterId: "c-a", x: 100, y: 200, width: 1, height: 1 },
+		];
+		let closed = 0;
+		setActiveMapSession({
+			engine: {
+				config: { grid: { type: "square", size: 100, distance: 5, units: "ft", offsetX: 0, offsetY: 0 } },
+				focusOn: (point: unknown) => {
+					focused.push(point);
+				},
+			},
+			store: {
+				getDocs: () => tokens,
+				subscribe: () => () => undefined,
+			},
+		} as never);
+		try {
+			snapshotFor(true, view);
+			const panel = render(
+				<TurnTrackerPanel
+					onFocusToken={() => {
+						closed += 1;
+					}}
+				/>,
+			);
+			const items = within(panel.getByRole("list")).getAllByRole("listitem");
+			// 艾琳有 token：整行是按钮；伏击者没有：不是按钮
+			const focusButton = within(items[0] as HTMLElement).getByRole("button", {
+				name: /定位|艾琳/,
+			});
+			expect(within(items[1] as HTMLElement).queryByRole("button")).toBeNull();
+			fireEvent.click(focusButton);
+			expect(focused).toEqual([{ x: 150, y: 250 }]);
+			expect(closed).toBe(1);
+		} finally {
+			cleanup();
+			act(() => setActiveMapSession(null));
+		}
+	});
+
+	test("没有地图会话（舞台场景）时参战者行不是按钮", () => {
+		setActiveMapSession(null);
+		snapshotFor(true, view);
+		const panel = render(<TurnTrackerPanel />);
+		expect(panel.queryAllByRole("button")).toEqual([]);
 	});
 });

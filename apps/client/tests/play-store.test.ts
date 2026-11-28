@@ -105,7 +105,7 @@ describe("play-store draft-loss and command rejection tracking", () => {
 					phase: "free_discussion",
 					currentSceneId: null,
 					lastEventId: 0,
-					settings: { sharePcSheets: true, obSeePcState: true, diceSkin: "olive" },
+					settings: { sharePcSheets: true, obSeePcState: true, diceSkin: "olive", allowPlayerDrawings: true, shareCursors: true, showMapPortraits: false },
 				},
 				currentScene: null,
 				characters: [],
@@ -145,7 +145,7 @@ describe("play-store draft-loss and command rejection tracking", () => {
 					phase: "free_discussion",
 					currentSceneId: null,
 					lastEventId: 0,
-					settings: { sharePcSheets: false, obSeePcState: false, diceSkin: "olive" },
+					settings: { sharePcSheets: false, obSeePcState: false, diceSkin: "olive", allowPlayerDrawings: true, shareCursors: true, showMapPortraits: false },
 				},
 				currentScene: null,
 				characters: [],
@@ -162,6 +162,9 @@ describe("play-store draft-loss and command rejection tracking", () => {
 			sharePcSheets: false,
 			obSeePcState: false,
 			diceSkin: "olive",
+			allowPlayerDrawings: true,
+			shareCursors: true,
+			showMapPortraits: false,
 		});
 
 		usePlayStore.getState().applyMessage({
@@ -173,12 +176,18 @@ describe("play-store draft-loss and command rejection tracking", () => {
 				sharePcSheets: true,
 				obSeePcState: false,
 				diceSkin: "olive",
+				allowPlayerDrawings: true,
+				shareCursors: true,
+				showMapPortraits: false,
 			},
 		});
 		expect(usePlayStore.getState().settings).toEqual({
 			sharePcSheets: true,
 			obSeePcState: false,
 			diceSkin: "olive",
+			allowPlayerDrawings: true,
+			shareCursors: true,
+			showMapPortraits: false,
 		});
 	});
 
@@ -214,7 +223,7 @@ describe("play-store draft-loss and command rejection tracking", () => {
 					phase: "free_discussion",
 					currentSceneId: null,
 					lastEventId: 0,
-					settings: { sharePcSheets: true, obSeePcState: true, diceSkin: "olive" },
+					settings: { sharePcSheets: true, obSeePcState: true, diceSkin: "olive", allowPlayerDrawings: true, shareCursors: true, showMapPortraits: false },
 				},
 				currentScene: null,
 				characters: [],
@@ -380,6 +389,9 @@ const snapshotPayload = {
 			sharePcSheets: true,
 			obSeePcState: true,
 			diceSkin: "olive" as const,
+			allowPlayerDrawings: true,
+			shareCursors: true,
+			showMapPortraits: false,
 		},
 	},
 	currentScene: null,
@@ -725,7 +737,7 @@ describe("chat history paging", () => {
 					phase: "free_discussion",
 					currentSceneId: null,
 					lastEventId: 0,
-					settings: { sharePcSheets: true, obSeePcState: true, diceSkin: "olive" },
+					settings: { sharePcSheets: true, obSeePcState: true, diceSkin: "olive", allowPlayerDrawings: true, shareCursors: true, showMapPortraits: false },
 				},
 				currentScene: null,
 				characters: [],

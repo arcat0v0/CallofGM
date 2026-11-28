@@ -1,3 +1,4 @@
+import type { PrototypeToken } from "@cogm/shared";
 import { ModuleNotFoundError } from "@/modules/catalog";
 import { AppError } from "@/platform/errors/app-error";
 import {
@@ -151,6 +152,7 @@ export class UpdateCharacterUseCase {
 		background?: string;
 		kind?: string;
 		sheetData?: unknown;
+		prototypeToken?: PrototypeToken | null;
 		expectedVersion?: number;
 	}) {
 		const character = await this.repo.findCharacterById(input.characterId);
@@ -159,6 +161,9 @@ export class UpdateCharacterUseCase {
 		}
 
 		const isOwner = character.ownerId === input.actorUserId;
+		if (input.prototypeToken !== undefined && !isOwner) {
+			throw new CharacterNotOwnedError("Only the owner may edit the prototype token");
+		}
 		const sheetChanged = input.sheetData !== undefined;
 		const statsChanged = sheetChanged && !isOwner;
 		if (statsChanged) {
@@ -196,6 +201,10 @@ export class UpdateCharacterUseCase {
 		if (input.kind !== undefined) {
 			assertKind(input.kind);
 			patch.kind = input.kind;
+		}
+		if (input.prototypeToken !== undefined) {
+			patch.prototypeTokenJson =
+				input.prototypeToken === null ? null : JSON.stringify(input.prototypeToken);
 		}
 
 		let sheetTouched = false;

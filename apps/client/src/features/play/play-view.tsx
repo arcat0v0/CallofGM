@@ -5,6 +5,8 @@ import { SchemeIsland } from "@/components/shared/scheme-island";
 import { Button } from "@/components/ui/button";
 import { isSystemMessage } from "@/features/chat/message-list";
 import { useDiceEventStore } from "@/features/dice-animation/dice-event-store";
+import { MapStage } from "@/features/map/layout/map-stage";
+import { selectMapLayoutMode } from "@/features/map/layout/map-layout";
 import { Composer } from "@/features/play/composer";
 import { ConnectionBanner } from "@/features/play/connection-banner";
 import { PlayOverlays } from "@/features/play/play-overlays";
@@ -164,6 +166,9 @@ function PlaySession({ sessionId }: { sessionId: string }) {
 	const status = usePlayStore((state) => state.status);
 	const phase = usePlayStore((state) => state.phase);
 	const scene = usePlayStore((state) => state.scene);
+	const isMapScene = usePlayStore((state) => state.mapScene !== null);
+	// 地图场景：桌面 / 横屏地图占主区域、聊天等在侧栏；手机竖屏地图铺满、聊天等收进底部面板
+	const layoutMode = selectMapLayoutMode({ isMapScene, viewport });
 	const messages = usePlayStore((state) => state.messages);
 	const characters = usePlayStore((state) => state.characters);
 	const snapshotReady = usePlayStore((state) => state.snapshotReady);
@@ -231,7 +236,8 @@ function PlaySession({ sessionId }: { sessionId: string }) {
 	}, []);
 
 	const ready = snapshotReady && storeSessionId === sessionId;
-	const sceneBgUrl = mediaUrl(scene?.bgAssetId);
+	// 地图场景的底图可能是数百 MB 的原图，由地图引擎按需加载，不参与进团预加载
+	const sceneBgUrl = isMapScene ? null : mediaUrl(scene?.bgAssetId);
 
 	const sceneInfo = display.sceneInfo ? (
 		<ThemeSlot name="play.scene-info" ctx={{ variant: viewport }} />
@@ -250,40 +256,50 @@ function PlaySession({ sessionId }: { sessionId: string }) {
 		/>
 	);
 	const audio = display.audio ? <SceneAudioControl variant={viewport} /> : null;
+	const dialogueCtx = (message: NonNullable<typeof latest>) => ({
+		messageId: message.id,
+		speaker: message.speakerName,
+		roleLabel: message.speakerRoleLabel || undefined,
+		expressionLabel: message.expressionLabel,
+		text: message.body,
+		size: viewport === "desktop" ? ("md" as const) : ("sm" as const),
+	});
 	const dialogue =
 		latest && display.dialogue ? (
-			<ThemeSlot
-				key={latest.id}
-				name="play.dialogue"
-				ctx={{
-					messageId: latest.id,
-					speaker: latest.speakerName,
-					roleLabel: latest.speakerRoleLabel || undefined,
-					expressionLabel: latest.expressionLabel,
-					text: latest.body,
-					size: viewport === "desktop" ? "md" : "sm",
-				}}
-			/>
+			<ThemeSlot key={latest.id} name="play.dialogue" ctx={dialogueCtx(latest)} />
 		) : null;
 
-	const stage = (
-		<SchemeIsland>
-			<ThemeSlot
-				name="play.stage"
-				ctx={{
-					viewport,
-					view: {
-						sceneName: scene?.name ?? t("play.sceneFallback"),
-						sceneBgUrl,
-						status,
-						phase,
-						hasDialogue: Boolean(latest),
-					},
-					nodes: { sceneInfo, portrait, dialogue, audio },
-				}}
+	const stage =
+		layoutMode !== "stage" ? (
+			<MapStage
+				layout={layoutMode}
+				showNameplate={display.characterStatus}
+				renderDialogue={
+					display.dialogue
+						? (message) => (
+								<ThemeSlot name="play.dialogue" ctx={dialogueCtx(message)} />
+							)
+						: undefined
+				}
 			/>
-		</SchemeIsland>
-	);
+		) : (
+			<SchemeIsland>
+				<ThemeSlot
+					name="play.stage"
+					ctx={{
+						viewport,
+						view: {
+							sceneName: scene?.name ?? t("play.sceneFallback"),
+							sceneBgUrl,
+							status,
+							phase,
+							hasDialogue: Boolean(latest),
+						},
+						nodes: { sceneInfo, portrait, dialogue, audio },
+					}}
+				/>
+			</SchemeIsland>
+		);
 
 	const chat = (
 		<ThemeSlot
@@ -334,7 +350,13 @@ function PlaySession({ sessionId }: { sessionId: string }) {
 								stage,
 								chat,
 								composer: <Composer compact={viewport !== "desktop"} />,
-								dock: <PlayerActionDock variant={viewport} voice={voice} />,
+								dock: (
+									<PlayerActionDock
+										variant={viewport}
+										voice={voice}
+										compact={layoutMode === "map-sidebar" && viewport === "desktop"}
+									/>
+								),
 								overlays: (
 									<PlayOverlays
 										sessionId={sessionId}
@@ -360,6 +382,7 @@ function PlaySession({ sessionId }: { sessionId: string }) {
 								phase,
 								landscapeChatOpen: display.chat,
 								chatOpen: display.chat,
+								mapMode: layoutMode !== "stage",
 							},
 							actions: {
 								setLandscapeChatOpen: (open) => setDisplayVisible("chat", open),

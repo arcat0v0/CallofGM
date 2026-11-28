@@ -31,6 +31,7 @@ import {
 } from "./sheet-data";
 import { Coc7eSheetViewer } from "./sheet-viewer";
 import { CocStateEditor } from "./state-editor";
+import { coc7eStatusEffects, coc7eTokenBars } from "./token";
 
 function coc7eStateView(state: unknown) {
 	const full = coc7e.CharacterSessionState.safeParse(state);
@@ -204,6 +205,9 @@ export const coc7eComponent: RuleComponent = {
 	statusLabelsOfState: (state) =>
 		statusLabels(coc7eStateView(state)?.statuses ?? []),
 	stateBars: coc7eStateBars,
+	measurementPolicy: coc7e.coc7eMeasurementPolicy,
+	tokenBars: coc7eTokenBars,
+	statusEffects: coc7eStatusEffects,
 	stateFieldLabel: (key) =>
 		({
 			hp: "HP",

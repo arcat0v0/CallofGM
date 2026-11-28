@@ -30,6 +30,7 @@ import {
 	PopoverTrigger,
 } from "@/components/ui/popover";
 import { Switch } from "@/components/ui/switch";
+import { MapQualityControl } from "@/features/map/map-quality-control";
 import { ColorSchemeControl } from "@/features/preferences/color-scheme-control";
 import { CharacterSheetPanel } from "@/features/session-live/character-sheet-panel";
 import {
@@ -84,6 +85,12 @@ function DisplaySettings() {
 				</span>
 				<ColorSchemeControl />
 			</div>
+			<div className="flex flex-col gap-1.5 px-2 pt-1 pb-2">
+				<span className="text-md-on-surface text-label-medium">
+					{t("map.quality.label")}
+				</span>
+				<MapQualityControl />
+			</div>
 			{DISPLAY_OPTIONS.map((option) => (
 				<div
 					key={option.key}
@@ -119,9 +126,12 @@ function DisplaySettings() {
 function PlayerActionDock({
 	variant,
 	voice,
+	compact = false,
 }: {
 	variant: PlayViewport;
 	voice: VoiceController;
+	/** 桌面版面里只有图标、不展开文字标签（地图模式下放在窄侧栏里） */
+	compact?: boolean;
 }) {
 	const characters = usePlayStore((state) => state.characters);
 	const seatRole = usePlayStore((state) => state.viewer.seatRole);
@@ -161,7 +171,7 @@ function PlayerActionDock({
 		!canPlayerInitiateDiceRoll(phase, "player", seatRole);
 	const unread = handouts.filter((item) => !item.read).length;
 	const pendingCount = ended ? 0 : pendingChecks.length;
-	const showLabel = variant === "desktop";
+	const showLabel = variant === "desktop" && !compact;
 
 	const diceTray = (
 		<DiceTray
@@ -270,7 +280,7 @@ function PlayerActionDock({
 								title={t("turnTracker.title")}
 								description={t("turnTracker.description")}
 							/>
-							<TurnTrackerPanel />
+							<TurnTrackerPanel onFocusToken={() => setTurnOpen(false)} />
 						</div>
 					</PopoverContent>
 				</Popover>
@@ -387,7 +397,7 @@ function PlayerActionDock({
 								{t("turnTracker.description")}
 							</DialogDescription>
 						</DialogHeader>
-						<TurnTrackerPanel />
+						<TurnTrackerPanel onFocusToken={() => setTurnOpen(false)} />
 					</DialogContent>
 				</Dialog>
 			) : null}

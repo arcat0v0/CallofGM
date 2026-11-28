@@ -27,12 +27,15 @@ import {
 	handoutGrants,
 	handoutReads,
 	handouts,
+	sceneTemplates,
+	sceneTokens,
 	scenes,
 	sessionCharacters,
 	sessionHistoryEvents,
 	sessionMessages,
 	sessionRewinds,
 	sessionRuntimeCheckpoints,
+	sessionScenes,
 	sessions,
 } from "@/platform/db/schema";
 import { AppError } from "@/platform/errors/app-error";
@@ -45,7 +48,12 @@ import type {
 	CommandHandlerResult,
 	ProducedEvent,
 } from "./command-handler";
-import { parseRuntimeSnapshot, type RuntimeSnapshot } from "./runtime-snapshot";
+import {
+	parseRuntimeSnapshot,
+	resolveCheckpointMaps,
+	type RuntimeSnapshot,
+	type RuntimeSnapshotMapDoc,
+} from "./runtime-snapshot";
 import { SessionHistoryPager } from "./session-history";
 
 const PENDING_REJECTION_REASON = "因回溯未呈现";
@@ -129,9 +137,12 @@ async function findCheckpointBefore(
 	if (!row) {
 		return null;
 	}
+	const snapshot = parseRuntimeSnapshot(row.stateJson);
+	const maps = await resolveCheckpointMaps(tx, sessionId, snapshot);
 	return {
 		eventId: row.eventId,
-		snapshot: parseRuntimeSnapshot(row.stateJson),
+		// 差量检查点在此展开为全量，下游只处理全量形态
+		snapshot: maps ? { ...snapshot, maps, mapsDelta: undefined } : snapshot,
 	};
 }
 
@@ -242,6 +253,131 @@ async function restoredRuleStateJson(
 	return reconciled === null ? null : JSON.stringify(reconciled);
 }
 
+/**
+ * 回滚 token 位置与状态、测量模板（tiles / drawings / notes / fogReveals 与地图配置不回滚）。
+ * 旧检查点没有地图部分时保持现状。检查点之后才创建的实例视为空场景。
+ * 之后重新核对怪物/NPC 实例：仍被 token 引用的恢复，否则移除。
+ */
+async function restoreMapState(
+	tx: DbClient,
+	sessionId: string,
+	snapshot: RuntimeSnapshot,
+	now: number,
+): Promise<void> {
+	if (!snapshot.maps) {
+		return;
+	}
+	const sceneRows = await tx
+		.select({ id: sessionScenes.id })
+		.from(sessionScenes)
+		.where(eq(sessionScenes.sessionId, sessionId));
+	const collections = [
+		["tokens", sceneTokens] as const,
+		["templates", sceneTemplates] as const,
+	];
+	for (const { id: sceneId } of sceneRows) {
+		const target = snapshot.maps[sceneId] ?? { tokens: [], templates: [] };
+		for (const [collection, table] of collections) {
+			const docs: RuntimeSnapshotMapDoc[] = target[collection];
+			const existing = await tx
+				.select({ id: table.id, deletedAt: table.deletedAt })
+				.from(table)
+				.where(eq(table.sessionSceneId, sceneId));
+			const keep = new Set(docs.map((doc) => doc.id));
+			const known = new Set(existing.map((row) => row.id));
+			const stale = existing
+				.filter((row) => row.deletedAt === null && !keep.has(row.id))
+				.map((row) => row.id);
+			if (stale.length > 0) {
+				await tx
+					.update(table)
+					.set({ deletedAt: now, updatedAt: now })
+					.where(inArray(table.id, stale));
+			}
+			for (const doc of docs) {
+				const values = {
+					dataJson: doc.dataJson,
+					sort: doc.sort,
+					hidden: doc.hidden,
+					createdBy: doc.createdBy,
+					updatedAt: now,
+					deletedAt: null,
+				};
+				if (known.has(doc.id)) {
+					await tx.update(table).set(values).where(eq(table.id, doc.id));
+				} else {
+					await tx.insert(table).values({
+						id: doc.id,
+						sessionSceneId: sceneId,
+						moduleSceneId: null,
+						createdAt: doc.createdAt,
+						...values,
+					});
+				}
+			}
+		}
+	}
+	// 怪物/NPC 实例随 token 一起回到当时的存在状态
+	const sceneIds = sceneRows.map((row) => row.id);
+	const referenced = new Set<string>();
+	if (sceneIds.length > 0) {
+		const tokenRows = await tx
+			.select({ dataJson: sceneTokens.dataJson })
+			.from(sceneTokens)
+			.where(
+				and(
+					inArray(sceneTokens.sessionSceneId, sceneIds),
+					isNull(sceneTokens.deletedAt),
+				),
+			);
+		for (const row of tokenRows) {
+			const data = JSON.parse(row.dataJson) as {
+				characterId?: string | null;
+				linked?: boolean;
+			};
+			if (data.linked === false && typeof data.characterId === "string") {
+				referenced.add(data.characterId);
+			}
+		}
+	}
+	const instances = await tx
+		.select({
+			characterId: sessionCharacters.characterId,
+			deletedAt: sessionCharacters.deletedAt,
+		})
+		.from(sessionCharacters)
+		.where(
+			and(
+				eq(sessionCharacters.sessionId, sessionId),
+				eq(sessionCharacters.tokenInstance, 1),
+			),
+		);
+	for (const instance of instances) {
+		const shouldExist = referenced.has(instance.characterId);
+		if (shouldExist && instance.deletedAt !== null) {
+			await tx
+				.update(sessionCharacters)
+				.set({ deletedAt: null })
+				.where(
+					and(
+						eq(sessionCharacters.sessionId, sessionId),
+						eq(sessionCharacters.characterId, instance.characterId),
+					),
+				);
+		} else if (!shouldExist && instance.deletedAt === null) {
+			await tx
+				.update(sessionCharacters)
+				.set({ deletedAt: now })
+				.where(
+					and(
+						eq(sessionCharacters.sessionId, sessionId),
+						eq(sessionCharacters.characterId, instance.characterId),
+					),
+				);
+		}
+	}
+}
+
 async function applyRuntimeSnapshot(
 	tx: DbClient,
 	sessionId: string,
@@ -254,6 +390,7 @@ async function applyRuntimeSnapshot(
 		.set({
 			phase: snapshot.phase,
 			currentSceneId: snapshot.currentSceneId,
+			currentSessionSceneId: snapshot.currentSessionSceneId ?? null,
 			ruleStateJson,
 		})
 		.where(eq(sessions.id, sessionId));
@@ -607,6 +744,12 @@ class HistoryRewindHandler implements CommandHandler {
 				now,
 			);
 		const discarded = await discardPendingMessages(ctx.tx, ctx.sessionId);
+		await restoreMapState(
+			ctx.tx,
+			ctx.sessionId,
+			checkpoint.snapshot,
+			ctx.clock.nowEpochMs(),
+		);
 		await applyRuntimeSnapshot(
 			ctx.tx,
 			ctx.sessionId,
@@ -767,6 +910,12 @@ class HistoryUndoRewindHandler implements CommandHandler {
 			);
 		await restoreArchivedTimeline(ctx.tx, ctx.sessionId, original.id);
 		const discarded = await discardPendingMessages(ctx.tx, ctx.sessionId);
+		await restoreMapState(
+			ctx.tx,
+			ctx.sessionId,
+			checkpoint.snapshot,
+			ctx.clock.nowEpochMs(),
+		);
 		await applyRuntimeSnapshot(
 			ctx.tx,
 			ctx.sessionId,

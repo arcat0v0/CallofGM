@@ -317,6 +317,7 @@ export function createCharactersRoutes(container: Container) {
 					background: data.background,
 					kind: data.kind,
 					sheetData: data.sheetData,
+					prototypeToken: data.prototypeToken,
 					expectedVersion: data.expectedVersion,
 				}),
 			);

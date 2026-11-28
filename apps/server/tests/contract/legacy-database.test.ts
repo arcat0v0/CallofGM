@@ -208,6 +208,27 @@ describe("pre-P1 database", () => {
 		});
 		expect(pending).not.toHaveProperty("difficulty");
 		expect(snapshot.turnTracker ?? null).toBeNull();
+		// P2 地图迁移（0015）：旧团按舞台场景、默认团设置运行，没有地图文档
+		expect(snapshot.session.settings).toMatchObject({
+			allowPlayerDrawings: true,
+			shareCursors: true,
+			showMapPortraits: false,
+		});
+		expect(snapshot.sceneDocs ?? null).toBeNull();
+		expect(
+			snapshot.currentScene === null || snapshot.currentScene.kind === "stage",
+		).toBe(true);
+		const sqlite = container.dbContext.sqlite;
+		expect(
+			sqlite
+				.query("SELECT count(*) AS n FROM scenes WHERE kind != 'stage'")
+				.get(),
+		).toEqual({ n: 0 });
+		expect(
+			sqlite
+				.query("SELECT count(*) AS n FROM session_scenes")
+				.get(),
+		).toEqual({ n: 0 });
 	});
 
 	test("a pending request created before the upgrade can still be answered with its original options", async () => {

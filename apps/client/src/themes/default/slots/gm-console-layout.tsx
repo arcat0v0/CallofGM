@@ -1,5 +1,11 @@
 import type { GmConsoleLayoutCtx } from "@cogm/theme-sdk";
-import { type CSSProperties, useLayoutEffect, useRef, useState } from "react";
+import {
+	type CSSProperties,
+	useEffect,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
 import { SegmentedControl } from "@/components/shared/segmented-control";
 import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
@@ -106,8 +112,17 @@ function findDockToolbar(dockEl: HTMLElement): HTMLElement | null {
 	);
 }
 
-export function GmConsoleLayout({ nodes }: GmConsoleLayoutCtx) {
-	const [mobilePane, setMobilePane] = useState<MobilePane>("chat");
+export function GmConsoleLayout({ nodes, view }: GmConsoleLayoutCtx) {
+	const mapMode = view.mapMode === true;
+	const [mobilePane, setMobilePane] = useState<MobilePane>(
+		mapMode ? "stage" : "chat",
+	);
+	// 切到地图场景时，手机上直接看地图
+	useEffect(() => {
+		if (mapMode) {
+			setMobilePane("stage");
+		}
+	}, [mapMode]);
 	const containerRef = useRef<HTMLDivElement>(null);
 	const topbarRef = useRef<HTMLDivElement>(null);
 	const dockRef = useRef<HTMLDivElement>(null);
@@ -219,6 +234,15 @@ export function GmConsoleLayout({ nodes }: GmConsoleLayoutCtx) {
 						: "calc(100dvh - 112px)",
 				} as CSSProperties);
 
+	// 地图模式：地图是嵌在两侧面板之间、顶栏与工具 dock 之下的卡片（变量缺省为 0，地图铺满）。
+	// 侧面板在 `left-6` / `right-6`，宽 clamp(248px, 20vw, 292px)，卡片与它们之间留 0.75rem；
+	// dock 在第一行时从 6.5rem 起（与侧面板顶部对齐），折到第二行时让出 dock 的高度。
+	const mapStyle = mapMode
+		? ({
+				"--map-stage-inset": `${placement.stacked === false ? "6.5rem" : "9.75rem"} calc(clamp(248px, 20vw, 292px) + 2.25rem) 1.5rem`,
+			} as CSSProperties)
+		: undefined;
+
 	return (
 		<div
 			ref={containerRef}
@@ -232,10 +256,13 @@ export function GmConsoleLayout({ nodes }: GmConsoleLayoutCtx) {
 					"z-0 min-h-0 flex-1 lg:absolute lg:inset-0",
 					mobilePane === "stage" ? "relative" : "max-lg:hidden",
 				)}
+				style={mapStyle}
 			>
 				{nodes.stage}
 			</div>
-			<div className="pointer-events-none absolute inset-x-0 top-0 z-10 hidden h-44 bg-linear-to-b from-md-surface-container-lowest/92 via-md-surface-container-lowest/35 to-transparent lg:block" />
+			{mapMode ? null : (
+				<div className="pointer-events-none absolute inset-x-0 top-0 z-10 hidden h-44 bg-linear-to-b from-md-surface-container-lowest/92 via-md-surface-container-lowest/35 to-transparent lg:block" />
+			)}
 			<div
 				ref={topbarRef}
 				className="relative z-30 shrink-0 px-3 pt-2 lg:absolute lg:inset-x-6 lg:top-5 lg:h-16 lg:px-0 lg:pt-0"

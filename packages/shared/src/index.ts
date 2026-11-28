@@ -9,6 +9,7 @@ export * from "./handouts";
 export * from "./history";
 export * from "./identity";
 export * from "./login";
+export * from "./map";
 export * from "./media";
 export * from "./moderation";
 export * from "./music";

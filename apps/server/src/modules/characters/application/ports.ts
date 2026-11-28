@@ -18,6 +18,7 @@ export interface CharacterRecord {
 	version: number;
 	originType: string | null;
 	originRefId: string | null;
+	prototypeTokenJson?: string | null;
 	deletedAt: number | null;
 	createdAt: number;
 	updatedAt: number;
@@ -234,6 +235,7 @@ export interface CharactersRepository {
 				| "version"
 				| "updatedAt"
 				| "deletedAt"
+				| "prototypeTokenJson"
 			>
 		>,
 		expectedVersion?: number,

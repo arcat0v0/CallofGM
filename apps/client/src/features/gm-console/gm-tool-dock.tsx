@@ -89,7 +89,7 @@ function GmToolDock({ voice }: { voice: VoiceController }) {
 				subtitle={t("turnTracker.description")}
 				onClose={closeTool}
 			>
-				<TurnTrackerPanel />
+				<TurnTrackerPanel onFocusToken={closeTool} />
 			</GmPanelShell>
 		) : activeTool === "library" && ruleId ? (
 			<GmPanelShell

@@ -685,6 +685,8 @@ function ModuleDetailPage() {
 					) : activeTab === "scenes" ? (
 						<ModuleScenesTab
 							moduleId={moduleId}
+							ruleId={module?.ruleId ?? null}
+							from={currentHref}
 							scenes={scenes}
 							onReload={reload}
 						/>

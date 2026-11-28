@@ -4,6 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import { SchemeIsland } from "@/components/shared/scheme-island";
 import { useDiceEventStore } from "@/features/dice-animation/dice-event-store";
 import { GmHistoryOverlay } from "@/features/history/gm-history-overlay";
+import {
+	gmViewport,
+	selectMapLayoutMode,
+} from "@/features/map/layout/map-layout";
+import { MapStage } from "@/features/map/layout/map-stage";
 import { ConnectionBanner } from "@/features/play/connection-banner";
 import { SessionTerminalOverlay } from "@/features/play/session-terminal-overlay";
 import { DialogueBox } from "@/features/session-stage/dialogue-box";
@@ -14,6 +19,7 @@ import { latestStageDialogue } from "@/features/session-stage/stage-dialogue";
 import { t, useI18nVersion } from "@/i18n";
 import { fetchAllPages, mediaUrl } from "@/lib/api";
 import { usePlayAudio } from "@/lib/bgm";
+import { useMediaQuery } from "@/lib/use-media-query";
 import { useSessionConnection } from "@/lib/use-session-connection";
 import { usePlayStore } from "@/stores/play-store";
 import { GmThemeScope } from "@/themes/runtime/gm-theme-scope";
@@ -36,6 +42,13 @@ function GmConsoleView() {
 	const status = usePlayStore((state) => state.status);
 	const phase = usePlayStore((state) => state.phase);
 	const scene = usePlayStore((state) => state.scene);
+	const isMapScene = usePlayStore((state) => state.mapScene !== null);
+	// 与布局的 lg 断点一致：桌面地图嵌在两侧面板之间，其余地图铺满当前页签
+	const isDesktop = useMediaQuery("(min-width: 1024px)", true);
+	const layoutMode = selectMapLayoutMode({
+		isMapScene,
+		viewport: gmViewport(isDesktop),
+	});
 	const latest = usePlayStore((state) => latestStageDialogue(state.messages));
 	const moduleId = usePlayStore((state) => state.moduleId);
 	const snapshotReady = usePlayStore((state) => state.snapshotReady);
@@ -99,32 +112,51 @@ function GmConsoleView() {
 		/>
 	) : null;
 
-	const sceneBgUrl = mediaUrl(scene?.bgAssetId);
+	// 地图场景的底图由地图引擎按需加载，不参与控制台预加载
+	const sceneBgUrl = isMapScene ? null : mediaUrl(scene?.bgAssetId);
 
-	const stage = (
-		<SchemeIsland>
+	const stage =
+		layoutMode !== "stage" ? (
 			<div ref={liveStageRef} className="relative size-full">
-				<ThemeSlot
-					name="gm-console.stage"
-					ctx={{
-						view: {
-							sceneName: scene?.name ?? t("play.consoleFallback"),
-							sceneBgUrl,
-							status,
-							phase,
-							hasDialogue: Boolean(latest),
-						},
-						nodes: {
-							sceneInfo: null,
-							portrait: <PortraitLayer showNameplate={false} />,
-							dialogue,
-							audio: <SceneAudioControl variant="desktop" />,
-						},
-					}}
+				<MapStage
+					layout={layoutMode}
+					portraitVariant="gm"
+					showNameplate={false}
+					renderDialogue={(message) => (
+						<DialogueBox
+							speaker={message.speakerName}
+							roleLabel={message.speakerRoleLabel || undefined}
+							expressionLabel={message.expressionLabel}
+							text={message.body}
+							size={layoutMode === "map-compact" ? "sm" : "md"}
+						/>
+					)}
 				/>
 			</div>
-		</SchemeIsland>
-	);
+		) : (
+			<SchemeIsland>
+				<div ref={liveStageRef} className="relative size-full">
+					<ThemeSlot
+						name="gm-console.stage"
+						ctx={{
+							view: {
+								sceneName: scene?.name ?? t("play.consoleFallback"),
+								sceneBgUrl,
+								status,
+								phase,
+								hasDialogue: Boolean(latest),
+							},
+							nodes: {
+								sceneInfo: null,
+								portrait: <PortraitLayer showNameplate={false} />,
+								dialogue,
+								audio: <SceneAudioControl variant="desktop" />,
+							},
+						}}
+					/>
+				</div>
+			</SchemeIsland>
+		);
 
 	const terminalOverlay = (
 		<SessionTerminalOverlay sessionId={sessionId} onRetry={retry} />
@@ -159,7 +191,7 @@ function GmConsoleView() {
 									connection: <ConnectionBanner />,
 									endedBanner: null,
 								},
-								view: { sessionId, status },
+								view: { sessionId, status, mapMode: isMapScene },
 							}}
 						/>
 						<GmHistoryOverlay

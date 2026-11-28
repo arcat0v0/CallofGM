@@ -35,11 +35,15 @@ export interface SessionRecord {
 	status: string;
 	phase: string;
 	currentSceneId: string | null;
+	currentSessionSceneId: string | null;
 	ruleStateJson: string | null;
 	lastEventId: number;
 	sharePcSheets: number;
 	obSeePcState: number;
 	diceSkin: string;
+	allowPlayerDrawings: number;
+	shareCursors: number;
+	showMapPortraits: number;
 	portraitLayout: string;
 	portraitScale: string;
 	stageCompositionJson: string | null;

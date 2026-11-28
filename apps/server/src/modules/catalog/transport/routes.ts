@@ -21,6 +21,7 @@ import { z } from "zod";
 import type { Container } from "@/bootstrap/container";
 import { AuthRequiredError, requireGm } from "@/modules/identity";
 import { ThemeNotFoundError } from "@/modules/themes";
+import type { CatalogScene } from "../application/ports";
 import { validationFailed } from "@/platform/errors/validation";
 import { assertTrustedOrigin } from "@/platform/security/origin";
 import {
@@ -41,6 +42,19 @@ import {
 	SceneNotFoundError,
 	TrackNotFoundError,
 } from "../domain/errors";
+
+/** 数据库行转 SceneDto：地图配置从 JSON 列解析 */
+function toSceneDto(scene: CatalogScene) {
+	let map: unknown = null;
+	if (scene.mapJson) {
+		try {
+			map = JSON.parse(scene.mapJson);
+		} catch {
+			map = null;
+		}
+	}
+	return SceneDto.parse({ ...scene, map });
+}
 
 function parsePageQuery(query: unknown) {
 	const parsed = CursorPageQuery.safeParse(query ?? {});
@@ -200,7 +214,7 @@ export function createCatalogRoutes(container: Container) {
 		.post("/:id/scenes", async ({ params, body, actor }) => {
 			await requireOwnedModule(params.id, requireGm(actor).userId);
 			const parsed = parseBody(CreateSceneRequest, body);
-			return SceneDto.parse(
+			return toSceneDto(
 				await createScene.execute({
 					moduleId: params.id,
 					...parsed,
@@ -209,13 +223,15 @@ export function createCatalogRoutes(container: Container) {
 		})
 		.get("/:id/scenes", async ({ params, query, actor }) => {
 			await requireOwnedModule(params.id, requireGm(actor).userId);
-			return CursorPageResponse(SceneDto).parse(
-				await listScenes.execute(params.id, parsePageQuery(query)),
-			);
+			const page = await listScenes.execute(params.id, parsePageQuery(query));
+			return CursorPageResponse(SceneDto).parse({
+				...page,
+				items: page.items.map(toSceneDto),
+			});
 		})
 		.patch("/scenes/:id", async ({ params, body, actor }) => {
 			await requireOwnedScene(params.id, requireGm(actor).userId);
-			return SceneDto.parse(
+			return toSceneDto(
 				await updateScene.execute(
 					params.id,
 					parseBody(UpdateSceneRequest, body),
