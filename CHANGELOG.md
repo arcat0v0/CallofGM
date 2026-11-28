@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- 战斗地图（P2）：场景新增「地图」类型（方格、四种六角、无网格；图片或视频底图），模组内准备地图模板、开团首次使用时复制为团内实例；token（PC 关联人物、NPC/怪物每只独立实例、资源条与状态图标由规则提供）、选择/框选/拖动（他人可见虚影）、Token HUD 与手机长按环形菜单；中途点标尺与圆/锥/线/矩形测量模板（覆盖高亮、自动选目标，距离按规则测量策略）；绘图、贴图（屋顶淡出）、笔记（按情报发放可见）、手动迷雾、ping（GM 可拉视角）与共享光标；地图模式布局（侧栏 / 手机底部面板）、浮动对话框、立绘开关、战斗顺序与 token 联动。协议新增 `scene-map:create|update`、`scene-doc:create|update|delete` 与临时通道 `map:cursor|ping|ruler|drag-preview`；token 与测量模板随溯洄恢复。迁移 `0018_p2_map_core`。
+- 素材链路：`MediaPurpose` 新增 `map`（200MB，可传 webm/mp4）、`token`、`tile`；上传位图后由 sharp 生成缩略图、2048 预览与 4096 瓦片（`GET /api/v1/media/:id/meta`、`?variant=thumb|preview`、`/tiles/:col/:row`），视频读取尺寸；玩家可读当前地图实例引用的素材（隐藏文档与模组模板不授权）。
+- 团设置新增「允许玩家绘图」「共享光标」「地图模式下显示立绘」。
+
 - 内容包（`.cogmpack`）：规则可声明条目 schema，管理员在「内容包」后台上传安装（整包校验，失败时逐条列出原因）、启用/停用、删除；语言覆盖包按界面语言叠加译文；检索基于 SQLite FTS5（trigram，支持中文子串）。新增通用资料库（GM 工具坞与人物卡页）与公开授权署名页 `/credits`。迁移 `0017_content_packs`，配置新增 `[contentPacks] dir`。
 - 回合追踪通用接口：规则经 `viewTurnTracker` 提供 `TurnTrackerView`，通用 `TurnTrackerPanel` 在玩家工具栏与 GM 工具坞展示战斗顺序；GM 可隐藏参战者，隐藏者不会下发给玩家。D&D 遭遇补齐同值先攻按 DEX 再按名字、延迟行动、中途加入/移除与重设先攻；CoC 7e 新增 DEX 顺序遭遇（持枪就绪者按 DEX+50）。
 - 通用 `rule:event` 规则结算事件与 `RuleComponent.formatRuleEvent` / `formatLegacyEvent`。

@@ -128,7 +128,7 @@ CallofGM/
 
 通用层只管「谁在场、谁在行动」的展示与同步，判定与状态推进由规则实现，各规则允许重复代码。
 
-- `packages/shared/src/turn-tracker.ts` 定义 `TurnTrackerView { mode, round, active, combatants[] }`；参战者含稳定 `id`、`characterId`、`tokenId`（P2 起填写）、`kind`、`hidden`、`acting`、`order` 与规则提供的 `badges`。
+- `packages/shared/src/turn-tracker.ts` 定义 `TurnTrackerView { mode, round, active, combatants[] }`；参战者含稳定 `id`、`characterId`、`tokenId`（规则可选填写；客户端未填时按 `characterId` 关联地图 token）、`kind`、`hidden`、`acting`、`order` 与规则提供的 `badges`。
 - `RuleSystem.viewTurnTracker(ruleState, viewer)`：对 GM 返回完整视图（隐藏者带 `hidden` 标记，便于取消隐藏）；对其他人必须在服务端滤掉 `hidden` 的参战者，当前行动者是隐藏者时玩家看不到谁在行动。动作仍走 `rule:action`（`encounter-start` / `next` / `end` / `add` / `remove` / `set-order` / `hide` 等，均为 GM 专属）。
 - 同步：快照携带按请求者投影的 `ruleState` 与 `turnTracker`；一次规则状态变更拆成两条 `rule:state-changed` 事件——`gmOnly` 带完整状态与 GM 视图，`playerOnly` 带经 `viewRuleState` 过滤的状态与玩家视图，隐藏的参战者不会出现在任何下发给非 GM 的载荷里。规则运行态在检查点内，回溯自动恢复，无需额外处理。
 - dnd5r：先攻排序按先攻值、DEX、名字；支持延迟行动（轮转跳过，恢复后紧排在当前行动者之后）、中途加入与移除、重设先攻、隐藏。旧遭遇状态缺少 `dex` / `hidden` / `delayed` 时由 schema 默认值补全。
@@ -144,6 +144,23 @@ CallofGM/
 - 语言覆盖包只含 `{ id, type, name, data 的可翻译字段 }`，读取时按请求语言深度合并进底包同 id/type 条目（译名替换，原名转入 `nameAlt`）；底包被覆盖包依赖时不可删除。
 - 导入器框架：`ContentImporter { id, ruleId, label, remoteSource?, accepts, convert }`，注册表按 ruleId 分组（规则专属优先，`*` 为通用）；P1 只有原生 `.cogmpack` 导入器（路径白名单、大小限制、jsonl 逐行解析）。FVTT、5e-bits、匕首之心 markdown 导入器与远程源安装留给后续各期。
 - 客户端：管理后台 `/admin/content-packs`、通用资料库 `ContentLibrary`（搜索 + 类型筛选 + 列表 + 详情抽屉，条目详情由 `RuleComponent.contentEntryView` 渲染，缺省为字段表；入口为 GM 工具坞与人物卡页）、公开页 `/credits`。
+
+## 战斗地图（P2）
+
+场景分舞台（`kind = stage`，DOM 立绘舞台，见「渲染与部署」）与地图（`kind = map`）。地图的数据、权限与可见性全部服务端权威，客户端只负责渲染与交互。
+
+- **数据模型**：`scenes.kind/map_json`；模组内的地图场景即地图模板。团内实例表 `session_scenes`：GM 首次切到某模组地图时按模板整体复制（copy-on-first-use，文档换新 id），团内新建的地图只有实例（`module_scene_id` 为空）；团内修改不回写模组，舞台场景不复制。`MapConfig`（`packages/shared/src/map/config.ts`）含网格（方格、四种六角偏移、无网格；size/distance/units/颜色/透明度/偏移）、底图与前景（图片或视频，带尺寸）、`padding`、`initialView`、`backgroundColor`、规则可读的 `measurement` 覆盖项与 `fog.enabled`（缺省关闭）；P4 字段预留为可选。
+- **文档集合**：`tokens`、`tiles`、`drawings`、`templates`、`notes`、`fogReveals` 各一张表，共用信封（`id`、`scene_ref` 二选一指向实例或模板、`data_json`、`sort`、`hidden`、`created_by`、时间戳），各集合一份 zod schema（`packages/shared/src/map/docs.ts`）。模板文档与实例文档同 schema。
+- **Token 与角色**：PC token `linked`，指向 `session_characters`，地图上改状态即改角色；NPC/怪物 token 默认不关联，放置时（`TokenSpawn`）为每只生成一个 `session_characters` 实例（标记 `tokenInstance`），复用全部规则状态机制，删除 token 时一并删除。人物卡的 `prototypeToken` 作为放置默认值。
+- **协议**：`scene-map:create | update`（团内新建地图 / 改地图配置）、`scene:switch`（支持地图实例，切换时下发 `scene-doc:snapshot`）、`scene-doc:create | update | delete`（`{ sceneId, collection, docs }`，单次最多 200 条）。权限矩阵在 `packages/shared/src/map/permissions.ts`，两端共用：GM 全部；玩家只能移动/旋转自己拥有的 token（`ownerUserIds`，PC token 默认为其玩家），创建/修改/删除自己的 templates，团设置 `allowPlayerDrawings`（默认开）时创建/删除自己的 drawings；玩家不能改 `hidden`、tiles、notes、fogReveals。移动只校验所有权与场景边界（P4 加墙体碰撞）。
+- **可见性**：`hidden` 文档只发 GM（快照、事件、补发统一经服务端过滤）；关联情报的 note 只发给持有该情报发放记录的玩家，发放/追加情报时补发（`note-reveal`）；未关联情报且未隐藏的 note 对所有人可见。迷雾遮蔽区内的 note 由客户端对非 GM 隐藏（与迷雾同为客户端遮罩，不是保密边界）。地图素材的读取授权见下文素材链路中的「地图素材可见性」（`checkMediaAccess`）。
+- **临时通道**（`DirectControlMessage`，不分配 eventId、不进日志、不补发）：`map:cursor`（团设置 `shareCursors` 可关）、`map:ping`（`ping | alert | pull`，`pull` 拉动所有人视角，仅 GM，服务端丢弃玩家的 pull）、`map:ruler`（含中途点，`gmOnly` 私下测量）、`map:drag-preview`（限频 15Hz，松手后由 `scene-doc:update` 提交；隐藏 token 的预览只发 GM）。服务端转发时附发送者名与座位色（`holderColor`，两端共用）。
+- **历史与回滚**：tokens 与 templates 随回溯恢复（含 token 实例角色）；tiles、drawings、notes、fogReveals、地图配置不回滚。检查点记录各实例的 tokens/templates，超过 `MAPS_DELTA_THRESHOLD`（6000 字节）时改存相对上一检查点的差量。
+- **网格与测量**（`packages/shared/src/map/grid/`、`template.ts`，纯 TS 两端共用）：统一网格接口（`getOffset`、`getCenter`、`getNeighbors`、`getDirectPath`、`snap`、`measurePath`，六角内部用 cube 坐标）；测量模板覆盖计算。测量策略是规则职责：`packages/shared/src/rules/{ruleId}/measurement.ts` 导出 `MeasurementPolicy`（`diagonals` 取值与 FVTT v12 对齐、默认单位与格距、可选 `rangeBand`、`templateCoverage`），客户端经 `RuleComponent.measurementPolicy` 读取；dnd5r 每格 5 尺 equidistant，coc7e 米制 exact。通用代码不判断 `ruleId`。
+- **前端引擎**（`apps/client/src/features/map/`）：命令式 `MapEngine`（PixiJS v8 + pixi-viewport），图层自下而上 background → grid → tilesBelow → drawings → templates → tokens → tilesOverhead（含前景）→ fog → notes → controls；各功能以渲染器（`registerRenderer`，一文档一显示对象的 `DocLayerRenderer`）与工具（`MapTool`，按 `select | ruler | template | drawing | tile | note | fog` 模式切换，另有 Ctrl 组合键临时工具）接入。React 只做 HUD、面板与菜单（shadcn），经引擎事件通信。颜色经 `MapColorResolver` 从 CSS 变量解析（`--color-map-*`，跟随明暗与深色孤岛）。画质分 `low | medium | high`（按设备自动，可手动，存本地），影响分辨率、抗锯齿、帧率上限与底图来源：完整图、2048 预览、或预览 + 按视口加载的 4096 瓦片（LRU）；`/meta` 不可用时回退原图。视频底图用静音循环的 `HTMLVideoElement` 纹理。
+- **文档存储**：`SceneDocStore` 接口两种实现——团内 `SessionSceneDocStore`（play store 的 `map-slice`，从快照与 `scene-doc:*` 事件归约，命令走 WS，带临时通道）与模组编辑器的 `ModuleSceneDocStore`（REST `/api/v1/gm/scenes/:id/docs`，无临时通道）；两者共用纯归约函数，同一套地图组件用于团前准备和团内。
+- **Token 显示与规则钩子**：资源条与状态图标经 `RuleComponent.tokenBars`（可选字段与当前/最大值，支持公开投影状态）与 `RuleComponent.statusEffects`（图标、标签、当前生效项）提供，coc7e 为 HP/MP/SAN 与 6 种状态，dnd5r 为 HP/临时 HP 与 15 种状态；名牌六档显示模式、性情边框、目标标记（目标仅本地，不广播）。
+- **团内布局**：`selectMapLayoutMode` 在地图场景下切到 `map-sidebar`（桌面与手机横屏：地图占主区，聊天/掷骰/回合追踪在侧栏）或 `map-compact`（手机竖屏：地图铺满，聊天收进可折叠底部面板）；`MapStage` 以 `--map-stage-inset` 让画布避开侧栏。主题插槽 `PlayLayoutCtx.view.mapMode?` / `GmConsoleLayoutCtx.view.mapMode?` 为可选新增字段，旧主题不受影响。演绎发言在地图底部以浮动对话框显示（深色孤岛）；立绘默认隐藏，团设置 `showMapPortraits` 打开。统一工具栏 `MapToolbar`（桌面竖条 / 移动底部抽屉，按权限与 `capabilities` 过滤工具与面板）。回合追踪按 `characterId`（规则给出 `tokenId` 时优先）关联 token：当前行动者高亮，点击参战者平移到其 token。
 
 ## 掷骰与鉴定引擎
 
@@ -316,7 +333,7 @@ GM 后台与 PL 工作台上传 `.xlsx` → 服务端 SheetJS 解析 → 按 `pa
 
 ## 渲染与部署
 
-- 场景画面用 DOM + CSS 实现（绝对定位立绘 + transition 切换表情/转场），不引入 Canvas/PixiJS；需要更复杂动画时再加 GSAP。
+- 舞台场景用 DOM + CSS 实现（绝对定位立绘 + transition 切换表情/转场）；地图场景用 PixiJS v8（WebGL，见「战斗地图」），引擎代码按需懒加载，不进首屏包。需要更复杂的舞台动画时再加 GSAP。
 - 生产部署：`vite build` 产物由 Elysia 静态托管，单 Bun 进程提供 HTTP + WS，支持基于 `oven/bun` 的 Docker 部署或直接由 `systemd`（`deploy/systemd/cogm.service`）托管。
 - 已安装主题属于运行时数据，位于应用配置的 `[themes] dir`（本地默认 `data/themes`，容器 `/app/data/themes`，systemd 默认 `/opt/cogm/data/themes`），与数据库、上传媒资一并持久化；不进入镜像。内容包资源位于 `[contentPacks] dir`（默认 `data/content-packs`，容器 `/app/data/content-packs`，systemd 默认 `/opt/cogm/data/content-packs`），同样需要持久化。
 
