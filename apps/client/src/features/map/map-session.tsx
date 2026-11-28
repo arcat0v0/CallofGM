@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import type { MapEngine } from "./engine/map-engine";
+import type { MapHost } from "./host/types";
 import type { MeasureHandle } from "./measure";
 import type { SceneToolSettings } from "./scene-tools/settings";
 import type { SceneDocStore } from "./store/scene-doc-store";
@@ -17,6 +18,8 @@ export interface MapSession {
 	sceneTools: SceneToolSettings;
 	/** 回合追踪器的当前行动者高亮（团内写入；模组编辑器没有回合追踪，可不提供） */
 	turnHighlight?: TurnHighlight;
+	/** 面板读写外部数据的适配器：团内（play store）或模组编辑器（REST） */
+	host: MapHost;
 }
 
 const MapSessionContext = createContext<MapSession | null>(null);

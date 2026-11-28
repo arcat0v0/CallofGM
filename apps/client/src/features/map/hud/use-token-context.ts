@@ -1,7 +1,8 @@
 import type { SnapshotCharacter } from "@cogm/shared";
 import { getRuleComponent } from "@/rules/registry";
 import type { RuleComponent } from "@/rules/types";
-import { usePlayStore } from "@/stores/play-store";
+import { useExternalList } from "../host/use-external-list";
+import { useMapSession } from "../map-session";
 import type { TokenDoc } from "../tokens/token-geometry";
 
 export interface TokenContext {
@@ -14,8 +15,9 @@ export interface TokenContext {
 
 /** 取 token 的人物与规则：HUD 与环形菜单经它读取规则钩子，不认识具体规则 */
 export function useTokenContext(token: TokenDoc | undefined): TokenContext {
-	const characters = usePlayStore((state) => state.characters);
-	const sessionRuleId = usePlayStore((state) => state.ruleId);
+	const session = useMapSession();
+	const characters = useExternalList(session?.host.characters);
+	const sessionRuleId = session?.host.getRuleId() ?? null;
 	const character =
 		token?.characterId != null
 			? characters.find((entry) => entry.characterId === token.characterId)

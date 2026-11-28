@@ -1,10 +1,10 @@
 /**
  * 迷雾的整体动作（GM）：启用 / 关闭、全部揭开、重置。
- * 启用开关写在地图配置里（团内走 `scene-map:update`），其余是对 `fogReveals` 的批量增删。
+ * 启用开关写在地图配置里，经宿主适配器保存（团内走 `scene-map:update`，模组走场景 REST）；
+ * 其余是对 `fogReveals` 的批量增删。
  */
 import type { MapConfig } from "@cogm/shared";
 import type { MapSession } from "../map-session";
-import { saveSessionMapConfig } from "../store/map-config-actions";
 import { revealAllPolygon } from "./fog-geometry";
 
 /** 启用 / 关闭手动迷雾：整份配置回写（配置里其他字段保持不变） */
@@ -16,7 +16,10 @@ export async function setFogEnabled(
 	session: MapSession,
 	enabled: boolean,
 ): Promise<void> {
-	await saveSessionMapConfig(session, withFogEnabled(session.engine.config, enabled));
+	await session.host.config.save(
+		session.store,
+		withFogEnabled(session.engine.config, enabled),
+	);
 }
 
 /** 重置：删除全部迷雾操作，场景回到「全部被遮住」 */

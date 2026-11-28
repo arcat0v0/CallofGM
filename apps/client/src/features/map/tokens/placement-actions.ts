@@ -4,7 +4,6 @@
  */
 import type { MapPoint, SnapshotCharacter } from "@cogm/shared";
 import { getRuleComponent } from "@/rules/registry";
-import { usePlayStore } from "@/stores/play-store";
 import { gridFromConfig } from "../engine/renderers/grid-lines";
 import type { MapSession } from "../map-session";
 import {
@@ -67,7 +66,7 @@ export async function placeToken(
 ): Promise<string[]> {
 	const { engine, store } = session;
 	const grid = gridFromConfig(engine.config.grid);
-	const ruleId = usePlayStore.getState().ruleId;
+	const ruleId = session.host.getRuleId();
 	const defaultBarKeys = getRuleComponent(ruleId)?.tokenBars?.defaultKeys() ?? [];
 	const input = planPlacement(source, {
 		grid,

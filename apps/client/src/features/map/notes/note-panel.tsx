@@ -16,7 +16,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { t } from "@/i18n";
 import { errorText } from "@/lib/errors";
-import { usePlayStore } from "@/stores/play-store";
+import { useExternalList } from "../host/use-external-list";
 import type { MapSession } from "../map-session";
 import { PanelShell, ToggleRow } from "../scene-tools/panel-parts";
 import {
@@ -84,7 +84,7 @@ function useDraft(value: string, commit: (next: string) => void, delayMs = 400) 
 export function NotePanel({ session }: { session: MapSession }) {
 	const settings = useObservable(session.sceneTools.note);
 	useCollectionVersion(session, "notes");
-	const catalog = usePlayStore((state) => state.catalogHandouts);
+	const catalog = useExternalList(session.host.handouts.catalog);
 	const { store } = session;
 	const labelId = useId();
 	const textId = useId();

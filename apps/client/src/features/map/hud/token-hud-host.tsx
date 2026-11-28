@@ -14,8 +14,8 @@ import { GmStateEditor } from "@/features/gm-console/gm-state-editor";
 import { t, useI18nVersion } from "@/i18n";
 import { errorText } from "@/lib/errors";
 import { useMediaQuery } from "@/lib/use-media-query";
-import { usePlayStore } from "@/stores/play-store";
 import type { MapViewInfo } from "../engine/layers";
+import { useExternalList } from "../host/use-external-list";
 import {
 	type MapSession,
 	useEngineSelection,
@@ -58,7 +58,7 @@ export function TokenHudHost() {
 	const [stateFor, setStateFor] = useState<string | null>(null);
 	const [deleteIds, setDeleteIds] = useState<readonly string[] | null>(null);
 	const [statusFor, setStatusFor] = useState<string | null>(null);
-	const characters = usePlayStore((state) => state.characters);
+	const characters = useExternalList(session?.host.characters);
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: version 变化代表 token 文档有更新
 	const tokens = useMemo(

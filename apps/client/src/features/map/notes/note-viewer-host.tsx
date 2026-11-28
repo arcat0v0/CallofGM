@@ -12,7 +12,7 @@ import {
 import { HandoutLibrary } from "@/features/session-live/handout-library";
 import { HandoutPreview } from "@/features/session-live/handout-preview";
 import { t, useI18nVersion } from "@/i18n";
-import { usePlayStore } from "@/stores/play-store";
+import { useExternalList } from "../host/use-external-list";
 import { useMapSession } from "../map-session";
 import { Observable } from "../scene-tools/settings";
 import { useObservable } from "../scene-tools/use-observable";
@@ -30,9 +30,9 @@ const EMPTY_OBSERVABLE = new Observable();
 export function NoteViewerHost() {
 	useI18nVersion();
 	const session = useMapSession();
-	const isGm = usePlayStore((state) => state.viewer.isGm);
-	const granted = usePlayStore((state) => state.handouts);
-	const catalog = usePlayStore((state) => state.catalogHandouts);
+	const isGm = session?.store.permissions.isGm ?? false;
+	const granted = useExternalList(session?.host.handouts.granted);
+	const catalog = useExternalList(session?.host.handouts.catalog);
 	const [open, setOpen] = useState<NoteDoc | null>(null);
 	const settings = session?.sceneTools.note;
 	const request = settings?.openRequest ?? null;

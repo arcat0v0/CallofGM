@@ -14,7 +14,7 @@ import { t, useI18nVersion } from "@/i18n";
 import { fetchAllPages, mediaVariantUrl } from "@/lib/api";
 import { errorText } from "@/lib/errors";
 import { cn } from "@/lib/utils";
-import { usePlayStore } from "@/stores/play-store";
+import { useExternalList } from "../host/use-external-list";
 import type { MapSession } from "../map-session";
 import { parsePrototypeToken, type PlacementSource } from "../tokens/placement";
 import {
@@ -59,7 +59,8 @@ function sessionEntries(
 /**
  * 放置 token 面板（GM）：列出团内人物（关联 token）与 NPC 资料库（每次放置生成独立实例）。
  * 点「放置」落在当前视野中央（已占用的格子会错开），也可把条目拖到地图上直接落点。
- * 自成一体，只依赖 `MapSession`，任务 10 的 GM 工具栏可以直接复用。
+ * 自成一体，只依赖 `MapSession`（数据来源由 `session.host.tokens` 注入：团内是 play store 里的人物，
+ * 模组编辑器没有团内人物、并把本模组关联的 NPC 置顶），任务 10 的 GM 工具栏可以直接复用。
  */
 export function TokenPlacementPanel({
 	session,
@@ -69,9 +70,14 @@ export function TokenPlacementPanel({
 	className?: string;
 }) {
 	useI18nVersion();
-	const characters = usePlayStore((state) => state.characters);
-	const ruleId = usePlayStore((state) => state.ruleId);
+	const { sessionCharacters, moduleId } = session.host.tokens;
+	const characters = useExternalList(sessionCharacters);
+	const ruleId = session.host.getRuleId();
+	const isModule = session.host.kind === "module";
 	const [library, setLibrary] = useState<CharacterDto[] | null>(null);
+	const [moduleNpcIds, setModuleNpcIds] = useState<ReadonlySet<string>>(
+		() => new Set(),
+	);
 	const [query, setQuery] = useState("");
 	const [pending, setPending] = useState<string | null>(null);
 	const [docsVersion, setDocsVersion] = useState(0);
@@ -88,9 +94,15 @@ export function TokenPlacementPanel({
 
 	useEffect(() => {
 		let cancelled = false;
-		void fetchAllPages<CharacterDto>("/gm/characters")
-			.then((items) => {
+		const linked = moduleId
+			? fetchAllPages<CharacterDto>(
+					`/gm/modules/${encodeURIComponent(moduleId)}/characters`,
+				)
+			: Promise.resolve<CharacterDto[]>([]);
+		void Promise.all([fetchAllPages<CharacterDto>("/gm/characters"), linked])
+			.then(([items, linkedItems]) => {
 				if (!cancelled) {
+					setModuleNpcIds(new Set(linkedItems.map((item) => item.id)));
 					setLibrary(items);
 				}
 			})
@@ -103,7 +115,7 @@ export function TokenPlacementPanel({
 		return () => {
 			cancelled = true;
 		};
-	}, []);
+	}, [moduleId]);
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: docsVersion 代表 token 文档有更新
 	const { onMap, instances } = useMemo(() => {
@@ -132,31 +144,35 @@ export function TokenPlacementPanel({
 		// biome-ignore lint/correctness/useExhaustiveDependencies: matches 随 keyword 变化
 		[characters, onMap, instances, keyword],
 	);
-	const libraryList = useMemo<PlacementEntry[]>(
-		() =>
-			(library ?? [])
-				.filter(
-					(character) =>
-						character.kind === "npc" &&
-						(ruleId === null || character.ruleId === ruleId) &&
-						matches(character.name),
-				)
-				.map((character) => ({
-					key: `library:${character.id}`,
+	const { moduleList, libraryList } = useMemo(() => {
+		const entries = (library ?? [])
+			.filter(
+				(character) =>
+					character.kind === "npc" &&
+					(ruleId === null || character.ruleId === ruleId) &&
+					matches(character.name),
+			)
+			.map<PlacementEntry & { id: string }>((character) => ({
+				id: character.id,
+				key: `library:${character.id}`,
+				name: character.name,
+				image: null,
+				badge: t("map.place.instance"),
+				// 模组模板里的 token 直接引用资料库 NPC，可以标出「已在地图上」；团内的 token 指向独立实例
+				onMap: isModule && onMap.has(character.id),
+				source: {
+					kind: "spawn" as const,
+					characterId: character.id,
 					name: character.name,
-					image: null,
-					badge: t("map.place.instance"),
-					onMap: false,
-					source: {
-						kind: "spawn" as const,
-						characterId: character.id,
-						name: character.name,
-						prototype: parsePrototypeToken(character.prototypeTokenJson),
-					},
-				})),
+					prototype: parsePrototypeToken(character.prototypeTokenJson),
+				},
+			}));
+		return {
+			moduleList: entries.filter((entry) => moduleNpcIds.has(entry.id)),
+			libraryList: entries.filter((entry) => !moduleNpcIds.has(entry.id)),
+		};
 		// biome-ignore lint/correctness/useExhaustiveDependencies: matches 随 keyword 变化
-		[library, ruleId, keyword],
-	);
+	}, [library, ruleId, keyword, moduleNpcIds, onMap, isModule]);
 
 	async function place(entry: PlacementEntry) {
 		if (pending) {
@@ -190,12 +206,23 @@ export function TokenPlacementPanel({
 				/>
 			</InputGroup>
 			<div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain pr-1">
-				<PlacementGroup
-					title={t("map.place.sessionCharacters")}
-					entries={sessionList}
-					pending={pending}
-					onPlace={place}
-				/>
+				{sessionCharacters ? (
+					<PlacementGroup
+						title={t("map.place.sessionCharacters")}
+						entries={sessionList}
+						pending={pending}
+						onPlace={place}
+					/>
+				) : null}
+				{moduleId ? (
+					<PlacementGroup
+						title={t("map.place.moduleNpcs")}
+						entries={moduleList}
+						pending={pending}
+						onPlace={place}
+						loading={library === null}
+					/>
+				) : null}
 				<PlacementGroup
 					title={t("map.place.libraryNpcs")}
 					entries={libraryList}

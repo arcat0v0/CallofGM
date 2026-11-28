@@ -58,7 +58,7 @@ export function FogPanel({ session }: { session: MapSession }) {
 				label={t("map.fog.enabled")}
 				description={t("map.fog.enabledHint")}
 				checked={enabled}
-				disabled={pending || store.kind !== "session"}
+				disabled={pending}
 				onCheckedChange={(next) => void run(() => setFogEnabled(session, next))}
 			/>
 			{enabled ? null : (
