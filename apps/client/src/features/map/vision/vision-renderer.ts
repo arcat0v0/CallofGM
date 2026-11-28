@@ -2,6 +2,7 @@ import { fogExplorationResolution, type MapConfig } from "@cogm/shared";
 import { CanvasSource, Container, Graphics, RenderTexture, Sprite, Texture } from "pixi.js";
 import type { MapLayerRenderer, MapLayerRendererRegistration, MapRenderContext } from "../engine/layers";
 import { ExplorationSync, type ExplorationBinding } from "./exploration-sync";
+import { exploredCoverage } from "./exploration-feather";
 import { isSceneLit, TokenVisionCache, visionPerspective, type VisionSource } from "./vision-model";
 
 const MASKED = ["tilesBelow", "drawings", "templates", "tokens", "tilesOverhead", "notes"] as const;
@@ -238,19 +239,24 @@ class VisionRenderer implements MapLayerRenderer {
 		const color = (value: string) => Number.parseInt(value.slice(1), 16);
 		const explored = color(this.ctx.engine.config.fogColors.explored);
 		const hidden = color(this.ctx.engine.config.fogColors.unexplored);
-		for (const [index, cell] of bitmap.cells.entries()) {
-			const tint = cell ? explored : hidden;
+		const feather = this.ctx.engine.profile.tier !== "low";
+		for (let index = 0; index < bitmap.cells.length; index++) {
+			const amount = exploredCoverage(bitmap.cells, bitmap.width, bitmap.height, index, feather);
 			const offset = index * 4;
-			image.data[offset] = tint >> 16 & 255;
-			image.data[offset + 1] = tint >> 8 & 255;
-			image.data[offset + 2] = tint & 255;
-			image.data[offset + 3] = cell ? 166 : 255;
+			for (let channel = 0; channel < 3; channel++) {
+				const shift = (2 - channel) * 8;
+				image.data[offset + channel] = ((hidden >> shift) & 255) * (1 - amount) +
+					((explored >> shift) & 255) * amount;
+			}
+			image.data[offset + 3] = 255 - 89 * amount;
 		}
 		ctx.putImageData(image, 0, 0);
 		if (this.explored.texture === Texture.EMPTY || this.explored.texture.width !== bitmap.width ||
 			this.explored.texture.height !== bitmap.height) {
 			if (this.explored.texture !== Texture.EMPTY) this.explored.texture.destroy(true);
-			this.explored.texture = new Texture({ source: new CanvasSource({ resource: canvas, scaleMode: "nearest" }) });
+			this.explored.texture = new Texture({
+				source: new CanvasSource({ resource: canvas, scaleMode: feather ? "linear" : "nearest" }),
+			});
 		} else this.explored.texture.source.update();
 		return true;
 	}
