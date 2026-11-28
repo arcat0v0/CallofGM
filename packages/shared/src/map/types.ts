@@ -75,7 +75,9 @@ export interface MeasurementPolicy {
 	defaultUnits: string;
 	defaultDistance: number;
 	/** 距离档位（如匕首之心的近/远）；无档位概念的规则不提供 */
-	rangeBand?(distance: number): string | null;
+	rangeBand?(distance: number, scene?: { gridDistance: number; rangeProfile?: string }): string | null;
+	/** Optional scene-selectable distance profiles supplied by the rule. */
+	rangeProfiles?: readonly { id: string; label: string }[];
 	/** 模板覆盖判定：`center` 格心在形状内；`touch` 格心或任一顶点在形状内 */
 	templateCoverage: "center" | "touch";
 	/** 单段移动消耗（困难地形倍率等）；缺省按距离计 */

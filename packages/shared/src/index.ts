@@ -18,6 +18,7 @@ export * from "./policy";
 export * from "./preferences";
 export * as coc7e from "./rules/coc7e";
 export * as dnd5r from "./rules/dnd5r";
+export * as daggerheart from "./rules/daggerheart";
 export * from "./rules/rule-id";
 export * from "./session";
 export * from "./site-settings";

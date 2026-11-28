@@ -1,0 +1,158 @@
+import { z } from "zod";
+import {
+	AncestryEntry,
+	ArmorEntry,
+	ClassEntry,
+	CommunityEntry,
+	ConsumableEntry,
+	DomainCardEntry,
+	ItemEntry,
+	SubclassEntry,
+	WeaponEntry,
+} from "./content";
+import {
+	Count,
+	DamageThresholds,
+	EntryReference,
+	Hope,
+	Id,
+	Level,
+	Name,
+	PositiveCount,
+	TRAITS,
+	tierForLevel,
+} from "./definitions";
+
+function entryChoice<T extends z.ZodType>(data: T) {
+	return z.union([
+		EntryReference,
+		z.strictObject({ custom: z.object({ name: Name, data }) }),
+	]);
+}
+
+const InventoryEntry = z.discriminatedUnion("type", [
+	z.object({ type: z.literal("item"), entry: entryChoice(ItemEntry) }),
+	z.object({
+		type: z.literal("consumable"),
+		entry: entryChoice(ConsumableEntry),
+	}),
+	z.object({ type: z.literal("weapon"), entry: entryChoice(WeaponEntry) }),
+	z.object({ type: z.literal("armor"), entry: entryChoice(ArmorEntry) }),
+]);
+
+const TraitValue = z.number().int().min(-99).max(99);
+export const Traits = z.object({
+	agility: TraitValue.default(0),
+	strength: TraitValue.default(0),
+	finesse: TraitValue.default(0),
+	instinct: TraitValue.default(0),
+	presence: TraitValue.default(0),
+	knowledge: TraitValue.default(0),
+});
+
+export const CharacterSheet = z.object({
+	level: Level.default(1),
+	class: entryChoice(ClassEntry).nullable().default(null),
+	subclass: entryChoice(SubclassEntry).nullable().default(null),
+	ancestry: z
+		.array(
+			z.object({
+				entry: entryChoice(AncestryEntry),
+				featureId: Id.optional(),
+			}),
+		)
+		.max(2)
+		.refine(
+			(ancestry) =>
+				ancestry.length < 2 ||
+				ancestry.every(({ featureId }) => featureId !== undefined),
+			{
+				message: "Mixed ancestry requires a feature from each ancestry",
+			},
+		)
+		.default([]),
+	community: entryChoice(CommunityEntry).nullable().default(null),
+	traits: Traits.prefault({}),
+	evasion: Count.default(0),
+	armorScore: Count.default(0),
+	armorSlots: Count.default(0),
+	damageThresholds: DamageThresholds.default({ major: 1, severe: 1 }),
+	hpSlots: PositiveCount.default(1),
+	stressSlots: PositiveCount.default(6),
+	maxHope: Hope.default(6),
+	startingHope: Hope.default(2),
+	proficiency: PositiveCount.default(1),
+	experiences: z
+		.array(z.object({ id: Id, name: Name, modifier: z.number().int() }))
+		.default([]),
+	primaryWeapon: entryChoice(WeaponEntry).nullable().default(null),
+	secondaryWeapon: entryChoice(WeaponEntry).nullable().default(null),
+	armor: entryChoice(ArmorEntry).nullable().default(null),
+	inventory: z
+		.array(
+			z.object({
+				item: InventoryEntry,
+				quantity: PositiveCount.default(1),
+			}),
+		)
+		.default([]),
+	gold: z
+		.object({
+			handfuls: Count.default(0),
+			bags: Count.default(0),
+			chests: Count.default(0),
+		})
+		.prefault({}),
+	domainCards: z
+		.object({
+			loadout: z.array(entryChoice(DomainCardEntry)).max(5).default([]),
+			vault: z.array(entryChoice(DomainCardEntry)).default([]),
+		})
+		.prefault({}),
+	background: z.string().default(""),
+	connections: z
+		.array(z.object({ question: z.string(), answer: z.string() }))
+		.default([]),
+});
+export type CharacterSheet = z.infer<typeof CharacterSheet>;
+
+export function createBlankSheet(): CharacterSheet {
+	return CharacterSheet.parse({});
+}
+
+/** Effective stats are stored on the sheet. Tier is always derived from level. */
+export function deriveCharacter(sheet: CharacterSheet) {
+	const {
+		level,
+		evasion,
+		armorScore,
+		armorSlots,
+		damageThresholds,
+		hpSlots,
+		stressSlots,
+		maxHope,
+		proficiency,
+	} = sheet;
+	return {
+		level,
+		tier: tierForLevel(level),
+		evasion,
+		armorScore,
+		armorSlots,
+		damageThresholds,
+		hpSlots,
+		stressSlots,
+		maxHope,
+		proficiency,
+	};
+}
+
+export const metadata = {
+	id: "daggerheart",
+	name: "匕首之心",
+	version: "1.0.0",
+	apiVersion: 1,
+	description: "Daggerheart character sheets and session tracking",
+	permanentSheetFields: TRAITS.map((trait) => `traits.${trait}`),
+	permanentFieldRange: { min: -99, max: 99 },
+};
