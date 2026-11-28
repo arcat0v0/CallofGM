@@ -62,6 +62,7 @@ function fakeSession(actor: SceneActor, options: { temp?: boolean; allowPlayerDr
 			templates: { subscribe: () => () => undefined, getSnapshot: () => TEMPLATE_SNAPSHOT },
 		},
 		sceneTools: {},
+		host: { kind: "session" },
 	} as unknown as MapSession;
 	return { session, modeCalls, layerCalls };
 }

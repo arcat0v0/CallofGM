@@ -1510,6 +1510,7 @@ export const zhCN: Record<string, string> = {
 	"map.scene.gridColor": "网格颜色",
 	"map.scene.gridAlpha": "网格透明度",
 	"map.scene.hint": "修改会同步给所有人，只作用于本团这张地图，不回写模组。",
+	"map.scene.hintModule": "修改会保存到模组里的这张地图；开团后首次切到它时，会复制成团内实例。",
 	"map.scene.invalid": "网格设置不合法，请检查数值范围",
 	"map.scene.saveFailed": "无法保存场景设置",
 	"map.dialogue.dismiss": "收起对话框",

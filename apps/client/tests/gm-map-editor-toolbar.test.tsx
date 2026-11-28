@@ -116,6 +116,9 @@ describe("MapToolbar inside the module editor", () => {
 		const { session, store, patches, capabilities } = moduleSession();
 		const view = render(<MapToolbar session={session} variant="rail" capabilities={capabilities} />);
 		fireEvent.click(view.getByRole("button", { name: "场景设置" }));
+		// 提示语说的是保存到模组，而不是团内的「不回写模组」
+		expect(view.queryByText(/保存到模组里的这张地图/)).not.toBeNull();
+		expect(view.queryByText(/不回写模组/)).toBeNull();
 		// 格子大小（像素） +10（步进按钮用键盘触发）；面板停手后才提交
 		fireEvent.keyDown(view.getByRole("button", { name: "格子大小（像素） +10" }), { key: "Enter" });
 		await waitFor(() => expect(patches).toHaveLength(1), { timeout: 2000 });

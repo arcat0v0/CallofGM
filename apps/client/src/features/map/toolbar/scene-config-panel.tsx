@@ -181,7 +181,9 @@ export function SceneConfigPanel({
 				onValueChange={setAlpha}
 			/>
 			<p className="text-md-on-surface-variant text-label-small">
-				{t("map.scene.hint")}
+				{t(
+					session.host.kind === "module" ? "map.scene.hintModule" : "map.scene.hint",
+				)}
 			</p>
 		</PanelShell>
 	);
