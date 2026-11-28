@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { defaultMapConfig, RegionData, type MapWeatherConfig, type RegionData as Region } from "@cogm/shared";
-import { Container, ParticleContainer, type Ticker } from "pixi.js";
+import { Container, type Particle, ParticleContainer, type Ticker } from "pixi.js";
 import { DisposableBag } from "../src/features/map/engine/emitter";
 import type { MapRenderContext, MapViewInfo } from "../src/features/map/engine/layers";
 import { qualityProfile } from "../src/features/map/engine/quality";
@@ -66,7 +66,7 @@ function mountWeather(reducedMotion = false, regions: readonly Region[] = []) {
 	};
 	const renderer = new WeatherRenderer();
 	renderer.mount({ layer, bag, engine, store: { getDocs: () => regions, subscribe: () => () => {} } } as unknown as MapRenderContext);
-	const particleLayer = () => layer.children[0] as ParticleContainer;
+	const particleLayer = () => layer.children[0] as ParticleContainer<Particle>;
 	return {
 		renderer, layer, view, scheduler, listeners, particleLayer,
 		tick: () => {

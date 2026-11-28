@@ -21,7 +21,7 @@ test("player floor follows a moved owned token and scopes tokens, walls and ligh
 		permissions: { isGm: false, ownsToken: (token: SceneDoc<"tokens">) => token.id === "owned" },
 		subscribe: (listener: typeof notify) => { notify = listener; return () => {}; },
 		dispose: () => {},
-	} as SceneDocStore);
+	} as unknown as SceneDocStore);
 	const changes: SceneDocStoreChange[] = [];
 	store.subscribe((change) => changes.push(change));
 	expect(store.getLevelId()).toBeNull();
