@@ -143,6 +143,7 @@ export abstract class RuleSystem<TSheet, TSessionState> {
 	abstract readonly id: string;
 	abstract readonly metadata: RuleMetadata;
 	abstract readonly characterSheetSchema: z.ZodType<TSheet>;
+	validateNewCharacter?(sheet: TSheet): Promise<TSheet>;
 	abstract readonly sessionStateSchema: z.ZodType<TSessionState>;
 	/**
 	 * 内容包条目的 schema（按条目 type 索引）；声明后该规则才接受内容包。

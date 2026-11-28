@@ -113,6 +113,7 @@ export const CharacterSheet = z.object({
 		})
 		.prefault({}),
 	background: z.string().default(""),
+	backgroundAnswers: z.array(z.string()).default([]),
 	connections: z
 		.array(z.object({ question: z.string(), answer: z.string() }))
 		.default([]),

@@ -79,6 +79,8 @@ function filterSpotlight(
 	};
 }
 
+import { validateGuidedCreation, type FindCatalogEntry } from "./character-creation";
+
 export class DaggerheartRuleSystem extends RuleSystem<Sheet, State> {
 	readonly id = daggerheart.metadata.id;
 	readonly metadata = { ...daggerheart.metadata, apiVersion: RULE_API_VERSION };
@@ -87,6 +89,14 @@ export class DaggerheartRuleSystem extends RuleSystem<Sheet, State> {
 	readonly contentEntrySchemas = daggerheart.contentEntrySchemas;
 	readonly measurement = daggerheart.daggerheartMeasurementPolicy;
 	readonly publicStateFields = Object.keys(publicFields);
+
+	constructor(private readonly findCatalogEntry: FindCatalogEntry = async () => null) {
+		super();
+	}
+
+	validateNewCharacter(sheet: Sheet) {
+		return validateGuidedCreation(sheet, this.findCatalogEntry);
+	}
 
 	async validateCheckOptions(
 		character: Character,

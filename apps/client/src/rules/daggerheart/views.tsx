@@ -120,9 +120,8 @@ export function DaggerheartSheetViewer({
 	);
 }
 
-export function DaggerheartCreationEditor({
+export function DaggerheartProfileEditor({
 	sheet,
-	onChange,
 	onValidityChange,
 	characterName,
 	onCharacterNameChange,
@@ -155,20 +154,6 @@ export function DaggerheartCreationEditor({
 					/>
 				</label>
 			)}
-			<label className="block space-y-1">
-				<span>{t("daggerheart.sheet.level")}</span>
-				<Input
-					type="number"
-					min={1}
-					max={10}
-					value={current.level}
-					onChange={(event) => {
-						const level = event.currentTarget.valueAsNumber;
-						if (daggerheart.Level.safeParse(level).success)
-							onChange({ ...current, level });
-					}}
-				/>
-			</label>
 			{onBackgroundChange && (
 				<label className="block space-y-1">
 					<span>{t("daggerheart.sheet.background")}</span>

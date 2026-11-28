@@ -18,7 +18,6 @@ import {
 } from "./token";
 import {
 	attributeEntries,
-	DaggerheartCreationEditor,
 	DaggerheartSessionSheet,
 	DaggerheartSheetViewer,
 	DaggerheartStateView,
@@ -43,6 +42,8 @@ function stateLines(state: unknown) {
 		({ label, current, max }) => `${label} ${current}/${max}`,
 	);
 }
+
+import { DaggerheartCreationEditor } from "./creation";
 
 export const daggerheartComponent: RuleComponent = {
 	metadata: daggerheart.metadata,

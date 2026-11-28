@@ -364,9 +364,10 @@ export class SubmitCharacterUseCase {
 				);
 			}
 			const ruleSystem = this.ruleRegistry.get(targetRuleId);
-			const sheet = ruleSystem.characterSheetSchema.parse(
+			let sheet = ruleSystem.characterSheetSchema.parse(
 				input.sheetData ?? ruleSystem.createEmptySheet(),
 			);
+			if (ruleSystem.validateNewCharacter) sheet = await ruleSystem.validateNewCharacter(sheet);
 			const sheetJson = JSON.stringify(sheet);
 			if (invite.creationOptionsJson !== null) {
 				const roll = await this.repo.findCreationRoll(invite.id, input.userId);

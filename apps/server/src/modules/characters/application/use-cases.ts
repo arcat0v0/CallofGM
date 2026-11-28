@@ -90,9 +90,10 @@ export class CreateCharacterUseCase {
 			throw new InvalidKindError("Invalid owner kind for PC");
 		}
 
-		const sheet = ruleSystem.characterSheetSchema.parse(
+		let sheet = ruleSystem.characterSheetSchema.parse(
 			input.sheetData ?? ruleSystem.createEmptySheet(),
 		);
+		if (input.kind === "pc" && ruleSystem.validateNewCharacter) sheet = await ruleSystem.validateNewCharacter(sheet);
 		const now = this.clock.nowEpochMs();
 		const id = this.idGenerator.nextId();
 		const sheetJson = JSON.stringify(sheet);
