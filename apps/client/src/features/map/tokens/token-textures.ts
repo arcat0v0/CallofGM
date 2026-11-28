@@ -1,4 +1,5 @@
 import type { Texture } from "pixi.js";
+import type { MediaVariant } from "@cogm/shared";
 import { mediaVariantUrl } from "@/lib/api";
 import { type LoadedTexture, loadImageTexture } from "../engine/background/texture-loader";
 
@@ -12,11 +13,14 @@ interface Entry {
 
 /**
  * token 图片纹理缓存（按素材 id 引用计数）：多个 token 共用同一张图时只加载一次，
- * 最后一个使用者释放后销毁 GPU 纹理。加载的是 512px 缩略图（服务端无派生时回退原图）。
+ * 最后一个使用者释放后销毁 GPU 纹理。默认加载 512px 缩略图（服务端无派生时回退原图）；
+ * 贴图等需要更高清晰度的使用者传 `"preview"`（2048px）。
  */
 export class TokenTextureCache {
 	private readonly entries = new Map<string, Entry>();
 	private destroyed = false;
+
+	constructor(private readonly variant: MediaVariant = "thumb") {}
 
 	/** 获取纹理；已加载时同步回调。返回释放函数。加载失败回调 null（调用方显示占位）。 */
 	acquire(assetId: string, onReady: (texture: Texture | null) => void): () => void {
@@ -64,7 +68,7 @@ export class TokenTextureCache {
 			waiters: new Set(),
 		};
 		this.entries.set(assetId, entry);
-		void loadImageTexture(mediaVariantUrl(assetId, "thumb"), entry.abort.signal).then(
+		void loadImageTexture(mediaVariantUrl(assetId, this.variant), entry.abort.signal).then(
 			(loaded) => {
 				if (entry.abort.signal.aborted || this.destroyed) {
 					loaded.dispose();
