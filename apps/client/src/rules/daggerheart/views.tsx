@@ -4,6 +4,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { t, useI18nVersion } from "@/i18n";
+import { GmPanelShell } from "@/features/gm-console/gm-panel-fields";
+import { showCommandError, usePlayStore } from "@/stores/play-store";
 import type {
 	RuleCreationEditorProps,
 	RuleSessionSheetProps,
@@ -12,6 +14,7 @@ import type {
 	RuleTurnTrackerControlsProps,
 } from "../types";
 import { stateBars, statusLabelsOfState } from "./token";
+import { ResourceControls } from "./resource-controls";
 
 export function traitLabel(trait: daggerheart.Trait) {
 	return t(`daggerheart.trait.${trait}`);
@@ -226,13 +229,24 @@ export function DaggerheartStateView({
 	character,
 	onClose,
 }: RuleStateEditorProps) {
+	const characters = usePlayStore((state) => state.characters);
+	const ruleState = usePlayStore((state) => state.ruleState);
 	return (
-		<div className="space-y-3">
+		<GmPanelShell
+			title={`${character.name} · ${t("gm.workbench.editState")}`}
+			subtitle={t("gm.workbench.stateScope")}
+			onClose={onClose}
+			className="max-h-[calc(100dvh-48px)] shadow-modal"
+		>
 			<StateDisplay character={character} />
-			<Button type="button" variant="outline" onClick={onClose}>
-				{t("common.close")}
-			</Button>
-		</div>
+			<ResourceControls
+				character={character}
+				characters={characters}
+				gm
+				ruleState={ruleState}
+				onError={showCommandError}
+			/>
+		</GmPanelShell>
 	);
 }
 

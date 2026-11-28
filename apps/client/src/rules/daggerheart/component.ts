@@ -70,12 +70,17 @@ export const daggerheartComponent: RuleComponent = {
 	statusLabelsOfState,
 	stateBars,
 	publicStateOptions: () =>
-		["hpMarked", "stressMarked", "hope", "armorSlotsUsed", "conditions"].map(
-			(value) => ({
-				value,
-				label: stateFieldLabel(value),
-			}),
-		),
+		[
+			"hpMarked",
+			"stressMarked",
+			"hope",
+			"armorSlotsUsed",
+			"conditions",
+			"deathStatus",
+		].map((value) => ({
+			value,
+			label: stateFieldLabel(value),
+		})),
 	measurementPolicy: daggerheart.daggerheartMeasurementPolicy,
 	tokenBars: daggerheartTokenBars,
 	statusEffects: daggerheartStatusEffects,

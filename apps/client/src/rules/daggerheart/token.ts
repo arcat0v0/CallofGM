@@ -106,5 +106,8 @@ export function statusLabelsOfState(value: unknown) {
 		...(state?.conditions ?? []).map(conditionLabel),
 		...(state?.temporaryTags ?? []),
 		...(state?.customConditions ?? []),
+		...(state?.deathStatus && state.deathStatus !== "active"
+			? [t(`daggerheart.resources.outcome.${state.deathStatus}`)]
+			: []),
 	];
 }

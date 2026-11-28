@@ -1,5 +1,11 @@
 import { daggerheart as dh, type SnapshotCharacter } from "@cogm/shared";
 import { useState } from "react";
+import {
+	Accordion,
+	AccordionContent,
+	AccordionItem,
+	AccordionTrigger,
+} from "@/components/ui/accordion";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -16,6 +22,7 @@ import { t } from "@/i18n";
 import { sendSessionCommand } from "@/lib/session-socket";
 import type { RuleCheckPanelProps, RuleDiceTrayProps } from "../types";
 import { parseSheet, traitLabel } from "./views";
+import { ResourceControls } from "./resource-controls";
 
 function Controls({
 	character,
@@ -535,7 +542,25 @@ export function DaggerheartDiceTray(props: RuleDiceTrayProps) {
 		props.character ??
 		props.characters.find((item) => item.characterId === props.characterId);
 	return props.active && character ? (
-		<Controls {...props} key={character.characterId} character={character} />
+		<div className="space-y-3" key={character.characterId}>
+			<Controls {...props} character={character} />
+			<Accordion type="single" collapsible>
+				<AccordionItem value="resources">
+					<AccordionTrigger>
+						{t("daggerheart.resources.title")}
+					</AccordionTrigger>
+					<AccordionContent>
+						<ResourceControls
+							character={character}
+							characters={props.characters}
+							gm={props.gm}
+							ruleState={props.ruleState}
+							onError={props.onError}
+						/>
+					</AccordionContent>
+				</AccordionItem>
+			</Accordion>
+		</div>
 	) : null;
 }
 

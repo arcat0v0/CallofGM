@@ -133,6 +133,89 @@ export const formatDaggerheartEvent: RuleComponent["formatRuleEvent"] = ({
 	payload,
 }) => {
 	const speaker = t("daggerheart.roll.system");
+	const resource = (key: string) => t(`daggerheart.resources.${key}`);
+	if (kind === "damage-applied") {
+		const parsed = dh.DamageApplied.safeParse(payload);
+		if (parsed.success) {
+			const body = t("daggerheart.resources.event.damage", {
+				type: resource(parsed.data.type),
+				amount: parsed.data.effectiveDamage,
+				marked: parsed.data.hpMarked,
+			});
+			return {
+				speaker,
+				body: parsed.data.armorSpent
+					? `${body} · ${resource("event.armor")}`
+					: body,
+			};
+		}
+	}
+	if (kind === "stress-changed") {
+		const parsed = dh.StressChanged.safeParse(payload);
+		if (parsed.success)
+			return {
+				speaker,
+				body: t("daggerheart.resources.event.stress", {
+					delta: signed(parsed.data.delta),
+					overflow: parsed.data.overflowHp,
+				}),
+			};
+	}
+	if (kind === "condition-changed") {
+		const parsed = dh.ResourceAction.safeParse({
+			action: "condition",
+			input: payload,
+		});
+		if (parsed.success && parsed.data.action === "condition") {
+			const { active, condition, kind } = parsed.data.input;
+			return {
+				speaker,
+				body: `${resource(active ? "applyCondition" : "clearCondition")} · ${kind === "standard" ? t(`daggerheart.condition.${condition}`) : condition}`,
+			};
+		}
+	}
+	if (kind === "defenses-changed") {
+		const parsed = dh.Defenses.safeParse(payload);
+		if (parsed.success)
+			return {
+				speaker,
+				body: `${resource("defenses")} · ${resource("physical")} ${resource(parsed.data.physical)} · ${resource("magic")} ${resource(parsed.data.magic)}`,
+			};
+	}
+	if (kind === "rest-resolved") {
+		const parsed = dh.RestResolved.safeParse(payload);
+		if (parsed.success) {
+			const data = parsed.data;
+			const lead = t("daggerheart.resources.event.rest", {
+				kind: resource(data.kind),
+				fear: data.fearGained,
+			});
+			const moves = data.moves
+				.filter((move) => move.note)
+				.map((move) => `${resource(move.move)} · ${move.note}`);
+			return {
+				speaker,
+				body: [lead, data.interrupted ? resource("interrupted") : "", ...moves]
+					.filter(Boolean)
+					.join("\n"),
+			};
+		}
+	}
+	if (kind === "death-move-resolved") {
+		const parsed = dh.DeathRecord.safeParse(payload);
+		if (parsed.success) {
+			const data = parsed.data;
+			const parts = [
+				resource(data.move),
+				data.outcome ? resource(`outcome.${data.outcome}`) : "",
+				data.hopeDie ? `${t("daggerheart.state.hope")} ${data.hopeDie}` : "",
+				data.fearDie ? `${t("daggerheart.fear")} ${data.fearDie}` : "",
+				data.scar ? resource("event.scar") : "",
+				data.note,
+			];
+			return { speaker, body: parts.filter(Boolean).join(" · ") };
+		}
+	}
 	if (kind === "damage-rolled") {
 		const parsed = dh.DamageResult.safeParse(payload);
 		if (parsed.success)
