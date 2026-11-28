@@ -44,6 +44,7 @@ export interface ContentPackRepository {
 	deletePack(id: string): Promise<boolean>;
 	/** 在已启用的内容包中检索（kind=content）；q 为空时按类型列出 */
 	searchEntries(query: ContentEntryQuery): Promise<ContentEntryRow[]>;
+	listPackEntries(packId: string): Promise<ContentEntryRow[]>;
 	findEntry(packId: string, entryId: string): Promise<ContentEntryRow | null>;
 	/** 已启用的语言覆盖包中对应底包条目的覆盖行 */
 	findOverlayEntries(

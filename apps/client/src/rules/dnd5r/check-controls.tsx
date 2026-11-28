@@ -1,3 +1,4 @@
+import { getDndCatalog, useDndCatalog } from "./content-catalog";
 import { dnd5r, type SnapshotCharacter } from "@cogm/shared";
 import { Dices, EyeOff, Send } from "lucide-react";
 import { useState } from "react";
@@ -56,7 +57,7 @@ function modifierFor(
 	kind: CheckKind,
 	selection: string,
 ): number | null {
-	const derived = dnd5r.deriveCharacter(sheet);
+	const derived = dnd5r.deriveCharacter(sheet, getDndCatalog());
 	if (kind === "initiative") return derived.initiative;
 	if (kind === "death") return 0;
 	if (kind === "ability")
@@ -78,8 +79,9 @@ export function DndCheckControls({
 }: Pick<RuleDiceTrayProps, "gm" | "disabled" | "onSubmitted" | "ruleState"> & {
 	character: SnapshotCharacter;
 }) {
+	const { catalog, status } = useDndCatalog();
 	const parsed = dnd5r.CharacterSheet.safeParse(character.sheet);
-	const derived = parsed.success ? dnd5r.deriveCharacter(parsed.data) : null;
+	const derived = parsed.success ? dnd5r.deriveCharacter(parsed.data, catalog) : null;
 	const [kind, setKind] = useState<CheckKind>("skill");
 	const [selection, setSelection] = useState("perception");
 	const [mode, setMode] = useState<dnd5r.RollMode>("normal");
@@ -177,6 +179,8 @@ export function DndCheckControls({
 		onSubmitted?.();
 	}
 
+	if (status === "loading") return <p role="status">{t("dnd5r.catalog.loading")}</p>;
+	if (status === "error") return <p role="alert">{t("dnd5r.catalog.failed")}</p>;
 	return (
 		<FieldGroup>
 			<div className="grid gap-3 sm:grid-cols-2">

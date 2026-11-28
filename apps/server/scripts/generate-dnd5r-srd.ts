@@ -155,7 +155,8 @@ async function generate() {
 		if (sha256 !== officialSha256)
 			throw new Error("SRD 5.2.1 PDF 校验和不匹配: " + sha256);
 		// PDF-derived name evidence is an extra gate on top of the per-document 2024 CC grant.
-		const official = "-" + slug(run(["pdftotext", "-raw", pdf, "-"])) + "-";
+		const officialText = run(["pdftotext", "-raw", pdf, "-"]);
+		const official = "-" + slug(officialText) + "-";
 		const { documents, failures } = readFiles(
 			await read(join(fvttRoot, "packs/_source"), "**/*.yml"),
 			true,
@@ -175,6 +176,117 @@ async function generate() {
 			included,
 			foundryConverter(included, true),
 		);
+		const classIds = new Map(
+			selected.entries
+				.filter(({ value }) => value.type === "class")
+				.map(({ value }) => [value.name.toLowerCase(), value.id]),
+		);
+		for (const { value } of selected.entries) {
+			if (value.type === "spell") {
+				const header = new RegExp(
+					"(?:^|\\n)" +
+						RegExp.escape(value.name) +
+						"\\n(?:Level \\d+ [A-Za-z]+|[A-Za-z]+ Cantrip) \\(([^)]{1,150})\\)",
+					"m",
+				);
+				const match = officialText.match(header);
+				const classes = (match?.[1] ?? "").split(",").flatMap((name) => {
+					const entryId = classIds.get(name.trim().toLowerCase());
+					return entryId ? [{ entryId }] : [];
+				});
+				value.data = dnd5r.SpellEntryData.parse({
+					...record(value.data),
+					classes,
+				});
+			}
+			if (value.type === "species" && value.name === "Dwarf")
+				value.data = dnd5r.SpeciesEntryData.parse({
+					...record(value.data),
+					hpPerLevel: 1,
+					resistances: ["poison"],
+				});
+		}
+		// These legacy choices are the SRD parent species, before selecting a lineage.
+		for (const [name, sizes] of [
+			["Elf", ["medium"]],
+			["Gnome", ["small"]],
+			["Tiefling", ["small", "medium"]],
+		] as const) {
+			if (!officialText.includes("\n" + name + "\n"))
+				throw new Error("Missing official species: " + name);
+			const data = dnd5r.SpeciesEntryData.parse({
+				sizes: [...sizes],
+				creatureType: "humanoid",
+				movement: { walk: 30 },
+				darkvision: 60,
+				body: "See the lineages in the System Reference Document 5.2.1.",
+			});
+			selected.entries.push({
+				source: "SRD 5.2.1",
+				value: {
+					id: "srd-" + slug(name),
+					name,
+					type: "species",
+					tags: [],
+					data,
+				},
+			});
+			selected.coverage.countsByType.species =
+				(selected.coverage.countsByType.species ?? 0) + 1;
+		}
+		// The Foundry Ice Knife document lacks a license flag. Use the official CC text.
+		const iceKnife = officialText
+			.match(/\nIce Knife\nLevel 1 Conjuration[^]*?(?=\nIce Storm\n)/)?.[0]
+			.trim();
+		if (!iceKnife) throw new Error("Missing official Ice Knife text");
+		const iceKnifeData = dnd5r.SpellEntryData.parse({
+			level: 1,
+			school: "conjuration",
+			body: iceKnife,
+			classes: ["druid", "sorcerer", "wizard"].map((name) => ({
+				entryId: classIds.get(name),
+			})),
+			activation: { type: "action" },
+			range: { type: "distance", value: 60, unit: "foot" },
+			duration: { unit: "instant" },
+			components: {
+				somatic: true,
+				material: { description: "A drop of water or a piece of ice" },
+			},
+			activities: [
+				{
+					id: "shard",
+					type: "attack",
+					attack: { type: "ranged", source: "spell" },
+					damage: [{ type: "piercing", formula: "1d10" }],
+					consumption: [{ type: "spellSlot", amount: 1 }],
+				},
+				{
+					id: "burst",
+					type: "save",
+					save: { abilities: ["dex"], onSuccess: "none" },
+					damage: [
+						{
+							type: "cold",
+							formula: "2d6",
+							scaling: { type: "spellLevel", formula: "1d6" },
+						},
+					],
+				},
+			],
+		});
+		selected.entries.push({
+			source: "SRD 5.2.1",
+			value: {
+				id: "srd-ice-knife",
+				name: "Ice Knife",
+				type: "spell",
+				tags: [],
+				data: iceKnifeData,
+			},
+		});
+		selected.coverage.countsByType.spell =
+			(selected.coverage.countsByType.spell ?? 0) + 1;
 		const bitFiles = await read(join(bitsRoot, "src/2024/en"), "5e-SRD-*.json");
 		const bitCoverage = (await new FiveEBitsDnd5rImporter().convert(bitFiles))
 			.coverage;
@@ -187,7 +299,7 @@ async function generate() {
 			ruleId: "dnd5r",
 			kind: "content",
 			language: "en",
-			version: "1.1.0",
+			version: "1.2.0",
 			name: "D&D 2024 SRD 5.2.1",
 			description:
 				"Structured SRD 5.2.1 entries adapted from the Foundry VTT D&D 5e system.",
@@ -276,9 +388,10 @@ async function generate() {
 				"- Official SRD: " + dnd5r.SRD_URL,
 				"",
 				"Foundry candidates require the modern pack location, the per-document 2024 and CC-BY-4.0 flags, and a name present in the official PDF or a documented match to an official species variant. Modern documents without a matching name are excluded conservatively, including Foundry helper entries. Embedded monster items also require the 2024 and CC-BY-4.0 flags. Artwork is excluded.",
+				"The official PDF supplies missing Ice Knife and the Elf, Gnome and Tiefling parent species for legacy sheets.",
 				"The 5e-bits repository declares OGL 1.0a for the underlying material and does not supply per-entry CC-BY/SRD 5.2.1 flags. Its conversions are counted for audit. The CC-BY artifact contains Foundry and official-SRD material only.",
 				"",
-				"| Type | Pack / Foundry | 5e-bits converted |",
+				"| Type | Pack (Foundry + official supplements) | 5e-bits converted |",
 				"| --- | ---: | ---: |",
 				...allTypes.map(
 					(type) =>

@@ -239,6 +239,7 @@ export type RuleComponent = {
 		| { kind: "action"; action: string; input: unknown }
 		| null;
 	regionActions?: readonly { id: string; label: string }[];
+	prepareContent?: () => Promise<void>;
 	metadata: RuleMetadata;
 	/** 界面用短名（如 “CoC 7e”），用于规则切换等紧凑位置 */
 	shortName: string;

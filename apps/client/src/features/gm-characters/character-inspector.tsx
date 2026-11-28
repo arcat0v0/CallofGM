@@ -1,3 +1,4 @@
+import { useRuleContent } from "@/rules/use-rule-content";
 import type {
 	CharacterDetailDto,
 	GmCharacterLibraryItemDto,
@@ -95,6 +96,7 @@ export function CharacterInspector({
 	const [deleteOpen, setDeleteOpen] = useState(false);
 	const [linking, setLinking] = useState<string | null>(null);
 	const rule = getRuleComponent(item.ruleId);
+	const catalogReady = useRuleContent(rule);
 	const editable = item.ownedByMe;
 
 	const reloadDetail = useMemo(
@@ -129,14 +131,14 @@ export function CharacterInspector({
 		: mediaUrl(item.portraitAssetId);
 
 	const summary = useMemo(() => {
-		if (!detail || !rule) return [];
+		if (!detail || !rule || !catalogReady) return [];
 		const sheet = rule.parseSheetJson(detail.sheetJson);
 		if (!sheet) return [];
 		return [
 			...rule.sheetOverview(sheet),
 			...rule.summaryMetrics(sheet).map(({ label, value }) => ({ label, value })),
 		];
-	}, [detail, rule]);
+	}, [detail, rule, catalogReady]);
 
 	const linkedIds = new Set(item.modules.map((module) => module.id));
 	const ruleModules = facets?.modules ?? [];

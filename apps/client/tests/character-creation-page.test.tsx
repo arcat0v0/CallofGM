@@ -1,3 +1,4 @@
+import { dndCatalogResponse, dndCatalogUrl } from "./dnd-catalog-fixture";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { RuleMetadata } from "@cogm/shared";
 import { coc7e } from "@cogm/shared";
@@ -204,6 +205,7 @@ describe("character creation page", () => {
 
 	test("waits for explicit rule selection and uses the D&D editor and title", async () => {
 		const harness = setup();
+		harness.get(dndCatalogUrl, dndCatalogResponse);
 		cleanupHarness = harness.restore;
 		const view = render(
 			<Harness mode="independent" onDone={() => undefined} />,
@@ -230,8 +232,13 @@ describe("character creation page", () => {
 			).toBeTruthy(),
 		);
 		expect(
-			within(view.container).getByRole("tab", { name: "概念" }),
+			await within(view.container).findByRole("tab", { name: "概念" }),
 		).toBeTruthy();
+		expect(harness.calls.some(({ url }) => url.endsWith(dndCatalogUrl))).toBe(true);
+		fireEvent.mouseDown(within(view.container).getByRole("tab", { name: "资料库" }), { button: 0 });
+		const search = within(view.container).getByRole("searchbox", { name: "搜索生物名称或挑战等级" });
+		fireEvent.change(search, { target: { value: "Goblin Warrior" } });
+		expect(within(view.container).getByRole("button", { name: /Goblin Warrior.*可导入/ })).toBeTruthy();
 	});
 
 	test("submits a full sheet to the independent character endpoint", async () => {

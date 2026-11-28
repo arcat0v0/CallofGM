@@ -32,7 +32,6 @@ import {
 	unsupportedRuleAction,
 } from "../rule-system";
 
-const { deriveCharacter } = dnd5r;
 type Sheet = dnd5r.CharacterSheet;
 type State = dnd5r.SessionState;
 type Character = RuntimeCharacter<Sheet, State>;
@@ -63,6 +62,7 @@ function cleanDeathState(state: State, hp: number): State {
 }
 
 function damageCharacter(
+	catalog: dnd5r.DndCatalog,
 	character: Character,
 	amount: number,
 	type?: dnd5r.DamageType,
@@ -71,7 +71,7 @@ function damageCharacter(
 	const { state, sheet } = character;
 	if (state.deathSaves.dead || amount === 0) return state;
 	if (type) {
-		const profile = deriveCharacter(sheet);
+		const profile = dnd5r.deriveCharacter(sheet, catalog);
 		if (profile.immunities.includes(type)) return state;
 		if (profile.resistances.includes(type)) amount = Math.floor(amount / 2);
 		if (profile.vulnerabilities.includes(type)) amount *= 2;
@@ -176,18 +176,35 @@ export class Dnd5rRuleSystem extends RuleSystem<Sheet, State> {
 		),
 		permanentFieldRange: { min: 1, max: 30 },
 	};
-	readonly characterSheetSchema = dnd5r.CharacterSheet;
+	readonly characterSheetSchema = dnd5r.CharacterSheet.superRefine((sheet, ctx) => {
+		const skills = this.deriveCharacter(sheet).skillProficiencies;
+		if (sheet.expertise.some((skill) => !skills.includes(skill))) {
+			ctx.addIssue({ code: "custom", path: ["expertise"], message: "Expertise requires skill proficiency" });
+		}
+	});
 	readonly sessionStateSchema = dnd5r.SessionState;
 	readonly contentEntrySchemas = dnd5r.contentEntrySchemas;
 	readonly measurement = dnd5r.dnd5rMeasurementPolicy;
 	readonly publicStateFields = dnd5r.SESSION_PUBLIC_FIELDS;
+
+	constructor(private catalog = dnd5r.emptyCatalog) {
+		super();
+	}
+
+	loadCatalog(rows: readonly dnd5r.CatalogRow[]) {
+		this.catalog = dnd5r.createCatalog(rows);
+	}
+
+	private deriveCharacter(sheet: Sheet) {
+		return dnd5r.deriveCharacter(sheet, this.catalog);
+	}
 
 	createEmptySheet() {
 		return dnd5r.createBlankSheet();
 	}
 
 	initializeSessionState(sheet: Sheet, context?: SessionStateContext): State {
-		const derived = deriveCharacter(sheet);
+		const derived = this.deriveCharacter(sheet);
 		return {
 			hp: derived.maxHp,
 			maxHp: derived.maxHp,
@@ -336,7 +353,7 @@ export class Dnd5rRuleSystem extends RuleSystem<Sheet, State> {
 		if (!parsed.success) throw validationFailed(parsed.error);
 		const input = parsed.data;
 		const [kind, key, trailing] = skillKey.split(":");
-		const profile = deriveCharacter(character.sheet);
+		const profile = this.deriveCharacter(character.sheet);
 		if (
 			trailing !== undefined ||
 			(kind === "ability" || kind === "save"
@@ -419,7 +436,7 @@ export class Dnd5rRuleSystem extends RuleSystem<Sheet, State> {
 		];
 		const { random } = runtime;
 		const { state } = character;
-		const profile = deriveCharacter(character.sheet);
+		const profile = this.deriveCharacter(character.sheet);
 		if (state.deathSaves.dead) ruleError("A dead character cannot roll tests");
 		if (kind === "death") {
 			if (state.hp !== 0 || state.deathSaves.stable || character.kind !== "pc")
@@ -541,7 +558,7 @@ export class Dnd5rRuleSystem extends RuleSystem<Sheet, State> {
 			2 * state.exhaustion;
 		const total = dice.roll + modifier;
 		const dc = target
-			? deriveCharacter(target.sheet).armorClass
+			? this.deriveCharacter(target.sheet).armorClass
 			: (input.dc ?? null);
 		const incapacitatedSave =
 			kind === "save" &&
@@ -619,7 +636,7 @@ export class Dnd5rRuleSystem extends RuleSystem<Sheet, State> {
 			mutations: [
 				{
 					characterId: target.id,
-					state: damageCharacter(target, damage, attack.damage.type, critical),
+					state: damageCharacter(this.catalog, target, damage, attack.damage.type, critical),
 					hints: [],
 				},
 			],
@@ -668,6 +685,7 @@ export class Dnd5rRuleSystem extends RuleSystem<Sheet, State> {
 		switch (action.action) {
 			case "damage":
 				next = damageCharacter(
+					this.catalog,
 					character,
 					action.input.amount,
 					action.input.type,
@@ -727,7 +745,7 @@ export class Dnd5rRuleSystem extends RuleSystem<Sheet, State> {
 					ruleError("No available slot of that level");
 				if (
 					!action.input.restore &&
-					!deriveCharacter(character.sheet).armorTrained
+					!this.deriveCharacter(character.sheet).armorTrained
 				)
 					ruleError("Spellcasting requires armor training");
 				const spellSlots = state.spellSlots.slice();
@@ -763,7 +781,7 @@ export class Dnd5rRuleSystem extends RuleSystem<Sheet, State> {
 					action.action === "short-rest" ? (action.input?.hitDice ?? 0) : 0;
 				if (dice > state.hitDice)
 					ruleError("There are not enough unspent Hit Point Dice");
-				const profile = deriveCharacter(character.sheet);
+				const profile = this.deriveCharacter(character.sheet);
 				let healing = 0;
 				for (let i = 0; i < dice; i++)
 					healing += Math.max(
@@ -825,7 +843,7 @@ export class Dnd5rRuleSystem extends RuleSystem<Sheet, State> {
 	): Promise<dnd5r.EncounterCombatant> {
 		const character = await runtime.findCharacter(characterId);
 		if (!character) ruleError("Encounter character is unavailable");
-		const profile = deriveCharacter(character.sheet);
+		const profile = this.deriveCharacter(character.sheet);
 		const initiative =
 			options.initiative ??
 			runtime.random.randomInt(1, 20) +

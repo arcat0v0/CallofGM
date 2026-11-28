@@ -155,7 +155,7 @@ describe("content pack API", () => {
 		const list = await (
 			await request("/api/v1/admin/content-packs", { headers: asAdmin() })
 		).json();
-		expect(list.items).toEqual([]);
+		expect(list.items).toMatchObject([{ id: "dnd5r-srd", enabled: true }]);
 	});
 
 	test("install, list, search, read, serve assets and credit", async () => {
@@ -205,7 +205,7 @@ describe("content pack API", () => {
 		const otherRule = await (
 			await request("/api/v1/content/entries?ruleId=dnd5r", { headers: asPlayer() })
 		).json();
-		expect(otherRule.items).toEqual([]);
+		expect(otherRule.items.every((item: { packId: string }) => item.packId === "dnd5r-srd")).toBe(true);
 		expect(
 			(await request("/api/v1/content/entries?ruleId=Bad Rule", { headers: asPlayer() }))
 				.status,
@@ -259,7 +259,7 @@ describe("content pack API", () => {
 
 		// 署名公开可读
 		const credits = await (await request("/api/v1/content/attributions")).json();
-		expect(credits.items).toEqual([
+		expect(credits.items).toContainEqual(
 			expect.objectContaining({
 				packId: "coc-handbook",
 				kind: "content",
@@ -267,7 +267,7 @@ describe("content pack API", () => {
 				license: expect.objectContaining({ name: "CC-BY-4.0" }),
 				source: expect.objectContaining({ revision: "abc123" }),
 			}),
-		]);
+		);
 	});
 
 	test("a language overlay merges into base entries by the requested language", async () => {
@@ -325,10 +325,10 @@ describe("content pack API", () => {
 		).toBe(404);
 
 		const credits = await (await request("/api/v1/content/attributions")).json();
-		expect(credits.items.map((item: { packId: string }) => item.packId)).toEqual([
+		expect(credits.items.map((item: { packId: string }) => item.packId)).toEqual(expect.arrayContaining([
 			"coc-handbook",
 			"coc-handbook-zh",
-		]);
+		]));
 
 		// 底包被覆盖包依赖时不能删除
 		const blocked = await request("/api/v1/admin/content-packs/coc-handbook", {
@@ -412,7 +412,7 @@ describe("content pack API", () => {
 		expect(
 			(await (await request("/api/v1/admin/content-packs", { headers: asAdmin() })).json())
 				.items,
-		).toEqual([]);
+		).toMatchObject([{ id: "dnd5r-srd", enabled: true }]);
 	});
 	test("uploads two 5e-bits datasets together through the importer registry", async () => {
 		const form = new FormData();
@@ -427,23 +427,29 @@ describe("content pack API", () => {
 		expect(await response.json()).toMatchObject({ pack: { ruleId: "dnd5r" }, report: { countsByType: { class: 1 } } });
 	});
 
-	test("installs and attributes the bundled SRD through the same P1 validation path", async () => {
-		const path = "/api/v1/admin/content-packs/bundled/dnd5r-srd";
-		expect((await request(path, { method: "POST", headers: asGm() })).status).toBe(403);
-		const list = () => request("/api/v1/admin/content-packs", { headers: asAdmin() });
-		expect((await (await list()).json()).bundled.map((pack: { id: string }) => pack.id)).toContain("dnd5r-srd");
-		const installed = await request(path, { method: "POST", headers: asAdmin() });
-		expect(installed.status).toBe(200);
-		const body = await installed.json();
-		expect(body.report.entryCount).toBeGreaterThan(1000);
-		expect(body.report.countsByType.spell).toBeGreaterThan(300);
-		expect(body.report.assetCount).toBe(0);
-		expect((await (await list()).json()).bundled).toEqual([]);
-		expect((await request(path, { method: "POST", headers: asAdmin() })).status).toBe(409);
+	test("fresh startup installs and attributes the bundled SRD and serves its catalog", async () => {
+		const path = "/api/v1/content/packs/dnd5r-srd/entries";
+		expect((await request(path)).status).toBe(401);
+		const entries = await (await request(path, { headers: asPlayer() })).json();
+		expect(entries.items.length).toBeGreaterThan(1600);
+		expect(entries.items.some((item: { entryId: string }) => item.entryId === "srd-ice-knife")).toBe(true);
 		const credits = await (await request("/api/v1/content/attributions")).json();
 		expect(credits.items).toContainEqual(expect.objectContaining({
 			packId: "dnd5r-srd", license: expect.objectContaining({ name: "CC-BY-4.0", attribution: expect.stringContaining("System Reference Document 5.2.1") }),
 		}));
+		const adminPath = "/api/v1/admin/content-packs/dnd5r-srd";
+		expect((await request(adminPath, { method: "DELETE", headers: asAdmin() })).status).toBe(409);
+	});
+	test("startup upgrades and re-enables a previously installed bundle", async () => {
+		const repo = ctx.container.contentPackRepo;
+		const current = await repo.findPack("dnd5r-srd");
+		expect(current).not.toBeNull();
+		if (!current) throw new Error("Missing starting bundle");
+		await repo.savePack({ ...current, enabled: false, manifest: { ...current.manifest, version: "1.0.0" } }, []);
+		ctx.container.startupService.stop();
+		await ctx.container.startupService.startup();
+		const upgraded = await repo.findPack(current.id);
+		expect(upgraded).toMatchObject({ enabled: true, entryCount: current.entryCount, manifest: { version: current.manifest.version } });
 	});
 
 });

@@ -300,6 +300,7 @@ function AdminContentPacksPage() {
 									<div className="flex shrink-0 items-center gap-3">
 										<Switch
 											checked={pack.enabled}
+										disabled={pack.required}
 											aria-label={t("contentPacks.enabledToggle", {
 												name: pack.name,
 											})}
@@ -312,7 +313,8 @@ function AdminContentPacksPage() {
 											size="icon-sm"
 											variant="ghost"
 											aria-label={`${t("contentPacks.delete")} ${pack.name}`}
-											onClick={() => setDeleteId(pack.id)}
+											disabled={pack.required}
+										onClick={() => setDeleteId(pack.id)}
 										>
 											<Trash2 />
 										</Button>

@@ -5,9 +5,10 @@
 - Official SRD: https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf
 
 Foundry candidates require the modern pack location, the per-document 2024 and CC-BY-4.0 flags, and a name present in the official PDF or a documented match to an official species variant. Modern documents without a matching name are excluded conservatively, including Foundry helper entries. Embedded monster items also require the 2024 and CC-BY-4.0 flags. Artwork is excluded.
+The official PDF supplies missing Ice Knife and the Elf, Gnome and Tiefling parent species for legacy sheets.
 The 5e-bits repository declares OGL 1.0a for the underlying material and does not supply per-entry CC-BY/SRD 5.2.1 flags. Its conversions are counted for audit. The CC-BY artifact contains Foundry and official-SRD material only.
 
-| Type | Pack / Foundry | 5e-bits converted |
+| Type | Pack (Foundry + official supplements) | 5e-bits converted |
 | --- | ---: | ---: |
 | background | 4 | 4 |
 | class | 12 | 12 |
@@ -17,13 +18,13 @@ The 5e-bits repository declares OGL 1.0a for the underlying material and does no
 | feat | 299 | 316 |
 | loot | 35 | 0 |
 | monster | 353 | 341 |
-| species | 14 | 33 |
-| spell | 338 | 339 |
+| species | 17 | 33 |
+| spell | 339 | 339 |
 | subclass | 12 | 12 |
 | tool | 36 | 37 |
 | weapon | 87 | 74 |
 
-Pack size: 3091699 bytes of manifest and JSONL. Entries: 1610.
+Pack size: 3124903 bytes of manifest and JSONL. Entries: 1614.
 
 Modern Foundry documents: 1857; without 2024 CC-BY flags: 160; names absent from the PDF text: 87.
 Skipped auxiliary 5e-bits records: 498.

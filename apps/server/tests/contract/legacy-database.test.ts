@@ -166,12 +166,14 @@ describe("pre-P1 database", () => {
 			).n,
 		).toBe(legacyCheckpointCount);
 		expect(sqlite.query("PRAGMA foreign_key_check").all()).toEqual([]);
-		// 内容包表随迁移 0014 一并建好
-		expect(
-			sqlite
-				.query("SELECT count(*) AS n FROM content_entries_fts")
-				.get(),
-		).toEqual({ n: 0 });
+		// The post-migration startup hook installs and indexes the bundled SRD.
+		const contents = sqlite.query<
+			{ entries: number; indexed: number }, []
+		>(`SELECT
+			(SELECT count(*) FROM content_entries WHERE pack_id = 'dnd5r-srd') AS entries,
+			(SELECT count(*) FROM content_entries_fts WHERE pack_id = 'dnd5r-srd') AS indexed`).get();
+		expect(contents?.entries).toBeGreaterThan(1600);
+		expect(contents?.indexed).toBe(contents?.entries);
 	});
 
 	test("old history replays and the old snapshot carries migrated requests", async () => {

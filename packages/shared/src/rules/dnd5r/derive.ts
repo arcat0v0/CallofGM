@@ -1,12 +1,4 @@
-import {
-	ARMORS,
-	BACKGROUNDS,
-	CLASSES,
-	CREATURES,
-	SPECIES,
-	WEAPONS,
-	type WeaponEntry,
-} from "./catalog";
+import type { DndCatalog, WeaponEntry } from "./content-catalog";
 import {
 	ABILITIES,
 	type Ability,
@@ -131,18 +123,18 @@ export function abilityModifier(score: number): number {
 	return Math.floor((score - 10) / 2);
 }
 
-export function deriveCharacter(sheet: CharacterSheet): DerivedCharacter {
-	const cls = CLASSES[sheet.classId];
-	const creature = sheet.creatureId ? CREATURES[sheet.creatureId] : undefined;
-	const species = creature ? undefined : SPECIES[sheet.speciesId];
-	const background = creature ? undefined : BACKGROUNDS[sheet.backgroundId];
+export function deriveCharacter(sheet: CharacterSheet, catalog: DndCatalog): DerivedCharacter {
+	const cls = catalog.classes[sheet.classId];
+	const creature = sheet.creatureId ? catalog.creatures[sheet.creatureId] : undefined;
+	const species = creature ? undefined : catalog.species[sheet.speciesId];
+	const background = creature ? undefined : catalog.backgrounds[sheet.backgroundId];
 	const abilities = creature?.abilities ?? sheet.abilities;
 	const { level } = sheet;
 	const abilityModifiers = Object.fromEntries(
 		ABILITIES.map((ability) => [ability, abilityModifier(abilities[ability])]),
 	) as Record<Ability, number>;
 	const proficiencyBonus = creature
-		? 2 + Math.max(0, Math.ceil(Number(creature.cr) / 4) - 1 || 0)
+		? (creature.proficiencyBonus ?? 2)
 		: 2 + Math.floor((level - 1) / 4);
 	const { str, dex, con, wis } = abilityModifiers;
 	const hitDie = sheet.hitDieOverride ?? cls?.hitDie ?? 8;
@@ -154,7 +146,7 @@ export function deriveCharacter(sheet: CharacterSheet): DerivedCharacter {
 			con +
 			(level - 1) * Math.max(1, hitDie / 2 + 1 + con) +
 			(species?.hpPerLevel ?? 0) * level;
-	const armor = sheet.armorId ? ARMORS[sheet.armorId] : undefined;
+	const armor = sheet.armorId ? catalog.armors[sheet.armorId] : undefined;
 	const armorTrained =
 		!armor ||
 		Boolean(
@@ -174,7 +166,7 @@ export function deriveCharacter(sheet: CharacterSheet): DerivedCharacter {
 			(armor.category === "light"
 				? dex
 				: armor.category === "medium"
-					? Math.min(2, dex)
+					? Math.min(armor.dexterityCap ?? 2, dex)
 					: 0);
 	else if (sheet.classId === "barbarian") baseAc += con;
 	else if (sheet.classId === "monk" && !sheet.shield) baseAc += wis;
@@ -243,7 +235,7 @@ export function deriveCharacter(sheet: CharacterSheet): DerivedCharacter {
 	const monk = !creature && sheet.classId === "monk" && !armor && !sheet.shield;
 	const martialArtsDie = level < 5 ? 6 : level < 11 ? 8 : level < 17 ? 10 : 12;
 	const attacks: DerivedAttack[] = creature
-		? creature.attacks.map((attack) => ({ ...attack, ability: "str" }))
+		? [...creature.attacks]
 		: [];
 	if (!creature) {
 		const unarmedAbility = monk && dex > str ? "dex" : "str";
@@ -262,8 +254,10 @@ export function deriveCharacter(sheet: CharacterSheet): DerivedCharacter {
 		});
 	}
 	for (const id of sheet.weaponIds) {
-		const weapon = WEAPONS[id];
-		if (!weapon || attacks.some((attack) => attack.id === id)) continue;
+		const weapon = catalog.weapons[id];
+		if (!weapon) continue;
+		const attackId = id.includes("/") ? weapon.name.toLowerCase().replace(/['’]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 56).replace(/-$/, "") : id;
+		if (attacks.some((attack) => attack.id === attackId)) continue;
 		const finesse = weapon.properties.includes("finesse");
 		const light = weapon.properties.includes("light");
 		const monkWeapon =
@@ -274,7 +268,7 @@ export function deriveCharacter(sheet: CharacterSheet): DerivedCharacter {
 			: "str";
 		const proficient =
 			weapon.category === "simple" ||
-			cls?.weapons === "martial" ||
+			(cls?.weapons.some((value) => value === "mar" || value === "martial" || value.endsWith(":" + id.replace(/-/g, ""))) ?? false) ||
 			(sheet.classId === "monk" && light) ||
 			(sheet.classId === "rogue" && (finesse || light));
 		const damage: AttackDamage =
@@ -285,7 +279,7 @@ export function deriveCharacter(sheet: CharacterSheet): DerivedCharacter {
 				? { ...weapon.damage, sides: martialArtsDie }
 				: weapon.damage;
 		attacks.push({
-			id,
+			id: attackId,
 			name: weapon.name,
 			ability,
 			abilityChoice,
@@ -420,7 +414,7 @@ export function deriveCharacter(sheet: CharacterSheet): DerivedCharacter {
 			creature?.passivePerception ?? 10 + skillModifiers.perception,
 		attacks,
 		resources,
-		resistances: [...(species?.resistances ?? []), ...sheet.resistances],
+		resistances: [...(species?.resistances ?? []), ...(creature?.resistances ?? []), ...sheet.resistances],
 		immunities: [...(creature?.immunities ?? []), ...sheet.immunities],
 		vulnerabilities: [
 			...(creature?.vulnerabilities ?? []),

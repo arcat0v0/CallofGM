@@ -8,6 +8,9 @@ import {
 	DrizzleContentPackRepository,
 	FsContentAssetStore,
 	NativeCogmpackImporter,
+	InstallContentPackUseCase,
+	readBundledContentManifest,
+	readBundledContentPack,
 } from "@/modules/content-packs";
 import { DrizzleTrashRepository, type TrashRepository } from "@/modules/admin";
 import {
@@ -151,6 +154,7 @@ export class Container {
 	readonly contentPackRepo: ContentPackRepository;
 	readonly contentAssetStore: ContentAssetStore;
 	readonly contentImporters: ContentImporterRegistry;
+	readonly requiredContentPacks: ReadonlySet<string> = new Set(["dnd5r-srd"]);
 	readonly bundledContentPacks: ReadonlyMap<string, string> = new Map([
 		["dnd5r-srd", fileURLToPath(new URL("../../content/dnd5r-srd/", import.meta.url))],
 	]);
@@ -280,6 +284,7 @@ export class Container {
 			this.clock,
 		);
 
+		const dndRule = new Dnd5rRuleSystem();
 		this.startupService = new StartupService(
 			this.dbContext.sqlite,
 			this.db,
@@ -287,6 +292,18 @@ export class Container {
 			{
 				onMigrated: async () => {
 					await this.siteSettings.loadFromDb();
+					const install = new InstallContentPackUseCase(this.ruleRegistry, this.contentPackRepo, this.contentAssetStore, this.clock);
+					for (const id of this.requiredContentPacks) {
+						const directory = this.bundledContentPacks.get(id);
+						if (!directory) throw new Error("Missing required bundled content directory: " + id);
+						const manifest = await readBundledContentManifest(directory);
+						const current = await this.contentPackRepo.findPack(id);
+						if (!current || Bun.semver.order(manifest.version, current.manifest.version) > 0) {
+							await install.execute({ converted: await readBundledContentPack(directory), installedBy: null });
+						}
+						if (current && !current.enabled) await this.contentPackRepo.setEnabled(id, true);
+					}
+					dndRule.loadCatalog(await this.contentPackRepo.listPackEntries("dnd5r-srd"));
 				},
 				onPeriodicMaintenance: async () => {
 					await cleanupPendingUploads.execute();
@@ -297,12 +314,12 @@ export class Container {
 		this.musicService = overrides.musicService ?? new OfficialMusicService();
 		this.ruleRegistry = new RuleRegistry();
 		this.ruleRegistry.register(new Coc7eRuleSystem());
-		this.ruleRegistry.register(new Dnd5rRuleSystem());
 		this.ruleRegistry.register(new DaggerheartRuleSystem(async ({ packId, entryId }) => {
 			const pack = await this.contentPackRepo.findPack(packId);
 			if (!pack?.enabled || pack.ruleId !== "daggerheart" || pack.manifest.kind !== "content") return null;
 			return this.contentPackRepo.findEntry(packId, entryId);
 		}));
+		this.ruleRegistry.register(dndRule);
 
 		this.connectionRegistry = new ConnectionRegistry(
 			new DrizzleActiveClaimLookup(this.db),

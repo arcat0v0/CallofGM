@@ -192,6 +192,13 @@ export class DrizzleContentPackRepository implements ContentPackRepository {
 		);
 	}
 
+	async listPackEntries(packId: string): Promise<ContentEntryRow[]> {
+		const rows = await this.db.select().from(contentEntries)
+			.where(eq(contentEntries.packId, packId))
+			.orderBy(contentEntries.name, contentEntries.entryId);
+		return rows.map(toEntryRow);
+	}
+
 	async findEntry(
 		packId: string,
 		entryId: string,

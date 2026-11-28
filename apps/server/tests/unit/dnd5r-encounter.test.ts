@@ -1,10 +1,11 @@
+import { testDndCatalog } from "../helpers/dnd5r";
 import { describe, expect, test } from "bun:test";
 import { dnd5r, TurnTrackerView } from "@cogm/shared";
 import { Dnd5rRuleSystem } from "@/rules/dnd5r";
 import type { RuleRuntime, RuntimeCharacter } from "@/rules/rule-system";
 import { ScriptedRandomSource } from "../helpers/setup";
 
-const rule = new Dnd5rRuleSystem();
+const rule = new Dnd5rRuleSystem(await testDndCatalog());
 type Sheet = dnd5r.CharacterSheet;
 type State = dnd5r.SessionState;
 

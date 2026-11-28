@@ -1,3 +1,4 @@
+import { useRuleContent } from "@/rules/use-rule-content";
 import {
 	type CharacterDetailDto,
 	type CharacterDto,
@@ -140,6 +141,7 @@ function CharacterSheetViewContent({
 	onBack,
 	rule,
 }: CharacterSheetViewProps & { rule: RuleComponent }) {
+	const catalogReady = useRuleContent(rule);
 	const canEditCharacter = scope === "pl" || character.ownerKind === "gm";
 	const backgroundRequired = scope === "pl";
 	const extractDetailedBackground = useCallback(
@@ -223,7 +225,7 @@ function CharacterSheetViewContent({
 		};
 	}, [basePath, character.id]);
 
-	const overview = rule.sheetOverview(fullSheet);
+	const overview = catalogReady ? rule.sheetOverview(fullSheet) : [];
 	const defaultPortrait =
 		character.portraits.find((portrait) => portrait.isDefault === 1) ??
 		character.portraits[0];

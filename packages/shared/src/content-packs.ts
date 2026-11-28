@@ -134,6 +134,7 @@ export const ContentPackDto = z.object({
 	entryTypes: z.array(z.string()),
 	entryCount: z.number().int().nonnegative(),
 	enabled: z.boolean(),
+	required: z.boolean().optional(),
 	digest: z.string(),
 	installedBy: z.string().nullable(),
 	installedAt: z.number().int(),

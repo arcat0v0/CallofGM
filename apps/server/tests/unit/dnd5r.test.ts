@@ -1,10 +1,11 @@
+import { testDndCatalog } from "../helpers/dnd5r";
 import { expect, test } from "bun:test";
 import { dnd5r } from "@cogm/shared";
 import { Dnd5rRuleSystem } from "@/rules/dnd5r";
 import type { RuleRuntime, RuntimeCharacter } from "@/rules/rule-system";
 import { ScriptedRandomSource } from "../helpers/setup";
 
-const rule = new Dnd5rRuleSystem();
+const rule = new Dnd5rRuleSystem(await testDndCatalog());
 const starter = dnd5r.createBlankSheet();
 type Character = RuntimeCharacter<dnd5r.CharacterSheet, dnd5r.SessionState>;
 

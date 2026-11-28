@@ -1,3 +1,4 @@
+import { useDndCatalog } from "./content-catalog";
 import { dnd5r } from "@cogm/shared";
 import { Search } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -34,10 +35,11 @@ export function DndSessionSheet({
 	canPerform,
 	onPerform,
 }: RuleSessionSheetProps) {
+	const { catalog, status } = useDndCatalog();
 	const parsed = dnd5r.CharacterSheet.safeParse(target.sheet);
 	const stateParsed = dnd5r.SessionState.safeParse(target.state);
 	const [search, setSearch] = useState("");
-	const derived = parsed.success ? dnd5r.deriveCharacter(parsed.data) : null;
+	const derived = parsed.success ? dnd5r.deriveCharacter(parsed.data, catalog) : null;
 	const visibleSkills = useMemo(() => {
 		const keyword = search.trim().toLocaleLowerCase();
 		return SKILLS.filter(
@@ -47,6 +49,8 @@ export function DndSessionSheet({
 		);
 	}, [search]);
 
+	if (status === "loading") return <p role="status">{t("dnd5r.catalog.loading")}</p>;
+	if (status === "error") return <p role="alert">{t("dnd5r.catalog.failed")}</p>;
 	if (!parsed.success || !derived) {
 		return (
 			<p className="text-body-medium text-foreground-secondary">
@@ -296,13 +300,13 @@ export function DndSessionSheet({
 										className="rounded-xl bg-md-surface-container p-3"
 									>
 										<p className="text-label-large-emph">
-											{dnd5r.SPELLS[id]?.name ?? id}
+											{catalog.spells[id]?.name ?? id}
 										</p>
 										<p className="text-body-small text-foreground-secondary">
 											{t("dnd5r.spells.level", {
-												level: dnd5r.SPELLS[id]?.level ?? 0,
+												level: catalog.spells[id]?.level ?? 0,
 											})}{" "}
-											· {dnd5r.SPELLS[id]?.school}
+											· {catalog.spells[id]?.school}
 										</p>
 									</div>
 								))}

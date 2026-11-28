@@ -1,3 +1,4 @@
+import { getDndCatalog, loadDndCatalog } from "./content-catalog";
 import { dnd5r } from "@cogm/shared";
 import { t } from "@/i18n";
 import type { RuleComponent } from "../types";
@@ -59,6 +60,7 @@ const conditionWeight: Partial<
 export const dnd5rComponent: RuleComponent = {
 	senses: dnd5r.senses,
 	regionActions: [{ id: "long-rest", label: "长休" }],
+	prepareContent: loadDndCatalog,
 	shortName: "D&D 5e",
 	metadata: {
 		id: "dnd5r",
@@ -84,7 +86,7 @@ export const dnd5rComponent: RuleComponent = {
 	attributeEntries: (sheet) => {
 		const parsed = parseSheet(sheet);
 		if (!parsed) return [];
-		const derived = dnd5r.deriveCharacter(parsed);
+		const derived = dnd5r.deriveCharacter(parsed, getDndCatalog());
 		return ABILITIES.map((ability) => ({
 			key: `abilities.${ability}`,
 			label: abilityLabel(ability),
@@ -104,7 +106,7 @@ export const dnd5rComponent: RuleComponent = {
 	skillEntries: (sheet) => {
 		const parsed = parseSheet(sheet);
 		if (!parsed) return [];
-		const derived = dnd5r.deriveCharacter(parsed);
+		const derived = dnd5r.deriveCharacter(parsed, getDndCatalog());
 		return SKILLS.map((skill) => ({
 			key: `skill:${skill}`,
 			value: derived.skillModifiers[skill],
@@ -165,7 +167,7 @@ export const dnd5rComponent: RuleComponent = {
 	summaryMetrics: (sheet) => {
 		const parsed = parseSheet(sheet);
 		if (!parsed) return [];
-		const { maxHp, armorClass, speed } = dnd5r.deriveCharacter(parsed);
+		const { maxHp, armorClass, speed } = dnd5r.deriveCharacter(parsed, getDndCatalog());
 		return [
 			{ key: "hp", label: "HP", value: `${maxHp}/${maxHp}` },
 			{ key: "ac", label: "AC", value: String(armorClass) },

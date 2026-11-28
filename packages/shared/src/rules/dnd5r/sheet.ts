@@ -1,14 +1,6 @@
 import { z } from "zod";
 import { safeMultiLineText, safeSingleLineText } from "../../text-safety";
-import {
-	ARMORS,
-	BACKGROUNDS,
-	CLASSES,
-	CREATURES,
-	SPECIES,
-	SPELLS,
-	WEAPONS,
-} from "./catalog";
+import { catalogRef, selectionId, SheetCatalogRefs } from "./catalog-refs";
 import { Ability, catalogId, DamageType, Skill } from "./gameplay";
 
 export const AbilityScores = z.strictObject({
@@ -53,29 +45,27 @@ const Resource = z.strictObject({
 	recharge: z.enum(["short", "long", "manual"]),
 });
 export type Resource = z.infer<typeof Resource>;
-const classId = z.enum([...Object.keys(CLASSES), "custom"]);
-const speciesId = z.enum([...Object.keys(SPECIES), "custom"]);
-const backgroundId = z.enum([...Object.keys(BACKGROUNDS), "custom"]);
-const idList = z.array(catalogId).max(256);
+const selection = z.string().min(1).max(400);
+const idList = z.array(selection).max(256);
 
 export const CharacterSheet = z
 	.strictObject({
 		level: z.number().int().min(1).max(20),
 		abilities: AbilityScores,
-		classId,
+		classId: selection.optional(),
 		className: label.optional(),
 		subclass: safeSingleLineText({ max: 120 }).default(""),
-		speciesId,
+		speciesId: selection.optional(),
 		speciesName: label.optional(),
-		backgroundId,
+		backgroundId: selection.optional(),
 		backgroundName: label.optional(),
 		skills: z.array(Skill).max(18).default([]),
 		expertise: z.array(Skill).max(18).default([]),
 		saveProficiencies: z.array(Ability).max(6).optional(),
-		armorId: catalogId.nullable().default(null),
+		armorId: selection.nullable().optional(),
 		shield: z.boolean().default(false),
-		weaponIds: idList.default([]),
-		spellIds: idList.default([]),
+		weaponIds: idList.optional(),
+		spellIds: idList.optional(),
 		customAttacks: z.array(CustomAttack).max(32).default([]),
 		customSpells: z
 			.array(
@@ -112,23 +102,84 @@ export const CharacterSheet = z
 		immunities: z.array(DamageType).max(13).default([]),
 		vulnerabilities: z.array(DamageType).max(13).default([]),
 		resources: z.array(Resource).max(32).default([]),
-		creatureId: catalogId.optional(),
+		creatureId: selection.optional(),
+		catalogRefs: SheetCatalogRefs.optional(),
+	})
+	.transform((raw) => {
+		const {
+			catalogRefs,
+			classId,
+			speciesId,
+			backgroundId,
+			armorId,
+			weaponIds,
+			spellIds,
+			creatureId,
+			...sheet
+		} = raw;
+		// Old drafts and in-memory editors can still supply their selection keys.
+		const classRef =
+			classId === undefined
+				? (catalogRefs?.classId ?? catalogRef("classId", "custom"))
+				: catalogRef("classId", classId);
+		const speciesRef =
+			speciesId === undefined
+				? (catalogRefs?.speciesId ?? catalogRef("speciesId", "custom"))
+				: catalogRef("speciesId", speciesId);
+		const backgroundRef =
+			backgroundId === undefined
+				? (catalogRefs?.backgroundId ?? catalogRef("backgroundId", "custom"))
+				: catalogRef("backgroundId", backgroundId);
+		const armor =
+			armorId === undefined
+				? (catalogRefs?.armorId ?? null)
+				: armorId === null
+					? null
+					: catalogRef("armorId", armorId);
+		const weapons =
+			weaponIds?.map((id) => catalogRef("weaponIds", id)) ??
+			catalogRefs?.weaponIds ??
+			[];
+		const spells =
+			spellIds?.map((id) => catalogRef("spellIds", id)) ??
+			catalogRefs?.spellIds ??
+			[];
+		const creature =
+			creatureId !== undefined
+				? catalogRef("creatureId", creatureId)
+				: Object.hasOwn(raw, "creatureId")
+					? undefined
+					: catalogRefs?.creatureId;
+		const refs = {
+			classId: classRef,
+			speciesId: speciesRef,
+			backgroundId: backgroundRef,
+			armorId: armor,
+			weaponIds: weapons,
+			spellIds: spells,
+			creatureId: creature,
+		};
+		const serialized = { ...sheet, catalogRefs: refs };
+		const normalized = {
+			...serialized,
+			classId: selectionId("classId", classRef),
+			speciesId: selectionId("speciesId", speciesRef),
+			backgroundId: selectionId("backgroundId", backgroundRef),
+			armorId: armor && selectionId("armorId", armor),
+			weaponIds: weapons.map((ref) => selectionId("weaponIds", ref)),
+			spellIds: spells.map((ref) => selectionId("spellIds", ref)),
+			creatureId: creature && selectionId("creatureId", creature),
+		};
+		Object.defineProperty(normalized, "toJSON", { value: () => serialized });
+		return normalized;
 	})
 	.superRefine((sheet, ctx) => {
 		const invalid = (path: string, message: string) =>
 			ctx.addIssue({ code: "custom", path: [path], message });
-		for (const [field, ids, catalog] of [
-			["armorId", sheet.armorId ? [sheet.armorId] : [], ARMORS],
-			["weaponIds", sheet.weaponIds, WEAPONS],
-			["spellIds", sheet.spellIds, SPELLS],
-			["creatureId", sheet.creatureId ? [sheet.creatureId] : [], CREATURES],
-		] as const) {
-			if (ids.some((id) => !Object.hasOwn(catalog, id)))
-				invalid(field, "Unknown catalog entry");
-			if (new Set(ids).size !== ids.length)
-				invalid(field, "Duplicate catalog entry");
-		}
+
 		for (const [field, choices] of [
+			["weaponIds", sheet.weaponIds],
+			["spellIds", sheet.spellIds],
 			["skills", sheet.skills],
 			["expertise", sheet.expertise],
 			["saveProficiencies", sheet.saveProficiencies ?? []],
@@ -144,17 +195,6 @@ export const CharacterSheet = z
 			)
 		)
 			invalid("customAttacks", "Attack ID is already in use");
-		const background = BACKGROUNDS[sheet.backgroundId];
-		const species = SPECIES[sheet.speciesId];
-		if (
-			sheet.expertise.some(
-				(skill) =>
-					!sheet.skills.includes(skill) &&
-					!background?.skills.includes(skill) &&
-					!species?.skills?.includes(skill),
-			)
-		)
-			invalid("expertise", "Expertise requires skill proficiency");
 	});
 export type CharacterSheet = z.infer<typeof CharacterSheet>;
 

@@ -1,11 +1,12 @@
 import { z } from "zod";
-import { Ability, Skill } from "../gameplay";
+import { Ability, DamageType, Skill } from "../gameplay";
 import {
 	ActivityDuration,
 	ActivityList,
 	ActivityRange,
 	ActivityTarget,
 	Activation,
+	DamagePart,
 } from "./activities";
 import { ActiveEffect } from "./effects";
 import {
@@ -114,6 +115,8 @@ export const SpeciesEntryData = MechanicalEntry.extend({
 	creatureType: LocalId.optional(),
 	movement: Movement,
 	darkvision: NonnegativeInt.optional(),
+	hpPerLevel: PositiveInt.optional(),
+	resistances: z.array(DamageType).optional(),
 	features: Features.optional(),
 });
 export type SpeciesEntryData = z.infer<typeof SpeciesEntryData>;
@@ -200,6 +203,7 @@ export const WeaponEntryData = ItemEntry.extend({
 	attackType: z.enum(["melee", "ranged"]),
 	properties: z.array(LocalId).optional(),
 	mastery: LocalId.optional(),
+	versatileDamage: DamagePart.optional(),
 	range: ActivityRange.optional(),
 });
 export type WeaponEntryData = z.infer<typeof WeaponEntryData>;

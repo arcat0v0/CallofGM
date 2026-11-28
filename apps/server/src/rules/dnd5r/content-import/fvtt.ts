@@ -644,6 +644,11 @@ export function foundryEntry(
 				? "ranged"
 				: (converted.activities?.find((activity) => activity.type === "attack")
 						?.attack.type ?? "melee");
+			const baseDamage = record(record(system.damage).base);
+			const versatile = record(record(system.damage).versatile);
+			const diceCount = positive(versatile.number);
+			const faces = positive(versatile.denomination);
+			const damageType = strings(baseDamage.types)[0];
 			return draft(kind, {
 				...item,
 				category: code.startsWith("simple")
@@ -656,6 +661,7 @@ export function foundryEntry(
 				attackType,
 				properties: strings(system.properties),
 				mastery: text(system.mastery),
+				versatileDamage: diceCount && faces && damageType ? { formula: diceCount + "d" + faces, type: damageType } : undefined,
 				range: range(system.range),
 			});
 		}

@@ -1,3 +1,4 @@
+import { loadDndCatalog, useDndCatalog } from "./content-catalog";
 import {
 	dnd5r,
 	hasUnsafeMultiLineChars,
@@ -167,6 +168,18 @@ function CustomSpellEditor({
 }
 
 export function DndCharacterCreationEditor(props: RuleCreationEditorProps) {
+	const { catalog, status } = useDndCatalog();
+	useEffect(() => {
+		if (status !== "ready") props.onValidityChange(false);
+	}, [status, props.onValidityChange]);
+	if (status !== "ready") {
+		return status === "loading" ? <p role="status">{t("dnd5r.catalog.loading")}</p> : (
+			<div role="alert" className="flex items-center gap-2">
+				{t("dnd5r.catalog.failed")}
+				<Button type="button" variant="outline" onClick={() => void loadDndCatalog()}>{t("dnd5r.catalog.retry")}</Button>
+			</div>
+		);
+	}
 	if (
 		!props.sheet ||
 		typeof props.sheet !== "object" ||
@@ -178,11 +191,15 @@ export function DndCharacterCreationEditor(props: RuleCreationEditorProps) {
 			</p>
 		);
 	}
-	return <DndEditor {...props} sheet={props.sheet as DndSheet} />;
+	const source = props.sheet as Record<string, unknown>;
+	const sheet = typeof source.classId === "string" ? source as DndSheet : dnd5r.CharacterSheet.safeParse(source).data;
+	if (!sheet) return <p role="alert">{t("dnd5r.validation.invalidSheet")}</p>;
+	return <DndEditor {...props} sheet={sheet} catalog={catalog} />;
 }
 
 function DndEditor({
 	sheet,
+	catalog,
 	onChange: onSheetChange,
 	showValidation,
 	onValidityChange,
@@ -201,18 +218,22 @@ function DndEditor({
 	onSubmitAction,
 	submitLabel,
 	submitPending,
-}: Omit<RuleCreationEditorProps, "sheet"> & { sheet: DndSheet }) {
+}: Omit<RuleCreationEditorProps, "sheet"> & { sheet: DndSheet; catalog: dnd5r.DndCatalog }) {
 	const [tab, setTab] = useState<TabId>("concept");
 	const [attackName, setAttackName] = useState("");
 	const [resourceName, setResourceName] = useState("");
 	const [inventoryName, setInventoryName] = useState("");
 	const [abilityDraftDirty, setAbilityDraftDirty] = useState(false);
 	const fileInputRef = useRef<HTMLInputElement>(null);
-	const derived = useMemo(() => dnd5r.deriveCharacter(sheet), [sheet]);
-	const background = dnd5r.BACKGROUNDS[sheet.backgroundId];
-	const species = dnd5r.SPECIES[sheet.speciesId];
-	const cls = dnd5r.CLASSES[sheet.classId];
-	const schema = dnd5r.CharacterSheet.safeParse(sheet);
+	const derived = useMemo(() => dnd5r.deriveCharacter(sheet, catalog), [sheet, catalog]);
+	const background = catalog.backgrounds[sheet.backgroundId];
+	const species = catalog.species[sheet.speciesId];
+	const cls = catalog.classes[sheet.classId];
+	const schema = dnd5r.CharacterSheet.superRefine((value, ctx) => {
+		if (value.expertise.some((skill) => !derived.skillProficiencies.includes(skill))) {
+			ctx.addIssue({ code: "custom", path: ["expertise"], message: "Expertise requires skill proficiency" });
+		}
+	}).safeParse(sheet);
 	const backgroundMissing =
 		Boolean(onBackgroundChange) &&
 		backgroundRequired &&
@@ -310,12 +331,12 @@ function DndEditor({
 		...(background?.skills ?? []),
 		...(species?.skills ?? []),
 	];
-	const weaponItems = Object.entries(dnd5r.WEAPONS).map(([id, weapon]) => ({
+	const weaponItems = Object.entries(catalog.weapons).map(([id, weapon]) => ({
 		id,
 		name: weapon.name,
 		meta: `${weapon.category} · ${weapon.kind} · ${weapon.damage.count}d${weapon.damage.sides} ${damageLabel(weapon.damage.type)} · ${weapon.properties.join(", ") || weapon.mastery}`,
 	}));
-	const spellItems = Object.entries(dnd5r.SPELLS).map(([id, spell]) => ({
+	const spellItems = Object.entries(catalog.spells).map(([id, spell]) => ({
 		id,
 		name: spell.name,
 		meta: `${t("dnd5r.spells.level", { level: spell.level })} · ${spell.school}`,
@@ -436,14 +457,14 @@ function DndEditor({
 							label={t("dnd5r.concept.class")}
 							value={sheet.classId}
 							options={[
-								...Object.entries(dnd5r.CLASSES).map(([id, entry]) => ({
+								...Object.entries(catalog.classes).map(([id, entry]) => ({
 									value: id,
 									label: entry.name,
 								})),
 								{ value: "custom", label: t("dnd5r.custom.class") },
 							]}
 							onChange={(value) => {
-								const next = dnd5r.CLASSES[value];
+								const next = catalog.classes[value];
 								onChange({
 									classId: value as DndSheet["classId"],
 									className: value === "custom" ? sheet.className : undefined,
@@ -469,15 +490,15 @@ function DndEditor({
 							label={t("dnd5r.concept.species")}
 							value={sheet.speciesId}
 							options={[
-								...Object.entries(dnd5r.SPECIES).map(([id, entry]) => ({
+								...Object.entries(catalog.species).map(([id, entry]) => ({
 									value: id,
 									label: entry.name,
 								})),
 								{ value: "custom", label: t("dnd5r.custom.species") },
 							]}
 							onChange={(value) => {
-								const nextSpecies = dnd5r.SPECIES[value];
-								const nextBackground = dnd5r.BACKGROUNDS[sheet.backgroundId];
+								const nextSpecies = catalog.species[value];
+								const nextBackground = catalog.backgrounds[sheet.backgroundId];
 								onChange({
 									speciesId: value as DndSheet["speciesId"],
 									speciesName:
@@ -503,7 +524,7 @@ function DndEditor({
 							label={t("dnd5r.concept.background")}
 							value={sheet.backgroundId}
 							options={[
-								...Object.entries(dnd5r.BACKGROUNDS).map(([id, entry]) => ({
+								...Object.entries(catalog.backgrounds).map(([id, entry]) => ({
 									value: id,
 									label: entry.name,
 								})),
@@ -511,7 +532,7 @@ function DndEditor({
 							]}
 							onChange={(value) => {
 								setAbilityDraftDirty(false);
-								const nextBackground = dnd5r.BACKGROUNDS[value];
+								const nextBackground = catalog.backgrounds[value];
 								onChange({
 									backgroundId: value as DndSheet["backgroundId"],
 									backgroundName:
@@ -589,7 +610,7 @@ function DndEditor({
 						value={sheet.creatureId ?? "none"}
 						options={[
 							{ value: "none", label: t("dnd5r.concept.noCreature") },
-							...Object.entries(dnd5r.CREATURES).map(([id, creature]) => ({
+							...Object.entries(catalog.creatures).filter(([, creature]) => creature.maxHp && creature.abilities).map(([id, creature]) => ({
 								value: id,
 								label: `${creature.name} · CR ${creature.cr}`,
 							})),
@@ -765,7 +786,7 @@ function DndEditor({
 					<DndCatalogPicker
 						legend={t("dnd5r.reference.feats")}
 						description={t("dnd5r.reference.featsDescription")}
-						items={featItems(sheet.level)}
+						items={featItems(catalog, sheet.level)}
 						selectedIds={sheet.feats}
 						searchLabel={t("dnd5r.reference.searchFeats")}
 						categories={FEAT_CATEGORIES}
@@ -794,7 +815,7 @@ function DndEditor({
 							value={sheet.armorId ?? "none"}
 							options={[
 								{ value: "none", label: t("dnd5r.equipment.noArmor") },
-								...Object.entries(dnd5r.ARMORS).map(([id, armor]) => ({
+								...Object.entries(catalog.armors).map(([id, armor]) => ({
 									value: id,
 									label: `${armor.name} · AC ${armor.ac} · ${armor.category}`,
 								})),
@@ -1008,7 +1029,7 @@ function DndEditor({
 					<DndCatalogPicker
 						legend={t("dnd5r.reference.gear")}
 						description={t("dnd5r.reference.gearDescription")}
-						items={gearItems()}
+						items={gearItems(catalog)}
 						selectedIds={sheet.inventory.map((item) => item.name)}
 						searchLabel={t("dnd5r.reference.searchGear")}
 						onToggle={(name) =>
@@ -1348,13 +1369,13 @@ function DndEditor({
 				<SheetSection
 					title={t("dnd5r.reference.creatures")}
 					description={t("dnd5r.reference.creaturesDescription", {
-						count: Object.keys(dnd5r.CREATURES).length,
+						count: Object.keys(catalog.creatures).length,
 					})}
 				>
 					<DndCatalogPicker
 						legend={t("dnd5r.reference.creatures")}
 						description={t("dnd5r.reference.creatureImportGuide")}
-						items={creatureItems()}
+						items={creatureItems(catalog)}
 						selectedIds={sheet.creatureId ? [sheet.creatureId] : []}
 						searchLabel={t("dnd5r.reference.searchCreatures")}
 						onToggle={(id) =>

@@ -1,3 +1,4 @@
+import { useDndCatalog } from "./content-catalog";
 import { dnd5r } from "@cogm/shared";
 import {
 	Backpack,
@@ -40,15 +41,18 @@ export function DndSheetViewer({
 	background,
 	history,
 }: RuleSheetViewerProps) {
+	const { catalog, status } = useDndCatalog();
 	const parsed = dnd5r.CharacterSheet.safeParse(rawSheet);
 	const [skillFilter, setSkillFilter] = useState<"proficient" | "all">("all");
 	const [skillSearch, setSkillSearch] = useState("");
 
 	const derived = useMemo(
-		() => (parsed.success ? dnd5r.deriveCharacter(parsed.data) : null),
-		[parsed],
+		() => (parsed.success ? dnd5r.deriveCharacter(parsed.data, catalog) : null),
+		[parsed, catalog],
 	);
 
+	if (status === "loading") return <p role="status">{t("dnd5r.catalog.loading")}</p>;
+	if (status === "error") return <p role="alert">{t("dnd5r.catalog.failed")}</p>;
 	if (!parsed.success || !derived) {
 		return (
 			<p className="text-foreground-tertiary text-body-medium">
@@ -61,7 +65,7 @@ export function DndSheetViewer({
 	const saveProfSet = new Set(derived.saveProficiencies);
 	const skillProfSet = new Set(derived.skillProficiencies);
 	const expertiseSet = new Set(sheet.expertise);
-	const armorEntry = sheet.armorId ? dnd5r.ARMORS[sheet.armorId] : null;
+	const armorEntry = sheet.armorId ? catalog.armors[sheet.armorId] : null;
 	const activeSpellSlots = derived.spellSlots
 		.map((count, index) => ({ level: index + 1, count }))
 		.filter((slot) => slot.count > 0);
@@ -444,14 +448,14 @@ export function DndSheetViewer({
 										className="rounded-xl bg-md-surface-container px-3.5 py-2.5"
 									>
 										<p className="text-foreground text-label-large-emph select-text">
-											{dnd5r.SPELLS[id]?.name ?? id}
+											{catalog.spells[id]?.name ?? id}
 										</p>
 										<p className="text-foreground-secondary text-body-small">
 											{t("dnd5r.spells.level", {
-												level: dnd5r.SPELLS[id]?.level ?? 0,
+												level: catalog.spells[id]?.level ?? 0,
 											})}
-											{dnd5r.SPELLS[id]?.school
-												? ` · ${dnd5r.SPELLS[id]?.school}`
+											{catalog.spells[id]?.school
+												? ` · ${catalog.spells[id]?.school}`
 												: ""}
 										</p>
 									</div>

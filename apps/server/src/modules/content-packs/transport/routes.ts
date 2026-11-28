@@ -5,6 +5,7 @@ import {
 	ContentEntryListResponse,
 	ContentPackDto,
 	ContentPackInstallResponse,
+	ContentPackManifest,
 	ContentPackListResponse,
 	UpdateContentPackRequest,
 } from "@cogm/shared";
@@ -19,6 +20,7 @@ import type { ContentImporter, ContentImportFile } from "../application/importer
 import { downloadPinnedContent } from "../application/remote-source";
 import {
 	GetContentEntryUseCase,
+	ReadContentPackEntriesUseCase,
 	SearchContentEntriesUseCase,
 	ListContentAttributionsUseCase,
 } from "../application/query-use-cases";
@@ -31,6 +33,7 @@ import {
 import {
 	ContentImporterNotFoundError,
 	ContentPackInvalidError,
+	ContentPackVersionConflictError,
 	ContentPackNotFoundError,
 	ContentPackTooLargeError,
 } from "../domain/errors";
@@ -87,6 +90,7 @@ export function createContentPackRoutes(container: Container) {
 		contentAssetStore,
 	);
 	const searchEntries = new SearchContentEntriesUseCase(contentPackRepo);
+	const readPackEntries = new ReadContentPackEntriesUseCase(contentPackRepo);
 	const getEntry = new GetContentEntryUseCase(contentPackRepo);
 	const listAttributions = new ListContentAttributionsUseCase(contentPackRepo);
 	const allowedOrigins = container.config.corsOrigins;
@@ -119,6 +123,11 @@ export function createContentPackRoutes(container: Container) {
 			return ContentEntryListResponse.parse(
 				await searchEntries.execute(parsed.data),
 			);
+		})
+		.get("/api/v1/content/packs/:packId/entries", async ({ actor, params }) => {
+			requireLogin(actor);
+			if (!container.requiredContentPacks.has(params.packId)) throw new ContentPackNotFoundError();
+			return ContentEntryListResponse.parse(await readPackEntries.execute(params.packId));
 		})
 		.get(
 			"/api/v1/content/entries/:packId/:entryId",
@@ -154,7 +163,7 @@ export function createContentPackRoutes(container: Container) {
 			const bundled = await Promise.all([...container.bundledContentPacks.values()].map(readBundledContentManifest));
 			const items = await listPacks.execute();
 			return ContentPackListResponse.parse({
-				items,
+				items: items.map((pack) => ({ ...pack, required: container.requiredContentPacks.has(pack.id) })),
 				bundled: bundled.filter((pack) => !items.some((item) => item.id === pack.id && Bun.semver.order(item.version, pack.version) >= 0)),
 			});
 		})
@@ -174,6 +183,7 @@ export function createContentPackRoutes(container: Container) {
 			assertTrustedOrigin(request, allowedOrigins, container.config.trustProxy);
 			const directory = container.bundledContentPacks.get(params.id);
 			if (!directory) throw new ContentPackNotFoundError();
+			if (container.requiredContentPacks.has(params.id)) throw new ContentPackVersionConflictError("Required pack is installed at startup");
 			const converted = await readBundledContentPack(directory);
 			return ContentPackInstallResponse.parse(await installPack.execute({ converted, installedBy: admin.userId }));
 		})
@@ -200,6 +210,9 @@ export function createContentPackRoutes(container: Container) {
 				const importer = contentImporters.find(files);
 				if (!importer) throw new ContentImporterNotFoundError();
 				const converted = await convertOnce(importer, files);
+				const manifest = ContentPackManifest.safeParse(converted.manifest);
+				if (manifest.success && container.requiredContentPacks.has(manifest.data.id))
+					throw new ContentPackVersionConflictError("Required pack is installed at startup");
 				return ContentPackInstallResponse.parse(
 					await installPack.execute({
 						converted,
@@ -248,6 +261,8 @@ export function createContentPackRoutes(container: Container) {
 				);
 				const parsed = UpdateContentPackRequest.safeParse(body);
 				if (!parsed.success) throw validationFailed(parsed.error);
+				if (!parsed.data.enabled && container.requiredContentPacks.has(params.id))
+					throw new ContentPackVersionConflictError("Required pack must stay enabled");
 				return ContentPackDto.parse(
 					await setEnabled.execute(params.id, parsed.data.enabled),
 				);
@@ -262,6 +277,7 @@ export function createContentPackRoutes(container: Container) {
 					allowedOrigins,
 					container.config.trustProxy,
 				);
+				if (container.requiredContentPacks.has(params.id)) throw new ContentPackVersionConflictError("Required pack must stay installed");
 				await deletePack.execute(params.id);
 				return { success: true };
 			},

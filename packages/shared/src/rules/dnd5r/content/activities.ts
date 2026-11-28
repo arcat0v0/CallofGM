@@ -140,6 +140,7 @@ export const DamagePart = z.strictObject({
 		})
 		.optional(),
 });
+export type DamagePart = z.infer<typeof DamagePart>;
 const DamageParts = z.array(DamagePart).min(1);
 
 const ActivityBase = z.strictObject({
