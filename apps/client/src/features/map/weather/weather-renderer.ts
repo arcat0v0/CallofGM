@@ -2,6 +2,7 @@ import type { MapConfig, MapWeatherConfig } from "@cogm/shared";
 import {
 	Particle,
 	ParticleContainer,
+	ParticleShader,
 	Rectangle,
 	Texture,
 	type Ticker,
@@ -110,6 +111,8 @@ export class WeatherRenderer implements MapLayerRenderer {
 			this.texture = createWeatherTexture(config.type, ctx.engine.canvas.ownerDocument);
 			this.container = ctx.layer.addChild(new ParticleContainer({
 				texture: this.texture,
+				// The container owns its shader so it can unbind the texture before destruction.
+				shader: new ParticleShader(),
 				eventMode: "none",
 				dynamicProperties: {
 					position: true,
