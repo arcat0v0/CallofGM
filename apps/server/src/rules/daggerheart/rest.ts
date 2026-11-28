@@ -18,6 +18,9 @@ function refresh(
 ): dh.SessionState {
 	return {
 		...state,
+		modifiers: state.modifiers.filter(
+			(modifier) => modifier.duration.kind !== "rest",
+		),
 		deathStatus:
 			kind === "long" && state.deathStatus === "unconscious"
 				? "active"

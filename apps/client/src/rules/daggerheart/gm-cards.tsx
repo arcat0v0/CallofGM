@@ -15,6 +15,7 @@ import { api } from "@/lib/api";
 import { errorText } from "@/lib/errors";
 import { usePlayStore } from "@/stores/play-store";
 import { SelectField, sendTool, toolLabel } from "./gm-ui";
+import { mapTargets, SheetActivities } from "./activities";
 
 function matches(character: SnapshotCharacter, entry: ContentEntryDto) {
 	const sheet = dh.CharacterSheet.safeParse(character.sheet);
@@ -241,6 +242,8 @@ function CardDetails({
 		(character) =>
 			character.characterId === selected && matches(character, entry),
 	);
+	const instance =
+		actor ?? characters.find((character) => matches(character, entry));
 	return (
 		<section className="flex flex-col gap-3">
 			<h3 className="text-title-medium">{entry.name}</h3>
@@ -272,6 +275,19 @@ function CardDetails({
 			)}
 			{card.features.map((feature) => {
 				function useFeature(activityId?: string) {
+					if (instance && entry.type === "adversary") {
+						sendTool(
+							"use-activity",
+							{
+								source: { kind: "adversary" },
+								featureId: feature.id,
+								activityId,
+								targetIds: mapTargets(),
+							},
+							instance.characterId,
+						);
+						return;
+					}
 					sendTool(
 						"use-gm-feature",
 						{
@@ -323,6 +339,9 @@ function CardDetails({
 					</FieldSet>
 				);
 			})}
+			{instance && (
+				<SheetActivities character={instance} characters={characters} />
+			)}
 		</section>
 	);
 }

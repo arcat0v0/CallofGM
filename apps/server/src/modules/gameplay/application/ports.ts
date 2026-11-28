@@ -34,6 +34,7 @@ export interface HistoryEventRecord {
 }
 
 export interface GameplayRepository {
+	findSceneActivationEventId?(sessionId: string): number | undefined;
 	listPlayerCharacterIds?(sessionId: string): Promise<string[]>;
 	findContentEntry?(ruleId: string, packId: string, entryId: string, type: string): Promise<unknown>;
 	findCharacter(characterId: string): Promise<CharacterSummary | null>;

@@ -65,6 +65,8 @@ export interface RecentCheckEvent {
 }
 
 export interface RuleRuntime<TSheet, TState> {
+	sceneId?: string | null;
+	sceneActivationId?(): string | null;
 	isGm: boolean;
 	requested: boolean;
 	hidden: boolean;

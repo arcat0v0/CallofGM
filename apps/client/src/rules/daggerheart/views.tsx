@@ -14,6 +14,7 @@ import type {
 } from "../types";
 import { stateBars, statusLabelsOfState } from "./token";
 import { ResourceControls } from "./resource-controls";
+import { SheetActivities } from "./activities";
 
 export function traitLabel(trait: daggerheart.Trait) {
 	return t(`daggerheart.trait.${trait}`);
@@ -215,11 +216,19 @@ function StateDisplay({ character }: { character: SnapshotCharacter }) {
 	);
 }
 
-export function DaggerheartSessionSheet({ target }: RuleSessionSheetProps) {
+export function DaggerheartSessionSheet({
+	target,
+	characters,
+	isGm,
+	canPerform,
+}: RuleSessionSheetProps) {
 	return (
 		<div className="space-y-4">
 			<StateDisplay character={target} />
 			<DaggerheartSheetViewer sheet={target.sheet} background="" />
+			{(isGm || canPerform) && (
+				<SheetActivities character={target} characters={characters} />
+			)}
 		</div>
 	);
 }

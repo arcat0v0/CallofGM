@@ -14,6 +14,12 @@ import type { GameplayRepository } from "../application/ports";
 export class DrizzleGameplayRepository implements GameplayRepository {
 	constructor(private readonly db: DbClient) {}
 
+	findSceneActivationEventId(sessionId: string) {
+		return this.db.select({ id: sessionHistoryEvents.eventId }).from(sessionHistoryEvents)
+			.where(and(eq(sessionHistoryEvents.sessionId, sessionId), eq(sessionHistoryEvents.type, "scene:changed"),
+				isNull(sessionHistoryEvents.archivedAt))).orderBy(desc(sessionHistoryEvents.eventId)).limit(1).get()?.id;
+	}
+
 	async listPlayerCharacterIds(sessionId: string) {
 		const rows = await this.db.select({ id: sessionCharacters.characterId }).from(sessionCharacters)
 			.where(and(eq(sessionCharacters.sessionId, sessionId), eq(sessionCharacters.kind, "pc"),

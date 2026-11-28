@@ -8,3 +8,4 @@ export * from "./roll";
 export * from "./sheet";
 export * from "./spotlight";
 export * from "./state";
+export * from "./activities";

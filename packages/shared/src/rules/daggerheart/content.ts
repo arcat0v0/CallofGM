@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { Duration, ModifierField } from "./activities";
 import {
 	Condition,
 	Count,
@@ -23,6 +24,7 @@ export const Effect = z.discriminatedUnion("type", [
 		type: z.literal("damage"),
 		dice: Dice,
 		damageType: DamageType,
+		proficiency: z.boolean().default(false),
 		direct: z.boolean().default(false),
 	}),
 	z.object({ type: z.literal("heal"), amount: PositiveCount }),
@@ -38,8 +40,9 @@ export const Effect = z.discriminatedUnion("type", [
 	}),
 	z.object({
 		type: z.literal("modifier"),
-		field: z.union([Trait, z.enum(["evasion", "armorScore", "proficiency"])]),
-		delta: z.number().int(),
+		field: ModifierField,
+		delta: z.number().int().min(-100).max(100),
+		duration: Duration.default({ kind: "scene" }),
 	}),
 ]);
 
@@ -66,7 +69,12 @@ const Features = z.object({
 	activities: z.array(Activity).default([]),
 	effects: z.array(Effect).default([]),
 });
-export const Feature = Features.extend({ id: Id, name: Name, fearCost: Count.max(12).default(0) });
+export const Feature = Features.extend({
+	id: Id,
+	name: Name,
+	fearCost: Count.max(12).default(0),
+	hopeCost: Hope.default(0),
+});
 const WithFeatures = Features.extend({
 	features: z.array(Feature).default([]),
 });

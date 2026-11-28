@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ActiveModifier } from "./activities";
 import { TurnCombatant } from "../../turn-tracker";
 import { PendingTagTeam } from "./roll";
 import {
@@ -25,6 +26,7 @@ const Markers = z.object({
 
 export const StateEditInput = Markers.partial();
 export const SessionState = Markers.extend({
+	modifiers: z.array(ActiveModifier).default([]),
 	hpSlots: PositiveCount,
 	stressSlots: Count,
 	maxHope: Hope,

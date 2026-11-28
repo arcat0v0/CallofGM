@@ -7,6 +7,7 @@ import { AppError } from "@/platform/errors/app-error";
 import { validationFailed } from "@/platform/errors/validation";
 import {
 	RULE_API_VERSION,
+	type RuleActionResult,
 	RuleSystem,
 	type PermanentFieldEditInput,
 	type CheckInput,
@@ -19,6 +20,12 @@ import {
 } from "./roll-actions";
 import { applyResourceAction, isResourceAction } from "./resource-actions";
 import { viewConditions } from "./resources";
+import {
+	applyActivity,
+	effectiveCharacter,
+	isActivityAction,
+	spendModifierUse,
+} from "./activities";
 import {
 	applyGmAction,
 	countdownRollFromAction,
@@ -100,11 +107,16 @@ export class DaggerheartRuleSystem extends RuleSystem<Sheet, State> {
 		const reserved = reserveCheck(runtime, character, skillKey);
 		const context = reserved ? { ...runtime, ruleState: reserved } : runtime;
 		const resolved = await resolveDaggerheartCheck(
-			character,
+			effectiveCharacter(character, context),
 			skillKey,
 			input,
 			context,
 		);
+		if (resolved.mutations[0])
+			resolved.mutations[0].state = spendModifierUse(
+				resolved.mutations[0].state,
+				context,
+			);
 		return finishSpotlight(
 			withCountdowns(
 				resolved,
@@ -116,7 +128,12 @@ export class DaggerheartRuleSystem extends RuleSystem<Sheet, State> {
 		);
 	}
 
-	async applyRuleAction(command: RuleActionCommand, runtime: Runtime) {
+	async applyRuleAction(
+		command: RuleActionCommand,
+		runtime: Runtime,
+	): Promise<RuleActionResult<State>> {
+		if (isActivityAction(command.action))
+			return applyActivity(command, runtime);
 		if (isSpotlightAction(command.action))
 			return applySpotlightAction(command, runtime);
 		if (isGmAction(command.action)) return applyGmAction(command, runtime);

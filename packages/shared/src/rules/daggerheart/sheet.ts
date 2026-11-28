@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { ActiveModifier } from "./activities";
 import {
 	AdversaryEntry,
 	AncestryEntry,
@@ -117,6 +118,37 @@ export const CharacterSheet = z.object({
 		.default([]),
 });
 export type CharacterSheet = z.infer<typeof CharacterSheet>;
+
+export function applyModifiers(
+	sheet: CharacterSheet,
+	modifiers: readonly Pick<z.infer<typeof ActiveModifier>, "field" | "delta">[],
+): CharacterSheet {
+	const totals = new Map<string, number>();
+	for (const { field, delta } of modifiers)
+		totals.set(field, (totals.get(field) ?? 0) + delta);
+	const get = (field: string) => totals.get(field) ?? 0;
+	const major = Math.max(0, sheet.damageThresholds.major + get("major"));
+	const armorScore = Math.max(0, sheet.armorScore + get("armorScore"));
+	return {
+		...sheet,
+		armorScore,
+		armorSlots: Math.max(0, sheet.armorSlots + armorScore - sheet.armorScore),
+		evasion: Math.max(0, sheet.evasion + get("evasion")),
+		proficiency: Math.max(1, sheet.proficiency + get("proficiency")),
+		damageThresholds: {
+			major,
+			severe: Math.max(major, sheet.damageThresholds.severe + get("severe")),
+		},
+		traits: {
+			agility: sheet.traits.agility + get("agility"),
+			strength: sheet.traits.strength + get("strength"),
+			finesse: sheet.traits.finesse + get("finesse"),
+			instinct: sheet.traits.instinct + get("instinct"),
+			presence: sheet.traits.presence + get("presence"),
+			knowledge: sheet.traits.knowledge + get("knowledge"),
+		},
+	};
+}
 
 export function domainCardKey(
 	card: CharacterSheet["domainCards"]["loadout"][number],

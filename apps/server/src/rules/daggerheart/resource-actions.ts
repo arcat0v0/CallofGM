@@ -1,6 +1,7 @@
 import { daggerheart as dh, type RuleActionCommand } from "@cogm/shared";
 import type { RuleActionResult } from "../rule-system";
 import { adversary } from "./roll-actions";
+import { effectiveCharacter } from "./activities";
 import {
 	applyDamage,
 	canAct,
@@ -41,7 +42,10 @@ export async function applyResourceAction(
 			ruleState: { ...state, massiveDamage: action.input.massiveDamage },
 		};
 	}
-	const character = await participant(runtime, command.characterId);
+	const character = effectiveCharacter(
+		await participant(runtime, command.characterId),
+		runtime,
+	);
 	if (character.kind === "npc") requireGm(runtime);
 	if (action.action === "rest-plan") {
 		if (character.kind !== "pc" || !canAct(character.state))
@@ -98,12 +102,20 @@ export async function applyResourceAction(
 	if (action.action === "apply-damage") {
 		const ruleState = parse(dh.RuleState, runtime.ruleState ?? {});
 		const result = applyDamage(
-			target,
+			{
+				...target,
+				state: { ...target.state, armorSlots: target.sheet.armorSlots },
+			},
 			action.input,
 			enemy ? enemy.thresholds : character.sheet.damageThresholds,
 			character.kind === "pc" && ruleState.massiveDamage,
 		);
-		return mutation(target, result.state, "damage-applied", result.result);
+		return mutation(
+			target,
+			{ ...result.state, armorSlots: target.state.armorSlots },
+			"damage-applied",
+			result.result,
+		);
 	}
 	const delta =
 		action.action === "mark-stress"

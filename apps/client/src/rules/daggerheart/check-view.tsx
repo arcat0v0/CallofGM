@@ -133,6 +133,25 @@ export const formatDaggerheartEvent: RuleComponent["formatRuleEvent"] = ({
 	payload,
 }) => {
 	const speaker = t("daggerheart.roll.system");
+	if (kind === "activity-resolved") {
+		const parsed = dh.ActivityResolved.safeParse(payload);
+		if (parsed.success) {
+			const { name, description, results } = parsed.data;
+			return {
+				speaker: name,
+				body:
+					[
+						description,
+						...results.map(
+							(result) =>
+								`${result.target} · ${t(`daggerheart.activities.result.${result.kind}`)}${result.amount === undefined ? "" : ` ${result.amount}`}`,
+						),
+					]
+						.filter(Boolean)
+						.join("\n") || name,
+			};
+		}
+	}
 	if (kind === "fear-adjusted") {
 		const parsed = dh.FearAdjusted.safeParse(payload);
 		if (parsed.success)

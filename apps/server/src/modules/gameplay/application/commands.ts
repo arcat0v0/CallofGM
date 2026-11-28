@@ -120,6 +120,11 @@ function buildRuleRuntime(ctx: CommandHandlerContext, repo: GameplayRepository, 
 		requested,
 		hidden,
 		random: ctx.randomSource,
+		sceneId: ctx.session.currentSessionSceneId ?? ctx.session.currentSceneId,
+		sceneActivationId() {
+			const scene = this.sceneId;
+			return scene ? `${scene}:${repo.findSceneActivationEventId?.(ctx.sessionId) ?? 0}` : null;
+		},
 		nextId: () => ctx.idGenerator.nextId(),
 		ruleState: ctx.session.ruleStateJson ? JSON.parse(ctx.session.ruleStateJson) : null,
 		async findContentEntry(packId, entryId, type) {

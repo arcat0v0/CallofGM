@@ -18,6 +18,7 @@ import {
 	spendHope,
 } from "./roll";
 import { canAct, terminal, viewConditions } from "./resources";
+import { effectiveCharacter, spendModifierUse } from "./activities";
 
 export async function adversary(character: Character, runtime: Runtime) {
 	const entry = character.sheet.adversary;
@@ -52,7 +53,10 @@ async function prepareAttack(
 			? entry.custom.data
 			: await runtime.findContentEntry?.(entry.packId, entry.entryId, "weapon"),
 	);
-	const target = await participant(runtime, targetId);
+	const target = effectiveCharacter(
+		await participant(runtime, targetId),
+		runtime,
+	);
 	if (terminal(target.state) || target.state.deathStatus === "unconscious")
 		invalid("The target cannot be attacked");
 	const conditions = viewConditions(target.state);
@@ -158,7 +162,11 @@ async function otherPcs(runtime: Runtime, leader: Character, ids: string[]) {
 		new Set(ids).size !== ids.length
 	)
 		invalid("Expected distinct player characters");
-	const others = await Promise.all(ids.map((id) => participant(runtime, id)));
+	const others = await Promise.all(
+		ids.map(async (id) =>
+			effectiveCharacter(await participant(runtime, id), runtime),
+		),
+	);
 	if (others.some((other) => other.kind !== "pc" || !canAct(other.state)))
 		invalid("Expected player characters");
 	return others;
@@ -175,7 +183,10 @@ export async function applyRollAction(
 	)
 		unsupportedRuleAction();
 	const action = parse(dh.RollAction, command);
-	const character = await participant(runtime, command.characterId);
+	const character = effectiveCharacter(
+		await participant(runtime, command.characterId),
+		runtime,
+	);
 	if (!canAct(character.state)) invalid("This character cannot act");
 	if (action.action === "damage-roll") {
 		const damage = rollDamage(action.input, runtime.random);
@@ -183,7 +194,10 @@ export async function applyRollAction(
 	}
 	if (action.action === "adversary-attack") {
 		requireGm(runtime);
-		const target = await participant(runtime, action.input.targetId);
+		const target = effectiveCharacter(
+			await participant(runtime, action.input.targetId),
+			runtime,
+		);
 		if (character.kind !== "npc" || target.kind !== "pc")
 			invalid("Expected an adversary attacking a PC");
 		if (terminal(target.state) || target.state.deathStatus === "unconscious")
@@ -205,6 +219,15 @@ export async function applyRollAction(
 					}
 				: undefined;
 		return {
+			mutations: character.state.modifiers.length
+				? [
+						{
+							characterId: character.id,
+							state: spendModifierUse(character.state, runtime),
+							hints: [],
+						},
+					]
+				: undefined,
 			events: [
 				customEvent("adversary-attack-rolled", character, {
 					die,
@@ -333,8 +356,14 @@ export async function applyRollAction(
 		};
 		return {
 			mutations: [
-				spendHope(character, 3 + initiator.experienceCost),
-				spendHope(partner, partnerRoll.experienceCost),
+				spendHope(
+					{ ...character, state: spendModifierUse(character.state, runtime) },
+					3 + initiator.experienceCost,
+				),
+				spendHope(
+					{ ...partner, state: spendModifierUse(partner.state, runtime) },
+					partnerRoll.experienceCost,
+				),
 			],
 			ruleState: {
 				...state,
@@ -393,8 +422,14 @@ export async function applyRollAction(
 		ruleState: settled.ruleState !== state ? settled.ruleState : undefined,
 		mutations: [
 			...helpers.map((helper) => spendHope(helper, 1)),
-			...reactions.map((member) => member.mutation),
-			settled.mutation,
+			...reactions.map(({ mutation }) => ({
+				...mutation,
+				state: spendModifierUse(mutation.state, runtime),
+			})),
+			{
+				...settled.mutation,
+				state: spendModifierUse(settled.mutation.state, runtime),
+			},
 		],
 		events: [
 			...reactions.map((member) => checkEvent(member.pc, member.result)),
