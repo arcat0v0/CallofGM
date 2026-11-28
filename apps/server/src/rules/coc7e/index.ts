@@ -1,5 +1,6 @@
 import {
 	coc7e,
+	type RegionTriggerAction,
 	type RuleActionCommand,
 	type RuleMetadata,
 	type TurnTrackerView,
@@ -223,6 +224,17 @@ export class Coc7eRuleSystem
 		}
 	}
 
+	regionAction(action: Extract<RegionTriggerAction, { type: "ruleAction" | "damage" | "status" }>, characterId: string | undefined): RuleActionCommand | undefined {
+		if (!characterId) return undefined;
+		const command = action.type === "damage"
+			? { action: "region-damage", characterId, input: { amount: Math.min(99, Math.floor(action.amount)) } }
+			: action.type === "status"
+				? { action: "region-status", characterId, input: { status: action.statusId, active: action.operation === "add" } }
+				: action.actionId === "recover-luck" ? { action: "recover-luck", characterId } : undefined;
+		const parsed = coc7e.Coc7eRuleAction.safeParse(command);
+		return parsed.success ? parsed.data : undefined;
+	}
+
 	async applyRuleAction(
 		command: RuleActionCommand,
 		runtime: Runtime,
@@ -239,6 +251,14 @@ export class Coc7eRuleSystem
 				return this.runSpendLuck(action, runtime);
 			case "recover-luck":
 				return this.runRecoverLuck(action, runtime);
+			case "region-damage":
+			case "region-status": {
+				if (!runtime.isGm) forbidden("Only the GM can apply region effects");
+				const character = await this.requireCharacter(runtime, action.characterId);
+				const edit = action.action === "region-damage" ? { hpDelta: -action.input.amount }
+					: { [action.input.active ? "addStatuses" : "removeStatuses"]: [action.input.status] };
+				return { mutations: [{ characterId: character.id, ...this.applyGmStateEdit(character.state, edit) }] };
+			}
 			default:
 				return this.applyEncounterAction(action, runtime);
 		}

@@ -286,8 +286,10 @@ export const RegionTriggerAction = z.discriminatedUnion("type", [
 		statusId: AssetId,
 		operation: z.enum(["add", "remove"]).default("add"),
 	}),
-	z.object({ type: z.literal("teleport"), x: Coordinate, y: Coordinate }),
-	z.object({ type: z.literal("switchScene"), sceneId: AssetId }),
+	z.object({ type: z.literal("teleport"), x: Coordinate.optional(), y: Coordinate.optional(), regionId: AssetId.optional() })
+		.refine(({ x, y, regionId }) => regionId ? x === undefined && y === undefined : x !== undefined && y !== undefined),
+
+	z.object({ type: z.literal("switchScene"), sceneId: AssetId, confirm: z.boolean().default(true) }),
 	z.object({ type: z.literal("showNote"), noteId: AssetId }),
 ]);
 export type RegionTriggerAction = z.infer<typeof RegionTriggerAction>;
@@ -298,6 +300,8 @@ export const RegionBehavior = z.discriminatedUnion("type", [
 		type: z.literal("trigger"),
 		events: z.array(RegionTriggerEvent).min(1).max(4),
 		action: RegionTriggerAction,
+		once: z.boolean().default(false),
+		playersOnly: z.boolean().default(false),
 	}),
 	z.object({ type: z.literal("suppressWeather") }),
 ]);

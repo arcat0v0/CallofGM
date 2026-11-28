@@ -58,8 +58,8 @@ function contains(shape: RegionShape, point: MapPoint, includeBoundary: boolean)
 }
 
 /** 矩形使用左上角，椭圆使用中心。多边形使用奇偶填充规则。 */
-export function regionContainsPoint(shape: RegionShape, point: MapPoint): boolean {
-	return contains(shape, point, true);
+export function regionContainsPoint(shape: RegionShape, point: MapPoint, includeBoundary = true): boolean {
+	return contains(shape, point, includeBoundary);
 }
 
 /** 仅在内外状态切换时触发。沿边或相切不触发，端点处的边界按区域外处理。 */

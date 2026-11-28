@@ -30,6 +30,7 @@ export const TOOLBAR_MODE_ORDER: readonly MapToolbarMode[] = [
 	"wall",
 	"light",
 	"sound",
+	"region",
 ];
 
 export const TOOLBAR_PANEL_ORDER: readonly ToolbarPanelId[] = [

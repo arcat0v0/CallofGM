@@ -1,5 +1,5 @@
 import { SCENE_DOC_COLLECTIONS, TokenData, type SceneDocCollection } from "@cogm/shared";
-import { and, asc, eq, inArray, isNull, max } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, max, sql } from "drizzle-orm";
 import type { DbClient } from "@/platform/db/client";
 import {
 	characters,
@@ -8,6 +8,7 @@ import {
 	sceneDocTables,
 	scenes,
 	sessionCharacters,
+	sessionHistoryEvents,
 	sessionScenes,
 	sessions,
 } from "@/platform/db/schema";
@@ -138,6 +139,13 @@ export async function loadHandoutAudiences(
 
 export class DrizzleMapsRepository implements MapsRepository {
 	constructor(private readonly tx: DbClient) {}
+
+	async hasRegionTrigger(sessionId: string, key: string): Promise<boolean> {
+		const [row] = await this.tx.select({ id: sessionHistoryEvents.id }).from(sessionHistoryEvents)
+			.where(and(eq(sessionHistoryEvents.sessionId, sessionId), eq(sessionHistoryEvents.type, "region:triggered"),
+				isNull(sessionHistoryEvents.archivedAt), sql`json_extract(${sessionHistoryEvents.payloadJson}, '$.key') = ${key}`)).limit(1);
+		return !!row;
+	}
 
 	async findModuleScene(sceneId: string): Promise<ModuleSceneRecord | null> {
 		const [scene] = await this.tx

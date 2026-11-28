@@ -5,9 +5,11 @@ import {
 	type DirectControlMessageType,
 	type MapTempMessageType,
 	RewindEvent,
+	RegionSceneRequestedEvent,
 	SessionSettingsChangedEvent,
 } from "@cogm/shared";
 import { toast } from "sonner";
+import { sendSessionCommand } from "@/lib/session-socket";
 import { t } from "@/i18n";
 import {
 	mapActivityEvent,
@@ -57,6 +59,7 @@ type EventType =
 	| "session:status-changed"
 	| "session:settings-changed"
 	| "session:phase-changed"
+	| "region:scene-requested"
 	| "scene:changed"
 	| "scene:map-updated"
 	| "scene-doc:snapshot"
@@ -209,6 +212,17 @@ const eventHandlers: Record<EventType, EventReducer> = {
 		return withActivityMessage(state, type, payload, eventId, occurredAt, {});
 	},
 	"rule:state-changed": reduceRuleState,
+	"region:scene-requested": (_state, payload, _type, eventId) => {
+		const parsed = RegionSceneRequestedEvent.safeParse(payload);
+		if (parsed.success) {
+			const { sceneId, name } = parsed.data;
+			toast.message(`区域触发切换场景：${name}`, {
+				id: `region-scene-${eventId}`,
+				action: { label: "确认切换", onClick: () => sendSessionCommand("scene:switch", { sceneId }) },
+			});
+		}
+		return {};
+	},
 	"state:hint": reduceStateHint,
 	"session:rewound": (_state, payload, _type, eventId, occurredAt) => {
 		const rewind = RewindEvent.safeParse(payload);

@@ -110,6 +110,7 @@ describe("map tool registry and switcher", () => {
 			"wall",
 			"light",
 			"sound",
+			"region",
 		]);
 	});
 

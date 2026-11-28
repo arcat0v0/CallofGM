@@ -2,6 +2,7 @@ import type { LucideIcon } from "lucide-react";
 import {
 	BoxSelect,
 	BrickWall,
+	Shapes,
 	Lamp,
 	Volume2,
 	ChevronDown,
@@ -23,6 +24,7 @@ import { ToolDock, ToolDockButton } from "@/components/shared/tool-dock";
 import { t, useI18nVersion } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { DrawingPanel } from "../drawings/drawing-panel";
+import { RegionPanel } from "../regions/region-panel";
 import { EditPanel } from "../edit/edit-panel";
 import type { MapToolbarMode, MapToolMode } from "../engine/tools";
 import { FogPanel } from "../fog/fog-panel";
@@ -56,6 +58,7 @@ const MODE_ICONS: Record<Exclude<MapToolbarMode, "template">, LucideIcon> = {
 	wall: BrickWall,
 	light: Lamp,
 	sound: Volume2,
+	region: Shapes,
 };
 
 const PANEL_ICONS: Record<ToolbarPanelId, LucideIcon> = {
@@ -77,6 +80,7 @@ const MODE_LABEL_KEYS: Record<MapToolbarMode, string> = {
 	wall: "map.tools.wall",
 	light: "map.tools.light",
 	sound: "map.tools.sound",
+	region: "map.tools.region",
 };
 
 export interface MapToolbarProps {
@@ -248,6 +252,8 @@ export function MapToolbar({
 		panel = <NotePanel session={session} />;
 	} else if (mode === "fog" && hasMode("fog")) {
 		panel = <FogPanel session={session} />;
+	} else if (mode === "region" && hasMode("region")) {
+		panel = <RegionPanel session={session} />;
 	} else if ((mode === "wall" || mode === "light" || mode === "sound") && hasMode(mode)) {
 		panel = <EditPanel key={mode} session={session} mode={mode} />;
 	}

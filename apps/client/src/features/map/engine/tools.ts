@@ -22,6 +22,7 @@ export const MAP_TOOL_MODES = [
 	"wall",
 	"light",
 	"sound",
+	"region",
 ] as const;
 /**
  * 只在特定界面（如模组向导的网格对齐）注册的模式：不属于团内与模组编辑器共有的七种交互模式，

@@ -10,6 +10,8 @@ import type { StagedEvents } from "../session-event-bus";
 import { captureRuntimeSnapshot, compactSnapshotMaps } from "./runtime-snapshot";
 
 const TIMELINE_EVENT_TYPES = new Set([
+	"region:triggered",
+	"region:scene-requested",
 	"dice:rolled",
 	"check:resolved",
 	"check:amended",
@@ -25,6 +27,7 @@ const TIMELINE_EVENT_TYPES = new Set([
 ]);
 
 const RUNTIME_EVENT_TYPES = new Set([
+	"region:triggered",
 	"check:requested",
 	"check:resolved",
 	"check:amended",

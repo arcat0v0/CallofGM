@@ -57,6 +57,7 @@ const conditionWeight: Partial<
 > = { unconscious: 80, petrified: 75, incapacitated: 60 };
 
 export const dnd5rComponent: RuleComponent = {
+	regionActions: [{ id: "long-rest", label: "长休" }],
 	shortName: "D&D 5e",
 	metadata: {
 		id: "dnd5r",

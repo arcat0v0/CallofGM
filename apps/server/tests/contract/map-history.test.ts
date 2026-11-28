@@ -263,6 +263,27 @@ describe("Map history and rewind", () => {
 		expect(tokens.filter((t) => t.name?.startsWith("杂兵"))).toHaveLength(60);
 	});
 
+	test("rewind restores a region teleport while retaining the region document", async () => {
+		const create = async (collection: string, docs: Record<string, unknown>[]) =>
+			accepted(await execute("scene-doc:create", { sceneId: sessionSceneId, collection, docs })).ids as string[];
+		const [token] = await create("tokens", [{ x: 100, y: 700 }]);
+		const [region] = await create("regions", [{
+			shapes: [{ type: "rect", x: 250, y: 700, width: 200, height: 200 }],
+			behaviors: [{ type: "trigger", events: ["enter"], action: { type: "teleport", x: 600, y: 750 } }],
+		}]);
+		const anchorId = accepted(await execute("chat:send", { channel: "ooc", content: "region anchor" })).messageId;
+		const [anchor] = await ctx.container.db.select({ eventId: sessionMessages.eventId }).from(sessionMessages)
+			.where(eq(sessionMessages.id, String(anchorId)));
+		accepted(await execute("scene-doc:update", { sceneId: sessionSceneId, collection: "tokens", docs: [{ id: token, x: 270 }] }));
+		expect((await liveTokens()).find(({ id }) => id === token)?.x).toBe(550);
+		accepted(await execute("history:rewind", { anchorEventId: anchor!.eventId }));
+		expect((await liveTokens()).find(({ id }) => id === token)?.x).toBe(100);
+		const repo = ctx.container.mapsRepoFactory(ctx.container.db);
+		expect(await repo.findDocs({ kind: "session", id: sessionSceneId }, "regions", [region!])).toHaveLength(1);
+		await execute("scene-doc:delete", { sceneId: sessionSceneId, collection: "regions", docs: [{ id: region }] });
+		await execute("scene-doc:delete", { sceneId: sessionSceneId, collection: "tokens", docs: [{ id: token }] });
+	});
+
 	test("回滚和撤销回滚只恢复门状态，其余 P4 文档和墙体编辑保留", async () => {
 		const add = async (collection: string, docs: Record<string, unknown>[]) =>
 			accepted(await execute("scene-doc:create", { sceneId: sessionSceneId, collection, docs })).ids as string[];

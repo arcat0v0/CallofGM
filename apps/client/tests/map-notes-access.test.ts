@@ -86,7 +86,7 @@ describe("工具权限门控", () => {
 
 	test("GM 拥有全部场景工具", () => {
 		const permissions = createScenePermissions(GM, { allowPlayerDrawings: true });
-		expect(availableSceneTools(permissions)).toEqual(["drawing", "tile", "note", "fog", "wall", "light", "sound"]);
+		expect(availableSceneTools(permissions)).toEqual(["drawing", "tile", "note", "fog", "wall", "light", "sound", "region"]);
 		expect(canToggleHidden(permissions)).toBe(true);
 	});
 

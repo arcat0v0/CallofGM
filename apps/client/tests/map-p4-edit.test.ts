@@ -49,7 +49,7 @@ test("source draft validation accepts darkness sources and enforces ordered rang
 });
 
 test("player toolbar never exposes GM editors even with permissive create flags", () => {
-	const modes = ["wall", "light", "sound"] as const;
+	const modes = ["wall", "light", "sound", "region"] as const;
 	const toolbar = resolveToolbar({ permissions: { isGm: false, canCreate: () => true }, hasTempChannel: true }, { modes });
 	expect(toolbar.modes).toEqual(["select"]);
 });

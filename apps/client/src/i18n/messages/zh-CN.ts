@@ -2326,6 +2326,7 @@ export const zhCN: Record<string, string> = {
 	"error.TOKEN_MOVEMENT_BLOCKED": "墙体阻挡了移动",
 	"map.tools.wall": "墙体",
 	"map.tools.light": "光源",
+	"map.tools.region": "区域",
 	"map.tools.sound": "环境音",
 	"map.edit.failed": "地图修改失败",
 	"error.DOOR_LOCKED": "这扇门已上锁",

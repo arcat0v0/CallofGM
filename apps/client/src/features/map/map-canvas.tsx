@@ -148,6 +148,7 @@ function MapCanvas({
 					{ lightingRenderer },
 					{ editingRenderer },
 					{ editingTools },
+					{ RegionTool },
 				] = await Promise.all([
 					import("./engine/map-engine"),
 					import("./tokens"),
@@ -157,6 +158,7 @@ function MapCanvas({
 					import("./lighting/light-renderer"),
 					import("./edit/edit-renderer"),
 					import("./edit/edit-tool"),
+					import("./regions/region-tool"),
 				]);
 				if (controller.signal.aborted) {
 					return;
@@ -201,6 +203,7 @@ function MapCanvas({
 						...measure.tools,
 						...sceneTools.tools,
 						...editingTools,
+						{ mode: "region", create: (context) => new RegionTool(context) },
 						...(env.extensions?.tools ?? []),
 					],
 				});

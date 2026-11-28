@@ -1,5 +1,5 @@
 import {
-	DoorToggleCommand,
+	DoorToggleCommand, regionMovementTransitions, TokenData, tokenCenter,
 	SceneDocCreateCommand,
 	SceneDocDeleteCommand,
 	SceneDocUpdateCommand,
@@ -24,6 +24,7 @@ import {
 } from "../domain/errors";
 import { type HandoutAudiences, NO_HANDOUT_AUDIENCES } from "./note-audience";
 import type { MapsRepositoryFactory } from "./ports";
+import { RegionTriggers, storedRegion, type RegionCommands } from "./region-triggers";
 import { SceneDocService, parseMapConfig } from "./scene-doc-service";
 import {
 	buildCreatedEvents,
@@ -57,6 +58,7 @@ export class SceneDocHandler implements CommandHandler {
 		private readonly mode: DocMode,
 		private readonly repoFactory: MapsRepositoryFactory,
 		private readonly ruleRegistry: RuleRegistry,
+		private readonly commands?: RegionCommands,
 	) {
 		this.type = `scene-doc:${mode}`;
 	}
@@ -99,7 +101,7 @@ export class SceneDocHandler implements CommandHandler {
 			collection === "notes"
 				? await repo.listHandoutAudiences(ctx.sessionId)
 				: NO_HANDOUT_AUDIENCES;
-		return this.run(service, scene.id, collection, docs, audiences);
+		return this.run(service, scene.id, collection, docs, audiences, ctx, repo, parseMapConfig(scene.mapJson).grid.size);
 	}
 
 	private async run(
@@ -108,6 +110,9 @@ export class SceneDocHandler implements CommandHandler {
 		collection: SceneDocCollection,
 		docs: Record<string, unknown>[],
 		audiences: HandoutAudiences,
+		ctx: CommandHandlerContext,
+		repo: ReturnType<MapsRepositoryFactory>,
+		gridSize: number,
 	): Promise<CommandHandlerResult> {
 		let events: ProducedEvent[];
 		let charactersChanged = false;
@@ -121,6 +126,20 @@ export class SceneDocHandler implements CommandHandler {
 			const changes = await service.update(collection, docs);
 			events = buildUpdatedEvents(sceneId, collection, changes, audiences);
 			ids = changes.map((change) => change.after.id);
+			if (collection === "tokens" && ctx.session.currentSessionSceneId === sceneId) {
+				const moved = changes.filter(({ before, after }) => before.data.x !== after.data.x || before.data.y !== after.data.y);
+				if (moved.length) {
+					const regions = (await repo.listDocs({ kind: "session", id: sceneId }, "regions")).map(storedRegion);
+					const triggers = new RegionTriggers(ctx, repo, sceneId, gridSize, regions, this.commands);
+					for (const movement of moved) {
+						const from = tokenCenter(TokenData.parse(movement.before.data), gridSize);
+						const token = TokenData.parse(movement.after.data);
+						for (const hit of regionMovementTransitions(regions, from, tokenCenter(token, gridSize), token.elevation)) {
+							events.push(...await triggers.fire(hit.region, hit.type, movement));
+						}
+					}
+				}
+			}
 		} else {
 			const result = await service.delete(collection, docs);
 			events = buildDeletedEvents(sceneId, collection, result.removed);
@@ -201,10 +220,11 @@ class DoorToggleHandler implements CommandHandler {
 export function createMapCommandHandlers(
 	repoFactory: MapsRepositoryFactory,
 	ruleRegistry: RuleRegistry,
+	commands?: RegionCommands,
 ): CommandHandler[] {
 	return [
 		new SceneDocHandler("create", repoFactory, ruleRegistry),
-		new SceneDocHandler("update", repoFactory, ruleRegistry),
+		new SceneDocHandler("update", repoFactory, ruleRegistry, commands),
 		new SceneDocHandler("delete", repoFactory, ruleRegistry),
 		new DoorToggleHandler(repoFactory),
 	];

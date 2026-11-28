@@ -5,6 +5,7 @@ import {
 	createMapCommandHandlers,
 	CreateSessionMapHandler,
 	revealNotesOnHandoutGrant,
+	triggerRegionsOnTurn,
 	SwitchSceneHandler,
 	UpdateSessionMapHandler,
 } from "@/modules/maps";
@@ -25,19 +26,25 @@ import type { Container } from "./container";
  * 生产入口与测试环境必须共用此函数，禁止各自拼装导致行为漂移。
  */
 export function buildCommandHandlers(container: Container): CommandHandler[] {
+	const gameplay = createGameplayCommandHandlers(container.ruleRegistry);
+	const switchScene = new SwitchSceneHandler(container.mapsRepoFactory, container.ruleRegistry);
+	const rule = gameplay.find((handler) => handler.type === "rule:action")!;
+	const handouts = createHandoutCommandHandlers();
+	const grantHandout = handouts.find((handler) => handler.type === "handout:grant")!;
+	const regionCommands = { rule, switchScene, grantHandout, registry: container.ruleRegistry };
 	return [
 		...createChatCommandHandlers(),
-		...createGameplayCommandHandlers(container.ruleRegistry),
+		...gameplay.map((handler) => handler === rule ? triggerRegionsOnTurn(handler, container.mapsRepoFactory, regionCommands) : handler),
 		...createStageCommandHandlers(
 			container.ruleRegistry,
 			(tx) => new DrizzleStageCommandRepository(tx),
 		),
-		new SwitchSceneHandler(container.mapsRepoFactory, container.ruleRegistry),
+		switchScene,
 		new CreateSessionMapHandler(container.mapsRepoFactory),
 		new UpdateSessionMapHandler(container.mapsRepoFactory),
-		...createMapCommandHandlers(container.mapsRepoFactory, container.ruleRegistry),
+		...createMapCommandHandlers(container.mapsRepoFactory, container.ruleRegistry, regionCommands),
 		// 发放情报后，关联该情报的地图笔记要对新受众出现
-		...createHandoutCommandHandlers().map((handler) =>
+		...handouts.map((handler) =>
 			revealNotesOnHandoutGrant(handler, container.mapsRepoFactory),
 		),
 		...createModerationCommandHandlers(),

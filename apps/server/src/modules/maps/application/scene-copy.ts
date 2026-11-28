@@ -43,11 +43,12 @@ export async function instantiateModuleMap(
 	});
 	const tokenIds = new Map<string, string>();
 	const noteIds = new Map<string, string>();
+	const regionIds = new Map(templateDocs.regions.map(({ id }) => [id, ids.nextId()]));
 	let charactersChanged = false;
 	for (const collection of SCENE_DOC_COLLECTIONS) {
 		const cloned: StoredSceneDoc[] = [];
 		for (const doc of templateDocs[collection]) {
-			const id = ids.nextId();
+			const id = collection === "regions" ? regionIds.get(doc.id)! : ids.nextId();
 			let data = { ...doc.data };
 			if (collection === "tokens") {
 				tokenIds.set(doc.id, id);
@@ -64,13 +65,17 @@ export async function instantiateModuleMap(
 				const region = RegionData.safeParse(data);
 				if (region.success) {
 					data.behaviors = region.data.behaviors.map((behavior) => {
-						if (behavior.type !== "trigger" || behavior.action.type !== "showNote") {
-							return behavior;
+						if (behavior.type !== "trigger") return behavior;
+						const { action } = behavior;
+						if (action.type === "showNote") {
+							const noteId = noteIds.get(action.noteId);
+							if (noteId) return { ...behavior, action: { ...action, noteId } };
 						}
-						const noteId = noteIds.get(behavior.action.noteId);
-						return noteId
-							? { ...behavior, action: { ...behavior.action, noteId } }
-							: behavior;
+						if (action.type === "teleport" && action.regionId) {
+							const regionId = regionIds.get(action.regionId);
+							if (regionId) return { ...behavior, action: { ...action, regionId } };
+						}
+						return behavior;
 					});
 				}
 			}

@@ -6,6 +6,7 @@ import {
 	scenes,
 	sessionCharacters,
 	sessionScenes,
+	sessionHistoryEvents,
 	sessions,
 } from "@/platform/db/schema";
 import {
@@ -138,6 +139,92 @@ describe("Map scene documents", () => {
 			.where(eq(sessionScenes.sessionId, ctx.sessionId));
 		expect(rows).toHaveLength(1);
 		await closeAll(gm, pc1, pc2, ob);
+	});
+
+	test("committed PC paths trigger hidden regions in order once and record the result", async () => {
+		const { gm, pc1, pc2, ob } = await openAll();
+		try {
+			const sceneId = (await command(gm, "scene:switch", { sceneId: "scene-map" })).payload.sessionSceneId;
+			const created = await command(gm, "scene-doc:create", { sceneId, collection: "regions", docs: [{
+				hidden: true,
+				shapes: [{ type: "rect", x: 250, y: 1050, width: 100, height: 100 }],
+				behaviors: [{ type: "trigger", events: ["enter"], once: true, playersOnly: true,
+					action: { type: "teleport", x: 900, y: 1100 } }],
+			}] });
+			const regionId = created.payload.ids[0];
+			const tokens = await command(gm, "scene-doc:create", { sceneId, collection: "tokens", docs: [
+				{ x: 100, y: 1050 },
+				{ x: 100, y: 1050, characterId: "char-pc1" },
+			] });
+			const [npcId, pcId] = tokens.payload.ids;
+			const move = (ws: TestWebSocket, id: string, x: number) =>
+				command(ws, "scene-doc:update", { sceneId, collection: "tokens", docs: [{ id, x }] });
+			expect((await move(gm, npcId, 250)).type).toBe("command:accepted");
+			expect((await move(pc1, pcId, 250)).type).toBe("command:accepted");
+			const triggered = await gm.waitFor((event) => event.type === "region:triggered" && event.payload.regionId === regionId);
+			expect(triggered.payload).toMatchObject({ event: "enter", tokenId: pcId, action: "teleport" });
+			const lastX = async () => {
+				const [doc] = await ctx.container.mapsRepoFactory(ctx.container.db).findDocs({ kind: "session", id: sceneId }, "tokens", [pcId]);
+				return doc?.data.x;
+			};
+			expect(await lastX()).toBe(850);
+			await move(pc1, pcId, 100);
+			await move(pc1, pcId, 250);
+			expect(await lastX()).toBe(250);
+			const logged = await ctx.container.db.select().from(sessionHistoryEvents)
+				.where(and(eq(sessionHistoryEvents.sessionId, ctx.sessionId), eq(sessionHistoryEvents.type, "region:triggered")));
+			expect(logged.filter((entry) => JSON.parse(entry.payloadJson).regionId === regionId)).toHaveLength(1);
+			await command(gm, "scene-doc:delete", { sceneId, collection: "regions", docs: [{ id: regionId }] });
+			await command(gm, "scene-doc:delete", { sceneId, collection: "tokens", docs: [{ id: npcId }, { id: pcId }] });
+		} finally {
+			await closeAll(gm, pc1, pc2, ob);
+		}
+	});
+
+	test("turn start runs rule mutations and turn end reveals notes and requests scene confirmation", async () => {
+		const { gm, pc1, pc2, ob } = await openAll();
+		try {
+			const sceneId = (await command(gm, "scene:switch", { sceneId: "scene-map" })).payload.sessionSceneId;
+			const create = async (collection: string, doc: unknown) => {
+				const reply = await command(gm, "scene-doc:create", { sceneId, collection, docs: [doc] });
+				expect(reply.type).toBe("command:accepted");
+				return reply.payload.ids[0] as string;
+			};
+			const noteId = await create("notes", { x: 210, y: 1150, label: "A hidden clue", hidden: true });
+			const tokenId = await create("tokens", { x: 150, y: 1100, characterId: "char-pc1" });
+			const trigger = (event: string, action: unknown) => ({ type: "trigger", events: [event], action });
+			const regionId = await create("regions", { shapes: [{ type: "rect", x: 180, y: 1100, width: 80, height: 100 }],
+				behaviors: [
+					trigger("turnStart", { type: "damage", amount: 1 }),
+					trigger("turnStart", { type: "status", statusId: "major_wound" }),
+					trigger("turnStart", { type: "ruleAction", actionId: "recover-luck" }),
+					trigger("turnEnd", { type: "showNote", noteId }),
+					trigger("turnEnd", { type: "switchScene", sceneId: "scene-stage" }),
+				],
+			});
+			const started = await command(gm, "rule:action", { action: "encounter-start", input: { characterIds: ["char-pc1"] } });
+			expect(started.type).toBe("command:accepted");
+			for (const action of ["damage", "status", "ruleAction"]) {
+				await gm.waitFor((msg) => msg.type === "region:triggered" && msg.payload.regionId === regionId && msg.payload.action === action);
+			}
+			const ended = await command(gm, "rule:action", { action: "encounter-end" });
+			expect(ended.type).toBe("command:accepted");
+			expect((await gm.waitFor((msg) => msg.type === "region:scene-requested")).payload.sceneId).toBe("scene-stage");
+			const note = await pc1.waitFor((msg) => msg.type === "scene-doc:created" && msg.payload.collection === "notes" && msg.payload.docs.some((doc: { id: string }) => doc.id === noteId));
+			expect(note.payload.docs[0].hidden).toBe(false);
+			await command(gm, "scene-doc:update", { sceneId, collection: "regions", docs: [{
+				id: regionId, behaviors: [trigger("leave", { type: "switchScene", sceneId: "scene-stage", confirm: false })],
+			}] });
+			const move = await command(pc1, "scene-doc:update", { sceneId, collection: "tokens", docs: [{ id: tokenId, x: 330 }] });
+			expect(move.type).toBe("command:accepted");
+			await pc1.waitFor((msg) => msg.type === "scene:changed" && msg.payload.sceneId === "scene-stage");
+			await command(gm, "scene:switch", { sceneId: "scene-map" });
+			for (const [collection, id] of [["regions", regionId], ["tokens", tokenId], ["notes", noteId]]) {
+				await command(gm, "scene-doc:delete", { sceneId, collection, docs: [{ id }] });
+			}
+		} finally {
+			await closeAll(gm, pc1, pc2, ob);
+		}
 	});
 
 	test("舞台场景切换仍然可用", async () => {

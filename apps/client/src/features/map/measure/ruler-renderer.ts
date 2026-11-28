@@ -60,9 +60,12 @@ export class RulerRenderer implements MapLayerRenderer {
 			getComputedStyle(engine.canvas).fontFamily || "sans-serif",
 			Math.min(4, engine.resolution * 2),
 		);
-		this.measure = createMeasureContext(engine.config, this.deps.getPolicy());
+		this.measure = createMeasureContext(engine.config, this.deps.getPolicy(), store.getDocs("regions"));
 		this.viewScale = engine.getView().scale;
 
+		bag.add(store.subscribe((change) => {
+			if (change.type === "reset" || change.type === "docs" && change.collection === "regions") this.onConfigChanged(engine.config);
+		}));
 		bag.add(this.deps.controller.subscribe(() => this.invalidate()));
 		bag.add(engine.colors.onChange(() => this.invalidate()));
 		if (store.temp) {
@@ -72,7 +75,7 @@ export class RulerRenderer implements MapLayerRenderer {
 	}
 
 	onConfigChanged(config: MapConfig): void {
-		this.measure = createMeasureContext(config, this.deps.getPolicy());
+		this.measure = createMeasureContext(config, this.deps.getPolicy(), this.ctx.store.getDocs("regions"));
 		this.invalidate();
 	}
 
