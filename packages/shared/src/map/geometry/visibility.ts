@@ -1,4 +1,5 @@
 import type { WallData } from "../docs";
+import { distanceToPixels } from "../template";
 import type { MapPoint } from "../types";
 import { blocksFrom, type WallSource } from "./movement";
 import { circleRoots, cross, EPSILON, pointAt, segmentOverlap } from "./segment";
@@ -6,6 +7,11 @@ import { boundsBetween, WallQuadtree, type WallBounds } from "./wall-index";
 
 const TURN = Math.PI * 2;
 const ARC_STEP = TURN / 96;
+
+/** 将存储用墙文档的场景距离阈值换算成几何模块使用的像素。 */
+export function wallThresholdToPixels<W extends WallData>(wall: W, grid: Parameters<typeof distanceToPixels>[0]): W {
+	return { ...wall, threshold: distanceToPixels(grid, wall.threshold) };
+}
 
 export type WallSense = "sight" | "light" | "sound";
 
@@ -141,6 +147,7 @@ function blockingEdge(active: Set<Edge>, angle: number, radius: number): Edge | 
 /**
  * 顺时针扫描墙端点和交点。在相邻事件之间，遮挡次序不变。
  * limited 穿过第一层，在第二个不同距离的交点阻挡（重叠墙算一层）。
+ * 墙的 threshold 必须是地图像素，使用 wallThresholdToPixels 将文档阈值按 size / distance 换算。
  * proximity 在原点到墙段最近距离大于阈值时阻挡，阈值 0 表示始终阻挡。
  * 开门忽略该墙，关门和锁门保留配置的感官阻挡类型。
  * 圆边折线近似；锥形从原点开始。顶点按顺时针顺序返回，首尾隐式闭合。

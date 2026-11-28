@@ -175,7 +175,7 @@ export const WallData = z.object({
 	direction: z.enum(["both", "left", "right"]).default("both"),
 	door: z.enum(["none", "door", "secret"]).default("none"),
 	ds: z.enum(["closed", "open", "locked"]).default("closed"),
-	/** proximity 的距离阈值（地图像素） */
+	/** proximity 的阈值（场景距离），传给几何模块前转换为地图像素 */
 	threshold: z.number().finite().nonnegative().default(0),
 });
 export type WallData = z.infer<typeof WallData>;

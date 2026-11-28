@@ -25,7 +25,7 @@ export function testMovement<W extends WallData>(from: MapPoint, to: MapPoint, w
 	const candidates = walls instanceof WallQuadtree ? walls.query(boundsBetween(from, to)) : walls;
 	let closest: MovementHit<W> | null = null;
 	for (const wall of candidates) {
-		if (wall.door !== "none" ? wall.ds === "open" : wall.move === "none") continue;
+		if (wall.move === "none" || (wall.door !== "none" && wall.ds === "open")) continue;
 		const [ax, ay, bx, by] = wall.c;
 		if ((ax === bx && ay === by) || !blocksFrom(wall, from)) continue;
 		const hit = segmentOverlap(from, to, { x: ax, y: ay }, { x: bx, y: by });

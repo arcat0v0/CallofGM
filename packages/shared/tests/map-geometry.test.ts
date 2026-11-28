@@ -7,6 +7,7 @@ import {
 	WallData,
 	WallDoc,
 	WallQuadtree,
+	wallThresholdToPixels,
 	type MapPoint,
 	type RegionShape,
 	type WallSense,
@@ -85,10 +86,25 @@ describe("wall geometry", () => {
 
 	test("closed and locked doors block, open doors pass", () => {
 		for (const ds of ["closed", "locked", "open"] as const) {
-			const door = vertical(4, { door: "secret", ds, move: "none" });
+			const door = vertical(4, { door: "secret", ds });
 			expect(extent([door])).toBeCloseTo(ds === "open" ? 20 : 4);
 			expect(testMovement(origin, point(10), [door])?.wall ?? null).toBe(ds === "open" ? null : door);
 		}
+	});
+
+	test("closed and locked doors with move none permit movement", () => {
+		for (const ds of ["closed", "locked"] as const) {
+			expect(testMovement(origin, point(10), [vertical(4, { door: "door", ds, move: "none" })])).toBeNull();
+		}
+	});
+
+	test("converts a proximity threshold using grid size and scene distance", () => {
+		const doc = WallDoc.parse({ id: "window", c: [40, -10, 40, 10], sight: "proximity", threshold: 2 });
+		const edge = wallThresholdToPixels(doc, { size: 100, distance: 5 });
+		expect(edge.id).toBe("window");
+		expect(edge.threshold).toBe(40);
+		expect(doc.threshold).toBe(2);
+		expect(xOnPolygon(visibilityPolygon(origin, [edge], "sight", { radius: 80 }), 0)).toBeCloseTo(80);
 	});
 
 	test("limited walls pass once and use the selected sense", () => {

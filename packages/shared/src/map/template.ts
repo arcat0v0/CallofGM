@@ -32,7 +32,7 @@ function normalizeAngle(degrees: number): number {
 }
 
 /** 场景距离换算为像素 */
-export function distanceToPixels(grid: MapGrid, distance: number): number {
+export function distanceToPixels(grid: Pick<MapGrid, "size" | "distance">, distance: number): number {
 	return (distance / grid.distance) * grid.size;
 }
 
