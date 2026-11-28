@@ -21,6 +21,7 @@ import type {
 import { MapColorResolver } from "./colors";
 import { DisposableBag, TypedEmitter } from "./emitter";
 import { PressGesture } from "./gesture";
+import { bindMapTickers } from "./pixi-tickers";
 import {
 	LayerRendererRegistry,
 	MAP_LAYER_ORDER,
@@ -237,8 +238,7 @@ export class MapEngine {
 		this.desiredTool = options.toolMode ?? "select";
 		this.scheduler = new RenderScheduler({
 			now: () => performance.now(),
-			onWake: () => this.app.ticker.start(),
-			onSleep: () => this.app.ticker.stop(),
+			...bindMapTickers(app),
 		});
 		// 引擎事件（选择、悬停、工具、图层……）几乎都意味着画面要变；`pointer` 过于频繁，由输入处理按条件安排
 		this.events.tap = (event) => {
