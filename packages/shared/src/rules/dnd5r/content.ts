@@ -1,9 +1,40 @@
 import { z } from "zod";
 
-/**
- * 本规则的内容包条目 schema（按条目 type 索引）。P1 只提供通用的「资料」条目，
- * 职业、法术、怪物等具体类型随对应规则的内容包期次补充。
- */
+import {
+	BackgroundEntryData,
+	ClassEntryData,
+	ConsumableEntryData,
+	ContainerEntryData,
+	EquipmentEntryData,
+	FeatEntryData,
+	LootEntryData,
+	SpeciesEntryData,
+	SpellEntryData,
+	SubclassEntryData,
+	ToolEntryData,
+	WeaponEntryData,
+} from "./content/entries";
+import { MonsterEntryData } from "./content/monster";
+
+export * from "./content/activities";
+export * from "./content/effects";
+export {
+	BackgroundEntryData,
+	ClassEntryData,
+	ConsumableEntryData,
+	ContainerEntryData,
+	EquipmentEntryData,
+	FeatEntryData,
+	LootEntryData,
+	SpeciesEntryData,
+	SpellEntryData,
+	SubclassEntryData,
+	ToolEntryData,
+	WeaponEntryData,
+};
+export { EntryReference } from "./content/fields";
+export { MonsterEntryData, Multiattack } from "./content/monster";
+
 export const ReferenceEntryData = z.object({
 	summary: z.string().max(2000).optional(),
 	body: z.string().max(20000).optional(),
@@ -18,4 +49,17 @@ export type ReferenceEntryData = z.infer<typeof ReferenceEntryData>;
 
 export const contentEntrySchemas = {
 	reference: ReferenceEntryData,
+	class: ClassEntryData,
+	subclass: SubclassEntryData,
+	species: SpeciesEntryData,
+	background: BackgroundEntryData,
+	feat: FeatEntryData,
+	spell: SpellEntryData,
+	weapon: WeaponEntryData,
+	equipment: EquipmentEntryData,
+	consumable: ConsumableEntryData,
+	tool: ToolEntryData,
+	loot: LootEntryData,
+	container: ContainerEntryData,
+	monster: MonsterEntryData,
 } as const satisfies Record<string, z.ZodType>;
