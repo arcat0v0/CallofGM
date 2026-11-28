@@ -374,8 +374,9 @@ export class SubmitCharacterUseCase {
 				if (!roll || roll.chosenIndex === null) {
 					throw new CreationRollRequiredError();
 				}
+				ruleSystem.validateNewSheet?.(sheet, JSON.parse(roll.resultJson));
 				await this.repo.lockCreationRoll(roll.id, now);
-			}
+			} else ruleSystem.validateNewSheet?.(sheet);
 			characterId = this.idGenerator.nextId();
 			await this.repo.saveCharacter({
 				id: characterId,

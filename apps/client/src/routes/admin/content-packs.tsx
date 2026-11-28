@@ -1,4 +1,9 @@
-import { ContentPackFailureReport, type ContentPackDto } from "@cogm/shared";
+import {
+	ContentPackFailureReport,
+	type BundledContentPack,
+	type ContentPackInstallResponse,
+	type ContentPackDto,
+} from "@cogm/shared";
 import { createFileRoute } from "@tanstack/react-router";
 import { BookOpen, Trash2, Upload } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -17,6 +22,7 @@ import { AdminShell } from "@/features/admin/admin-shell";
 import {
 	deleteContentPack,
 	installRemoteContentPack,
+	installBundledContentPack,
 	listContentPacks,
 	setContentPackEnabled,
 	uploadContentPack,
@@ -33,6 +39,7 @@ export const Route = createFileRoute("/admin/content-packs")({
 
 function AdminContentPacksPage() {
 	useI18nVersion();
+	const [bundled, setBundled] = useState<BundledContentPack[]>([]);
 	const [packs, setPacks] = useState<ContentPackDto[]>([]);
 	const [loading, setLoading] = useState(true);
 	const [uploading, setUploading] = useState(false);
@@ -43,7 +50,9 @@ function AdminContentPacksPage() {
 	const reload = useCallback(async (): Promise<void> => {
 		setLoading(true);
 		try {
-			setPacks(await listContentPacks());
+			const result = await listContentPacks();
+			setPacks(result.items);
+			setBundled(result.bundled ?? []);
 		} catch (error) {
 			toast.error(errorText(error, "contentPacks.loadFailed"));
 		} finally {
@@ -55,11 +64,10 @@ function AdminContentPacksPage() {
 		void reload();
 	}, [reload]);
 
-	async function handleFile(file: File | undefined): Promise<void> {
-		if (!file) return;
+	async function install(perform: () => Promise<ContentPackInstallResponse>): Promise<void> {
 		setUploading(true);
 		try {
-			const result = await uploadContentPack(file);
+			const result = await perform();
 			setReport({ kind: "installed", report: result.report });
 			await reload();
 		} catch (error) {
@@ -144,10 +152,25 @@ function AdminContentPacksPage() {
 							<input
 								ref={inputRef}
 								type="file"
-								accept=".cogmpack,.zip"
+								accept=".cogmpack,.zip,.json,.jsonl,.ndjson,.yaml,.yml"
 								className="hidden"
-								onChange={(event) => void handleFile(event.target.files?.[0])}
+								multiple
+								onChange={(event) => {
+									const files = Array.from(event.target.files ?? []);
+									if (files.length) void install(() => uploadContentPack(files));
+								}}
 							/>
+							{bundled.map((pack) => (
+								<Button
+									key={pack.id}
+									type="button"
+									variant="outline"
+									disabled={uploading}
+									onClick={() => void install(() => installBundledContentPack(pack.id))}
+								>
+									{t("contentPacks.installBundled", { name: pack.name })}
+								</Button>
+							))}
 							{uploadButton}
 							<Button
 								type="button"
@@ -277,6 +300,7 @@ function AdminContentPacksPage() {
 									<div className="flex shrink-0 items-center gap-3">
 										<Switch
 											checked={pack.enabled}
+										disabled={pack.required}
 											aria-label={t("contentPacks.enabledToggle", {
 												name: pack.name,
 											})}
@@ -289,7 +313,8 @@ function AdminContentPacksPage() {
 											size="icon-sm"
 											variant="ghost"
 											aria-label={`${t("contentPacks.delete")} ${pack.name}`}
-											onClick={() => setDeleteId(pack.id)}
+											disabled={pack.required}
+										onClick={() => setDeleteId(pack.id)}
 										>
 											<Trash2 />
 										</Button>

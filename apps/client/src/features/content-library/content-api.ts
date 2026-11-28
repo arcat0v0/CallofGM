@@ -9,15 +9,20 @@ import type {
 } from "@cogm/shared";
 import { api } from "@/lib/api";
 
-export async function listContentPacks(): Promise<ContentPackDto[]> {
-	return (await api<ContentPackListResponse>("/admin/content-packs")).items;
+export async function listContentPacks(): Promise<ContentPackListResponse> {
+	return api<ContentPackListResponse>("/admin/content-packs");
+}
+
+export async function installBundledContentPack(id: string): Promise<ContentPackInstallResponse> {
+	return api<ContentPackInstallResponse>(`/admin/content-packs/bundled/${encodeURIComponent(id)}`, { method: "POST" });
 }
 
 export async function uploadContentPack(
-	file: File,
+	files: readonly File[],
 ): Promise<ContentPackInstallResponse> {
 	const body = new FormData();
-	body.set("file", file, file.name);
+	if (files.length === 1 && files[0]) body.set("file", files[0], files[0].name);
+	else for (const file of files) body.append("files", file, file.name);
 	return api<ContentPackInstallResponse>("/admin/content-packs", {
 		method: "POST",
 		body,

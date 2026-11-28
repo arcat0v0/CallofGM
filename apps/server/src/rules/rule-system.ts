@@ -71,9 +71,17 @@ export interface RuleRuntime<TSheet, TState> {
 	sceneActivationId?(): string | null;
 	isGm: boolean;
 	requested: boolean;
+	resolvingRequestId?: string;
 	hidden: boolean;
 	random: RandomSource;
 	ruleState: unknown;
+	now?: number;
+	newId?(): string;
+	listCharacterIds?(): Promise<string[]>;
+	mapTargets?(input: {
+		templateId?: string;
+		expected?: { shape: string; distance: number; width?: number; angle?: number; direction?: number };
+	}): Promise<{ visible: string[]; covered: string[] } | null>;
 	findCharacter(id: string): Promise<RuntimeCharacter<TSheet, TState> | null>;
 	findContentEntry?(packId: string, entryId: string, type: string): Promise<unknown>;
 	listPlayerCharacterIds?(): Promise<string[]>;
@@ -84,13 +92,12 @@ export interface RuleRuntime<TSheet, TState> {
 
 export interface RuleMutation<TState> extends StateMutationResult<TState> {
 	characterId: string;
+	damageTaken?: number;
 }
 
-export interface RuleCheckResult<TState> {
+export interface RuleCheckResult<TState> extends Pick<RuleActionResult<TState>, "mutations" | "events" | "checkRequests"> {
 	result: unknown;
-	mutations?: RuleMutation<TState>[];
 	ruleState?: unknown;
-	events?: RuleEmittedEvent[];
 }
 
 /**
@@ -117,6 +124,7 @@ export type RuleEmittedEvent =
 	  };
 
 export interface RuleActionResult<TState> {
+	checkRequests?: { id: string; characterId: string; skillKey: string; options?: unknown; hidden?: boolean }[];
 	mutations?: RuleMutation<TState>[];
 	ruleState?: unknown;
 	events?: RuleEmittedEvent[];
@@ -143,6 +151,10 @@ export function unsupportedRuleAction(): never {
 
 export abstract class RuleSystem<TSheet, TSessionState> {
 	readonly senses?: RuleSenses;
+	settleRuleMutations?(
+		mutations: RuleMutation<TSessionState>[],
+		runtime: RuleRuntime<TSheet, TSessionState>,
+	): Promise<RuleActionResult<TSessionState>>;
 	abstract readonly id: string;
 	abstract readonly metadata: RuleMetadata;
 	abstract readonly characterSheetSchema: z.ZodType<TSheet>;
@@ -204,6 +216,9 @@ export abstract class RuleSystem<TSheet, TSessionState> {
 
 	/** 新建人物时的规则空卡 */
 	abstract createEmptySheet(): TSheet;
+	validateNewSheet?(sheet: TSheet, roll?: unknown): void;
+	validateSheetUpdate?(before: TSheet, after: TSheet): void;
+	applySheetAction?(sheet: TSheet, input: unknown, random: RandomSource): TSheet;
 
 	parseCharacterSheet?(
 		input: ArrayBuffer,

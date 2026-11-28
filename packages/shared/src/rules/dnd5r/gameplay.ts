@@ -132,14 +132,41 @@ export const EncounterState = z.object({
 	round: z.number().int().positive(),
 	/** 当前行动者在 combatants 中的下标（永远指向未延迟者） */
 	turnIndex: z.number().int().nonnegative(),
+	turnTick: z.number().int().nonnegative().optional(),
 	combatants: z.array(EncounterCombatant).min(1).max(100),
 });
 export type EncounterState = z.infer<typeof EncounterState>;
 
 const initiativeValue = z.number().int().min(-30).max(100);
 
+export const HitDie = z.union([z.literal(6), z.literal(8), z.literal(10), z.literal(12)]);
+export const HitDiceSelection = z.array(HitDie).max(20);
+export const ItemRechargePeriod = z.enum(["dawn", "dusk", "day", "roll"]);
+export type ItemRechargePeriod = z.infer<typeof ItemRechargePeriod>;
+export const DamageApplication = z.enum(["full", "half", "double", "heal", "temp-hp"]);
 const amount = z.number().int().min(1).max(9999);
 export const Action = z.discriminatedUnion("action", [
+	z.strictObject({ action: z.literal("concentration-end"), characterId }),
+	z.strictObject({
+		action: z.literal("apply-damage"), characterId,
+		input: z.strictObject({
+			mode: DamageApplication,
+			parts: z.array(z.strictObject({ amount, type: DamageType.optional() })).min(1).max(40),
+			critical: z.boolean().optional(),
+		}),
+	}),
+	z.strictObject({
+		action: z.literal("item-recharge"), characterId,
+		input: z.strictObject({ period: ItemRechargePeriod }),
+	}),
+	z.strictObject({
+		action: z.literal("party-rest"),
+		input: z.strictObject({ type: z.enum(["short", "long"]), recoverHalfHitDice: z.boolean().optional() }),
+	}),
+	z.strictObject({
+		action: z.literal("rest-confirm"), characterId,
+		input: z.strictObject({ hitDice: z.number().int().min(0).max(20), dice: HitDiceSelection.optional() }),
+	}),
 	z.strictObject({
 		action: z.literal("damage"),
 		characterId,
@@ -163,10 +190,12 @@ export const Action = z.discriminatedUnion("action", [
 		action: z.literal("short-rest"),
 		characterId,
 		input: z
-			.strictObject({ hitDice: z.number().int().min(0).max(20) })
+			.strictObject({ hitDice: z.number().int().min(0).max(20), dice: HitDiceSelection.optional() })
 			.optional(),
 	}),
-	z.strictObject({ action: z.literal("long-rest"), characterId }),
+	z.strictObject({ action: z.literal("long-rest"), characterId,
+		input: z.strictObject({ recoverHalfHitDice: z.boolean().optional() }).optional(),
+	}),
 	z.strictObject({
 		action: z.literal("condition"),
 		characterId,
@@ -176,6 +205,24 @@ export const Action = z.discriminatedUnion("action", [
 			level: z.number().int().min(1).max(6).optional(),
 		}),
 	}),
+	z.strictObject({
+		action: z.literal("activity-use"), characterId,
+		input: z.strictObject({
+			source: z.strictObject({ packId: z.string().min(1).max(64), entryId: characterId }),
+			activityId: z.string().min(1).max(512), targetIds: z.array(characterId).max(100).default([]),
+			slotLevel: z.number().int().min(1).max(9).optional(), slotPool: z.enum(["spell", "pact"]).optional(), templateId: characterId.optional(),
+			overrideCosts: z.boolean().optional(),
+			replaceConcentration: z.boolean().optional(),
+		}),
+	}),
+	z.strictObject({
+		action: z.literal("effect-apply"), characterId,
+		input: z.strictObject({
+			source: z.strictObject({ packId: z.string().min(1).max(64), entryId: characterId }),
+			effectId: characterId, originActorId: characterId, concentrationId: characterId.optional(),
+		}),
+	}),
+	z.strictObject({ action: z.literal("effect-remove"), characterId, input: z.strictObject({ effectId: characterId }) }),
 	z.strictObject({
 		action: z.literal("spell-slot"),
 		characterId,

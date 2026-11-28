@@ -92,6 +92,9 @@ function MessageList({
 		rememberPosition();
 	}, [messages, stickToBottom, rememberPosition]);
 
+	const grouped = new Set(messages.flatMap((message) => message.groupedRequestIds ?? []));
+	const visibleMessages = messages.filter((message) => !message.requestId || !grouped.has(message.requestId));
+
 	const showOlderControl =
 		Boolean(onLoadOlder) && (hasOlderHistory || olderLoads > 0);
 
@@ -121,11 +124,11 @@ function MessageList({
 					)}
 				</div>
 			) : null}
-			{messages.map((message, index) => {
+			{visibleMessages.map((message, index) => {
 				if (animated && message.id === animated.id) return null;
 				const system = isSystemMessage(message);
 				const self = Boolean(selfName) && message.speakerName === selfName;
-				const previous = messages[index - 1];
+				const previous = visibleMessages[index - 1];
 				const continued =
 					!system &&
 					previous !== undefined &&

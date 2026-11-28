@@ -1,3 +1,6 @@
+import { DndCreationRollEditor, DndCreationRollReview, guideText } from "./guided-creation";
+import { DndActivityEvent } from "./activity-event";
+import { getDndCatalog, loadDndCatalog } from "./content-catalog";
 import { dnd5r } from "@cogm/shared";
 import { t } from "@/i18n";
 import type { RuleComponent } from "../types";
@@ -59,10 +62,13 @@ const conditionWeight: Partial<
 export const dnd5rComponent: RuleComponent = {
 	senses: dnd5r.senses,
 	regionActions: [{ id: "long-rest", label: "长休" }],
-	shortName: "D&D 5e",
+	prepareContent: loadDndCatalog,
+	shortName: "D&D 5e（2024）",
+	creationTitle: () => t("dnd5r.guide.creationTitle"),
+	unfinishedCreationText: () => t("dnd5r.guide.unfinishedSteps"),
 	metadata: {
 		id: "dnd5r",
-		name: "Dungeons & Dragons 2024",
+		name: "D&D 5e（2024）",
 		version: "1.0.0",
 		apiVersion: 1,
 		description: "D&D 2024 (5R) SRD 5.2.1 character building and play",
@@ -70,6 +76,13 @@ export const dnd5rComponent: RuleComponent = {
 	},
 	createEmptySheet: dnd5r.createBlankSheet,
 	creationEditor: DndCharacterCreationEditor,
+	capabilities: {
+		characterCreation: {
+			optionsEditor: DndCreationRollEditor,
+			describeOptions: (options) => dnd5r.CreationRollOptions.safeParse(options).success ? guideText("rolled") : null,
+			reviewSummary: DndCreationRollReview,
+		},
+	},
 	sheetViewer: DndSheetViewer,
 	backgroundSource: "profile",
 	parseSheet,
@@ -84,7 +97,7 @@ export const dnd5rComponent: RuleComponent = {
 	attributeEntries: (sheet) => {
 		const parsed = parseSheet(sheet);
 		if (!parsed) return [];
-		const derived = dnd5r.deriveCharacter(parsed);
+		const derived = dnd5r.deriveCharacter(parsed, getDndCatalog());
 		return ABILITIES.map((ability) => ({
 			key: `abilities.${ability}`,
 			label: abilityLabel(ability),
@@ -104,7 +117,7 @@ export const dnd5rComponent: RuleComponent = {
 	skillEntries: (sheet) => {
 		const parsed = parseSheet(sheet);
 		if (!parsed) return [];
-		const derived = dnd5r.deriveCharacter(parsed);
+		const derived = dnd5r.deriveCharacter(parsed, getDndCatalog());
 		return SKILLS.map((skill) => ({
 			key: `skill:${skill}`,
 			value: derived.skillModifiers[skill],
@@ -165,7 +178,7 @@ export const dnd5rComponent: RuleComponent = {
 	summaryMetrics: (sheet) => {
 		const parsed = parseSheet(sheet);
 		if (!parsed) return [];
-		const { maxHp, armorClass, speed } = dnd5r.deriveCharacter(parsed);
+		const { maxHp, armorClass, speed } = dnd5r.deriveCharacter(parsed, getDndCatalog());
 		return [
 			{ key: "hp", label: "HP", value: `${maxHp}/${maxHp}` },
 			{ key: "ac", label: "AC", value: String(armorClass) },
@@ -220,5 +233,28 @@ export const dnd5rComponent: RuleComponent = {
 	buildCheckDiceAnimation,
 	renderCheckCardExtra: DndCheckCard,
 	turnTrackerControls: DndTurnTrackerControls,
-	formatRuleEvent: () => null,
+	ruleEventCard: DndActivityEvent,
+	formatRuleEvent: ({ kind, payload }) => {
+		if (kind === "activity-used") {
+			const card = dnd5r.ActivityCard.safeParse(payload).data;
+			return card ? { speaker: card.actor, body: card.entry + " · " + card.activity,
+				groupedRequestIds: card.requests.map(({ id }) => id) } : null;
+		}
+		if (payload && typeof payload === "object") {
+			const { name, total, type, healing, spell, dc } = payload as Record<string, unknown>;
+			if ((kind === "concentration-started" || kind === "concentration-ended" || kind === "concentration-check")
+				&& typeof name === "string" && typeof spell === "string")
+				return { speaker: name, body: t("dnd5r.concentration." + kind, { spell, dc: Number(dc) || 0 }) };
+			if (kind === "damage-applied" && typeof name === "string" && typeof total === "number")
+				return { speaker: name, body: t("dnd5r.applyDamage.record", { total }) };
+			if (kind === "party-rest" && (type === "short" || type === "long"))
+				return { speaker: "", body: t("dnd5r.partyRest." + type) };
+			if (kind === "rest-resolved" && typeof name === "string" && typeof healing === "number")
+				return { speaker: name, body: t("dnd5r.partyRest.record", { healing }) };
+		}
+		if (!["effect-applied", "effect-removed", "effect-expired"].includes(kind) || !payload || typeof payload !== "object") return null;
+		const content = payload as { name?: unknown; effects?: unknown };
+		if (typeof content.name !== "string" || !Array.isArray(content.effects)) return null;
+		return { speaker: content.name, body: t("dnd5r.effects." + kind) + " " + content.effects.join(", ") };
+	},
 };

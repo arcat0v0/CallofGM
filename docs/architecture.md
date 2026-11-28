@@ -119,6 +119,8 @@ CallofGM/
 - `check:resolved` / `check:amended` 事件载荷携带 `ruleId`（团的规则），客户端据此选择规则组件；旧事件没有该字段时，客户端依次回退到结果内的 `ruleId`、角色所属规则与团规则，仍无法识别则不渲染。
 - D&D 按 `packages/shared/src/rules/dnd5r/` 定义的人物卡、目录和规则指令运行，服务端实现位于 `apps/server/src/rules/dnd5r/`。普通鉴定沿用 `check:perform` / `check:request` / `check:respond`。可选 `options` 交规则校验，`check_requests.options_json` 保存已校验的请求选项以供重连和回溯。攻击会读取目标团内人物卡，结果省略目标 AC。
 - `rule:action` 封装规则专属动作，由团所属 `RuleSystem` 校验和执行。通用层核验团状态、角色席位和阶段并持久化变更；未识别的动作名返回 `RULE_ACTION_UNSUPPORTED`。D&D 用该指令处理遭遇、伤害、治疗、状态、资源和休整；CoC 7e 用它处理 `san-check`、`spend-luck`、`recover-luck` 与 DEX 顺序遭遇。规则运行态（遭遇）写入 `sessions.rule_state_json`。迁移 `0008_rule_runtime` 添加这两个可空 JSON 列。
+- D&D 2024 的效果变更按显式优先级排序，缺省为 FVTT 模式编号乘以 10。同优先级保留输入顺序。白名单内的 custom 模式按字面值赋值，不执行脚本。
+- D&D 长休默认恢复所有已消耗的生命骰。GM 可为本次长休启用团规，仅恢复一半生命骰（向下取整，至少一枚）。
 - `rule:event` 是通用的规则结算事件 `{ ruleId, kind, characterId?, payload }`（如 CoC 幸运恢复 `kind: "luck-recovered"`），随历史与运行检查点保存；客户端由对应 `RuleComponent.formatRuleEvent` 渲染。历史中旧版 `luck:recovered` 事件不再产生，但仍可回放，由 `RuleComponent.formatLegacyEvent` 渲染。
 - `RuleRuntime.findContentEntry` 通过当前事务的资料库仓储查找已启用包内的指定类型条目。鉴定和规则动作可读取武器、领域卡、敌人等条目。
 - `resolveCheck` 的可选 `ruleState` 与人物变更及鉴定事件在同一指令事务中写入。匕首之心可在行动检定中更新恐惧、聚光灯和动态倒计时。快照、实时更新与历史补发使用 `viewRuleState` 的可见性投影，GM 专属的恐惧池和倒计时从玩家视图移除。
@@ -126,6 +128,13 @@ CallofGM/
 - 游戏指令通过绑定到当前指令事务的 `GameplayRepository` 读写团规则状态及角色团内状态。NPC 状态事件在写入后通过同一仓储读取公开字段配置。
 
 - 客户端实时状态保留 `usePlayStore` 作为公开入口。`apps/client/src/stores/play/` 下的 Zustand 切片管理各业务状态，快照协调器和事件处理器负责路由 WebSocket 更新。页面继续使用现有选择器与 Store 方法，默认主题消费插槽属性。
+
+### D&D 2024 资料与团内结算
+
+- 内置 SRD 5.2.1 内容包在启动时安装或升级。人物卡以 `packId/entryId` 引用职业、背景、物种、法术和装备，旧目录 ID 在读卡时映射，未知 ID 保留为自定义内容。
+- 活动从内容条目读取。地图模板按规则距离投影，服务端重新核对覆盖与目标可见性。攻击与伤害骰由服务端生成，豁免请求发给目标持有者或 GM。GM 在卡片或 token 面板应用伤害，按各伤害类型处理免疫、抗性和易伤，再扣除临时生命值。
+- 效果实例记录来源、持续时间和专注关联。专注豁免失败、失能或手动结束时清除同源的关联效果。伤害、资源消耗和休息变更进入团内检查点，可随历史回溯。
+- 多职业按总等级确定熟练，按职业确定生命骰、特性与准备法术。常规法术位和契约位分开扣除和恢复。主卡以受版本保护的人物卡动作写入升级选择与生命骰结果，可撤销最近一级。团内仍由 GM 显式同步新卡。
 
 ## 回合追踪
 
@@ -147,6 +156,10 @@ CallofGM/
 - API：管理员 `POST/GET /api/v1/admin/content-packs`、`PATCH/DELETE :id`、`GET /api/v1/admin/content-importers`；登录用户 `GET /api/v1/content/entries`（`ruleId`、`type`、`q`、`lang`、`limit`、`cursor`，键集分页）、`/entries/:packId/:entryId`、`/assets/:packId/*`；公开 `GET /api/v1/content/attributions`。停用的包对用户接口与资源不可见。
 - 语言覆盖包只含 `{ id, type, name, data 的可翻译字段 }`，读取时按请求语言深度合并进底包同 id/type 条目（译名替换，原名转入 `nameAlt`）；底包被覆盖包依赖时不可删除。
 - 导入器框架：`ContentImporter { id, ruleId, label, remoteSource?, accepts, convert }`，注册表按 ruleId 分组（规则专属优先，`*` 为通用）；原生 `.cogmpack` 导入器逐行解析 JSONL。声明 `remoteSource` 后，管理员可调用 `POST /api/v1/admin/content-importers/:id/install`，由服务端下载注册的固定来源。匕首之心导入器校验锁定归档内的中英文 Markdown 摘要，远程安装和离线上传经同一转换路径生成条目和覆盖报告。
+- 导入器框架：`ContentImporter { id, ruleId, label, remoteSource?, accepts, convert }`，注册表按 ruleId 分组（规则专属优先，`*` 为通用）；原生 `.cogmpack` 导入器校验路径与大小并逐行读取 JSONL。D&D 2024 导入器支持 Foundry VTT 的 YAML、JSON 和 LevelDB 提取的 JSONL，以及 5e-bits 的 2024 JSON。可一次选择多个文件，职业表和等级表需一并上传。
+- 内置 `dnd5r-srd` 位于 `apps/server/content/dnd5r-srd/`。服务端启动迁移完成后自动安装或升级该包，沿用整包校验、版本检查和署名接口。内置基础包保持启用，以便历史人物卡能解析引用。构建内容包使用 `bun apps/server/scripts/generate-dnd5r-srd.ts`，需要网络、`tar` 与 `pdftotext`。覆盖报告随包提交。加上 `--archive /tmp/dnd5r-srd.cogmpack` 可离线打包供原生导入器上传。
+- D&D 2024 人物卡在规则解析时将旧目录 ID 升级为 `{ packId, entryId }`，未知旧 ID 保留在卡内的 `customId` 中。旧角色版本和团快照继续按同一规则解析，保存新版时写出引用。服务端从已安装包读取衍生数据，客户端经内容包接口加载建卡、怪物与法术目录。
+- D&D 2024 的效果实例随团内人物状态存储。规则动作 `effect-apply` 和 `effect-remove` 由主持人管理，回合推进与休息可产生 `effect-expired`。效果变更仅接受规则定义的数值与布尔键。活动动作 `activity-use` 校验角色所属条目和可用资源，产生 `activity-used` 卡片并关联标准检定请求。团内地图从已保存的模板坐标与可见 token 在服务端重算覆盖，卡片提供骰点、命中与豁免结果供裁定。
 - 客户端：管理后台 `/admin/content-packs`、通用资料库 `ContentLibrary`（搜索 + 类型筛选 + 列表 + 详情抽屉，条目详情由 `RuleComponent.contentEntryView` 渲染，缺省为字段表；入口为 GM 工具坞与人物卡页）、公开页 `/credits`。
 
 ## 战斗地图（P2）

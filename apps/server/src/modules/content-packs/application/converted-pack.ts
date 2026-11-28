@@ -12,5 +12,12 @@ export interface ConvertedContentPack {
 	assets: Map<string, Uint8Array>;
 	/** 解析阶段已发现的失败（如非法 JSON 行），并入安装失败报告 */
 	failures: ContentEntryFailure[];
+	/** 转换后的有效条目统计，解析失败详见 failures。 */
+	coverage?: {
+		countsByType: Record<string, number>;
+		failures: ContentEntryFailure[];
+		skipped: number;
+	};
+	warnings?: string[];
 	digest: string;
 }

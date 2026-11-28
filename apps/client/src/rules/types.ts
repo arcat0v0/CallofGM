@@ -39,6 +39,8 @@ export type RuleCreationReviewProps = {
 
 export type RuleCreationEditorProps = {
 	guidedCreation?: boolean;
+	onDraftInteraction?: () => void;
+	onSheetAction?: (input: unknown) => Promise<void>;
 	creation?: RuleCreationRollContext | null;
 	sheet: unknown;
 	onChange: (sheet: unknown) => void;
@@ -109,6 +111,7 @@ export type RuleStatusEffect = {
 	label: string;
 	icon: LucideIcon;
 	tone: RuleTokenTone;
+	stateOnly?: boolean;
 };
 
 export type RuleStatusEffects = {
@@ -221,6 +224,7 @@ export type RuleTurnTrackerControlsProps = {
 
 /** 规则专属结算事件（`rule:event`）在聊天区/历史中的展示 */
 export type RuleEventView = {
+	groupedRequestIds?: string[];
 	/** 系统消息发言人（通常是角色名） */
 	speaker: string;
 	body: string;
@@ -232,6 +236,14 @@ export type RuleEventInput = {
 	payload: unknown;
 };
 
+export type RuleEventCardProps = {
+	event: RuleEventInput;
+	isGm?: boolean;
+	results: ReadonlyMap<string, string>;
+	pendingIds: ReadonlySet<string>;
+	respond: (requestId: string) => void;
+};
+
 export type RuleComponent = {
 	senses?: RuleSenses;
 	parseDiceCommand?: (text: string) =>
@@ -239,6 +251,7 @@ export type RuleComponent = {
 		| { kind: "action"; action: string; input: unknown }
 		| null;
 	regionActions?: readonly { id: string; label: string }[];
+	prepareContent?: () => Promise<void>;
 	metadata: RuleMetadata;
 	/** 界面用短名（如 “CoC 7e”），用于规则切换等紧凑位置 */
 	shortName: string;
@@ -246,6 +259,7 @@ export type RuleComponent = {
 	creationEditor: (props: RuleCreationEditorProps) => ReactNode;
 	sheetViewer: ComponentType<RuleSheetViewerProps>;
 	creationTitle?: () => string;
+	unfinishedCreationText?: () => string;
 	backgroundSource: RuleBackgroundSource;
 	parseSheet: (value: unknown) => unknown | null;
 	parseSheetJson: (json: string) => unknown | null;
@@ -293,6 +307,7 @@ export type RuleComponent = {
 	/** 资料库条目详情；缺省由通用资料库以字段表展示条目 data */
 	contentEntryView?: ComponentType<{ entry: ContentEntryDto }>;
 	/** 渲染本规则的 `rule:event`；不识别的 kind 返回 null */
+	ruleEventCard?: ComponentType<RuleEventCardProps>;
 	formatRuleEvent: (event: RuleEventInput) => RuleEventView | null;
 	/** 渲染历史中已不再产生的旧版事件类型（如旧 `luck:recovered`）；不识别返回 null */
 	formatLegacyEvent?: (

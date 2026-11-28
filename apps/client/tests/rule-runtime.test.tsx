@@ -1,3 +1,4 @@
+import { dndCatalogResponse, dndCatalogUrl } from "./dnd-catalog-fixture";
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { dnd5r, type SnapshotCharacter } from "@cogm/shared";
 import {
@@ -88,7 +89,7 @@ test("GM character directory shows actual D&D summary metrics", async () => {
 		Object.assign(
 			async (url: RequestInfo | URL) =>
 				Response.json(
-					String(url).includes("/gm/characters/library?")
+					String(url).endsWith(dndCatalogUrl) ? dndCatalogResponse : String(url).includes("/gm/characters/library?")
 						? {
 								items: [libraryItem],
 								nextCursor: null,

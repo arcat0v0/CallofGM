@@ -310,6 +310,7 @@ export function mapActivityEvent(
 			eventId,
 			anchorable: true,
 			activityType: type,
+			requestId: typeof payload.requestId === "string" ? payload.requestId : undefined,
 			ruleId: rule.metadata.id,
 			characterId,
 			speakerName: name,
@@ -337,7 +338,10 @@ export function mapActivityEvent(
 			characterId: event.data.characterId,
 			payload: event.data.payload,
 		});
-		return view ? systemMessage(view.speaker, view.body, true) : null;
+		return view ? {
+			...systemMessage(view.speaker, view.body, true),
+			...(view.groupedRequestIds ? { ruleEvent: event.data, groupedRequestIds: view.groupedRequestIds } : {}),
+		} : null;
 	}
 	if (type === "luck:recovered") {
 		// 旧版事件类型：历史中仍可能存在，交由所属规则的 legacy 格式化函数渲染

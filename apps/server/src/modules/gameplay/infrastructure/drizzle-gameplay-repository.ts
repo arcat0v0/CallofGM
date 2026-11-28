@@ -45,6 +45,13 @@ export class DrizzleGameplayRepository implements GameplayRepository {
 		return rows[0] ?? null;
 	}
 
+	async listSessionCharacterIds(sessionId: string) {
+		const rows = await this.db.select({ id: sessionCharacters.characterId }).from(sessionCharacters)
+			.where(and(eq(sessionCharacters.sessionId, sessionId), isNull(sessionCharacters.deletedAt)))
+			.orderBy(sessionCharacters.characterId);
+		return rows.map(({ id }) => id);
+	}
+
 	async findSessionCharacter(sessionId: string, characterId: string) {
 		const rows = await this.db
 			.select({

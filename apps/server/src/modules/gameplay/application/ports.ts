@@ -38,6 +38,7 @@ export interface GameplayRepository {
 	listPlayerCharacterIds?(sessionId: string): Promise<string[]>;
 	findContentEntry?(ruleId: string, packId: string, entryId: string, type: string): Promise<unknown>;
 	findCharacter(characterId: string): Promise<CharacterSummary | null>;
+	listSessionCharacterIds(sessionId: string): Promise<string[]>;
 	findSessionCharacter(
 		sessionId: string,
 		characterId: string,

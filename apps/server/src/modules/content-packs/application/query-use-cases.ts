@@ -149,6 +149,19 @@ export class SearchContentEntriesUseCase {
 	}
 }
 
+export class ReadContentPackEntriesUseCase {
+	constructor(private readonly repo: ContentPackRepository) {}
+
+	async execute(packId: string): Promise<ContentEntryListResponse> {
+		const pack = await this.repo.findPack(packId);
+		if (!pack?.enabled || pack.manifest.kind !== "content") throw new ContentEntryNotFoundError();
+		return {
+			items: await new EntryReader(this.repo).read(await this.repo.listPackEntries(packId), undefined),
+			nextCursor: null,
+		};
+	}
+}
+
 export class GetContentEntryUseCase {
 	constructor(private readonly repo: ContentPackRepository) {}
 

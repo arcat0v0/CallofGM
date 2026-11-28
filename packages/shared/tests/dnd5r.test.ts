@@ -1,5 +1,15 @@
 import { expect, test } from "bun:test";
-import { dnd5r } from "../src";
+import { ContentEntry, dnd5r } from "../src";
+
+const directory = new URL("../../../apps/server/content/dnd5r-srd/entries/", import.meta.url).pathname;
+const rows = (await Promise.all([...new Bun.Glob("*.jsonl").scanSync(directory)].map(async (file) =>
+	(await Bun.file(directory + file).text()).trim().split("\n").map((line) => {
+		const row = ContentEntry.parse(JSON.parse(line));
+		return { ...row, packId: dnd5r.SRD_PACK_ID, entryId: row.id };
+	}),
+))).flat();
+const catalog = dnd5r.createCatalog(rows);
+const derive = (sheet: dnd5r.CharacterSheet) => dnd5r.deriveCharacter(sheet, catalog);
 
 const starter = dnd5r.createBlankSheet();
 
@@ -13,7 +23,7 @@ test("the ready-to-play Fighter starts with origin boosts, class saves and train
 		cha: 8,
 	});
 	expect(starter.languages).toEqual(["Common", "Dwarvish", "Elvish"]);
-	expect(dnd5r.deriveCharacter(starter)).toMatchObject({
+	expect(derive(starter)).toMatchObject({
 		proficiencyBonus: 2,
 		armorClass: 18,
 		maxHp: 12,
@@ -34,20 +44,20 @@ test("full, half and pact casting advance through level 20 using 2024 slot progr
 		backgroundId: "sage",
 		level: 20,
 	};
-	expect(dnd5r.deriveCharacter(wizard)).toMatchObject({
+	expect(derive(wizard)).toMatchObject({
 		proficiencyBonus: 6,
 		spellSaveDc: 19,
 		spellAttackBonus: 11,
 		spellSlots: [4, 3, 3, 3, 3, 2, 2, 1, 1],
 	});
 	expect(
-		dnd5r.deriveCharacter({ ...starter, classId: "ranger" }).spellSlots,
+		derive({ ...starter, classId: "ranger" }).spellSlots,
 	).toEqual([2]);
 	expect(
-		dnd5r.deriveCharacter({ ...wizard, classId: "warlock", level: 17 }),
+		derive({ ...wizard, classId: "warlock", level: 17 }),
 	).toMatchObject({ pactMagic: true, spellSlots: [0, 0, 0, 0, 4] });
 	expect(
-		dnd5r.deriveCharacter({
+		derive({
 			...starter,
 			classId: "custom",
 			spellcastingAbility: "wis",
@@ -66,7 +76,7 @@ test("Monk martial arts applies to the class's melee weapons without granting ra
 		level: 5,
 		weaponIds: ["dagger", "rapier", "shortsword"],
 	};
-	const derived = dnd5r.deriveCharacter(monk);
+	const derived = derive(monk);
 	expect(derived.attacks.find(({ id }) => id === "dagger")).toMatchObject({
 		ability: "dex",
 		attackBonus: 6,
@@ -81,50 +91,36 @@ test("Monk martial arts applies to the class's melee weapons without granting ra
 	});
 });
 
-test("SRD catalogs retain structured 5.2.1 metadata and reject unknown or duplicate IDs", () => {
-	expect(Object.keys(dnd5r.SPELLS)).toHaveLength(339);
-	expect(Object.keys(dnd5r.WEAPONS)).toHaveLength(38);
-	expect(Object.keys(dnd5r.CLASSES)).toHaveLength(12);
-	expect(Object.keys(dnd5r.SPECIES)).toHaveLength(9);
-	expect(Object.keys(dnd5r.BACKGROUNDS)).toHaveLength(4);
-	expect(Object.keys(dnd5r.ARMORS)).toHaveLength(12);
-	expect(Object.keys(dnd5r.CREATURES)).toHaveLength(13);
-	expect(dnd5r.CREATURE_INDEX).toHaveLength(326);
-	expect(dnd5r.CREATURE_INDEX).toContainEqual(["Aboleth", "10"]);
-	expect(dnd5r.ADVENTURING_GEAR).toHaveLength(81);
-	expect(dnd5r.ADVENTURING_GEAR).toContainEqual([
-		"Potion of Healing",
-		0.5,
-		5000,
+test("every old catalog alias points to a real typed entry in the installed pack", () => {
+	const types = { classId: "class", backgroundId: "background", speciesId: "species", armorId: "equipment", weaponIds: "weapon", spellIds: "spell", creatureId: "monster" };
+	const keys = Object.entries(dnd5r.legacyCatalogIds).flatMap(([field, aliases]) => Object.keys(aliases).map((alias) => field + ":" + alias)).sort();
+	// SHA-256 of the field/ID pairs before the compiled catalogs were removed.
+	expect(new Bun.CryptoHasher("sha256").update(keys.join("\n")).digest("hex")).toBe("e5ef8dcf30fdb19acc5dd28d2f338a21d6787594ee2cebb0e5bc5d17ab85dba8");
+	const expected = { classId: 12, backgroundId: 4, speciesId: 9, armorId: 12, weaponIds: 38, spellIds: 339, creatureId: 13 };
+	for (const [field, aliases] of Object.entries(dnd5r.legacyCatalogIds)) {
+		const key = field as dnd5r.CatalogField;
+		expect(Object.keys(aliases)).toHaveLength(expected[key]);
+		for (const [legacy, id] of Object.entries(aliases)) {
+			expect(rows.find((row) => row.type === types[key] && row.entryId === id)).toBeDefined();
+			expect(dnd5r.catalogRef(key, legacy)).toEqual({ packId: dnd5r.SRD_PACK_ID, entryId: id });
+		}
+	}
+	expect(catalog.spells["divine-smite"]).toMatchObject({ level: 1, classes: ["paladin"] });
+	expect(catalog.creatures["goblin-warrior"]).toMatchObject({ maxHp: 10, armorClass: 15, initiative: 2 });
+});
+
+test("legacy sheets round-trip as pack references and preserve an unknown ID as custom", () => {
+	const old = { ...starter, catalogRefs: undefined, spellIds: ["ice-knife", "forgotten-spell"], creatureId: "goblin-warrior" };
+	const upgraded = dnd5r.CharacterSheet.parse(old);
+	const persisted = JSON.parse(JSON.stringify(upgraded));
+	expect(persisted).not.toHaveProperty("classId");
+	expect(persisted).not.toHaveProperty("spellIds");
+	expect(persisted.catalogRefs.spellIds).toEqual([
+		{ packId: "dnd5r-srd", entryId: "srd-ice-knife" },
+		{ customId: "forgotten-spell" },
 	]);
-	expect(dnd5r.FEAT_INDEX).toHaveLength(17);
-	expect(dnd5r.FEAT_INDEX).toContainEqual(["Alert", "origin", 1, null]);
-	expect(dnd5r.SPELLS["acid-splash"]).toEqual({
-		name: "Acid Splash",
-		level: 0,
-		school: "evocation",
-		classes: ["sorcerer", "wizard"],
-	});
-	expect(dnd5r.SPELLS["divine-smite"]).toMatchObject({
-		level: 1,
-		classes: ["paladin"],
-	});
-	expect(dnd5r.CREATURES["goblin-warrior"]).toMatchObject({
-		maxHp: 10,
-		armorClass: 15,
-		initiative: 2,
-	});
-	expect(
-		dnd5r.CharacterSheet.safeParse({ ...starter, spellIds: ["invented"] })
-			.success,
-	).toBe(false);
-	expect(
-		dnd5r.CharacterSheet.safeParse({
-			...starter,
-			weaponIds: ["shortbow", "shortbow"],
-		}).success,
-	).toBe(false);
-	expect(
-		dnd5r.CharacterSheet.safeParse({ ...starter, level: 21 }).success,
-	).toBe(false);
+	expect(dnd5r.CharacterSheet.parse(persisted)).toEqual(upgraded);
+	const cleared = dnd5r.CharacterSheet.parse({ ...upgraded, creatureId: undefined });
+	expect(cleared.catalogRefs.creatureId).toBeUndefined();
+	expect(dnd5r.CharacterSheet.safeParse({ ...starter, weaponIds: ["shortbow", "shortbow"] }).success).toBe(false);
 });

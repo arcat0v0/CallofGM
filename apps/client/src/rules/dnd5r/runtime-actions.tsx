@@ -1,6 +1,7 @@
+import { Checkbox } from "@/components/ui/checkbox";
 import type { SnapshotCharacter } from "@cogm/shared";
 import { dnd5r } from "@cogm/shared";
-import { HeartPulse, Moon, Play, SkipForward, Square, Sun } from "lucide-react";
+import { Moon, Play, SkipForward, Square, Sun } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -45,13 +46,18 @@ export function DndStateActions({
 }) {
 	const [amount, setAmount] = useState("1");
 	const [damageType, setDamageType] = useState<dnd5r.DamageType>("bludgeoning");
+	const [recoverHalfHitDice, setRecoverHalfHitDice] = useState(false);
 	const [hitDice, setHitDice] = useState("1");
 	const numericAmount = Number(amount);
 	const validAmount =
 		Number.isInteger(numericAmount) &&
 		numericAmount >= 1 &&
 		numericAmount <= 9999;
-	const numericHitDice = Number(hitDice);
+	const [diceByFace, setDiceByFace] = useState<Partial<Record<6 | 8 | 10 | 12, number>>>({});
+	const selectedDice = ([6, 8, 10, 12] as const).flatMap((face) =>
+		Array.from({ length: Math.min(diceByFace[face] ?? 0, state.hitDicePools?.[face] ?? 0) }, () => face));
+	const numericHitDice = state.hitDicePools ? selectedDice.length : Number(hitDice);
+	const restDice = { hitDice: numericHitDice, ...(state.hitDicePools ? { dice: selectedDice } : {}) };
 	const validHitDice =
 		Number.isInteger(numericHitDice) &&
 		numericHitDice >= 0 &&
@@ -102,53 +108,16 @@ export function DndStateActions({
 							</Select>
 						</Field>
 						<div className="flex flex-wrap items-end gap-2">
-							{gm ? (
-								<Button
-									type="button"
-									variant="dangerSoft"
+							{dnd5r.DamageApplication.options.map((mode) => (
+								<Button key={mode} type="button" variant={mode === "full" ? "dangerSoft" : "outline"}
 									disabled={!validAmount}
-									onClick={() =>
-										sendDndAction({
-											action: "damage",
-											characterId: character.characterId,
-											input: { amount: numericAmount, type: damageType },
-										})
-									}
-								>
-									{t("dnd5r.actions.damage")}
+									onClick={() => sendDndAction({
+										action: "apply-damage", characterId: character.characterId,
+										input: { mode, parts: [{ amount: numericAmount, type: damageType }] },
+									})}>
+									{t("dnd5r.applyDamage." + mode)}
 								</Button>
-							) : null}
-							{gm ? (
-								<Button
-									type="button"
-									variant="tertiary"
-									disabled={!validAmount}
-									onClick={() =>
-										sendDndAction({
-											action: "heal",
-											characterId: character.characterId,
-											input: { amount: numericAmount },
-										})
-									}
-								>
-									<HeartPulse data-icon="inline-start" />
-									{t("dnd5r.actions.heal")}
-								</Button>
-							) : null}
-							<Button
-								type="button"
-								variant="outline"
-								disabled={!validAmount}
-								onClick={() =>
-									sendDndAction({
-										action: "temp-hp",
-										characterId: character.characterId,
-										input: { amount: numericAmount },
-									})
-								}
-							>
-								{t("dnd5r.actions.tempHp")}
-							</Button>
+							))}
 						</div>
 					</div>
 					<div className="flex flex-wrap items-end gap-2 rounded-xl bg-md-surface-container p-3">
@@ -161,7 +130,8 @@ export function DndStateActions({
 								type="number"
 								min={0}
 								max={20}
-								value={hitDice}
+								disabled={!!state.hitDicePools}
+								value={state.hitDicePools ? numericHitDice : hitDice}
 								onChange={(event) => setHitDice(event.target.value)}
 							/>
 							<FieldDescription>
@@ -179,7 +149,7 @@ export function DndStateActions({
 								sendDndAction({
 									action: "short-rest",
 									characterId: character.characterId,
-									input: { hitDice: numericHitDice },
+									input: restDice,
 								})
 							}
 						>
@@ -193,6 +163,7 @@ export function DndStateActions({
 								sendDndAction({
 									action: "long-rest",
 									characterId: character.characterId,
+									input: { recoverHalfHitDice },
 								})
 							}
 						>
@@ -216,6 +187,55 @@ export function DndStateActions({
 					</div>
 				</>
 			) : null}
+			{gm && <label className="flex gap-2">
+				<Checkbox aria-label={t("dnd5r.partyRest.halfHouseRule")} checked={recoverHalfHitDice} onCheckedChange={(checked) => setRecoverHalfHitDice(checked === true)} />
+				{t("dnd5r.partyRest.halfHouseRule")}
+			</label>}
+			{gm && <div className="flex flex-wrap gap-2">
+				{(["short", "long"] as const).map((type) => (
+					<Button key={type} type="button" variant="outline"
+						onClick={() => sendDndAction({ action: "party-rest", input: { type, recoverHalfHitDice } })}>
+						{t("dnd5r.partyRest." + type)}
+					</Button>
+				))}
+			</div>}
+			{gm && state.itemUses && <Field>
+				<FieldLabel>{t("dnd5r.itemRecharge.title")}</FieldLabel>
+				<div className="flex flex-wrap gap-2">
+					{dnd5r.ItemRechargePeriod.options.map((period) => (
+						<Button key={period} type="button" variant="outline"
+							onClick={() => sendDndAction({
+								action: "item-recharge", characterId: character.characterId, input: { period },
+							})}>
+							{t("dnd5r.itemRecharge." + period)}
+						</Button>
+					))}
+				</div>
+			</Field>}
+			{state.hitDicePools && (gm || state.pendingRest) && <Field>
+				<FieldLabel>{t("dnd5r.actions.hitDice")}</FieldLabel>
+				<div className="grid grid-cols-2 gap-2">
+					{([6, 8, 10, 12] as const).filter((face) => state.maxHitDicePools?.[face]).map((face) => (
+						<label key={face}>
+							d{face} · {state.hitDicePools?.[face] ?? 0}/{state.maxHitDicePools?.[face]}
+							<Input type="number" min={0} max={state.hitDicePools?.[face] ?? 0}
+								value={diceByFace[face] ?? 0}
+								onChange={(event) => setDiceByFace({ ...diceByFace, [face]: Math.max(0, Math.min(20, Number.parseInt(event.target.value, 10) || 0)) })} />
+						</label>
+					))}
+				</div>
+			</Field>}
+			{state.pendingRest && <Field>
+				<FieldLabel htmlFor="pending-rest-dice">{t("dnd5r.actions.hitDice")}</FieldLabel>
+				{!state.hitDicePools && <Input id="pending-rest-dice" type="number" min={0} max={state.hitDice}
+					value={hitDice} onChange={(event) => setHitDice(event.target.value)} />}
+				<Button type="button" disabled={!validHitDice || numericHitDice > state.hitDice}
+					onClick={() => sendDndAction({
+						action: "rest-confirm", characterId: character.characterId, input: restDice,
+					})}>
+					{t("dnd5r.partyRest.confirm")}
+				</Button>
+			</Field>}
 			{state.maxSpellSlots.length > 0 ? (
 				<Field>
 					<FieldLabel>{t("dnd5r.actions.spellSlots")}</FieldLabel>

@@ -49,6 +49,7 @@ export function advanceTurn(encounter: Encounter): Encounter | null {
 		return {
 			...encounter,
 			turnIndex: next,
+			turnTick: (encounter.turnTick ?? 0) + 1,
 			round: encounter.round + (turnIndex + step >= length ? 1 : 0),
 		};
 	}

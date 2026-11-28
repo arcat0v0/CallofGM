@@ -131,7 +131,7 @@ export class InstallContentPackUseCase {
 			}
 		}
 
-		const warnings: string[] = [];
+		const warnings: string[] = [...(converted.warnings ?? [])];
 		const base =
 			manifest.kind === "language-overlay" && manifest.overlayOf
 				? await this.repo.findPack(manifest.overlayOf)

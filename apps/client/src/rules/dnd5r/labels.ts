@@ -1,3 +1,4 @@
+import { getDndCatalog } from "./content-catalog";
 import { dnd5r } from "@cogm/shared";
 import { t } from "@/i18n";
 
@@ -19,19 +20,19 @@ export function skillLabel(skill: string): string {
 export function classLabel(sheet: DndSheet): string {
 	return sheet.classId === "custom"
 		? (sheet.className ?? t("dnd5r.custom.class"))
-		: (dnd5r.CLASSES[sheet.classId]?.name ?? sheet.classId);
+		: (getDndCatalog().classes[sheet.classId]?.name ?? sheet.classId);
 }
 
 export function speciesLabel(sheet: DndSheet): string {
 	return sheet.speciesId === "custom"
 		? (sheet.speciesName ?? t("dnd5r.custom.species"))
-		: (dnd5r.SPECIES[sheet.speciesId]?.name ?? sheet.speciesId);
+		: (getDndCatalog().species[sheet.speciesId]?.name ?? sheet.speciesId);
 }
 
 export function backgroundLabel(sheet: DndSheet): string {
 	return sheet.backgroundId === "custom"
 		? (sheet.backgroundName ?? t("dnd5r.custom.background"))
-		: (dnd5r.BACKGROUNDS[sheet.backgroundId]?.name ?? sheet.backgroundId);
+		: (getDndCatalog().backgrounds[sheet.backgroundId]?.name ?? sheet.backgroundId);
 }
 
 export function conditionLabel(condition: string): string {
@@ -60,7 +61,7 @@ export function checkLabel(key: string): string {
 		return t("dnd5r.check.save", { name: abilityLabel(id) });
 	}
 	if (kind === "attack" && id) {
-		return dnd5r.WEAPONS[id]?.name ?? id;
+		return getDndCatalog().weapons[id]?.name ?? id;
 	}
 	return key;
 }

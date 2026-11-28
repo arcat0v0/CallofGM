@@ -1,3 +1,4 @@
+import { sendSessionCommand } from "@/lib/session-socket";
 import type { SnapshotCharacter } from "@cogm/shared";
 import type {
 	ChatCheckView,
@@ -281,6 +282,18 @@ function LegacySystemMessage({
 	);
 }
 
+function RuleCardMessage({ event }: { event: NonNullable<ChatMessage["ruleEvent"]> }) {
+	const isGm = usePlayStore((state) => state.viewer.isGm);
+	const messages = usePlayStore((state) => state.messages);
+	const pending = usePlayStore((state) => state.pendingChecks);
+	const Card = getRuleComponent(event.ruleId)?.ruleEventCard;
+	if (!Card) return null;
+	const results = new Map(messages.flatMap((message) => message.requestId
+		? [[message.requestId, message.body] as const] : []));
+	return <Card event={event} isGm={isGm} results={results} pendingIds={new Set(pending.map(({ id }) => id))}
+		respond={(requestId) => { sendSessionCommand("check:respond", { requestId }); }} />;
+}
+
 function SystemMessageCard({
 	message,
 	allowLuckSpend = false,
@@ -290,8 +303,13 @@ function SystemMessageCard({
 	allowLuckSpend?: boolean;
 	className?: string;
 }) {
+	const ruleEvent = usePlayStore((state) =>
+		message.ruleEvent ?? (message.eventId === undefined ? undefined
+			: state.messages.find(({ eventId }) => eventId === message.eventId)?.ruleEvent),
+	);
 	if (message.hidden && !message.gmVisible)
 		return <Sealed message={message} className={className} />;
+	if (ruleEvent) return <RuleCardMessage event={ruleEvent} />;
 	if (message.phase)
 		return <PhaseDivider message={message} className={className} />;
 	if (message.roll)
