@@ -1,7 +1,7 @@
 import type { MapConfig, ModuleDto, SceneDto } from "@cogm/shared";
 import { Link } from "@tanstack/react-router";
-import { ChevronLeft, Grid3x3, Map as MapIcon } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { ChevronLeft, Crosshair, Map as MapIcon } from "lucide-react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Button } from "@/components/ui/button";
@@ -13,20 +13,27 @@ import {
 	ModuleHandoutList,
 } from "@/features/map/host/module-host";
 import type { MapEnvironment } from "@/features/map/host/types";
+import {
+	gmViewport,
+	selectMapLayoutMode,
+	toolbarVariantFor,
+} from "@/features/map/layout/map-layout";
 import { MapCanvas } from "@/features/map/map-canvas";
 import type { MapSession } from "@/features/map/map-session";
+import { SliderRow } from "@/features/map/scene-tools/panel-parts";
+import { useCollectionVersion } from "@/features/map/scene-tools/use-observable";
 import { ModuleSceneDocStore } from "@/features/map/store/module-scene-doc-store";
+import type { MapToolbarCapabilities } from "@/features/map/toolbar/toolbar-model";
 import { t, useI18nVersion } from "@/i18n";
 import { api, fetchAllPages } from "@/lib/api";
 import { GM_BACK_PREFIXES, resolveBackTarget } from "@/lib/back-navigation";
 import { errorText } from "@/lib/errors";
+import { useMediaQuery } from "@/lib/use-media-query";
 import { cn } from "@/lib/utils";
 import { getRuleComponent } from "@/rules/registry";
 import { AlignPanel } from "../map-wizard/align-panel";
-import { GridForm, type GridFormValue } from "../map-wizard/grid-form";
-import { validateGrid } from "../map-wizard/wizard-model";
 import { ConfigAutosaver, type SaveStatus } from "./config-autosave";
-import { applyGridForm, formFromConfig } from "./settings-model";
+import { applyAlignment, applyPadding } from "./settings-model";
 
 interface Loaded {
 	module: ModuleDto;
@@ -35,6 +42,8 @@ interface Loaded {
 	autosaver: ConfigAutosaver;
 	align: AlignFeature;
 	environment: MapEnvironment;
+	/** 工具栏的「场景设置」等经它保存地图配置（模组走场景 REST，而不是团内命令） */
+	capabilities: MapToolbarCapabilities;
 }
 
 type LoadState =
@@ -70,9 +79,16 @@ async function loadEditor(moduleId: string, sceneId: string): Promise<Loaded> {
 		handouts,
 	});
 	const align = createAlignFeature();
-	const autosaver = new ConfigAutosaver((config) => host.config.save(store, config), {
-		onError: (error) => toast.error(errorText(error, "gm.module.mapEditor.saveFailed")),
-	});
+	// 保存的永远是存储里最新的整份配置：侧栏的留白 / 对齐与工具栏的场景设置、迷雾开关互不覆盖
+	const autosaver = new ConfigAutosaver(
+		async () => {
+			const latest = store.getMapConfig();
+			if (latest) {
+				await host.config.save(store, latest);
+			}
+		},
+		{ onError: (error) => toast.error(errorText(error, "gm.module.mapEditor.saveFailed")) },
+	);
 	return {
 		module,
 		scene,
@@ -80,6 +96,7 @@ async function loadEditor(moduleId: string, sceneId: string): Promise<Loaded> {
 		autosaver,
 		align,
 		environment: createModuleEnvironment({ store, host, extensions: align.extensions }),
+		capabilities: { saveConfig: (config) => host.config.save(store, config) },
 	};
 }
 
@@ -117,61 +134,61 @@ function SaveIndicator({
 	);
 }
 
-function SettingsAside({
-	loaded,
-	session,
-}: {
-	loaded: Loaded;
-	session: MapSession | null;
-}) {
+/**
+ * 侧栏：工具栏「场景设置」里没有的两项——按两点对齐网格、画布留白。
+ * 改动先在本地生效（引擎立即重绘），停手后自动保存。
+ */
+function AlignAside({ loaded, session }: { loaded: Loaded; session: MapSession | null }) {
 	const { store, autosaver, align } = loaded;
-	// 侧栏可以关了再开：始终从存储里的当前配置起步（含尚未保存的修改），而不是加载时的那份
-	const [form, setForm] = useState<GridFormValue>(() =>
-		formFromConfig(store.getMapConfig() ?? (loaded.scene.map as MapConfig)),
-	);
-	const errors = validateGrid(form.grid, form.padding);
+	// 配置变化（含工具栏里改的网格类型）时重绘
+	useCollectionVersion(session);
+	const config = store.getMapConfig();
 
-	const change = useCallback(
-		(next: GridFormValue) => {
-			setForm(next);
-			const current = store.getMapConfig();
-			const config = current ? applyGridForm(current, next) : null;
-			if (config) {
-				// 本地立即生效（引擎重绘网格），停手后保存
-				store.setMapConfig(config);
-				autosaver.schedule(config);
-			}
-		},
-		[store, autosaver],
-	);
+	function commit(next: MapConfig | null) {
+		if (next) {
+			store.setMapConfig(next);
+			autosaver.schedule(next);
+		}
+	}
 
+	if (!config) {
+		return null;
+	}
 	return (
 		<aside
-			aria-label={t("gm.module.mapEditor.settings")}
-			className="border-md-outline-variant/60 bg-md-surface flex max-h-[45dvh] shrink-0 flex-col gap-3 overflow-y-auto overscroll-contain border-t p-4 md:max-h-none md:w-80 md:border-t-0 md:border-l"
+			aria-label={t("gm.module.mapEditor.align")}
+			className="border-md-outline-variant/60 bg-md-surface flex max-h-[45dvh] shrink-0 flex-col gap-4 overflow-y-auto overscroll-contain border-t p-4 md:max-h-none md:w-80 md:border-t-0 md:border-l"
 		>
-			<h2 className="text-title-medium-emph">{t("gm.module.mapEditor.settings")}</h2>
-			<GridForm
-				value={form}
-				errors={errors}
-				engine={session?.engine ?? null}
-				onChange={change}
-			>
-				<AlignPanel
-					align={align.state}
-					session={session}
-					grid={form.grid}
-					onApply={(result) => change({ ...form, grid: { ...form.grid, ...result } })}
-				/>
-			</GridForm>
+			<h2 className="text-title-medium-emph">{t("gm.module.mapEditor.align")}</h2>
+			<AlignPanel
+				align={align.state}
+				session={session}
+				grid={config.grid}
+				onApply={(result) => {
+					const current = store.getMapConfig();
+					commit(current ? applyAlignment(current, result) : null);
+				}}
+			/>
+			<SliderRow
+				label={t("gm.module.mapWizard.grid.padding")}
+				min={0}
+				max={0.5}
+				step={0.05}
+				value={config.padding}
+				format={(next) => `${Math.round(next * 100)}%`}
+				onValueChange={(padding) => {
+					const current = store.getMapConfig();
+					commit(current ? applyPadding(current, padding) : null);
+				}}
+			/>
 		</aside>
 	);
 }
 
 /**
- * 模组地图模板编辑器：与团内同一个 `MapCanvas`（放置预置 token、贴图、笔记、迷雾、标尺与模板），
- * 数据存储换成 `ModuleSceneDocStore`（REST），没有 ping / 光标等临时通道。
- * 网格与留白在侧栏编辑并自动保存；迷雾开关等配置项同样经模组场景接口保存。
+ * 模组地图模板编辑器：与团内同一个 `MapCanvas` 和同一个 `MapToolbar`（放置预置 token、贴图、笔记、迷雾、
+ * 标尺与模板、场景设置、图层），数据存储换成 `ModuleSceneDocStore`（REST），没有 ping / 光标等临时通道。
+ * 工具栏的配置保存经 `capabilities.saveConfig` 走模组场景接口；放置 / 笔记 / 迷雾面板的数据来源由模组宿主注入。
  * 开团后首次切到该地图时，服务端把这里的全部文档复制成团内实例。
  */
 export function MapTemplateEditor({
@@ -186,7 +203,12 @@ export function MapTemplateEditor({
 	useI18nVersion();
 	const [state, setState] = useState<LoadState>({ status: "loading" });
 	const [session, setSession] = useState<MapSession | null>(null);
-	const [settingsOpen, setSettingsOpen] = useState(false);
+	const [alignOpen, setAlignOpen] = useState(false);
+	// 与 GM 控制台同一套判定：lg 以上竖条，其余底部抽屉
+	const isDesktop = useMediaQuery("(min-width: 1024px)", true);
+	const variant = toolbarVariantFor(
+		selectMapLayoutMode({ isMapScene: true, viewport: gmViewport(isDesktop) }),
+	);
 
 	useEffect(() => {
 		let cancelled = false;
@@ -208,7 +230,7 @@ export function MapTemplateEditor({
 			});
 		return () => {
 			cancelled = true;
-			// 离开页面前把还没保存的网格修改落盘
+			// 离开页面前把还没保存的修改落盘
 			void loaded?.autosaver.flush();
 		};
 	}, [moduleId, sceneId]);
@@ -256,24 +278,26 @@ export function MapTemplateEditor({
 						<SaveIndicator
 							autosaver={loaded.autosaver}
 							onRetry={() => {
-								const config = loaded.store.getMapConfig();
-								if (config) {
-									loaded.autosaver.schedule(config);
-									void loaded.autosaver.flush();
-								}
+								void loaded.autosaver.flush();
 							}}
 						/>
 					) : null}
 					<Button
 						type="button"
 						size="sm"
-						variant={settingsOpen ? "primary" : "tonal"}
-						aria-pressed={settingsOpen}
+						variant={alignOpen ? "primary" : "tonal"}
+						aria-pressed={alignOpen}
 						disabled={!loaded}
-						onClick={() => setSettingsOpen((open) => !open)}
+						onClick={() => {
+							// 关掉侧栏时一并退出取点模式，避免留着看不见的工具
+							if (alignOpen) {
+								session?.engine.setToolMode("select");
+							}
+							setAlignOpen((open) => !open);
+						}}
 					>
-						<Grid3x3 />
-						{t("gm.module.mapEditor.settings")}
+						<Crosshair />
+						{t("gm.module.mapEditor.align")}
 					</Button>
 				</div>
 			</header>
@@ -297,10 +321,12 @@ export function MapTemplateEditor({
 							// 同一个场景只创建一次环境；换场景时整个编辑器按 sceneId 重新加载
 							key={state.loaded.scene.id}
 							environment={state.loaded.environment}
+							variant={variant}
+							capabilities={state.loaded.capabilities}
 							onSession={setSession}
 						/>
 					</div>
-					{settingsOpen ? <SettingsAside loaded={state.loaded} session={session} /> : null}
+					{alignOpen ? <AlignAside loaded={state.loaded} session={session} /> : null}
 				</div>
 			)}
 		</div>

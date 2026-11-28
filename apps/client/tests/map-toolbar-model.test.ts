@@ -91,6 +91,12 @@ describe("工具栏按权限给出工具与入口", () => {
 		expect(fallbackMode("ruler", available)).toBeNull();
 		expect(fallbackMode("select", available)).toBeNull();
 	});
+
+	test("向导 / 模组编辑器注册的额外模式（网格对齐）不被工具栏收回", () => {
+		const available = resolveToolbar(env(GM)).modes;
+		expect(available).not.toContain("align" as never);
+		expect(fallbackMode("align", available)).toBeNull();
+	});
 });
 
 describe("图层开关", () => {

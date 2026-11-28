@@ -5,7 +5,11 @@
  * 例如模组编辑器没有 ping 与「放置 token」，可以关掉对应入口。
  */
 import type { MapConfig } from "@cogm/shared";
-import type { MapToolMode } from "../engine/tools";
+import {
+	isExtraToolMode,
+	type MapToolbarMode,
+	type MapToolMode,
+} from "../engine/tools";
 import { canPlaceTemplate } from "../measure/template-permissions";
 import { availableSceneTools } from "../scene-tools/tool-access";
 import type { SceneDocPermissions } from "../store/scene-doc-store";
@@ -15,7 +19,7 @@ import type { LayerToggleId } from "./layer-toggles";
 export type ToolbarPanelId = "layers" | "scene" | "place" | "ping" | "view";
 
 /** 工具栏里模式按钮的固定顺序 */
-export const TOOLBAR_MODE_ORDER: readonly MapToolMode[] = [
+export const TOOLBAR_MODE_ORDER: readonly MapToolbarMode[] = [
 	"select",
 	"ruler",
 	"template",
@@ -36,7 +40,7 @@ export const TOOLBAR_PANEL_ORDER: readonly ToolbarPanelId[] = [
 /** 嵌入方声明的能力：缺省字段表示「按权限给出全部」 */
 export interface MapToolbarCapabilities {
 	/** 工具模式白名单（再与权限取交集）；选择模式始终存在 */
-	modes?: readonly MapToolMode[];
+	modes?: readonly MapToolbarMode[];
 	/** 面板入口白名单（再与权限 / 环境取交集） */
 	panels?: readonly ToolbarPanelId[];
 	/** 显示触屏用的「框选」开关（默认显示） */
@@ -57,13 +61,13 @@ export interface ToolbarEnvironment {
 }
 
 export interface ResolvedToolbar {
-	modes: MapToolMode[];
+	modes: MapToolbarMode[];
 	panels: ToolbarPanelId[];
 	boxSelect: boolean;
 }
 
 function modeAllowed(
-	mode: MapToolMode,
+	mode: MapToolbarMode,
 	permissions: ToolbarEnvironment["permissions"],
 ): boolean {
 	switch (mode) {
@@ -116,7 +120,11 @@ export function resolveToolbar(
 /** 当前引擎模式不在可用模式里（权限被收回）时应退回的模式；仍可用则返回 null */
 export function fallbackMode(
 	current: MapToolMode,
-	available: readonly MapToolMode[],
-): MapToolMode | null {
-	return available.includes(current) ? null : "select";
+	available: readonly MapToolbarMode[],
+): MapToolbarMode | null {
+	// 额外模式（如模组向导 / 编辑器的网格对齐）由注册它的界面管理，工具栏不收回
+	if (isExtraToolMode(current)) {
+		return null;
+	}
+	return available.includes(current as MapToolbarMode) ? null : "select";
 }

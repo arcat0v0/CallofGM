@@ -20,7 +20,7 @@ import { ToolDock, ToolDockButton } from "@/components/shared/tool-dock";
 import { t, useI18nVersion } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { DrawingPanel } from "../drawings/drawing-panel";
-import type { MapToolMode } from "../engine/tools";
+import type { MapToolbarMode, MapToolMode } from "../engine/tools";
 import { FogPanel } from "../fog/fog-panel";
 import { RulerPanel } from "../hud/ruler-panel";
 import { TemplatePanel } from "../hud/template-panel";
@@ -42,7 +42,7 @@ import {
 } from "./toolbar-model";
 import { useBoxMode } from "./use-toolbar";
 
-const MODE_ICONS: Record<Exclude<MapToolMode, "template">, LucideIcon> = {
+const MODE_ICONS: Record<Exclude<MapToolbarMode, "template">, LucideIcon> = {
 	select: MousePointer2,
 	ruler: Ruler,
 	drawing: Pencil,
@@ -59,7 +59,7 @@ const PANEL_ICONS: Record<ToolbarPanelId, LucideIcon> = {
 	view: Gauge,
 };
 
-const MODE_LABEL_KEYS: Record<MapToolMode, string> = {
+const MODE_LABEL_KEYS: Record<MapToolbarMode, string> = {
 	select: "map.tools.browse",
 	ruler: "map.measure.ruler",
 	template: "map.measure.template",
@@ -134,12 +134,14 @@ export function MapToolbar({
 	}, [openPanel, resolved.panels]);
 
 	function iconFor(toolMode: MapToolMode): LucideIcon {
-		return toolMode === "template"
-			? TEMPLATE_SHAPE_ICONS[shape]
-			: MODE_ICONS[toolMode];
+		if (toolMode === "template") {
+			return TEMPLATE_SHAPE_ICONS[shape];
+		}
+		// 额外模式（网格对齐）不在工具栏里，折叠态显示浏览图标
+		return MODE_ICONS[toolMode as Exclude<MapToolbarMode, "template">] ?? MousePointer2;
 	}
 
-	function switchMode(next: MapToolMode) {
+	function switchMode(next: MapToolbarMode) {
 		setOpenPanel(null);
 		engine.setToolMode(mode === next && next !== "select" ? "select" : next);
 	}
@@ -200,7 +202,7 @@ export function MapToolbar({
 	);
 
 	const closePanel = () => setOpenPanel(null);
-	const hasMode = (toolMode: MapToolMode) => resolved.modes.includes(toolMode);
+	const hasMode = (toolMode: MapToolbarMode) => resolved.modes.includes(toolMode);
 	let panel: ReactNode = null;
 	if (openPanel === "layers") {
 		panel = (

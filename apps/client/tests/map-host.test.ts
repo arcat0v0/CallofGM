@@ -216,14 +216,14 @@ describe("fog toggle goes through the host config adapter", () => {
 		sent.length = 0;
 		const host = createSessionMapHost(fakePlay() as never);
 		const config = withFogEnabled(defaultMapConfig(), true);
-		const saving = host.config.save({ getSceneId: () => "instance-7" } as never, config);
+		const saving = host.config.save({ kind: "session", getSceneId: () => "instance-7" } as never, config);
 		settleMapCommand("cmd-1", { ok: true, payload: {} });
 		await saving;
 		expect(sent).toEqual([
 			{ type: "scene-map:update", payload: { sceneId: "instance-7", map: config } },
 		]);
 		await expect(
-			host.config.save({ getSceneId: () => null } as never, config),
+			host.config.save({ kind: "session", getSceneId: () => null } as never, config),
 		).rejects.toThrow();
 	});
 

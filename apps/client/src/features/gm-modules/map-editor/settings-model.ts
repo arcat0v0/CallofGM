@@ -1,30 +1,21 @@
 /**
- * 地图编辑器里网格设置表单与 `MapConfig` 之间的转换（纯函数）。
- * 表单只拥有网格与留白；迷雾开关、底图、初始视角等其余配置原样保留。
+ * 地图编辑器侧栏（两点对齐与画布留白）对 `MapConfig` 的改动（纯函数）。
+ * 网格类型、尺寸、距离、颜色等由工具栏的「场景设置」面板编辑（同一个面板团内也在用），
+ * 这里只处理工具栏没有的两项：按两点反推的网格尺寸 / 偏移，以及画布四周的留白比例。
  */
+import { type GridPatch, applyGridPatch } from "@/features/map/toolbar/grid-config";
 import { MapConfig } from "@cogm/shared";
-import type { GridFormValue } from "../map-wizard/grid-form";
-import { validateGrid } from "../map-wizard/wizard-model";
 
-export function formFromConfig(config: MapConfig): GridFormValue {
-	const { type, size, distance, units, color, alpha, offsetX, offsetY } = config.grid;
-	return {
-		grid: { type, size, distance, units, color, alpha, offsetX, offsetY },
-		padding: config.padding,
-	};
+/** 两点对齐的结果合进网格；不合法（共享 schema 拒绝）时返回 null */
+export function applyAlignment(
+	config: MapConfig,
+	result: Required<Pick<GridPatch, "size" | "offsetX" | "offsetY">>,
+): MapConfig | null {
+	return applyGridPatch(config, result);
 }
 
-/**
- * 把表单应用到配置上；表单还有非法字段（输入到一半）时返回 null，调用方不改动存储也不保存。
- */
-export function applyGridForm(config: MapConfig, form: GridFormValue): MapConfig | null {
-	if (Object.keys(validateGrid(form.grid, form.padding)).length > 0) {
-		return null;
-	}
-	const parsed = MapConfig.safeParse({
-		...config,
-		grid: { ...config.grid, ...form.grid, units: form.grid.units.trim() },
-		padding: form.padding,
-	});
+/** 画布留白（0–0.5）；超出范围返回 null */
+export function applyPadding(config: MapConfig, padding: number): MapConfig | null {
+	const parsed = MapConfig.safeParse({ ...config, padding });
 	return parsed.success ? parsed.data : null;
 }

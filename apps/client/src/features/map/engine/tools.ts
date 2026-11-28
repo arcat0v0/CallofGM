@@ -25,9 +25,14 @@ export const MAP_TOOL_MODES = [
  * 因此不进 `MAP_TOOL_MODES`。
  */
 export const EXTRA_TOOL_MODES = ["align"] as const;
-export type MapToolMode =
-	| (typeof MAP_TOOL_MODES)[number]
-	| (typeof EXTRA_TOOL_MODES)[number];
+/** 团内与模组编辑器共有、出现在工具栏里的七种交互模式 */
+export type MapToolbarMode = (typeof MAP_TOOL_MODES)[number];
+export type MapToolMode = MapToolbarMode | (typeof EXTRA_TOOL_MODES)[number];
+
+/** 是否为只在特定界面注册的额外模式（工具栏不管理它们） */
+export function isExtraToolMode(mode: MapToolMode): boolean {
+	return (EXTRA_TOOL_MODES as readonly string[]).includes(mode);
+}
 
 export interface MapPointerEvent {
 	/** 场景坐标 */

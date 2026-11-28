@@ -5,8 +5,8 @@ import {
 	type SaveStatus,
 } from "../src/features/gm-modules/map-editor/config-autosave";
 import {
-	applyGridForm,
-	formFromConfig,
+	applyAlignment,
+	applyPadding,
 } from "../src/features/gm-modules/map-editor/settings-model";
 
 /** 手动推进的时钟：`tick()` 触发所有到期定时器 */
@@ -40,41 +40,43 @@ const withSize = (size: number): MapConfig => {
 	return { ...base, grid: { ...base.grid, size } };
 };
 
-describe("grid settings ↔ map config", () => {
-	test("the form carries only the grid and padding", () => {
-		const config = defaultMapConfig({ fog: { enabled: true }, padding: 0.1 });
-		const form = formFromConfig(config);
-		expect(Object.keys(form.grid).sort()).toEqual(
-			["alpha", "color", "distance", "offsetX", "offsetY", "size", "type", "units"].sort(),
-		);
-		expect(form.padding).toBe(0.1);
-	});
-
-	test("applying keeps fog, background and initial view untouched", () => {
+describe("editor sidebar edits to the map config", () => {
+	test("an alignment result replaces size and offsets and keeps the rest of the grid", () => {
 		const config = defaultMapConfig({
 			fog: { enabled: true },
 			background: { assetId: "bg", kind: "image", width: 2000, height: 1000 },
 			initialView: { x: 10, y: 20, scale: 1 },
 		});
-		const form = formFromConfig(config);
-		const next = applyGridForm(config, {
-			grid: { ...form.grid, type: "hex-rows-odd", size: 72, units: " m " },
-			padding: 0.2,
-		});
+		const next = applyAlignment(
+			{ ...config, grid: { ...config.grid, type: "hex-rows-odd", units: "m", distance: 1.5 } },
+			{ size: 72, offsetX: 12.5, offsetY: 30 },
+		);
 		expect(next).not.toBeNull();
-		expect(next?.grid).toMatchObject({ type: "hex-rows-odd", size: 72, units: "m" });
-		expect(next?.padding).toBe(0.2);
+		expect(next?.grid).toMatchObject({
+			type: "hex-rows-odd",
+			size: 72,
+			offsetX: 12.5,
+			offsetY: 30,
+			units: "m",
+			distance: 1.5,
+		});
 		expect(next?.fog.enabled).toBe(true);
 		expect(next?.background?.assetId).toBe("bg");
 		expect(next?.initialView).toEqual({ x: 10, y: 20, scale: 1 });
 	});
 
-	test("a half-typed form changes nothing", () => {
+	test("a size the shared schema rejects changes nothing", () => {
 		const config = defaultMapConfig();
-		const form = formFromConfig(config);
-		expect(applyGridForm(config, { ...form, grid: { ...form.grid, size: Number.NaN } })).toBeNull();
-		expect(applyGridForm(config, { ...form, grid: { ...form.grid, size: 5 } })).toBeNull();
-		expect(applyGridForm(config, { ...form, padding: 0.9 })).toBeNull();
+		expect(applyAlignment(config, { size: 5, offsetX: 0, offsetY: 0 })).toBeNull();
+		expect(applyAlignment(config, { size: 2000, offsetX: 0, offsetY: 0 })).toBeNull();
+	});
+
+	test("padding stays within 0 to 50%", () => {
+		const config = defaultMapConfig({ fog: { enabled: true } });
+		expect(applyPadding(config, 0.1)?.padding).toBe(0.1);
+		expect(applyPadding(config, 0.1)?.fog.enabled).toBe(true);
+		expect(applyPadding(config, 0.9)).toBeNull();
+		expect(applyPadding(config, -0.1)).toBeNull();
 	});
 });
 

@@ -4078,7 +4078,7 @@ export const zhCN: Record<string, string> = {
 	"gm.module.mapWizard.review.scale": "每格距离",
 	"gm.module.mapWizard.review.next":
 		"创建后可以在地图编辑器里预置 NPC token、贴图、笔记与迷雾；开团后首次切到这张地图时，会把它们复制成团内独立的实例。",
-	"gm.module.mapEditor.settings": "网格设置",
+	"gm.module.mapEditor.align": "对齐与留白",
 	"gm.module.mapEditor.loading": "正在加载地图…",
 	"gm.module.mapEditor.notFound": "找不到这个地图场景",
 	"gm.module.mapEditor.loadFailed": "无法加载地图编辑器",
