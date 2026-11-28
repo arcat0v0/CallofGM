@@ -1,5 +1,5 @@
 import { daggerheart as dh, type SnapshotCharacter } from "@cogm/shared";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import {
 	Accordion,
 	AccordionContent,
@@ -112,6 +112,11 @@ export function SheetActivities({
 			});
 		}
 	}
+	const ordered = [
+		...sources.filter((record) => record.location === "loadout"),
+		...sources.filter((record) => record.location === "vault"),
+		...sources.filter((record) => !record.location),
+	];
 	if (!sources.length) return null;
 	async function load(id: string, record: RecordSource) {
 		const { choice } = record;
@@ -173,7 +178,7 @@ export function SheetActivities({
 								/>
 							</label>
 						)}
-						{sources.map((record) => {
+						{ordered.map((record, index) => {
 							const id = JSON.stringify(record.source);
 							const loaded = data[id];
 							const fallback =
@@ -259,51 +264,59 @@ export function SheetActivities({
 								);
 							}
 							return (
-								<section className="flex flex-col gap-2" key={id}>
-									{!entry ? (
-										<Button
-											type="button"
-											variant="outline"
-											onClick={() => void load(id, record)}
-										>
-											{fallback}
-										</Button>
-									) : (
-										<h4 className="text-title-small">{loaded.name}</h4>
+								<Fragment key={id}>
+									{(index === 0 ||
+										ordered[index - 1]?.location !== record.location) && (
+										<h3 className="text-title-small">
+											{label(record.location ?? "features")}
+										</h3>
 									)}
-									{loaded === null && <p>{label("unavailable")}</p>}
-									{record.location === "vault" ? (
-										<Button
-											type="button"
-											variant="outline"
-											onClick={() =>
-												sendTool(
-													"recall-domain-card",
-													{ key: cardKey, replace: swap || undefined },
-													character.characterId,
-												)
-											}
-										>
-											{label("recall")} · {fallback}
-										</Button>
-									) : (
-										entry && (
-											<>
-												{!record.feature &&
-													(entry.activities.length > 0 ||
-														entry.effects.length > 0 ||
-														features.length === 0) &&
-													buttons(entry, loaded.name)}
-												{features.map((feature) => (
-													<section key={feature.id}>
-														<strong>{feature.name}</strong>
-														{buttons(feature, feature.name, feature.id)}
-													</section>
-												))}
-											</>
-										)
-									)}
-								</section>
+									<section className="flex flex-col gap-2">
+										{!entry ? (
+											<Button
+												type="button"
+												variant="outline"
+												onClick={() => void load(id, record)}
+											>
+												{fallback}
+											</Button>
+										) : (
+											<h4 className="text-title-small">{loaded.name}</h4>
+										)}
+										{loaded === null && <p>{label("unavailable")}</p>}
+										{record.location === "vault" ? (
+											<Button
+												type="button"
+												variant="outline"
+												onClick={() =>
+													sendTool(
+														"recall-domain-card",
+														{ key: cardKey, replace: swap || undefined },
+														character.characterId,
+													)
+												}
+											>
+												{label("recall")} · {loaded?.name ?? fallback}
+											</Button>
+										) : (
+											entry && (
+												<>
+													{!record.feature &&
+														(entry.activities.length > 0 ||
+															entry.effects.length > 0 ||
+															features.length === 0) &&
+														buttons(entry, loaded.name)}
+													{features.map((feature) => (
+														<section key={feature.id}>
+															<strong>{feature.name}</strong>
+															{buttons(feature, feature.name, feature.id)}
+														</section>
+													))}
+												</>
+											)
+										)}
+									</section>
+								</Fragment>
 							);
 						})}
 					</div>

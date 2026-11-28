@@ -1,5 +1,5 @@
 import { daggerheart } from "@cogm/shared";
-import { EyeOff, Link, ShieldAlert } from "lucide-react";
+import { EyeOff, Link, ShieldAlert, Tag } from "lucide-react";
 import { t } from "@/i18n";
 import type {
 	RuleStatusEffect,
@@ -97,6 +97,7 @@ export const daggerheartStatusEffects: RuleStatusEffects = {
 			label: conditionLabel(id),
 			...icons[id],
 		})),
+	stateEffects: (value) => [...new Set(parseState(value)?.temporaryTags ?? [])].map(label => ({ id: `tag:${label}`, label, icon: Tag, tone: "accent" })),
 	activeIds: (value) => [...new Set(parseState(value)?.conditions ?? [])],
 };
 

@@ -22,15 +22,17 @@ import { t } from "@/i18n";
 import { sendSessionCommand } from "@/lib/session-socket";
 import type { RuleCheckPanelProps, RuleDiceTrayProps } from "../types";
 import { parseSheet, traitLabel } from "./views";
+import { AttackRangeHint, useMapAttackTarget } from "./attack-range";
 import { ResourceControls } from "./resource-controls";
 
-function Controls({
+export function Controls({
 	character,
 	characters,
 	gm,
 	hidden,
 	disabled,
 	request,
+	initialWeapon,
 	onError,
 	onSubmitted,
 	onHiddenChange,
@@ -42,15 +44,18 @@ function Controls({
 	hidden: boolean;
 	disabled: boolean;
 	request?: boolean;
+	initialWeapon?: "primary" | "secondary";
 	onError(message: string): void;
 	onSubmitted?: () => void;
 	onHiddenChange?(hidden: boolean): void;
 	ruleState?: unknown;
 }) {
-	const [mode, setMode] = useState("action");
+	const [mode, setMode] = useState(initialWeapon ? "attack" : "action");
 	const [trait, setTrait] = useState("none");
-	const [target, setTarget] = useState("");
-	const [weapon, setWeapon] = useState("primary");
+	const [explicitTarget, setTarget] = useState<string | null>(null);
+	const mapTarget = useMapAttackTarget(character.characterId);
+	const target = explicitTarget ?? (characters.some(other => other.characterId === mapTarget) ? mapTarget ?? "" : "");
+	const [weapon, setWeapon] = useState<string>(initialWeapon ?? "primary");
 	const [spellcastSource, setSpellcastSource] = useState("auto");
 	const [tagAttack, setTagAttack] = useState(false);
 	const [partnerWeapon, setPartnerWeapon] = useState("primary");
@@ -274,6 +279,9 @@ function Controls({
 									<SelectItem value="multiclass">施法属性 · 兼职子职</SelectItem>
 								</SelectContent>
 							</Select>}
+							<div className="col-span-full">
+								<AttackRangeHint actorId={character.characterId} targetId={target} choice={weapon === "secondary" ? sheet?.secondaryWeapon : sheet?.primaryWeapon} />
+							</div>
 						</div>
 					) : (
 						<div className="grid grid-cols-2 gap-2">

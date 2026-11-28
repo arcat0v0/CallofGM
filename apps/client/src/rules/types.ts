@@ -114,6 +114,7 @@ export type RuleStatusEffects = {
 	list: () => RuleStatusEffect[];
 	/** 人物当前团内状态里已生效的状态 id（自动显示，与手动标记合并） */
 	activeIds: (state: unknown) => string[];
+	stateEffects?: (state: unknown) => RuleStatusEffect[];
 };
 
 export type RuleSummaryMetric = {

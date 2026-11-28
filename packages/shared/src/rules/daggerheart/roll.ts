@@ -109,6 +109,7 @@ export const DualityResult = z.object({
 	experienceCost: Count,
 	hopeDelta: z.number().int(),
 	fearDelta: Count,
+	fearHidden: z.boolean().optional(),
 	stressDelta: z.number().int(),
 	spotlightPass: z.boolean(),
 	damage: DamageResult.optional(),

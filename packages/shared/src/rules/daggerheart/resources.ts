@@ -60,7 +60,14 @@ export const RiskRecovery = z.object({
 	fearDie: Count.min(1).max(12),
 });
 
+export const SlotChange = z.strictObject({
+	field: z.enum(["hpMarked", "stressMarked", "hope", "armorSlotsUsed"]),
+	expected: Count,
+	value: Count,
+});
+
 export const ResourceAction = z.discriminatedUnion("action", [
+	z.object({ action: z.literal("set-slot-track"), input: SlotChange }),
 	z.object({
 		action: z.literal("apply-damage"),
 		input: z.strictObject({
@@ -148,6 +155,7 @@ export const RestResolved = z.object({
 	interrupted: z.boolean(),
 	fearDie: Count.min(1).max(4).optional(),
 	fearGained: Count,
+	fearHidden: z.boolean().optional(),
 	moves: z.array(
 		z.object({
 			characterId: Id,

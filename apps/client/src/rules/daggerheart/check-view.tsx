@@ -114,7 +114,7 @@ export function DaggerheartCheckCard({
 				<span>{label(result)}</span>
 			</p>
 			<p>
-				{t("daggerheart.roll.deltas", {
+				{result.fearHidden ? `${t("daggerheart.state.hope")} ${signed(result.hopeDelta)}` : t("daggerheart.roll.deltas", {
 					hope: signed(result.hopeDelta),
 					fear: signed(result.fearDelta),
 				})}
@@ -186,6 +186,11 @@ export const formatDaggerheartEvent: RuleComponent["formatRuleEvent"] = ({
 			};
 	}
 	const resource = (key: string) => t(`daggerheart.resources.${key}`);
+	if (kind === "slot-track-changed") {
+		const parsed = dh.SlotChange.safeParse(payload);
+		if (parsed.success) return { speaker, body: `${t(`daggerheart.state.${parsed.data.field}`)} · ${parsed.data.expected} → ${parsed.data.value}` };
+	}
+
 	if (kind === "damage-applied") {
 		const parsed = dh.DamageApplied.safeParse(payload);
 		if (parsed.success) {
@@ -238,7 +243,7 @@ export const formatDaggerheartEvent: RuleComponent["formatRuleEvent"] = ({
 		const parsed = dh.RestResolved.safeParse(payload);
 		if (parsed.success) {
 			const data = parsed.data;
-			const lead = t("daggerheart.resources.event.rest", {
+			const lead = data.fearHidden ? resource(data.kind) : t("daggerheart.resources.event.rest", {
 				kind: resource(data.kind),
 				fear: data.fearGained,
 			});
@@ -301,7 +306,7 @@ export const formatDaggerheartEvent: RuleComponent["formatRuleEvent"] = ({
 		const parsed = dh.TagTeamResult.safeParse(payload);
 		if (parsed.success) {
 			const { result, partnerHopeDelta, damage } = parsed.data;
-			const deltas = t("daggerheart.roll.deltas", {
+			const deltas = result.fearHidden ? `${t("daggerheart.state.hope")} ${signed(result.hopeDelta)} / ${signed(partnerHopeDelta)}` : t("daggerheart.roll.deltas", {
 				hope: `${signed(result.hopeDelta)} / ${signed(partnerHopeDelta)}`,
 				fear: signed(result.fearDelta),
 			});

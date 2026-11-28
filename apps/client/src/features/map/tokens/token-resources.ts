@@ -81,5 +81,10 @@ export function resolveTokenStatuses(
 			resolved.set(id, { ...effect, source: "state" });
 		}
 	}
+	if (state != null) {
+		for (const effect of effects.stateEffects?.(state) ?? []) {
+			if (!resolved.has(effect.id)) resolved.set(effect.id, { ...effect, source: "state" });
+		}
+	}
 	return [...resolved.values()];
 }

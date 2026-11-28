@@ -145,7 +145,8 @@ export function settleDuality(
 			fearDelta:
 				ruleState.fear.visibility === "public"
 					? fear - ruleState.fear.current
-					: Number(spotlightPass),
+					: 0,
+			fearHidden: ruleState.fear.visibility === "gm",
 			hopeDelta: hope - character.state.hope,
 			stressDelta: stressMarked - character.state.stressMarked,
 		},

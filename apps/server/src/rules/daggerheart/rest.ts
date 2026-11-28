@@ -190,11 +190,12 @@ export async function resolveRest(
 					kind,
 					requested,
 					interrupted,
-					fearDie,
+					fearDie: state.fear.visibility === "public" ? fearDie : undefined,
+					fearHidden: state.fear.visibility === "gm",
 					fearGained:
 						state.fear.visibility === "public"
 							? fear - state.fear.current
-							: gained,
+							: 0,
 					moves,
 				},
 			},

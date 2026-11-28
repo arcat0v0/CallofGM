@@ -8,6 +8,9 @@ import {
 	changeStress,
 	conditionChange,
 	deathMove,
+	markHp,
+	restoredHp,
+	terminal,
 	recoverRisk,
 } from "./resources";
 import { resolveRest, validateRestPlan } from "./rest";
@@ -99,6 +102,20 @@ export async function applyResourceAction(
 				},
 			}
 		: character;
+	if (action.action === "set-slot-track") {
+		const { field, expected, value } = action.input;
+		const current = target.state[field];
+		const limits = { hpMarked: target.state.hpSlots, stressMarked: target.state.stressSlots, hope: target.state.maxHope, armorSlotsUsed: target.sheet.armorSlots };
+		if (expected !== current || value > limits[field] || terminal(target.state)) invalid("资源轨已变化或超出上限");
+		if (value === current) return {};
+		const delta = value - current;
+		const state = field === "hpMarked"
+			? delta > 0 ? markHp(target, delta) : restoredHp(target.state, -delta, false)
+			: field === "stressMarked" ? changeStress(target, delta).state
+			: { ...target.state, [field]: value };
+		return mutation(target, state, "slot-track-changed", action.input);
+	}
+
 	if (action.action === "apply-damage") {
 		const ruleState = parse(dh.RuleState, runtime.ruleState ?? {});
 		const result = applyDamage(
