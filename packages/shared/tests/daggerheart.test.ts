@@ -3,6 +3,46 @@ import { daggerheart, MapConfig, RuleId } from "../src";
 
 const ref = { packId: "fixture-pack", entryId: "paper-heritage" };
 
+test("parses rule dice commands and rejects malformed recognized commands", () => {
+	expect(
+		daggerheart.parseDiceCommand(
+			"/dh trait=agility exp=a,b adv=2 dis=1 dc=14 mod=-1",
+		),
+	).toMatchObject({
+		kind: "check",
+		skillKey: "action",
+		options: {
+			trait: "agility",
+			experiences: ["a", "b"],
+			advantage: 2,
+			disadvantage: 1,
+			difficulty: 14,
+			modifier: -1,
+		},
+	});
+	expect(daggerheart.parseDiceCommand("/rx")).toMatchObject({
+		kind: "check",
+		skillKey: "reaction",
+	});
+	expect(daggerheart.parseDiceCommand("/dmg 2d8+1")).toEqual({
+		kind: "action",
+		action: "damage-roll",
+		input: { count: 2, faces: 8, modifier: 1 },
+	});
+	expect(daggerheart.parseDiceCommand("/another")).toBeNull();
+	for (const command of [
+		"/dh trait=unknown",
+		"/dh adv=1e0",
+		"/dh adv=1 adv=2",
+		"/rx exp=a,a",
+		"/dmg 51d6",
+		"/dmg 1d100",
+		"/dmg 2d8 extra",
+	]) {
+		expect(() => daggerheart.parseDiceCommand(command)).toThrow();
+	}
+});
+
 describe("Daggerheart schemas", () => {
 	test("accepts pack and custom choices and derives tier from level", () => {
 		expect(RuleId.parse("daggerheart")).toBe("daggerheart");

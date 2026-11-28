@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+	AdversaryEntry,
 	AncestryEntry,
 	ArmorEntry,
 	ClassEntry,
@@ -51,6 +52,7 @@ export const Traits = z.object({
 });
 
 export const CharacterSheet = z.object({
+	adversary: entryChoice(AdversaryEntry).nullable().default(null),
 	level: Level.default(1),
 	class: entryChoice(ClassEntry).nullable().default(null),
 	subclass: entryChoice(SubclassEntry).nullable().default(null),

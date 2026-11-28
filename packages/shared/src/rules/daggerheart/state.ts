@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { TurnCombatant } from "../../turn-tracker";
+import { PendingTagTeam } from "./roll";
 import { Condition, Count, Hope, Id, Name, PositiveCount } from "./definitions";
 
 const Visibility = z.enum(["public", "gm"]);
@@ -89,6 +90,9 @@ export const Spotlight = z.object({
 	round: PositiveCount.nullable().default(null),
 });
 export const RuleState = z.object({
+	spotlightPass: z.literal("gm").nullable().default(null),
+	tagTeamUsed: z.array(Id).default([]),
+	pendingTagTeams: z.record(Id, PendingTagTeam).default({}),
 	fear: z
 		.object({ current: Count.max(12), visibility: Visibility })
 		.default({ current: 0, visibility: "public" }),
