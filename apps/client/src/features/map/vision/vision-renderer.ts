@@ -1,11 +1,17 @@
-import { fogExplorationResolution, type MapConfig } from "@cogm/shared";
+import { fogExplorationResolution, tokenCenter, type MapConfig, type RuleSenses, type SceneDoc } from "@cogm/shared";
 import { CanvasSource, Container, Graphics, RenderTexture, Sprite, Texture } from "pixi.js";
+import { VisionColorFilter } from "./vision-color-filter";
 import type { Rect } from "../engine/view";
 import type { MapLayerRenderer, MapLayerRendererRegistration, MapRenderContext } from "../engine/layers";
 import { type LightField } from "../lighting/light-model";
 import { ExplorationSync, type ExplorationBinding } from "./exploration-sync";
 import type { ExplorationBitmap } from "./exploration-bitmap";
-import { TokenVisionCache, visionPerspective, type VisionSource } from "./vision-model";
+import { TokenVisionCache, visionContains, visionPerspective, type VisionSource } from "./vision-model";
+
+interface VisionStatusSource {
+	read(token: SceneDoc<"tokens">): readonly string[];
+	subscribe(listener: () => void): () => void;
+}
 
 const MASKED = ["tilesBelow", "drawings", "templates", "tokens", "tilesOverhead", "notes"] as const;
 const MASK_SCALE = { high: 1, medium: 0.5, low: 0.25 } as const;
@@ -15,6 +21,9 @@ class VisionRenderer implements MapLayerRenderer {
 	private readonly cache = new TokenVisionCache();
 	private readonly mask = new Sprite();
 	private readonly fog = new Sprite();
+	private grayFilter?: VisionColorFilter;
+	private readonly markers = new Graphics();
+	private grayscaleTexture?: RenderTexture;
 	private exploredTexture?: RenderTexture;
 	private exploredBounds?: Rect;
 	private exploredSceneSize?: { width: number; height: number };
@@ -34,7 +43,7 @@ class VisionRenderer implements MapLayerRenderer {
 	private masked = false;
 	private destroyed = false;
 
-	constructor(private readonly binding?: ExplorationBinding) {}
+	constructor(private readonly binding?: ExplorationBinding, private readonly getSenses?: () => RuleSenses | undefined, private readonly statuses?: VisionStatusSource) {}
 
 	mount(ctx: MapRenderContext): void {
 		this.ctx = ctx;
@@ -42,13 +51,16 @@ class VisionRenderer implements MapLayerRenderer {
 		this.fog.visible = false;
 		this.mask.renderable = false;
 		this.fog.eventMode = this.mask.eventMode = "none";
+		this.markers.eventMode = "none";
 		ctx.layer.addChild(this.fog, this.mask);
+		engine.layer("controls").addChild(this.markers);
 		bag.add(store.subscribe((change) => {
 			if (change.type !== "docs" || change.collection === "walls" || change.collection === "tokens" || change.collection === "lights") {
 				if (change.type === "reset") this.stopExploration();
 				this.schedule();
 			}
 		}));
+		if (this.statuses) bag.add(this.statuses.subscribe(() => this.schedule()));
 		bag.add(engine.events.on("selection", () => this.schedule()));
 		bag.add(engine.events.on("vision-perspective", () => this.schedule()));
 		if (this.binding) bag.add(this.binding.subscribeReset((sceneId) => {
@@ -66,6 +78,7 @@ class VisionRenderer implements MapLayerRenderer {
 	}
 
 	onConfigChanged(): void { this.schedule(); }
+	onViewChanged(): void { this.grayFilter?.update(); }
 
 	private schedule(): void {
 		if (this.scheduled || this.destroyed) return;
@@ -122,8 +135,11 @@ class VisionRenderer implements MapLayerRenderer {
 			: null;
 		if (perspective === null) {
 			if (this.masked) {
+				engine.setConcealedTokens(new Set());
 				this.setMasks(false);
 				this.fog.visible = false;
+				this.grayFilter?.set();
+				this.markers.clear();
 				this.mask.texture = this.fog.texture = Texture.EMPTY;
 				this.maskTexture?.destroy(true);
 				this.fogTexture?.destroy(true);
@@ -135,7 +151,7 @@ class VisionRenderer implements MapLayerRenderer {
 			}
 			return;
 		}
-		this.cache.configure(config, store.getDocs("walls"));
+		this.cache.configure(config, store.getDocs("walls"), this.getSenses?.());
 		this.cache.prune(tokens);
 		const sources = perspective.flatMap((token) => {
 			const source = this.cache.get(token);
@@ -144,7 +160,7 @@ class VisionRenderer implements MapLayerRenderer {
 		const field = engine.getLightField();
 		const lightsChanged = field !== this.lightField;
 		this.lightField = field;
-		const changed = !this.masked || (lightsChanged && sources.some((source) => source.litOnly)) || this.config !== config || sources.length !== this.sources?.length ||
+		const changed = !this.masked || (lightsChanged && sources.some((source) => source.litOnly || source.mode?.filter || source.mode?.blocksMagicalDarkness)) || this.config !== config || sources.length !== this.sources?.length ||
 			sources.some((source, index) => source !== this.sources?.[index]);
 		const previousConfig = this.config;
 		this.sources = sources;
@@ -155,6 +171,27 @@ class VisionRenderer implements MapLayerRenderer {
 			this.dirtyFog = false;
 		}
 		if (!this.masked) this.setMasks(true);
+		const concealed = new Set<string>();
+		this.markers.clear();
+		const observers = perspective.filter((token) => token.detectionModes?.some(({ enabled }) => enabled));
+		const seeInvisible = sources.filter(({ mode }) => mode?.seesInvisible);
+		const seeIllusion = sources.filter(({ mode }) => mode?.revealsIllusions);
+		for (const token of tokens) {
+			const invisible = !perspective.includes(token) && this.cache.isInvisible(token, this.statuses?.read(token));
+			if (!invisible && !observers.length && !(token.illusory && seeIllusion.length)) continue;
+			const point = tokenCenter(token, config.grid.size);
+			if (invisible && !visionContains(seeInvisible, point, field)) concealed.add(token.id);
+			const seen = !concealed.has(token.id) && visionContains(sources, point, field);
+			const detected = seen ? undefined : observers.map((observer) => this.cache.detects(observer, token, field, invisible)).find(Boolean);
+			const illusion = token.illusory && (detected?.revealsIllusions || visionContains(seeIllusion, point, field));
+			if (detected || illusion) {
+				const radius = Math.min(token.width, token.height) * config.grid.size * 0.28;
+				const color = illusion ? 0xecb8ff : 0x85e9ff;
+				this.markers.circle(point.x, point.y, radius).stroke({ color, width: 2 });
+				this.markers.circle(point.x, point.y, radius * 0.2).fill(color);
+			}
+		}
+		engine.setConcealedTokens(concealed);
 		if (changed) engine.setVisibleVision(sources);
 	}
 
@@ -190,9 +227,46 @@ class VisionRenderer implements MapLayerRenderer {
 				if (flat.length < 6) return;
 				graphics.poly(flat.map((value, i) => i % 2 === 0 ? (value - x) * sx : (value - y) * sy), true).fill(0xffffff);
 			};
+			const graySources = sources.filter(({ mode }) => mode?.filter === "grayscale-in-darkness");
+			if (!graySources.length) this.grayFilter?.set();
+			if (graySources.length) {
+				const gray = new Container();
+				const area = new Graphics();
+				for (const source of graySources) paint(area, source.flat);
+				gray.addChild(area);
+				const lit = new Graphics();
+				lit.blendMode = "erase";
+				if (field.global) lit.rect(0, 0, textureWidth, textureHeight).fill(0xffffff);
+				else for (const light of field.positive) paint(lit, light.flat);
+				gray.addChild(lit);
+				const magicDark = new Graphics();
+				magicDark.blendMode = "erase";
+				for (const light of field.negative) paint(magicDark, light.flat);
+				gray.addChild(magicDark);
+				this.grayscaleTexture = allocate(this.grayscaleTexture);
+				renderer.render({ container: gray, target: this.grayscaleTexture, clear: true, clearColor: [0, 0, 0, 0] });
+				gray.destroy({ children: true });
+				this.grayFilter ??= new VisionColorFilter(engine);
+				this.grayFilter.set(this.grayscaleTexture);
+			}
 			const personal = new Graphics();
 			const litOnly = new Graphics();
-			for (const source of sources) paint(source.litOnly ? litOnly : personal, source.flat);
+			const restricted = new Graphics();
+			for (const source of sources) paint(source.litOnly ? litOnly :
+				source.mode?.blocksMagicalDarkness && field.negative.length ? restricted : personal, source.flat);
+			if (sources.some(({ mode }) => mode?.blocksMagicalDarkness) && field.negative.length) {
+				const group = new Container();
+				const cut = new Graphics();
+				cut.blendMode = "erase";
+				for (const light of field.negative) paint(cut, light.flat);
+				const target = allocate(undefined);
+				group.addChild(restricted, cut);
+				renderer.render({ container: group, target, clear: true, clearColor: [0, 0, 0, 0] });
+				group.destroy({ children: true });
+				stage.addChild(new Sprite(target));
+				const release = () => target.destroy(true);
+				stage.once("destroyed", release);
+			} else restricted.destroy();
 			stage.addChild(personal);
 			if (sources.some((source) => source.litOnly) && (field.global || field.positive.length > 0)) {
 				if (field.global && field.negative.length === 0) stage.addChild(litOnly);
@@ -345,12 +419,15 @@ class VisionRenderer implements MapLayerRenderer {
 		if (this.masked) this.setMasks(false);
 		this.mask.destroy();
 		this.fog.destroy();
+		this.grayFilter?.destroy();
+		this.grayscaleTexture?.destroy(true);
+		this.markers.destroy();
 		this.maskTexture?.destroy(true);
 		this.fogTexture?.destroy(true);
 		this.coverageTexture?.destroy(true);
 	}
 }
 
-export function visionRenderer(binding?: ExplorationBinding): MapLayerRendererRegistration {
-	return { id: "token-vision", layer: "vision", create: () => new VisionRenderer(binding) };
+export function visionRenderer(binding?: ExplorationBinding, getSenses?: () => RuleSenses | undefined, statuses?: VisionStatusSource): MapLayerRendererRegistration {
+	return { id: "token-vision", layer: "vision", create: () => new VisionRenderer(binding, getSenses, statuses) };
 }

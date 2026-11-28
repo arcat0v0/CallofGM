@@ -60,7 +60,7 @@ export type SelectToolEngine = Pick<
 	| "getHover"
 	| "setHover"
 	| "reportCommandError"
-> & { events: Pick<MapEngine["events"], "emit">; canSeeWorld?: MapEngine["canSeeWorld"] };
+> & { events: Pick<MapEngine["events"], "emit">; canSeeWorld?: MapEngine["canSeeWorld"]; isTokenConcealed?: MapEngine["isTokenConcealed"] };
 
 export type SelectToolStore = Pick<
 	SceneDocStore,
@@ -174,7 +174,7 @@ export class SelectTool implements MapTool {
 		const tokens = this.deps.store.getDocs("tokens");
 		const { engine } = this.deps;
 		return engine.canSeeWorld
-			? tokens.filter((token) => engine.canSeeWorld!(tokenCenter(token, engine.config.grid.size)))
+			? tokens.filter((token) => !engine.isTokenConcealed?.(token.id) && engine.canSeeWorld!(tokenCenter(token, engine.config.grid.size)))
 			: tokens;
 	}
 

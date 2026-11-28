@@ -1,3 +1,4 @@
+import type { RuleSenses } from "@cogm/shared";
 import type {
 	CharacterCreationRollDto,
 	CharacterHistoryResponse,
@@ -232,6 +233,7 @@ export type RuleEventInput = {
 };
 
 export type RuleComponent = {
+	senses?: RuleSenses;
 	parseDiceCommand?: (text: string) =>
 		| { kind: "check"; skillKey: string; options: unknown }
 		| { kind: "action"; action: string; input: unknown }

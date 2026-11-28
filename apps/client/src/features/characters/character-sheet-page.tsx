@@ -417,7 +417,7 @@ function CharacterSheetViewContent({
 					</div>
 					{prototypeEditable ? (
 						<TabsContent value="token" className="flex flex-col gap-3">
-							<PrototypeSensesFields editor={prototype} />
+							<PrototypeSensesFields editor={prototype} senses={rule.senses} />
 						</TabsContent>
 					) : null}
 					<TabsContent value="sheet">

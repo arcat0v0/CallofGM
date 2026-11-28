@@ -68,11 +68,15 @@ in vec2 vUV;
 out vec4 finalColor;
 uniform sampler2D uPositive;
 uniform sampler2D uNegative;
+uniform sampler2D uPerception;
 uniform float uAmbient;
 void main() {
 	vec4 p = texture(uPositive, vUV);
 	float n = texture(uNegative, vUV).a;
+	vec2 vision = texture(uPerception, vUV).rg;
 	float light = max(0.035, mix(uAmbient, 1.0, clamp(p.a, 0.0, 1.0)) * (1.0 - n));
+	if (n < 0.01 && vision.r > 0.0) light = mix(light, max(light, p.a > 0.02 ? 1.0 : 0.48), vision.r);
+	if (vision.g > 0.0) light = mix(light, max(light, 0.92), vision.g);
 	vec3 color = clamp(p.rgb / max(0.001, p.a), 0.0, 1.0);
 	vec3 tone = mix(vec3(1.0), color, min(p.a * 0.56, 0.56));
 	finalColor = vec4(light * tone, 1.0);
@@ -114,6 +118,7 @@ export function makeCompositeMesh(rect: Rect): LightingMesh {
 		resources: {
 			uPositive: Texture.EMPTY.source,
 			uNegative: Texture.EMPTY.source,
+			uPerception: Texture.EMPTY.source,
 			sceneParams: { uAmbient: { value: 1, type: "f32" } },
 		},
 	});

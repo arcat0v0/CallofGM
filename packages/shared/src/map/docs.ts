@@ -121,6 +121,7 @@ export const TokenData = z.object({
 	/** 手动状态图标 id（规则 statusEffects 提供的标识） */
 	statusIds: z.array(z.string().max(48)).max(24).default([]),
 	locked: z.boolean().default(false),
+	illusory: z.boolean().optional(),
 	sight: TokenSight.prefault({}),
 	detectionModes: z.array(TokenDetectionMode).max(32).default([]),
 	light: TokenLight.prefault({}),
@@ -138,6 +139,7 @@ export const PrototypeToken = z.object({
 	bars: z.array(z.string().max(32)).max(3).default([]),
 	light: TokenLight.prefault({}),
 	sight: TokenSight.prefault({}),
+	detectionModes: z.array(TokenDetectionMode).max(32).default([]),
 });
 export type PrototypeToken = z.infer<typeof PrototypeToken>;
 

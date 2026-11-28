@@ -115,6 +115,7 @@ export class Coc7eRuleSystem
 		SkillGrowthCapability<coc7e.Coc7eCharacterSheet>,
 		CharacterCreationCapability
 {
+	readonly senses = coc7e.senses;
 	readonly id = "coc7e";
 	readonly metadata: RuleMetadata = {
 		id: "coc7e",

@@ -163,6 +163,7 @@ function checkMode(
 }
 
 export class Dnd5rRuleSystem extends RuleSystem<Sheet, State> {
+	readonly senses = dnd5r.senses;
 	readonly id = "dnd5r";
 	readonly metadata = {
 		id: this.id,

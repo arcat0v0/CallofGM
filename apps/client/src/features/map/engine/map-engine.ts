@@ -512,13 +512,25 @@ export class MapEngine {
 		this.events.emit("vision-perspective", { tokenId });
 	}
 
+	private concealedTokens = new Set<string>();
+
+	setConcealedTokens(next: Set<string>): void {
+		if (next.size === this.concealedTokens.size && [...next].every((id) => this.concealedTokens.has(id))) return;
+		this.concealedTokens = next;
+		this.setVisibleVision(this.visionSources);
+	}
+
+	isTokenConcealed(id: string): boolean {
+		return this.visionSources !== null && this.concealedTokens.has(id);
+	}
+
 	setVisibleVision(sources: readonly VisionSource[] | null): void {
 		this.visionSources = sources;
 		const visible = (id: string, preserveOwned = false) => {
 			const token = this.store.getDoc("tokens", id);
 			return token !== undefined && token !== null && (
 				(preserveOwned && this.store.permissions.ownsToken(token)) ||
-				this.canSeeWorld(tokenCenter(token, this.currentConfig.grid.size))
+				(!this.isTokenConcealed(id) && this.canSeeWorld(tokenCenter(token, this.currentConfig.grid.size)))
 			);
 		};
 		if (sources !== null) {

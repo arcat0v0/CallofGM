@@ -1,4 +1,4 @@
-import type { TokenLight, TokenSight } from "@cogm/shared";
+import { BASIC_SENSES, type RuleSenses, type TokenDetectionMode, type TokenLight, type TokenSight } from "@cogm/shared";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { LIGHT_ANIMATIONS } from "../lighting/light-model";
@@ -51,8 +51,24 @@ export function LightFields({ value, set }: { value: TokenLight; set(value: Toke
 	</>;
 }
 
-export function SightFields({ value, set }: { value: TokenSight; set(value: TokenSight): void }) {
+export function SightFields({ value, set, senses = BASIC_SENSES, detections = [], setDetections }: {
+	value: TokenSight; set(value: TokenSight): void; senses?: RuleSenses;
+	detections?: readonly TokenDetectionMode[]; setDetections?(value: TokenDetectionMode[]): void;
+}) {
 	return <>
+		<Select value={senses.vision.some(({ id }) => id === value.visionMode) ? value.visionMode : "basic"}
+			onValueChange={(visionMode) => set({ ...value, visionMode })}>
+			<SelectTrigger aria-label="视觉类型"><SelectValue /></SelectTrigger>
+			<SelectContent>{senses.vision.map(({ id, label }) => <SelectItem key={id} value={id}>{label}</SelectItem>)}</SelectContent>
+		</Select>
+		{setDetections && senses.detection.map(({ id, label }) => {
+			const mode = detections.find((item) => item.id === id) ?? { id, range: 0, enabled: false };
+			const update = (next: TokenDetectionMode) => setDetections([...detections.filter((item) => item.id !== id), next]);
+			return <div key={id} className="grid gap-1">
+				<ToggleRow label={label} checked={mode.enabled} onCheckedChange={(enabled) => update({ ...mode, enabled })} />
+				{mode.enabled && <NumberField label={`${label}距离`} value={mode.range} set={(range) => update({ ...mode, range })} />}
+			</div>;
+		})}
 		<ToggleRow label="开启视野" checked={value.enabled} onCheckedChange={(enabled) => set({ ...value, enabled })} />
 		<div className="grid grid-cols-2 gap-2">
 			<NumberField label="视野距离" value={value.range} set={(range) => set({ ...value, range })} />

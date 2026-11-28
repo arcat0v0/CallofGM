@@ -195,7 +195,15 @@ function MapCanvas({
 						tokens.renderer,
 						...measure.renderers,
 						...sceneTools.renderers,
-						visionRenderer(env.exploration),
+						visionRenderer(env.exploration, () => getRuleComponent(env.host.getRuleId())?.senses, env.characters ? {
+							read: (token) => {
+								const character = token.characterId ? env.characters?.get(token.characterId) : undefined;
+								const rule = character && getRuleComponent(character.ruleId);
+								if (!rule?.senses?.invisibleStatuses?.length || character?.state == null) return [];
+								return rule.statusEffects?.activeIds(character.state) ?? [];
+							},
+							subscribe: (listener) => env.characters!.subscribe(listener),
+						} : undefined),
 						lightingRenderer,
 						editingRenderer,
 						ambientRenderer,

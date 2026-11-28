@@ -1,4 +1,4 @@
-import { Container, RenderTexture, Texture } from "pixi.js";
+import { Container, Graphics, RenderTexture, Texture } from "pixi.js";
 import type { MapLayerRenderer, MapLayerRendererRegistration, MapRenderContext, MapViewInfo } from "../engine/layers";
 import type { Rect } from "../engine/view";
 import { pointInPolygon } from "../geometry";
@@ -38,6 +38,8 @@ class LightLayerRenderer implements MapLayerRenderer {
 	private readonly emitters = new Map<LightSource, ReturnType<typeof makeLightMesh>>();
 	private positiveTexture: RenderTexture | undefined;
 	private negativeTexture: RenderTexture | undefined;
+	private perceptionTexture?: RenderTexture;
+	private perceptionSources?: readonly VisionSource[] | null;
 	private composite: LightingMesh | undefined;
 	private field: LightField | undefined;
 	private bounds: Rect | undefined;
@@ -72,6 +74,7 @@ class LightLayerRenderer implements MapLayerRenderer {
 		ctx.bag.add(ctx.engine.events.on("vision", () => {
 			this.selectAnimations();
 			this.updateAnimation();
+			this.schedule();
 		}));
 		ctx.bag.add(ctx.engine.events.on("layers", () => this.updateAnimation()));
 		this.schedule();
@@ -153,7 +156,34 @@ class LightLayerRenderer implements MapLayerRenderer {
 			this.selectAnimations();
 			this.updateAnimation();
 		}
+		if (this.composite && (changed || this.perceptionSources !== engine.getVisibleVision())) this.configurePerception(bounds);
 		if (this.composite?.visible && (changed || this.animationDirty)) this.draw(performance.now(), changed);
+	}
+
+	private configurePerception({ x, y, width, height }: Rect): void {
+		const { engine } = this.ctx;
+		const visible = engine.getVisibleVision();
+		this.perceptionSources = visible;
+		const sources = (visible ?? []).filter(({ mode }) => mode?.lighting);
+		this.composite!.shader!.resources.uPerception = Texture.EMPTY.source;
+		this.perceptionTexture?.destroy(true);
+		this.perceptionTexture = undefined;
+		if (!sources.length) return;
+		const scale = Math.min(LIGHT_QUALITY[engine.profile.tier].scale,
+			Math.min(engine.maxTextureSize, 4096) / Math.max(width, height));
+		const w = Math.max(1, Math.floor(width * scale));
+		const h = Math.max(1, Math.floor(height * scale));
+		const mask = new Graphics();
+		for (const source of sources) {
+			if (source.points.length < 3) continue;
+			mask.poly(source.points.flatMap((point) => [(point.x - x) * w / width, (point.y - y) * h / height]), true)
+				.fill(source.mode?.lighting === "pierce" ? 0x00ff00 : 0xff0000);
+		}
+		const texture = RenderTexture.create({ width: w, height: h });
+		engine.pixi.app.renderer.render({ container: mask, target: texture, clear: true, clearColor: [0, 0, 0, 0] });
+		mask.destroy();
+		this.perceptionTexture = texture;
+		this.composite!.shader!.resources.uPerception = texture.source;
 	}
 
 	private configureTargets({ x, y, width, height }: Rect): void {
@@ -213,10 +243,12 @@ class LightLayerRenderer implements MapLayerRenderer {
 		if (this.composite) {
 			this.composite.shader!.resources.uPositive = Texture.EMPTY.source;
 			this.composite.shader!.resources.uNegative = Texture.EMPTY.source;
+			this.composite.shader!.resources.uPerception = Texture.EMPTY.source;
 			destroyLightMesh(this.composite);
 		}
 		this.positiveTexture?.destroy(true);
 		this.negativeTexture?.destroy(true);
+		this.perceptionTexture?.destroy(true);
 	}
 }
 

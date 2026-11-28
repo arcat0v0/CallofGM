@@ -248,7 +248,7 @@ export class SceneDocService {
 			return {
 				fields: {
 					name: character.name,
-					...(prototype?.success ? { light: prototype.data.light, sight: prototype.data.sight } : {}),
+					...(prototype?.success ? { light: prototype.data.light, sight: prototype.data.sight, detectionModes: prototype.data.detectionModes } : {}),
 					...fields,
 					linked: true,
 				},

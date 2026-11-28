@@ -8,3 +8,4 @@ export * from "./template";
 export * from "./types";
 export * from "./permissions";
 export * from "./regions";
+export * from "./senses";

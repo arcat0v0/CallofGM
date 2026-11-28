@@ -1,3 +1,4 @@
+import type { RuleSenses } from "@cogm/shared";
 import type {
 	MeasurementPolicy,
 	RegionTriggerAction,
@@ -141,6 +142,7 @@ export function unsupportedRuleAction(): never {
 }
 
 export abstract class RuleSystem<TSheet, TSessionState> {
+	readonly senses?: RuleSenses;
 	abstract readonly id: string;
 	abstract readonly metadata: RuleMetadata;
 	abstract readonly characterSheetSchema: z.ZodType<TSheet>;

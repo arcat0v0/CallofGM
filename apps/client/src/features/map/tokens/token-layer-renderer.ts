@@ -77,6 +77,9 @@ export class TokenLayerRenderer extends DocLayerRenderer<"tokens", TokenView> {
 			textResolution: Math.min(4, engine.resolution * 2),
 		};
 		super.mount(ctx);
+		bag.add(engine.events.on("vision", () => {
+			for (const [id, view] of this.views) view.root.visible = !engine.isTokenConcealed(id);
+		}));
 
 		bag.add(
 			engine.events.on("selection", ({ ids }) => {

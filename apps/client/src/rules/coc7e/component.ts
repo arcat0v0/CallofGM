@@ -88,6 +88,7 @@ const statusWeight: Record<string, number> = {
 };
 
 export const coc7eComponent: RuleComponent = {
+	senses: coc7e.senses,
 	regionActions: [{ id: "recover-luck", label: "恢复幸运" }],
 	shortName: "CoC 7e",
 	metadata: {

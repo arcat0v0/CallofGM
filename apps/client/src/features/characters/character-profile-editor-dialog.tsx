@@ -224,7 +224,7 @@ function CharacterProfileEditorDialogContent({
 					{prototypeEditable ? <TabsTrigger value="token">原型棋子</TabsTrigger> : null}
 					</TabsList>
 					{prototypeEditable ? <TabsContent value="token" className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-6 py-5">
-						<PrototypeSensesFields editor={prototype} />
+						<PrototypeSensesFields editor={prototype} senses={rule.senses} />
 					</TabsContent> : null}
 					<TabsContent
 						value="profile"
