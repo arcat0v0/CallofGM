@@ -41,6 +41,7 @@ export function toContentPackDto(row: ContentPackRow): ContentPackDto {
 		language: manifest.language,
 		license: manifest.license,
 		source: manifest.source ?? null,
+		conversion: manifest.conversion,
 		entryTypes: manifest.entryTypes,
 		entryCount: row.entryCount,
 		enabled: row.enabled,
@@ -302,6 +303,7 @@ export class InstallContentPackUseCase {
 				countsByType,
 				assetCount: assetFiles.size,
 				warnings,
+				conversion: manifest.conversion,
 			}),
 		};
 	}

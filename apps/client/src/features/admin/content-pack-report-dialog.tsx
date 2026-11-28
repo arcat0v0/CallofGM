@@ -65,6 +65,22 @@ export function ContentPackReportDialog({
 								))}
 							</ul>
 						) : null}
+						{view.report.conversion && (
+							<div className="flex flex-col gap-2 text-body-small">
+								<p>
+									{t("contentPacks.conversionFailures", {
+										count: view.report.conversion.failures.length,
+									})}
+								</p>
+								<ul>
+									{view.report.conversion.failures.map((entry, index) => (
+										<li key={index}>
+											{entry.type} · {entry.name} · {entry.reason}
+										</li>
+									))}
+								</ul>
+							</div>
+						)}
 					</>
 				) : view?.kind === "rejected" ? (
 					<>

@@ -53,6 +53,13 @@ async function prepareAttack(
 			? entry.custom.data
 			: await runtime.findContentEntry?.(entry.packId, entry.entryId, "weapon"),
 	);
+	let trait: dh.Trait;
+	if (weapon.trait === "spellcast") {
+		const subclass = character.sheet.subclass;
+		if (!subclass) invalid("A spellcasting trait is required");
+		const raw = "custom" in subclass ? subclass.custom.data : await runtime.findContentEntry?.(subclass.packId, subclass.entryId, "subclass");
+		trait = parse(dh.SubclassEntry, raw).spellcastTrait ?? invalid("A spellcasting trait is required");
+	} else trait = weapon.trait;
 	const target = effectiveCharacter(
 		await participant(runtime, targetId),
 		runtime,
@@ -74,7 +81,7 @@ async function prepareAttack(
 			advantage: options.advantage + Number(conditions.includes("vulnerable")),
 			disadvantage:
 				options.disadvantage + Number(conditions.includes("hidden")),
-			trait: weapon.trait,
+			trait,
 			difficulty: enemy?.difficulty ?? target.sheet.evasion,
 		},
 		damage,

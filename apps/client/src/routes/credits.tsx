@@ -62,6 +62,20 @@ function PackCredit({ pack }: { pack: ContentAttributionDto }) {
 				{pack.source
 					? ` · ${pack.source.name}${pack.source.revision ? ` @ ${pack.source.revision}` : ""}`
 					: ""}
+				{pack.license.srdUrl && (
+					<>
+						{" "}
+						·{" "}
+						<a
+							href={pack.license.srdUrl}
+							target="_blank"
+							rel="noreferrer"
+							className="text-foreground-link underline-offset-2 hover:underline"
+						>
+							{t("contentPacks.srd")}
+						</a>
+					</>
+				)}
 			</p>
 			</Card>
 		</li>

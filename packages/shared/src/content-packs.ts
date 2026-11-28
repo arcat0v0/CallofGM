@@ -28,6 +28,7 @@ export const ContentLicense = z.object({
 	name: z.string().min(1).max(200),
 	attribution: z.string().min(1).max(4000),
 	url: z.url().max(500).optional(),
+	srdUrl: z.url().max(500).optional(),
 });
 export type ContentLicense = z.infer<typeof ContentLicense>;
 
@@ -39,6 +40,10 @@ export const ContentSource = z.object({
 export type ContentSource = z.infer<typeof ContentSource>;
 
 export const ContentPackKind = z.enum(["content", "language-overlay"]);
+export const ContentConversionCoverage = z.object({
+	countsByType: z.record(ContentEntryType, z.number().int().nonnegative()),
+	failures: z.array(z.object({ type: ContentEntryType, name: z.string(), reason: z.string() })).max(5000),
+});
 export type ContentPackKind = z.infer<typeof ContentPackKind>;
 
 export const ContentPackManifest = z
@@ -58,6 +63,7 @@ export const ContentPackManifest = z
 		language: z.string().regex(/^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/),
 		license: ContentLicense,
 		source: ContentSource.optional(),
+		conversion: ContentConversionCoverage.optional(),
 		entryTypes: z.array(ContentEntryType).min(1).max(64),
 	})
 	.superRefine((manifest, ctx) => {
@@ -124,6 +130,7 @@ export const ContentPackDto = z.object({
 	language: z.string(),
 	license: ContentLicense,
 	source: ContentSource.nullable(),
+	conversion: ContentConversionCoverage.optional(),
 	entryTypes: z.array(z.string()),
 	entryCount: z.number().int().nonnegative(),
 	enabled: z.boolean(),
@@ -156,6 +163,7 @@ export const ContentPackInstallReport = z.object({
 	countsByType: z.record(z.string(), z.number().int().nonnegative()),
 	assetCount: z.number().int().nonnegative(),
 	warnings: z.array(z.string()),
+	conversion: ContentConversionCoverage.optional(),
 });
 export type ContentPackInstallReport = z.infer<typeof ContentPackInstallReport>;
 

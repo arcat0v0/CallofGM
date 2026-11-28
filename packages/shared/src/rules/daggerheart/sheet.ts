@@ -191,7 +191,7 @@ export function deriveCharacter(sheet: CharacterSheet) {
 
 export const metadata = {
 	id: "daggerheart",
-	name: "匕首之心",
+	name: "匕首之心 · Daggerheart Compatible",
 	version: "1.0.0",
 	apiVersion: 1,
 	description: "Daggerheart character sheets and session tracking",

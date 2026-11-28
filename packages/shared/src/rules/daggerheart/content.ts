@@ -112,7 +112,7 @@ const Attack = z.object({
 });
 export const WeaponEntry = WithFeatures.extend({
 	tier: Tier,
-	trait: Trait,
+	trait: z.union([Trait, z.literal("spellcast")]),
 	range: RangeBand,
 	damageDice: Dice,
 	damageType: DamageType,

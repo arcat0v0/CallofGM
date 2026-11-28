@@ -27,7 +27,7 @@ describe("rule component registry", () => {
 	test("registers Daggerheart with localized summary, state and token hooks", () => {
 		const rule = getRuleComponent("daggerheart");
 		if (!rule) throw new Error("Missing Daggerheart rule");
-		expect(rule.shortName).toBe("匕首之心");
+		expect(rule.shortName).toBe("匕首之心 · Daggerheart Compatible");
 		const sheet = { ...Object(rule.createEmptySheet()), level: 5 };
 		expect(rule.summaryMetrics(sheet)).toContainEqual({
 			key: "tier",

@@ -1,7 +1,4 @@
-import {
-	ContentPackFailureReport,
-	type ContentPackDto,
-} from "@cogm/shared";
+import { ContentPackFailureReport, type ContentPackDto } from "@cogm/shared";
 import { createFileRoute } from "@tanstack/react-router";
 import { BookOpen, Trash2, Upload } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -19,6 +16,7 @@ import {
 import { AdminShell } from "@/features/admin/admin-shell";
 import {
 	deleteContentPack,
+	installRemoteContentPack,
 	listContentPacks,
 	setContentPackEnabled,
 	uploadContentPack,
@@ -96,6 +94,19 @@ function AdminContentPacksPage() {
 		}
 	}
 
+	async function installDaggerheart() {
+		setUploading(true);
+		try {
+			const result = await installRemoteContentPack("daggerheart-srd");
+			setReport({ kind: "installed", report: result.report });
+			await reload();
+		} catch (error) {
+			toast.error(errorText(error, "contentPacks.installFailed"));
+		} finally {
+			setUploading(false);
+		}
+	}
+
 	async function handleDelete(): Promise<void> {
 		const id = deleteId;
 		setDeleteId(null);
@@ -133,11 +144,19 @@ function AdminContentPacksPage() {
 							<input
 								ref={inputRef}
 								type="file"
-								accept=".cogmpack"
+								accept=".cogmpack,.zip"
 								className="hidden"
 								onChange={(event) => void handleFile(event.target.files?.[0])}
 							/>
 							{uploadButton}
+							<Button
+								type="button"
+								variant="outline"
+								disabled={uploading}
+								onClick={() => void installDaggerheart()}
+							>
+								{t("contentPacks.installDaggerheart")}
+							</Button>
 						</>
 					}
 				/>
@@ -194,7 +213,9 @@ function AdminContentPacksPage() {
 										) : null}
 										<div className="text-foreground-tertiary flex flex-wrap items-center gap-x-3 gap-y-1 text-label-small">
 											<span>
-												{t("contentPacks.entryCount", { count: pack.entryCount })}
+												{t("contentPacks.entryCount", {
+													count: pack.entryCount,
+												})}
 											</span>
 											<span>
 												{pack.license.url ? (
@@ -211,10 +232,47 @@ function AdminContentPacksPage() {
 												)}
 											</span>
 											{pack.source ? <span>{pack.source.name}</span> : null}
+											{pack.license.srdUrl && (
+												<a
+													href={pack.license.srdUrl}
+													target="_blank"
+													rel="noreferrer"
+													className="text-foreground-link underline-offset-2 hover:underline"
+												>
+													{t("contentPacks.srd")}
+												</a>
+											)}
 											<span className="font-mono">
 												{pack.digest.slice(0, 19)}…
 											</span>
 										</div>
+										{pack.conversion && (
+											<details className="text-body-small">
+												<summary>{t("contentPacks.conversionDetails")}</summary>
+												<p className="whitespace-pre-line">
+													{pack.license.attribution}
+												</p>
+												<p>{pack.source?.revision}</p>
+												<ul>
+													{Object.entries(pack.conversion.countsByType).map(
+														([kind, count]) => (
+															<li key={kind}>
+																{kind} · {count}
+															</li>
+														),
+													)}
+												</ul>
+												{pack.conversion.failures.length > 0 && (
+													<ul>
+														{pack.conversion.failures.map((item, index) => (
+															<li key={index}>
+																{item.type} · {item.name} · {item.reason}
+															</li>
+														))}
+													</ul>
+												)}
+											</details>
+										)}
 									</div>
 									<div className="flex shrink-0 items-center gap-3">
 										<Switch

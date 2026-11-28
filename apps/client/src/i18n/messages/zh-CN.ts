@@ -1,4 +1,8 @@
 export const zhCN: Record<string, string> = {
+	"contentPacks.installDaggerheart": "安装匕首之心 SRD 内容包",
+	"contentPacks.srd": "系统参考文档",
+	"contentPacks.conversionDetails": "转换覆盖率与署名",
+	"contentPacks.conversionFailures": "未转换条目：{count}",
 	"daggerheart.activities.title": "人物卡活动",
 	"daggerheart.activities.targetHelp": "可手动指定目标。未勾选时采用地图目标，都为空时使用自己。",
 	"daggerheart.activities.replace": "召回时替换",

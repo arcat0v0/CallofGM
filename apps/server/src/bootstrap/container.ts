@@ -107,6 +107,7 @@ import { SecretBox } from "@/platform/security/secret-box";
 import { Coc7eRuleSystem } from "@/rules/coc7e";
 import { Dnd5rRuleSystem } from "@/rules/dnd5r";
 import { DaggerheartRuleSystem } from "@/rules/daggerheart";
+import { DaggerheartSrdImporter } from "@/rules/daggerheart/importers";
 import { RuleRegistry } from "@/rules/registry";
 import { StartupService } from "./startup";
 
@@ -202,6 +203,7 @@ export class Container {
 		);
 		this.contentImporters = new ContentImporterRegistry();
 		this.contentImporters.register(new NativeCogmpackImporter());
+		this.contentImporters.register(new DaggerheartSrdImporter());
 		this.themeMetadataRepo = new DrizzleThemeMetadataRepository(this.db);
 		this.transactionRunner = new DrizzleTransactionRunner(this.db);
 		this.clock = overrides.clock ?? new SystemClock();
