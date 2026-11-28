@@ -11,6 +11,7 @@ import {
 import { Condition, Count, Hope, Id, Name, PositiveCount } from "./definitions";
 
 import { Countdown, Visibility } from "./gm-tools";
+import { SpotlightSide } from "./spotlight";
 const Conditions = z.array(Condition);
 const Markers = z.object({
 	hpMarked: Count,
@@ -72,6 +73,8 @@ export const PublicSessionState = SessionState.pick({
 }).partial();
 
 export const Spotlight = z.object({
+	side: SpotlightSide.default("pcs"),
+	cause: z.enum(["manual", "fear"]).default("manual"),
 	combatants: z
 		.array(TurnCombatant.omit({ acting: true, order: true, badges: true }))
 		.default([]),
@@ -95,6 +98,7 @@ export const RuleState = z.object({
 			enabled: z.boolean().default(false),
 			perRound: PositiveCount.default(3),
 			remaining: z.record(Id, Count).default({}),
+			gmActions: Count.default(0),
 		})
 		.prefault({}),
 });

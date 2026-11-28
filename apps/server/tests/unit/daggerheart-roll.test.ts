@@ -72,7 +72,8 @@ describe("Daggerheart rolls", () => {
 		});
 		expect(fear.ruleState).toMatchObject({
 			fear: { current: 12 },
-			spotlightPass: "gm",
+			spotlightPass: null,
+			spotlight: { side: "gm", cause: "fear" },
 		});
 		const capped = await rule.resolveCheck(
 			lead,
@@ -300,7 +301,8 @@ describe("Daggerheart rolls", () => {
 		);
 		expect(settled.ruleState).toMatchObject({
 			fear: { current: 2 },
-			spotlightPass: "gm",
+			spotlightPass: null,
+			spotlight: { side: "gm", cause: "fear" },
 			pendingTagTeams: {},
 		});
 		expect(settled.events?.[0]).toMatchObject({

@@ -88,14 +88,22 @@ describe("当前行动者高亮", () => {
 	});
 
 	test("聚光灯类规则可以有多个行动者；同一人物的多个 token 一并高亮", () => {
-		const ids = activeTurnTokenIds(
-			view([
-				combatant({ id: "a", characterId: "char-1", acting: true }),
-				combatant({ id: "b", characterId: "char-2", acting: true }),
+		const spotlight = {
+			...view([
+				combatant({ id: "a", characterId: "char-1", acting: true, order: null }),
+				combatant({ id: "b", characterId: "char-2", acting: true, order: null }),
 			]),
+			mode: "spotlight",
+		};
+		const ids = activeTurnTokenIds(
+			spotlight,
 			tokens,
 		);
 		expect(ids.sort()).toEqual(["t-ada", "t-ghoul-a", "t-ghoul-b"]);
+		expect(activeTurnTokenIds({
+			...spotlight,
+			combatants: spotlight.combatants.map(entry => ({ ...entry, acting: false })),
+		}, tokens)).toEqual([]);
 	});
 
 	test("回合未进行、没有视图或行动者不在地图上时没有高亮", () => {

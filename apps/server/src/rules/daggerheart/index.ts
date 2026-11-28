@@ -25,6 +25,13 @@ import {
 	isGmAction,
 	withCountdowns,
 } from "./gm-tools";
+import {
+	applySpotlightAction,
+	finishSpotlight,
+	isSpotlightAction,
+	reserveCheck,
+	reserveRuleAction,
+} from "./spotlight";
 
 type Sheet = daggerheart.CharacterSheet;
 type State = daggerheart.SessionState;
@@ -90,28 +97,42 @@ export class DaggerheartRuleSystem extends RuleSystem<Sheet, State> {
 		input: CheckInput,
 		runtime: Runtime,
 	) {
+		const reserved = reserveCheck(runtime, character, skillKey);
+		const context = reserved ? { ...runtime, ruleState: reserved } : runtime;
 		const resolved = await resolveDaggerheartCheck(
 			character,
 			skillKey,
 			input,
-			runtime,
+			context,
 		);
-		return withCountdowns(
-			resolved,
-			character.kind === "pc" ? resolved.result : null,
+		return finishSpotlight(
+			withCountdowns(
+				resolved,
+				character.kind === "pc" ? resolved.result : null,
+				context,
+			),
 			runtime,
+			reserved,
 		);
 	}
 
 	async applyRuleAction(command: RuleActionCommand, runtime: Runtime) {
+		if (isSpotlightAction(command.action))
+			return applySpotlightAction(command, runtime);
 		if (isGmAction(command.action)) return applyGmAction(command, runtime);
 		if (isResourceAction(command.action))
 			return applyResourceAction(command, runtime);
-		const resolved = await applyRollAction(command, runtime);
-		return withCountdowns(
-			resolved,
-			await countdownRollFromAction(resolved, runtime),
+		const reserved = await reserveRuleAction(runtime, command);
+		const context = reserved ? { ...runtime, ruleState: reserved } : runtime;
+		const resolved = await applyRollAction(command, context);
+		return finishSpotlight(
+			withCountdowns(
+				resolved,
+				await countdownRollFromAction(resolved, context),
+				context,
+			),
 			runtime,
+			reserved,
 		);
 	}
 
@@ -277,7 +298,8 @@ export class DaggerheartRuleSystem extends RuleSystem<Sheet, State> {
 			),
 			spotlight: publicSpotlight,
 			actionTokens: {
-				...actionTokens,
+				enabled: actionTokens.enabled,
+				perRound: actionTokens.perRound,
 				remaining: Object.fromEntries(
 					Object.entries(actionTokens.remaining).filter(
 						([id]) => !hiddenCharacterIds.has(id),

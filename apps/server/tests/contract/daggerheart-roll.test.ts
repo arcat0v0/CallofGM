@@ -11,7 +11,7 @@ import {
 	setupTestApp,
 } from "../helpers/setup";
 
-test("a Daggerheart check persists Fear and publishes the spotlight-pass flag in a real session", async () => {
+test("a Daggerheart check persists Fear and consumes the spotlight-pass flag in a real session", async () => {
 	const random = new ScriptedRandomSource([]);
 	const ctx = await setupTestApp({
 		ruleId: "daggerheart",
@@ -47,7 +47,8 @@ test("a Daggerheart check persists Fear and publishes the spotlight-pass flag in
 		const update = await pc.waitFor((msg) => msg.type === "rule:state-changed");
 		expect(update.payload.state).toMatchObject({
 			fear: { current: 1 },
-			spotlightPass: "gm",
+			spotlightPass: null,
+			spotlight: { side: "gm", cause: "fear" },
 		});
 		const [row] = await ctx.container.db
 			.select({ value: sessions.ruleStateJson })
@@ -55,7 +56,8 @@ test("a Daggerheart check persists Fear and publishes the spotlight-pass flag in
 			.where(eq(sessions.id, ctx.sessionId));
 		expect(JSON.parse(row?.value ?? "null")).toMatchObject({
 			fear: { current: 1 },
-			spotlightPass: "gm",
+			spotlightPass: null,
+			spotlight: { side: "gm", cause: "fear" },
 		});
 		random.push(4, 6);
 		sendCommand(

@@ -6,4 +6,5 @@ export * from "./measurement";
 export * from "./resources";
 export * from "./roll";
 export * from "./sheet";
+export * from "./spotlight";
 export * from "./state";

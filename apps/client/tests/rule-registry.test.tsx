@@ -130,4 +130,41 @@ describe("rule component registry", () => {
 		expect(view.getByRole("alert").textContent).toContain("不支持的规则");
 		expect(view.getByRole("alert").textContent).toContain("no-such-rule");
 	});
+
+	test("Daggerheart announces the automatic handoff and shows only the player's PC tokens", () => {
+		const rule = getRuleComponent("daggerheart");
+		const Tracker = rule?.turnTrackerControls;
+		if (!Tracker) throw new Error("Missing Daggerheart tracker");
+		const characters = ["own", "other"].map((id) => ({
+			characterId: id,
+			name: id,
+			kind: "pc" as const,
+			ruleId: "daggerheart",
+			state: null,
+			currentExpressionKey: null,
+			claim: null,
+			portraits: [],
+		}));
+		const ruleState = {
+			spotlight: { side: "gm", cause: "fear" },
+			actionTokens: {
+				enabled: true,
+				perRound: 3,
+				remaining: { own: 1, other: 2 },
+			},
+		};
+		const result = render(
+			<Tracker
+				view={null}
+				ruleState={ruleState}
+				isGm={false}
+				characters={characters}
+				ownCharacterIds={["own"]}
+			/>,
+		);
+		expect(result.getByRole("status").textContent).toContain("聚光灯交给了 GM");
+		expect(result.getByText("own · 行动 token 1/3")).toBeTruthy();
+		expect(result.queryByText(/other/)).toBeNull();
+		expect(rule?.playerTurnTrackerLabel?.(ruleState)).toBe("聚光灯");
+	});
 });

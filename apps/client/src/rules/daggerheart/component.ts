@@ -26,7 +26,10 @@ import {
 	summaryMetrics,
 	traitLabel,
 } from "./views";
-import { DaggerheartGmTools, playerTrackerLabel } from "./gm-tools";
+import {
+	DaggerheartSpotlightControls,
+	spotlightPlayerLabel,
+} from "./spotlight";
 
 function attributePair(key: string) {
 	const trait = daggerheart.Trait.safeParse(key.replace(/^traits\./, ""));
@@ -97,8 +100,8 @@ export const daggerheartComponent: RuleComponent = {
 	diceTray: DaggerheartDiceTray,
 	checkPanel: DaggerheartCheckPanel,
 	stateEditor: DaggerheartStateView,
-	turnTrackerControls: DaggerheartGmTools,
-	playerTurnTrackerLabel: playerTrackerLabel,
+	turnTrackerControls: DaggerheartSpotlightControls,
+	playerTurnTrackerLabel: spotlightPlayerLabel,
 	parseDiceCommand: daggerheart.parseDiceCommand,
 	formatCheckRequest: ({ skillKey }) => t(`daggerheart.roll.${skillKey}`),
 	formatCheckEvent: formatDaggerheartCheck,
