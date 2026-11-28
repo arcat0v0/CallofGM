@@ -18,6 +18,7 @@ export interface MeasureContext {
 	diagonals: DiagonalRule;
 	/** 显示用单位：场景网格的单位，场景未设置时退回规则默认单位 */
 	units: string;
+	rangeProfile?: string;
 }
 
 export function resolveDiagonals(
@@ -40,5 +41,6 @@ export function createMeasureContext(
 		policy: effective,
 		diagonals: resolveDiagonals(config, effective),
 		units: config.grid.units || effective.defaultUnits,
+		rangeProfile: config.measurement.rangeProfile,
 	};
 }

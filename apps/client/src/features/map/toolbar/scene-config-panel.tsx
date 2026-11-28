@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/select";
 import { t, useI18nVersion } from "@/i18n";
 import { errorText } from "@/lib/errors";
+import { getRuleComponent } from "@/rules/registry";
 import { TokenNumberField } from "../hud/token-number-field";
 import type { MapSession } from "../map-session";
 import { ColorField } from "../scene-tools/color-field";
@@ -47,18 +48,11 @@ export function SceneConfigPanel({
 	useCollectionVersion(session);
 	const unitsId = useId();
 	const config = session.store.getMapConfig();
+	const profiles = getRuleComponent(session.host.getRuleId())?.measurementPolicy
+		?.rangeProfiles;
 
-	const commit = useCallback(
-		async (patch: GridPatch) => {
-			const current = session.store.getMapConfig();
-			if (!current || !gridPatchChanges(current, patch)) {
-				return;
-			}
-			const next = applyGridPatch(current, patch);
-			if (!next) {
-				toast.error(t("map.scene.invalid"));
-				return;
-			}
+	const save = useCallback(
+		async (next: MapConfig) => {
 			try {
 				await (saveConfig
 					? saveConfig(next)
@@ -68,6 +62,20 @@ export function SceneConfigPanel({
 			}
 		},
 		[session, saveConfig],
+	);
+
+	const commit = useCallback(
+		async (patch: GridPatch) => {
+			const current = session.store.getMapConfig();
+			if (!current || !gridPatchChanges(current, patch)) return;
+			const next = applyGridPatch(current, patch);
+			if (!next) {
+				toast.error(t("map.scene.invalid"));
+				return;
+			}
+			await save(next);
+		},
+		[session, save],
 	);
 
 	const grid = config?.grid;
@@ -113,6 +121,40 @@ export function SceneConfigPanel({
 					</SelectContent>
 				</Select>
 			</div>
+
+			{profiles?.length ? (
+				<div className="flex flex-col gap-1.5">
+					<Label className="text-label-medium text-md-on-surface-variant">
+						{t("map.scene.rangeProfile")}
+					</Label>
+					<Select
+						value={
+							profiles.find(({ id }) => id === config.measurement.rangeProfile)
+								?.id ?? profiles[0]?.id
+						}
+						onValueChange={(rangeProfile) => {
+							const current = session.store.getMapConfig();
+							if (current && profiles.some(({ id }) => id === rangeProfile)) {
+								void save({
+									...current,
+									measurement: { ...current.measurement, rangeProfile },
+								});
+							}
+						}}
+					>
+						<SelectTrigger aria-label={t("map.scene.rangeProfile")} className="h-9">
+							<SelectValue />
+						</SelectTrigger>
+						<SelectContent data-scheme-island="dark">
+							{profiles.map(({ id, label }) => (
+								<SelectItem key={id} value={id}>
+									{t(label)}
+								</SelectItem>
+							))}
+						</SelectContent>
+					</Select>
+				</div>
+			) : null}
 
 			<div className="grid grid-cols-2 gap-2">
 				<TokenNumberField

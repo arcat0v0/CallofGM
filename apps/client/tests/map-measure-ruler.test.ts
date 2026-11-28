@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
 	coc7e,
+	daggerheart,
 	defaultMapConfig,
 	dnd5r,
 	type MapConfig,
@@ -74,6 +75,18 @@ function config(
 }
 
 const p = (x: number, y: number): MapPoint => ({ x, y });
+
+test("Daggerheart scene profiles select the ruler's localized distance band", () => {
+	const path = [p(50, 50), p(150, 50)];
+	const policy = daggerheart.daggerheartMeasurementPolicy;
+	const byCell = createMeasureContext(config({ distance: 10 }), policy);
+	const byFeet = createMeasureContext(
+		config({ distance: 10 }, { rangeProfile: "foundry-feet" }),
+		policy,
+	);
+	expect(rulerLabels(byCell, path).total?.band).toBe("近战");
+	expect(rulerLabels(byFeet, path).total?.band).toBe("很近");
+});
 
 describe("ruler model", () => {
 	test("start, move and path", () => {

@@ -24,6 +24,60 @@ describe("rule component registry", () => {
 		expect(dnd?.capabilities?.growth).toBeUndefined();
 	});
 
+	test("registers Daggerheart with localized summary, state and token hooks", () => {
+		const rule = getRuleComponent("daggerheart");
+		if (!rule) throw new Error("Missing Daggerheart rule");
+		expect(rule.shortName).toBe("匕首之心");
+		const sheet = { ...Object(rule.createEmptySheet()), level: 5 };
+		expect(rule.summaryMetrics(sheet)).toContainEqual({
+			key: "tier",
+			label: "阶段",
+			value: "3",
+		});
+		const state = {
+			hpMarked: 2,
+			hpSlots: 5,
+			stressMarked: 1,
+			stressSlots: 6,
+			hope: 3,
+			maxHope: 6,
+			conditions: ["restrained"],
+		};
+		expect(rule.tokenBars?.defaultKeys()).toEqual([
+			"hpMarked",
+			"stressMarked",
+			"hope",
+		]);
+		expect(rule.tokenBars?.read(state, "hpMarked")).toEqual({
+			current: 2,
+			max: 5,
+		});
+		expect(rule.tokenBars?.read({ hope: 3 }, "hope")).toBeNull();
+		expect(rule.statusEffects?.list().map(({ label }) => label)).toEqual([
+			"隐藏",
+			"束缚",
+			"易伤",
+		]);
+		expect(rule.statusEffects?.activeIds(state)).toEqual(["restrained"]);
+		expect(rule.stateSummary(state)).toContain("希望 3/6");
+		expect(rule.measurementPolicy?.rangeProfiles?.map(({ id }) => id)).toEqual([
+			"defined-ranges",
+			"foundry-feet",
+		]);
+		const View = rule.turnTrackerControls;
+		if (!View) throw new Error("Missing Daggerheart spotlight view");
+		const result = render(
+			<View
+				view={null}
+				isGm={false}
+				characters={[]}
+				ownCharacterIds={[]}
+				ruleState={{ countdowns: [] }}
+			/>,
+		);
+		expect(result.queryByText(/恐惧/)).toBeNull();
+	});
+
 	test("rule events not owned by a rule render as nothing", () => {
 		expect(
 			getRuleComponent("dnd5r")?.formatRuleEvent({
@@ -32,7 +86,10 @@ describe("rule component registry", () => {
 			}),
 		).toBeNull();
 		expect(
-			getRuleComponent("coc7e")?.formatRuleEvent({ kind: "other", payload: {} }),
+			getRuleComponent("coc7e")?.formatRuleEvent({
+				kind: "other",
+				payload: {},
+			}),
 		).toBeNull();
 	});
 
