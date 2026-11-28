@@ -156,6 +156,8 @@ export class DrawingLayerRenderer extends DocLayerRenderer<"drawings", DrawingVi
 		if (id === null) {
 			return;
 		}
+		// 选中状态来自设置订阅（面板与工具修改），引擎看不到
+		this.ctx.engine.invalidate();
 		const view = this.views.get(id);
 		const doc = this.ctx.store.getDoc("drawings", id);
 		if (view && doc) {

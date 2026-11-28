@@ -26,6 +26,7 @@ export class PixiFogOverlay implements FogOverlay {
 	}
 
 	private draw(): void {
+		this.engine.invalidate();
 		const g = this.graphics;
 		g.clear();
 		const draft = this.draft;

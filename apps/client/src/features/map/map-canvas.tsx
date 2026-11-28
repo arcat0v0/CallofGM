@@ -196,7 +196,7 @@ function MapCanvas({
 					created.destroy();
 					return;
 				}
-				engine = created;
+				engine = created; (window as any).__eng = created; // TMPDEBUG
 				const next: MapSession = {
 					engine: created,
 					store: createdStore,

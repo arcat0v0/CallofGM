@@ -51,7 +51,6 @@ export function TokenHudHost() {
 	const targets = useEngineTargets(session);
 	const version = useTokenDocsVersion(session);
 	const coarsePointer = useMediaQuery(COARSE_POINTER, false);
-	const view = useViewInfo(session);
 
 	const [ring, setRing] = useState<{ tokenId: string; x: number; y: number } | null>(null);
 	const [sheetFor, setSheetFor] = useState<string | null>(null);
@@ -64,6 +63,11 @@ export function TokenHudHost() {
 	const tokens = useMemo(
 		() => (session ? tokensOf(session, selection) : []),
 		[session, selection, version],
+	);
+	// 视图信息每帧都变：只有浮动 HUD 或环形菜单在显示时才订阅，否则平移会让整个宿主（含各对话框）逐帧重渲染
+	const view = useViewInfo(
+		session,
+		(!coarsePointer && tokens.length > 0) || ring !== null,
 	);
 
 	useEffect(() => {
@@ -163,17 +167,18 @@ export function TokenHudHost() {
 	);
 }
 
-function useViewInfo(session: MapSession | null): MapViewInfo | null {
+function useViewInfo(session: MapSession | null, enabled: boolean): MapViewInfo | null {
 	const [view, setView] = useState<MapViewInfo | null>(null);
 	useEffect(() => {
-		if (!session) {
+		if (!session || !enabled) {
 			setView(null);
 			return;
 		}
 		setView(session.engine.viewInfo());
 		return session.engine.events.on("viewport", setView);
-	}, [session]);
-	return view;
+	}, [session, enabled]);
+	// 刚启用的那次渲染里 state 还是 null：直接读一次当前视图，避免 HUD 晚一帧出现
+	return enabled && session ? (view ?? session.engine.viewInfo()) : null;
 }
 
 function RingHost({

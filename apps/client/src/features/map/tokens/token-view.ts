@@ -1,12 +1,8 @@
 import type { MapPoint } from "@cogm/shared";
-import {
-	Container,
-	Graphics,
-	Sprite,
-	Text,
-	type Texture,
-} from "pixi.js";
+import { Container, type Graphics, Sprite, Text, type Texture } from "pixi.js";
+import { batchedGraphics } from "../engine/batched-graphics";
 import type { MapColorResolver } from "../engine/colors";
+import { AvatarDisc } from "./avatar-disc";
 import type { StatusIconAtlas } from "./status-icons";
 import {
 	DISPOSITION_COLOR,
@@ -60,15 +56,15 @@ const MAX_STATUS_ICONS = 5;
 export class TokenView {
 	readonly root = new Container({ label: "token" });
 	private readonly body = new Container({ label: "token-body" });
-	private readonly placeholder = new Graphics();
+	private readonly placeholder = batchedGraphics();
 	private readonly initial: Text;
-	private readonly sprite = new Sprite();
-	private readonly mask = new Graphics();
-	private readonly ring = new Graphics();
-	private readonly highlight = new Graphics();
-	private readonly turnMark = new Graphics();
-	private readonly targetMark = new Graphics();
-	private readonly barsGraphics = new Graphics();
+	/** 头像：被裁成椭圆的网格（不用遮罩，批量绘制） */
+	private readonly avatar = new AvatarDisc();
+	private readonly ring = batchedGraphics();
+	private readonly highlight = batchedGraphics();
+	private readonly turnMark = batchedGraphics();
+	private readonly targetMark = batchedGraphics();
+	private readonly barsGraphics = batchedGraphics();
 	private readonly statusRow = new Container({ label: "token-status" });
 	private elevationBadge: { box: Container; bg: Graphics; text: Text } | null = null;
 	private nameplate: { box: Container; bg: Graphics; text: Text } | null = null;
@@ -90,14 +86,10 @@ export class TokenView {
 		});
 		this.initial.anchor.set(0.5);
 		this.initial.resolution = env.textResolution;
-		this.sprite.anchor.set(0.5);
-		this.sprite.visible = false;
-		this.sprite.mask = this.mask;
 		this.body.addChild(
 			this.placeholder,
 			this.initial,
-			this.sprite,
-			this.mask,
+			this.avatar.mesh,
 			this.ring,
 		);
 		this.root.addChild(
@@ -175,7 +167,7 @@ export class TokenView {
 		this.releaseTexture?.();
 		this.releaseTexture = null;
 		this.texture = null;
-		this.sprite.visible = false;
+		this.avatar.update(null, { width: 0, height: 0 }, 0);
 		if (assetId === null) {
 			return;
 		}
@@ -199,8 +191,6 @@ export class TokenView {
 		const ringWidth = Math.max(3, gridSize * 0.05);
 		const disposition = colors.get(DISPOSITION_COLOR[doc.disposition]);
 
-		this.mask.clear().ellipse(0, 0, rx - ringWidth / 2, ry - ringWidth / 2).fill(0xffffff);
-
 		const tone = colors.get("plate");
 		this.placeholder
 			.clear()
@@ -214,17 +204,7 @@ export class TokenView {
 		this.initial.visible = this.texture === null;
 		this.placeholder.visible = this.texture === null;
 
-		if (this.texture) {
-			const scale = Math.max(
-				size.width / this.texture.width,
-				size.height / this.texture.height,
-			);
-			this.sprite.texture = this.texture;
-			this.sprite.scale.set(scale);
-			this.sprite.visible = true;
-		} else {
-			this.sprite.visible = false;
-		}
+		this.avatar.update(this.texture, size, ringWidth / 2);
 
 		this.ring
 			.clear()
@@ -368,7 +348,7 @@ export class TokenView {
 			const cell = new Container();
 			cell.position.set(index * (iconSize * 0.92), -iconSize * 0.62);
 			const tone = colors.get(TONE_COLOR[status.tone]);
-			const bg = new Graphics()
+			const bg = batchedGraphics()
 				.circle(iconSize / 2, iconSize / 2, iconSize / 2)
 				.fill({ color: tone.color, alpha: 1 })
 				.stroke({ width: Math.max(1, iconSize * 0.06), color: colors.get("barTrack").color, alpha: 0.9 });
@@ -404,7 +384,7 @@ export class TokenView {
 
 	private makePlate(): { box: Container; bg: Graphics; text: Text } {
 		const box = new Container();
-		const bg = new Graphics();
+		const bg = batchedGraphics();
 		const text = new Text({
 			text: "",
 			style: { fontFamily: this.env.fontFamily, fontWeight: "600", fill: 0xffffff },
@@ -492,6 +472,7 @@ export class TokenView {
 		this.destroyed = true;
 		this.releaseTexture?.();
 		this.releaseTexture = null;
+		this.avatar.destroy();
 		this.root.destroy({ children: true });
 	}
 }

@@ -1,5 +1,6 @@
 import type { MapPoint, SceneDoc } from "@cogm/shared";
-import { Container, Graphics, Sprite, Text } from "pixi.js";
+import { Container, Sprite, Text } from "pixi.js";
+import { batchedGraphics } from "../engine/batched-graphics";
 import type { MapColorResolver } from "../engine/colors";
 import type { MapRenderContext, MapViewInfo } from "../engine/layers";
 import { DocLayerRenderer } from "../engine/renderers/doc-layer-renderer";
@@ -43,9 +44,9 @@ interface NoteViewState {
 /** 一条笔记的显示对象：圆底 + 图标 + 标题牌；大小恒定为屏幕像素（随缩放反向缩放） */
 export class NoteView {
 	readonly root = new Container({ label: "note" });
-	private readonly body = new Graphics();
+	private readonly body = batchedGraphics();
 	private readonly icon = new Sprite();
-	private readonly labelBox = new Graphics();
+	private readonly labelBox = batchedGraphics();
 	private readonly label: Text;
 	private state: NoteViewState | null = null;
 	private downAt: MapPoint | null = null;
@@ -261,6 +262,8 @@ export class NoteLayerRenderer extends DocLayerRenderer<"notes", NoteView> {
 		if (id === null) {
 			return;
 		}
+		// 笔记查看权限、设置与拖动覆盖来自外部订阅，引擎看不到这些变化
+		this.ctx.engine.invalidate();
 		const view = this.views.get(id);
 		const doc = this.ctx.store.getDoc("notes", id);
 		if (view && doc) {

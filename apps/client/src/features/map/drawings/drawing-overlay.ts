@@ -30,6 +30,7 @@ export class PixiDrawingOverlay implements DrawingOverlay {
 	}
 
 	private draw(): void {
+		this.engine.invalidate();
 		const draft = this.draft;
 		this.shape.clear();
 		this.marks.clear();

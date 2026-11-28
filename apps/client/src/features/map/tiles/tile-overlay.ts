@@ -34,6 +34,7 @@ export class PixiTileOverlay implements TileOverlay {
 	}
 
 	private draw(): void {
+		this.engine.invalidate();
 		const g = this.graphics;
 		g.clear();
 		const state = this.state;

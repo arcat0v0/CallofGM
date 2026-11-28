@@ -37,13 +37,21 @@ export function characterInfo(
 export function createPlayStoreCharacterSource(
 	play: CharacterStoreLike,
 ): TokenCharacterSource {
+	// 刷新所有 token 时会为每个 token 查一次人物：按人物表数组的引用缓存 id 索引，避免 O(token × 人物)
+	let indexed: SnapshotCharacter[] | null = null;
+	let index = new Map<string, SnapshotCharacter>();
+	const lookup = (characterId: string): SnapshotCharacter | undefined => {
+		const { characters } = play.getState();
+		if (indexed !== characters) {
+			indexed = characters;
+			index = new Map(
+				characters.map((character) => [character.characterId, character]),
+			);
+		}
+		return index.get(characterId);
+	};
 	return {
-		get: (characterId) =>
-			characterInfo(
-				play
-					.getState()
-					.characters.find((character) => character.characterId === characterId),
-			),
+		get: (characterId) => characterInfo(lookup(characterId)),
 		subscribe: (listener) =>
 			play.subscribe((state, previous) => {
 				if (state.characters !== previous.characters) {

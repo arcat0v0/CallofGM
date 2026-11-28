@@ -142,10 +142,13 @@ export interface TileRendererDeps {
 export class TileLayerRenderer extends DocLayerRenderer<"tiles", TileView> {
 	protected readonly collection = "tiles" as const;
 
-	private readonly textures = new TokenTextureCache("preview");
+	private readonly textures = new TokenTextureCache("preview", () =>
+		this.ctx?.engine.invalidate(),
+	);
 	private ownedCenters: ReturnType<typeof ownedTokenCenters> = [];
 	private gridSize = 100;
-	private ticking = false;
+	/** 淡入淡出占用引擎逐帧渲染的注销函数；为 null 表示没有在淡入淡出 */
+	private stopFrames: (() => void) | null = null;
 
 	constructor(private readonly deps: TileRendererDeps) {
 		super();
@@ -216,6 +219,8 @@ export class TileLayerRenderer extends DocLayerRenderer<"tiles", TileView> {
 	}
 
 	private retarget(view: TileView, doc: SceneDoc<"tiles">, snap: boolean): void {
+		// 屋顶开关来自设置订阅、范围来自 token 与拖动覆盖，引擎不一定看得到
+		this.ctx.engine.invalidate();
 		const box = this.deps.overrides.get(doc.id) ?? doc;
 		// 屋顶范围按当前显示的盒子判定（拖动时同步变化）
 		const target = roofTargetAlpha({ ...doc, ...box }, this.roofContext());
@@ -272,17 +277,12 @@ export class TileLayerRenderer extends DocLayerRenderer<"tiles", TileView> {
 	};
 
 	private startTicking(): void {
-		if (!this.ticking) {
-			this.ticking = true;
-			this.ctx.engine.pixi.app.ticker.add(this.tick);
-		}
+		this.stopFrames ??= this.ctx.engine.addFrameListener(this.tick);
 	}
 
 	private stopTicking(): void {
-		if (this.ticking) {
-			this.ticking = false;
-			this.ctx.engine.pixi.app.ticker.remove(this.tick);
-		}
+		this.stopFrames?.();
+		this.stopFrames = null;
 	}
 
 	override destroy(): void {

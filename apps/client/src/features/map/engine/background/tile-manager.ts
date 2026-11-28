@@ -52,6 +52,8 @@ export class TileManager {
 		scene: { width: number; height: number },
 		private readonly previewSize: { width: number; height: number } | undefined,
 		private readonly profile: QualityProfile,
+		/** 瓦片显隐 / 加载 / 淘汰后调用：这些发生在定时器与网络回调里，引擎需要被告知重绘 */
+		private readonly onChange: () => void = () => undefined,
 	) {
 		this.scene = { ...scene };
 		this.container.visible = false;
@@ -91,6 +93,7 @@ export class TileManager {
 		const noDetail = () => {
 			this.container.visible = false;
 			this.cancelOutside(new Set());
+			this.onChange();
 		};
 		if (!needsTileDetail(info.viewScale, info.resolution, density)) {
 			noDetail();
@@ -108,6 +111,7 @@ export class TileManager {
 			return;
 		}
 		this.container.visible = true;
+		this.onChange();
 		const keep = new Set(wanted.map((tile) => tile.key));
 		this.cancelOutside(keep);
 		for (const tile of wanted) {
@@ -121,6 +125,7 @@ export class TileManager {
 			}
 		}
 		this.dispose(this.cache.evict(this.profile.tileCache, keep));
+		this.onChange();
 	}
 
 	private async load(tile: TileRect): Promise<void> {
@@ -143,6 +148,7 @@ export class TileManager {
 			sprite.height = tile.height * sy;
 			this.container.addChild(sprite);
 			this.cache.set(tile.key, { sprite, loaded });
+			this.onChange();
 		} catch {
 			// 单块失败（取消或网络错误）不影响整体：预览图仍在底下，下次视口变化会重试
 		} finally {
@@ -176,6 +182,7 @@ export class TileManager {
 			entry.sprite.width = Math.min(this.tiles.tileSize, this.tiles.width - x) * sx;
 			entry.sprite.height = Math.min(this.tiles.tileSize, this.tiles.height - y) * sy;
 		}
+		this.onChange();
 	}
 
 	destroy(): void {

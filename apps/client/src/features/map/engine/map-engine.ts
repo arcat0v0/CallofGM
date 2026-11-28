@@ -9,6 +9,8 @@ import {
 	Application,
 	Container,
 	type FederatedPointerEvent,
+	type Ticker,
+	UPDATE_PRIORITY,
 	type WebGLRenderer,
 } from "pixi.js";
 import { Viewport } from "pixi-viewport";
@@ -35,6 +37,7 @@ import {
 	readDeviceSignals,
 	resolveResolution,
 } from "./quality";
+import { RenderScheduler } from "./render-scheduler";
 import { GridRenderer } from "./renderers/grid-renderer";
 import { MediaLayerRenderer } from "./renderers/media-layer-renderer";
 import {
@@ -107,6 +110,11 @@ export interface MapEngineOptions {
 
 const FALLBACK_MAX_TEXTURE_SIZE = 4096;
 
+/** 视口还在动（平移 / 缩放 / 惯性 / 动画）时，最后一次位移之后继续逐帧渲染的时长 */
+const VIEW_MOTION_TAIL_MS = 160;
+/** 抬起手指 / 鼠标后给视口惯性留出的逐帧渲染时长 */
+const POINTER_RELEASE_TAIL_MS = 400;
+
 /** 带有 z 排序需求的图层（其余图层按添加顺序） */
 const SORTABLE_LAYERS: ReadonlySet<MapLayerId> = new Set([
 	"tilesBelow",
@@ -147,6 +155,10 @@ function coreRenderers(): MapLayerRendererRegistration[] {
  *   接入，不需要改动引擎。
  * - React 只通过 `events` 订阅状态；创建是异步的（`Application.init`），销毁可在任何时刻
  *   调用（StrictMode 双挂载安全）。
+ * - 按需渲染：画面静止时不渲染也不请求动画帧（见 `RenderScheduler`）。引擎自己已经在数据变化、
+ *   引擎事件、指针 / 键盘输入、视口运动与尺寸变化时安排重绘；渲染器 / 工具在引擎看不到的地方改了
+ *   显示对象（异步加载完成、定时器、外部状态订阅）要调用 `invalidate()`，需要连续帧的动画用
+ *   `addFrameListener` / `holdFrames` / `animateFor` 申请。
  */
 export class MapEngine {
 	readonly events = new TypedEmitter<MapEngineEvents>();
@@ -186,6 +198,9 @@ export class MapEngine {
 	private viewPending = false;
 	private destroyed = false;
 	private bgStatus: BackgroundStatus = "idle";
+	private readonly scheduler: RenderScheduler;
+	private lastViewport = { x: Number.NaN, y: Number.NaN, scale: Number.NaN };
+	private lastPointerScreen: MapPoint | null = null;
 
 	private constructor(
 		host: HTMLElement,
@@ -220,6 +235,17 @@ export class MapEngine {
 			store: this.store,
 		});
 		this.desiredTool = options.toolMode ?? "select";
+		this.scheduler = new RenderScheduler({
+			now: () => performance.now(),
+			onWake: () => this.app.ticker.start(),
+			onSleep: () => this.app.ticker.stop(),
+		});
+		// 引擎事件（选择、悬停、工具、图层……）几乎都意味着画面要变；`pointer` 过于频繁，由输入处理按条件安排
+		this.events.tap = (event) => {
+			if (event !== "pointer") {
+				this.scheduler.invalidate();
+			}
+		};
 	}
 
 	/** 异步创建并挂载到 `host`；`options.signal` 中止时释放已创建的资源并抛出 AbortError */
@@ -244,6 +270,8 @@ export class MapEngine {
 			backgroundColor: config.backgroundColor,
 			preference: "webgl",
 			hello: false,
+			// 渲染由引擎的 `RenderScheduler` 按需驱动，不用 Pixi 默认的逐帧渲染
+			autoStart: false,
 		});
 		if (options.signal?.aborted || !host.isConnected) {
 			app.destroy({ removeView: true }, { children: true });
@@ -265,12 +293,18 @@ export class MapEngine {
 	private async start(options: MapEngineOptions): Promise<void> {
 		const { app, viewport, host, sceneRoot } = this;
 		app.ticker.maxFPS = this.profile.maxFps;
+		// Pixi 的 TickerPlugin 默认把 `app.render` 挂在 ticker 上逐帧渲染；换成按需渲染
+		app.ticker.remove(app.render, app);
+		app.ticker.add(this.onFrame, this, UPDATE_PRIORITY.LOW);
 
 		const canvas = app.canvas;
 		canvas.tabIndex = 0;
 		host.appendChild(canvas);
 		app.stage.addChild(viewport);
 		viewport.addChild(sceneRoot);
+		// 场景根作为独立的渲染组：平移 / 缩放只改组的变换矩阵（一个 uniform），不用像普通子树那样
+		// 逐帧把所有 token、绘图、贴图的顶点重新换算并打包上传
+		sceneRoot.isRenderGroup = true;
 		for (const id of MAP_LAYER_ORDER) {
 			const layer = new Container({ label: `layer:${id}` });
 			layer.sortableChildren = SORTABLE_LAYERS.has(id);
@@ -293,6 +327,10 @@ export class MapEngine {
 		this.bindInput();
 		this.bindHostResize();
 		this.bag.add(this.store.subscribe((change) => this.onStoreChange(change)));
+		if (this.store.temp) {
+			this.bag.add(this.store.temp.subscribe(() => this.scheduler.invalidate()));
+		}
+		this.bag.add(this.colors.onChange(() => this.scheduler.invalidate()));
 
 		for (const registration of coreRenderers()) {
 			this.renderRegistry.register(registration);
@@ -311,6 +349,7 @@ export class MapEngine {
 				? initialViewState(this.currentConfig, screen)
 				: clampView(options.initialView, screen, this.canvasRect);
 		this.applyView(view);
+		this.scheduler.invalidate();
 
 		const mounts = this.renderRegistry
 			.list()
@@ -325,6 +364,7 @@ export class MapEngine {
 			return;
 		}
 		this.destroyed = true;
+		this.scheduler.dispose();
 		this.endChord();
 		this.switcher.clear();
 		for (const { renderer, bag } of [...this.mounted.values()].reverse()) {
@@ -353,6 +393,89 @@ export class MapEngine {
 
 	get isDestroyed(): boolean {
 		return this.destroyed;
+	}
+
+	// ---------- 按需渲染 ----------
+
+	/** 画面内容变了：下一帧重绘一次。可在任何时刻调用（多次调用合并，销毁后无效） */
+	invalidate(): void {
+		this.scheduler.invalidate();
+	}
+
+	/** 接下来 `ms` 毫秒内每帧都渲染（确定时长的过渡） */
+	animateFor(ms: number): void {
+		this.scheduler.animateFor(ms);
+	}
+
+	/** 申请持续渲染（视频底图等时长不定的动画）；返回的释放函数幂等 */
+	holdFrames(): () => void {
+		return this.scheduler.hold();
+	}
+
+	/**
+	 * 注册逐帧回调并持续渲染，直到调用返回的注销函数。回调在渲染之前执行（`ticker` 的普通优先级），
+	 * 适合 ping 扩散、淡入淡出这类逐帧推进的动画；动画结束时务必注销，否则引擎无法回到空闲。
+	 */
+	addFrameListener(listener: (ticker: Ticker) => void): () => void {
+		const release = this.scheduler.hold();
+		this.app.ticker.add(listener);
+		let removed = false;
+		return () => {
+			if (removed) {
+				return;
+			}
+			removed = true;
+			if (!this.destroyed) {
+				this.app.ticker.remove(listener);
+			}
+			release();
+		};
+	}
+
+	/** 下一帧渲染之前执行一次（合并同一帧内的多次变化后统一重绘）；执行后自动重绘 */
+	nextFrame(task: () => void): void {
+		if (this.destroyed) {
+			return;
+		}
+		const release = this.scheduler.hold();
+		this.app.ticker.addOnce(() => {
+			release();
+			if (!this.destroyed) {
+				task();
+			}
+		});
+	}
+
+	/** 已经渲染的帧数（调试 / 测试用） */
+	get renderedFrames(): number {
+		return this.scheduler.renderedFrames;
+	}
+
+	/** ticker 回调（低优先级，在视口与各动画推进之后）：判定视口运动，需要时渲染 */
+	private readonly onFrame = (): void => {
+		if (this.destroyed) {
+			return;
+		}
+		this.trackViewportMotion();
+		if (this.scheduler.frame()) {
+			this.app.render();
+		}
+	};
+
+	/**
+	 * 视口位移 / 缩放（含惯性、动画）在 pixi-viewport 的 update 里推进，比较变换就能发现，
+	 * 且只要还在动就持续渲染；停下后留一小段余量再进入空闲。
+	 */
+	private trackViewportMotion(): void {
+		const { x, y } = this.viewport;
+		const scale = this.viewport.scale.x;
+		const last = this.lastViewport;
+		if (x !== last.x || y !== last.y || scale !== last.scale) {
+			last.x = x;
+			last.y = y;
+			last.scale = scale;
+			this.scheduler.animateFor(VIEW_MOTION_TAIL_MS);
+		}
 	}
 
 	// ---------- 访问器（渲染器 / 工具使用） ----------
@@ -538,6 +661,12 @@ export class MapEngine {
 		};
 	}
 
+	/** 屏幕坐标（相对画布）是否落在画布范围内 */
+	private isInsideCanvas(point: MapPoint): boolean {
+		const { width, height } = this.screenSize();
+		return point.x >= 0 && point.y >= 0 && point.x <= width && point.y <= height;
+	}
+
 	/** 视口世界坐标 → 场景坐标 */
 	private worldToScene(point: MapPoint): MapPoint {
 		return { x: point.x + this.canvasRect.x, y: point.y + this.canvasRect.y };
@@ -588,6 +717,8 @@ export class MapEngine {
 				scale: target.scale,
 				ease: "easeInOutSine",
 			});
+			// 视口位移会被 `trackViewportMotion` 接力，这里先保证动画起步的几帧
+			this.scheduler.animateFor(VIEW_MOTION_TAIL_MS);
 			return;
 		}
 		this.applyView(target);
@@ -649,11 +780,9 @@ export class MapEngine {
 			return;
 		}
 		this.viewPending = true;
-		this.app.ticker.addOnce(() => {
+		this.nextFrame(() => {
 			this.viewPending = false;
-			if (!this.destroyed) {
-				this.emitView();
-			}
+			this.emitView();
 		});
 	}
 
@@ -678,6 +807,8 @@ export class MapEngine {
 		}
 		const view = this.getView();
 		this.app.renderer.resize(nextWidth, nextHeight);
+		// 改变画布尺寸会清空绘图缓冲，必须重绘
+		this.scheduler.invalidate();
 		this.viewport.resize(
 			nextWidth,
 			nextHeight,
@@ -706,6 +837,8 @@ export class MapEngine {
 		if (this.destroyed) {
 			return;
 		}
+		// 任何数据变化都可能改变画面；渲染器在各自的订阅里同步更新显示对象，下一帧统一绘出
+		this.scheduler.invalidate();
 		if (change.type === "reset") {
 			this.setSelection([]);
 			this.setTargets([]);
@@ -858,6 +991,7 @@ export class MapEngine {
 
 		const onDown = (event: FederatedPointerEvent) => {
 			canvas.focus({ preventScroll: true });
+			this.scheduler.invalidate();
 			// 多指手势（捏合缩放）打断工具接管与点按 / 长按判定，把控制权还给视口
 			const otherPointer =
 				(this.capturedPointer !== null && event.pointerId !== this.capturedPointer) ||
@@ -899,12 +1033,21 @@ export class MapEngine {
 			const info = this.toolEvent(event);
 			this.lastPointer = info;
 			this.press.move(event.pointerId, info.screen);
+			// 光标在画布内移动（或正在拖动）才可能改变画面；Pixi 会在原地重发合成的 pointermove，位置没变就不重绘
+			const previous = this.lastPointerScreen;
+			this.lastPointerScreen = info.screen;
+			const moved = previous === null || previous.x !== info.screen.x || previous.y !== info.screen.y;
+			if (moved && (this.capturedPointer !== null || this.isInsideCanvas(info.screen))) {
+				this.scheduler.invalidate();
+			}
 			this.events.emit("pointer", { world: info.world, screen: info.screen });
 			const tool = this.activeTool();
 			tool?.onPointerMove?.(info);
 			canvas.style.cursor = tool?.getCursor?.() ?? "";
 		};
 		const onUp = (event: FederatedPointerEvent) => {
+			// 抬起时视口惯性才开始推进，给它留出逐帧渲染的时间
+			this.scheduler.animateFor(POINTER_RELEASE_TAIL_MS);
 			const info = this.toolEvent(event);
 			const outcome = this.press.up(event.pointerId, performance.now());
 			if (this.capturedPointer === event.pointerId) {
@@ -917,6 +1060,7 @@ export class MapEngine {
 			}
 		};
 		const onCancel = (event: FederatedPointerEvent) => {
+			this.scheduler.animateFor(POINTER_RELEASE_TAIL_MS);
 			this.press.cancel();
 			if (this.capturedPointer === event.pointerId) {
 				this.cancelCapture();
@@ -929,15 +1073,21 @@ export class MapEngine {
 		viewport.on("pointercancel", onCancel);
 
 		const onLeave = () => {
+			this.lastPointerScreen = null;
+			this.scheduler.invalidate();
 			this.events.emit("pointer", { world: null, screen: null });
 		};
 		const onKeyDown = (event: KeyboardEvent) => {
+			this.scheduler.invalidate();
 			if (this.activeTool()?.onKeyDown?.(event) === true) {
 				event.preventDefault();
 			}
 		};
+		// 上下文丢失后恢复时绘图缓冲是空的
+		const onContextRestored = () => this.scheduler.invalidate();
 		canvas.addEventListener("pointerleave", onLeave);
 		canvas.addEventListener("keydown", onKeyDown);
+		canvas.addEventListener("webglcontextrestored", onContextRestored);
 
 		const onViewportMoved = () => this.scheduleViewEmit();
 		viewport.on("moved", onViewportMoved);
@@ -946,6 +1096,7 @@ export class MapEngine {
 		this.bag.add(() => {
 			canvas.removeEventListener("pointerleave", onLeave);
 			canvas.removeEventListener("keydown", onKeyDown);
+			canvas.removeEventListener("webglcontextrestored", onContextRestored);
 		});
 	}
 }

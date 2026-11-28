@@ -5,6 +5,9 @@ export class TypedEmitter<Events extends object> {
 		Set<(payload: never) => void>
 	>();
 
+	/** 每次 `emit` 前调用（引擎据此在任何事件之后安排重绘）；不参与派发 */
+	tap: ((event: keyof Events) => void) | null = null;
+
 	on<K extends keyof Events>(
 		event: K,
 		listener: (payload: Events[K]) => void,
@@ -26,6 +29,7 @@ export class TypedEmitter<Events extends object> {
 	}
 
 	emit<K extends keyof Events>(event: K, payload: Events[K]): void {
+		this.tap?.(event);
 		const set = this.listeners.get(event);
 		if (!set) {
 			return;

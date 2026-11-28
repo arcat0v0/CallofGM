@@ -1,6 +1,8 @@
 import type { MapPoint } from "@cogm/shared";
-import { Container, Graphics, Sprite, Text, type Texture } from "pixi.js";
+import { Container, Text, type Texture } from "pixi.js";
 import type { ResolvedColor } from "../engine/colors";
+import { batchedGraphics } from "../engine/batched-graphics";
+import { AvatarDisc } from "./avatar-disc";
 import type { PixelSize } from "./token-geometry";
 
 export interface GhostState {
@@ -21,10 +23,9 @@ const GHOST_Z_INDEX = 1_000_000_000;
 export class GhostView {
 	readonly root = new Container({ label: "token-ghost" });
 	private readonly body = new Container();
-	private readonly fill = new Graphics();
-	private readonly sprite = new Sprite();
-	private readonly mask = new Graphics();
-	private readonly ring = new Graphics();
+	private readonly fill = batchedGraphics();
+	private readonly avatar = new AvatarDisc();
+	private readonly ring = batchedGraphics();
 	private readonly label: Text;
 	private signature = "";
 
@@ -34,15 +35,14 @@ export class GhostView {
 	) {
 		this.root.eventMode = "none";
 		this.root.zIndex = GHOST_Z_INDEX;
-		this.sprite.anchor.set(0.5);
-		this.sprite.mask = this.mask;
+		this.avatar.mesh.alpha = 0.7;
 		this.label = new Text({
 			text: "",
 			style: { fontFamily, fontWeight: "600", fill: 0xffffff },
 		});
 		this.label.resolution = textResolution;
 		this.label.anchor.set(0.5, 0);
-		this.body.addChild(this.fill, this.sprite, this.mask, this.ring);
+		this.body.addChild(this.fill, this.avatar.mesh, this.ring);
 		this.root.addChild(this.body, this.label);
 	}
 
@@ -60,21 +60,11 @@ export class GhostView {
 		const rx = size.width / 2;
 		const ry = size.height / 2;
 		const ringWidth = Math.max(3, state.gridSize * 0.05);
-		this.mask.clear().ellipse(0, 0, rx - ringWidth / 2, ry - ringWidth / 2).fill(0xffffff);
 		this.fill
 			.clear()
 			.ellipse(0, 0, rx - ringWidth / 2, ry - ringWidth / 2)
 			.fill({ color: color.color, alpha: 0.35 });
-		if (texture) {
-			this.sprite.texture = texture;
-			this.sprite.scale.set(
-				Math.max(size.width / texture.width, size.height / texture.height),
-			);
-			this.sprite.alpha = 0.7;
-			this.sprite.visible = true;
-		} else {
-			this.sprite.visible = false;
-		}
+		this.avatar.update(texture, size, ringWidth / 2);
 		this.ring
 			.clear()
 			.ellipse(0, 0, rx - ringWidth / 2, ry - ringWidth / 2)
@@ -86,6 +76,7 @@ export class GhostView {
 	}
 
 	destroy(): void {
+		this.avatar.destroy();
 		this.root.destroy({ children: true });
 	}
 }

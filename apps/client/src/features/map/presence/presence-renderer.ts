@@ -1,5 +1,5 @@
 import type { MapPoint } from "@cogm/shared";
-import { Container, Graphics, Text, type Ticker } from "pixi.js";
+import { Container, Graphics, Text } from "pixi.js";
 import type { MapColorResolver, ResolvedColor } from "../engine/colors";
 import type {
 	MapLayerRenderer,
@@ -214,7 +214,8 @@ export class PresenceRenderer implements MapLayerRenderer {
 	private readonly pings = new Map<string, PingView>();
 	private readonly handledPulls = new Set<string>();
 	private scale = 1;
-	private ticking = false;
+	/** 动画循环占用引擎逐帧渲染的注销函数；为 null 表示没有在动画 */
+	private stopFrames: (() => void) | null = null;
 
 	constructor(private readonly deps: PresenceRendererDeps) {}
 
@@ -274,6 +275,8 @@ export class PresenceRenderer implements MapLayerRenderer {
 
 	private sync(): void {
 		const { store, engine } = this.ctx;
+		// 本机 ping 回显（hub）与外部订阅来源，引擎看不到
+		engine.invalidate();
 		const now = this.now();
 		const state = store.temp?.getState();
 
@@ -350,7 +353,7 @@ export class PresenceRenderer implements MapLayerRenderer {
 
 	// ---------- 动画循环 ----------
 
-	private readonly tick = (_ticker: Ticker): void => {
+	private readonly tick = (): void => {
 		let moving = false;
 		for (const cursor of this.cursors.values()) {
 			moving = cursor.advance() || moving;
@@ -363,17 +366,12 @@ export class PresenceRenderer implements MapLayerRenderer {
 	};
 
 	private startTicking(): void {
-		if (!this.ticking) {
-			this.ticking = true;
-			this.ctx.engine.pixi.app.ticker.add(this.tick);
-		}
+		this.stopFrames ??= this.ctx.engine.addFrameListener(this.tick);
 	}
 
 	private stopTicking(): void {
-		if (this.ticking) {
-			this.ticking = false;
-			this.ctx.engine.pixi.app.ticker.remove(this.tick);
-		}
+		this.stopFrames?.();
+		this.stopFrames = null;
 	}
 
 	destroy(): void {

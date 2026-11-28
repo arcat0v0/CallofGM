@@ -41,6 +41,7 @@ export class AlignMarkersRenderer implements MapLayerRenderer {
 		if (!ctx) {
 			return;
 		}
+		ctx.engine.invalidate();
 		const [a, b] = this.state.points;
 		g.visible = this.state.active || a !== null || b !== null;
 		const unit = 1 / Math.max(0.0001, ctx.engine.getView().scale);

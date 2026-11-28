@@ -44,7 +44,9 @@ interface RefreshContext {
 export class TokenLayerRenderer extends DocLayerRenderer<"tokens", TokenView> {
 	protected readonly collection = "tokens" as const;
 
-	private readonly textures = new TokenTextureCache();
+	private readonly textures = new TokenTextureCache("thumb", () =>
+		this.ctx?.engine.invalidate(),
+	);
 	private readonly icons = new StatusIconAtlas(() => this.refreshAll());
 	private readonly ghosts = new Map<string, GhostView>();
 	private grid!: MapGrid;
@@ -214,6 +216,8 @@ export class TokenLayerRenderer extends DocLayerRenderer<"tokens", TokenView> {
 	}
 
 	private refreshIds(ids: Iterable<string | null>): void {
+		// 来源包括定时器（拖动覆盖到位）、人物状态与回合追踪的外部订阅，引擎看不到这些变化
+		this.ctx.engine.invalidate();
 		const ref = this.refreshContext();
 		for (const id of ids) {
 			if (id === null) {
@@ -231,6 +235,7 @@ export class TokenLayerRenderer extends DocLayerRenderer<"tokens", TokenView> {
 
 	private syncGhosts(): void {
 		const { store, engine } = this.ctx;
+		engine.invalidate();
 		const previews = store.temp?.getState().dragPreviews ?? {};
 		const before = new Set(this.ghosts.keys());
 		const live = new Set<string>();

@@ -20,7 +20,11 @@ export class TokenTextureCache {
 	private readonly entries = new Map<string, Entry>();
 	private destroyed = false;
 
-	constructor(private readonly variant: MediaVariant = "thumb") {}
+	constructor(
+		private readonly variant: MediaVariant = "thumb",
+		/** 任一纹理加载完成 / 失败后调用：这发生在网络回调里，引擎需要被告知重绘 */
+		private readonly onChange: () => void = () => undefined,
+	) {}
 
 	/** 获取纹理；已加载时同步回调。返回释放函数。加载失败回调 null（调用方显示占位）。 */
 	acquire(assetId: string, onReady: (texture: Texture | null) => void): () => void {
@@ -81,6 +85,7 @@ export class TokenTextureCache {
 					waiter(loaded.texture);
 				}
 				entry.waiters.clear();
+				this.onChange();
 			},
 			() => {
 				if (entry.abort.signal.aborted) {
@@ -95,6 +100,7 @@ export class TokenTextureCache {
 					waiter(null);
 				}
 				entry.waiters.clear();
+				this.onChange();
 			},
 		);
 		return entry;

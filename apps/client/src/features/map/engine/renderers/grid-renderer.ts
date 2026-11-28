@@ -86,6 +86,8 @@ export class GridRenderer implements MapLayerRenderer {
 			this.timer = null;
 			if (this.lastVisible) {
 				this.redraw(this.ctx.engine.config, this.lastVisible);
+				// 定时器回调：引擎看不到网格重画，需要显式通知
+				this.ctx.engine.invalidate();
 			}
 		}, REDRAW_DELAY_MS);
 	}

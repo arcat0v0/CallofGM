@@ -71,7 +71,7 @@ export class FogLayerRenderer implements MapLayerRenderer {
 			return;
 		}
 		this.scheduled = true;
-		this.ctx.engine.pixi.app.ticker.addOnce(() => {
+		this.ctx.engine.nextFrame(() => {
 			this.scheduled = false;
 			if (!this.destroyed) {
 				this.rebuild();

@@ -99,6 +99,7 @@ export class MediaLayerRenderer implements MapLayerRenderer {
 		this.abort?.abort();
 		if (!layer) {
 			this.disposeCurrent();
+			this.ctx.engine.invalidate();
 			this.status("idle");
 			return;
 		}
@@ -131,6 +132,8 @@ export class MediaLayerRenderer implements MapLayerRenderer {
 			media.setSize(engine.sceneSize);
 			media.setTint(layer.tint);
 			media.onView?.(engine.viewInfo());
+			// 前景槽位不上报加载状态，且这是异步回调：显式通知引擎重绘
+			engine.invalidate();
 			this.status("ready");
 		} catch (error) {
 			if (seq !== this.seq || isAbort(error)) {
@@ -154,7 +157,10 @@ export class MediaLayerRenderer implements MapLayerRenderer {
 					signal,
 				);
 				const stopGesture = loaded.playOnGesture(engine.canvas);
+				// 视频播放期间每帧都要上传新的视频帧，需要引擎持续渲染；暂停（含自动播放被拦截）时释放
+				const stopHold = holdWhilePlaying(loaded.video, () => engine.holdFrames());
 				return spriteMedia(new Sprite(loaded.texture), () => {
+					stopHold();
 					stopGesture();
 					loaded.dispose();
 				});
@@ -172,6 +178,7 @@ export class MediaLayerRenderer implements MapLayerRenderer {
 					engine.sceneSize,
 					plan.previewSize,
 					engine.profile,
+					() => engine.invalidate(),
 				);
 				const root = new Container({ label: "map-media-tiled" });
 				const sprite = new Sprite(base.texture);
@@ -224,6 +231,38 @@ export class MediaLayerRenderer implements MapLayerRenderer {
 		this.disposeCurrent();
 		this.root.destroy({ children: true });
 	}
+}
+
+/**
+ * 视频播放时占用引擎的持续渲染，暂停 / 结束 / 销毁时释放。返回的函数在销毁时调用。
+ * 视频被浏览器暂停（标签页隐藏、自动播放被拦截）时不空转，恢复播放时自动重新申请。
+ */
+function holdWhilePlaying(
+	video: HTMLVideoElement,
+	acquire: () => () => void,
+): () => void {
+	let release: (() => void) | null = null;
+	const update = () => {
+		const playing = !video.paused && !video.ended;
+		if (playing && release === null) {
+			release = acquire();
+		} else if (!playing && release !== null) {
+			release();
+			release = null;
+		}
+	};
+	const events = ["play", "playing", "pause", "ended", "emptied"] as const;
+	for (const name of events) {
+		video.addEventListener(name, update);
+	}
+	update();
+	return () => {
+		for (const name of events) {
+			video.removeEventListener(name, update);
+		}
+		release?.();
+		release = null;
+	};
 }
 
 function spriteMedia(sprite: Sprite, dispose: () => void): LoadedMedia {

@@ -89,7 +89,7 @@ export class RulerRenderer implements MapLayerRenderer {
 			return;
 		}
 		this.dirty = true;
-		this.ctx.engine.pixi.app.ticker.addOnce(() => {
+		this.ctx.engine.nextFrame(() => {
 			this.dirty = false;
 			if (!this.destroyed) {
 				this.paint();

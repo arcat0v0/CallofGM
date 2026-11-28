@@ -22,6 +22,7 @@ export class PixiBoxOverlay implements BoxOverlay {
 	}
 
 	private draw(): void {
+		this.engine.invalidate();
 		const g = this.graphics;
 		g.clear();
 		if (!this.rect) {

@@ -52,6 +52,7 @@ export class PixiTemplatePreview implements TemplatePreviewSink {
 
 	private draw(): void {
 		const { request, engine } = this;
+		engine.invalidate();
 		this.shape.clear();
 		this.overlay.clear();
 		this.labels.begin();

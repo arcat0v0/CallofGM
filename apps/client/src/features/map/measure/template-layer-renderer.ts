@@ -161,6 +161,7 @@ export class TemplateLayerRenderer extends DocLayerRenderer<
 				}
 				const before = this.selectedId;
 				this.selectedId = next;
+				this.ctx.engine.invalidate();
 				for (const id of [before, next]) {
 					if (id !== null) {
 						this.views.get(id)?.repaint();
@@ -204,6 +205,7 @@ export class TemplateLayerRenderer extends DocLayerRenderer<
 	}
 
 	private repaintAll(): void {
+		this.ctx.engine.invalidate();
 		for (const view of this.views.values()) {
 			view.repaint();
 		}
