@@ -97,7 +97,7 @@ test("a player-created 5R character joins by review and plays through rewind and
 				{ min: -99, max: 99 },
 			],
 		);
-		const base = { ...dnd5r.createBlankSheet(), spellSlotsOverride: [1] };
+		const base = { ...dnd5r.createBlankSheet(), spellSlotsOverride: [1], resistances: ["fire"] };
 		const spells = ["acid-splash", "dnd5r-srd/phbsplShieldofFa"];
 		const pc = CharacterDto.parse(
 			await request("/pl/characters", pcToken, "POST", {
@@ -705,7 +705,7 @@ test("a player-created 5R character joins by review and plays through rewind and
 		expect(started.payload.payload.spell).toBe("Shield of Faith");
 		await accepted(rebootedGm, "rule:action", {
 			action: "apply-damage", characterId: pc.id,
-			input: { mode: "full", parts: [{ amount: 1, type: "fire" }] },
+			input: { mode: "full", parts: [{ amount: 3, type: "fire" }] },
 		});
 		const applied = await rebootedGm.waitFor(
 			(item) => item.type === "rule:event" && item.payload.kind === "damage-applied",

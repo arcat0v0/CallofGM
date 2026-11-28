@@ -314,12 +314,12 @@ export class Container {
 		this.musicService = overrides.musicService ?? new OfficialMusicService();
 		this.ruleRegistry = new RuleRegistry();
 		this.ruleRegistry.register(new Coc7eRuleSystem());
+		this.ruleRegistry.register(dndRule);
 		this.ruleRegistry.register(new DaggerheartRuleSystem(async ({ packId, entryId }) => {
 			const pack = await this.contentPackRepo.findPack(packId);
 			if (!pack?.enabled || pack.ruleId !== "daggerheart" || pack.manifest.kind !== "content") return null;
 			return this.contentPackRepo.findEntry(packId, entryId);
 		}));
-		this.ruleRegistry.register(dndRule);
 
 		this.connectionRegistry = new ConnectionRegistry(
 			new DrizzleActiveClaimLookup(this.db),
