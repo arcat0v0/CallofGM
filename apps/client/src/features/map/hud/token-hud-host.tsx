@@ -23,6 +23,7 @@ import {
 	useMapSession,
 	useTokenDocsVersion,
 } from "../map-session";
+import { useToolMode } from "../scene-tools/use-observable";
 import { TokenHud } from "./token-hud";
 import { TokenRingMenu, type RingAction, type RingItem } from "./token-ring-menu";
 import { TokenStatusPicker } from "./token-status-picker";
@@ -47,6 +48,7 @@ const COARSE_POINTER = "(pointer: coarse)";
 export function TokenHudHost() {
 	useI18nVersion();
 	const session = useMapSession();
+	const selecting = useToolMode(session) === "select";
 	const selection = useEngineSelection(session);
 	const targets = useEngineTargets(session);
 	const version = useTokenDocsVersion(session);
@@ -67,7 +69,7 @@ export function TokenHudHost() {
 	// 视图信息每帧都变：只有浮动 HUD 或环形菜单在显示时才订阅，否则平移会让整个宿主（含各对话框）逐帧重渲染
 	const view = useViewInfo(
 		session,
-		(!coarsePointer && tokens.length > 0) || ring !== null,
+		selecting && ((!coarsePointer && tokens.length > 0) || ring !== null),
 	);
 
 	useEffect(() => {
@@ -91,12 +93,12 @@ export function TokenHudHost() {
 		};
 	}, [session]);
 
-	// 选择变化（或场景切换）时收起环形菜单
+	// 选择变化或切换工具时收起环形菜单。
 	useEffect(() => {
 		setRing((current) =>
-			current && selection.includes(current.tokenId) ? current : null,
+			selecting && current && selection.includes(current.tokenId) ? current : null,
 		);
-	}, [selection]);
+	}, [selection, selecting]);
 
 	if (!session) {
 		return null;
