@@ -74,21 +74,25 @@ export class TokenLayerRenderer extends DocLayerRenderer<"tokens", TokenView> {
 		bag.add(
 			engine.events.on("selection", ({ ids }) => {
 				const next = new Set(ids);
-				this.refreshIds(symmetricDifference(this.selected, next));
+				const changed = symmetricDifference(this.selected, next);
+				// 先更新状态再重绘：重绘读取的是 this.selected
 				this.selected = next;
+				this.refreshIds(changed);
 			}),
 		);
 		bag.add(
 			engine.events.on("targets", ({ ids }) => {
 				const next = new Set(ids);
-				this.refreshIds(symmetricDifference(this.targeted, next));
+				const changed = symmetricDifference(this.targeted, next);
 				this.targeted = next;
+				this.refreshIds(changed);
 			}),
 		);
 		bag.add(
 			engine.events.on("hover", ({ id }) => {
-				this.refreshIds([this.hovered, id]);
+				const previous = this.hovered;
 				this.hovered = id;
+				this.refreshIds([previous, id]);
 			}),
 		);
 		bag.add(
