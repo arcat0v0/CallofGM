@@ -79,3 +79,16 @@ describe("GM 团设置：地图开关", () => {
 		});
 	});
 });
+
+test("only rules with a capability display their declared automation switch", () => {
+	usePlayStore.setState({ ruleId: "coc7e" });
+	const first = render(<GmSessionSettingsDialog open onOpenChange={() => undefined} />);
+	expect(first.queryByRole("switch", { name: "全自动" })).toBeNull();
+	first.unmount();
+	usePlayStore.setState({ ruleId: "daggerheart" });
+	const second = render(<GmSessionSettingsDialog open onOpenChange={() => undefined} />);
+	const damage = second.getByRole("switch", { name: "自动应用伤害" });
+	expect(damage.getAttribute("aria-checked")).toBe("false");
+	fireEvent.click(damage);
+	expect(sent.at(-1)).toMatchObject({ type: "session:settings", payload: { automationLevel: "auto-damage" } });
+});

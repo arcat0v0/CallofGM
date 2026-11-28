@@ -59,6 +59,7 @@ export const SessionSettings = z.object({
 	shareCursors: z.boolean().default(true),
 	/** 地图模式下是否显示立绘 */
 	showMapPortraits: z.boolean().default(false),
+	automationLevel: z.string().regex(/^[a-z0-9][a-z0-9-]{0,49}$/).optional(),
 });
 export type SessionSettings = z.output<typeof SessionSettings>;
 
@@ -69,6 +70,7 @@ export const SessionSettingsDefaults: SessionSettings = {
 	allowPlayerDrawings: true,
 	shareCursors: true,
 	showMapPortraits: false,
+	automationLevel: "off",
 };
 
 export const CreateSessionRequest = z.object({

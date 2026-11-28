@@ -300,3 +300,47 @@ test("damage applications may heal hit points or grant non-stacking temporary hi
 	expect(await apply("temp-hp", 3)).toMatchObject({ hp: 4, tempHp: 7 });
 	expect(await apply("temp-hp", 8)).toMatchObject({ hp: 4, tempHp: 8 });
 });
+
+test("full automation rolls player saves and applies half damage before resistance", async () => {
+	const entry = {
+		...source, name: "Burning Burst", type: "spell",
+		data: { level: 1, school: "evocation", activities: [{
+			id: "burst", type: "save", save: { abilities: ["dex"], dc: 14, onSuccess: "half" },
+			damage: [{ formula: "8", type: "fire" }],
+		}] },
+	};
+	const system = new Dnd5rRuleSystem(dnd5r.createCatalog([entry]));
+	const resistant = { ...low, sheet: { ...low.sheet, resistances: ["fire"] as dnd5r.DamageType[] },
+		state: { ...low.state, hp: 24, maxHp: 24 } };
+	const susceptible = { ...high, state: { ...high.state, hp: 24, maxHp: 24 } };
+	const context = runtime([18, 2]);
+	context.automationLevel = "full";
+	context.findCharacter = async (id) => [caster, resistant, susceptible].find((actor) => actor.id === id) ?? null;
+	const result = await system.applyRuleAction(command("burst", { targetIds: [low.id, high.id] }), context);
+	expect(result.checkRequests).toEqual([]);
+	expect(result.mutations).toMatchObject([
+		{ characterId: low.id, damageTaken: 2, state: { hp: 22 } },
+		{ characterId: high.id, damageTaken: 8, state: { hp: 16 } },
+	]);
+	const event = result.events?.[0];
+	if (event?.kind !== "rule") throw new Error("Expected a rule event");
+	expect(dnd5r.ActivityCard.parse(event.payload).resolved).toMatchObject([
+		{ save: { success: true, dc: 14 }, damage: 2 },
+		{ save: { success: false, dc: 14 }, damage: 8 },
+	]);
+});
+
+test("full automation applies a natural 20 and skips a natural 1", async () => {
+	const target = { ...low, state: { ...low.state, hp: 30, maxHp: 30 } };
+	const context = (faces: number[]) => ({
+		...runtime(faces), automationLevel: "full",
+		findCharacter: async (id: string) => id === caster.id ? caster : target,
+	});
+	const critical = await rule.applyRuleAction(command("hit", { targetIds: [target.id] }), context([20, 3, 4]));
+	expect(critical.mutations?.[1]).toMatchObject({ characterId: target.id, damageTaken: 9, state: { hp: 21 } });
+	const miss = await rule.applyRuleAction(command("hit", { targetIds: [target.id] }), context([1]));
+	expect(miss.mutations).toHaveLength(1);
+	const event = miss.events?.[0];
+	if (event?.kind !== "rule") throw new Error("Expected a rule event");
+	expect(dnd5r.ActivityCard.parse(event.payload)).toMatchObject({ attacks: [{ hit: false }], rolls: [] });
+});

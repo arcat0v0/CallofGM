@@ -1,3 +1,4 @@
+import { getRuleComponent } from "@/rules/registry";
 import { SessionSettingsDefaults, type SessionSettings } from "@cogm/shared";
 import {
 	Dialog,
@@ -22,6 +23,8 @@ function GmSessionSettingsDialog({
 	onOpenChange: (open: boolean) => void;
 }) {
 	const settings = usePlayStore((state) => state.settings);
+	const ruleId = usePlayStore((state) => state.ruleId);
+	const automationLevels = ruleId ? getRuleComponent(ruleId)?.metadata.automationLevels : undefined;
 	const diceSkin = settings.diceSkin ?? SessionSettingsDefaults.diceSkin;
 
 	function update(patch: Partial<SessionSettings>) {
@@ -37,6 +40,14 @@ function GmSessionSettingsDialog({
 						{t("gm.workbench.settingsDescription")}
 					</DialogDescription>
 				</DialogHeader>
+				{automationLevels?.map((level) => <div key={level.id} className="bg-md-surface-container flex items-center justify-between gap-3 rounded-lg px-4 py-3">
+					<div className="flex min-w-0 flex-col">
+						<span className="text-label-large">{level.label}</span>
+						<span className="text-md-on-surface-variant text-label-small">{level.description}</span>
+					</div>
+					<Switch aria-label={level.label} checked={settings.automationLevel === level.id}
+						onCheckedChange={(checked) => update({ automationLevel: checked ? level.id : "off" })} />
+				</div>)}
 				<div className="bg-md-surface-container flex items-center justify-between gap-3 rounded-lg px-4 py-3">
 					<div className="flex min-w-0 flex-col">
 						<span className="text-foreground text-label-large">

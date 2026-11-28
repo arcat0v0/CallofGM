@@ -338,3 +338,24 @@ describe("Daggerheart rolls", () => {
 		expect(result.mutations).toBeUndefined();
 	});
 });
+
+test("automated damage applies thresholds and accepts or skips one armor slot", async () => {
+	const weapon = {
+		tier: 1, trait: "agility", range: "melee", damageDice: "d8", damageType: "physical",
+		burden: "one-handed", slot: "primary",
+	};
+	const lead = pc("lead", { primaryWeapon: { custom: { name: "Blade", data: weapon } } });
+	const target = pc("target", { evasion: 10, damageThresholds: { major: 4, severe: 9 } }, { armorSlots: 2, hpSlots: 6 });
+	const context = runtime([8, 6, 6], [target]);
+	context.automationLevel = "auto-damage";
+	const result = await rule.resolveCheck(lead, "attack", { options: { targetId: target.id, weapon: "primary" } }, context);
+	const window = result.automationWindows?.[0];
+	expect(window?.label).toBe("消耗 1 格护甲");
+	if (!window) throw new Error("Expected armor window");
+	expect((await rule.resolveAutomationWindow(window, true, context)).mutations).toMatchObject([
+		{ state: { hpMarked: 1, armorSlotsUsed: 1 } },
+	]);
+	expect((await rule.resolveAutomationWindow(window, false, context)).mutations).toMatchObject([
+		{ state: { hpMarked: 2, armorSlotsUsed: 0 } },
+	]);
+});

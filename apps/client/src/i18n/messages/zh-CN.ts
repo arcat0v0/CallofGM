@@ -3152,6 +3152,13 @@ export const zhCN: Record<string, string> = {
 	"gm.console.obSeePcState": "OB 可见 PC 数值",
 	"gm.console.obSeePcStateDescription":
 		"关闭后观战位看不到任何 PC 的 HP / MP / SAN",
+	"automation.accept": "接受",
+	"automation.skip": "略过",
+	"automation.closed": "反应窗口已结束",
+	"automation.waiting": "等待反应",
+	"automation.damage": "已应用伤害",
+	"automation.saveSuccess": "豁免成功",
+	"automation.saveFailure": "豁免失败",
 	"gm.console.allowPlayerDrawings": "允许玩家在地图上绘图",
 	"gm.console.allowPlayerDrawingsDescription":
 		"关闭后玩家不能再画新的内容，已有的内容保留；GM 不受影响",

@@ -14,3 +14,5 @@ export * from "./runtime-activities";
 export * from "./multiclass";
 export * from "./creation-data";
 export * from "./advancement";
+
+export const automationLevels = [{ id: "full", label: "全自动", description: "自动结算攻击、豁免、伤害和专注。" }];

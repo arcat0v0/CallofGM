@@ -413,6 +413,7 @@ async function applyRuntimeSnapshot(
 			currentSceneId: snapshot.currentSceneId,
 			currentSessionSceneId: snapshot.currentSessionSceneId ?? null,
 			ruleStateJson,
+			automationWindowsJson: "[]",
 		})
 		.where(eq(sessions.id, sessionId));
 

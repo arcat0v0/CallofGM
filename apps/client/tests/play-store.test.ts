@@ -159,6 +159,7 @@ describe("play-store draft-loss and command rejection tracking", () => {
 		);
 		expect(usePlayStore.getState().sessionName).toBe("灯塔之夜");
 		expect(usePlayStore.getState().settings).toEqual({
+			automationLevel: "off",
 			sharePcSheets: false,
 			obSeePcState: false,
 			diceSkin: "olive",

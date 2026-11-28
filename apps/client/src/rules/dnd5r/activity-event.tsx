@@ -63,7 +63,14 @@ export function DndActivityEvent({
 					))}
 				</ul>
 			)}
-			{isGm && (card.targets ?? []).map(({ id, name }) => {
+			{card.resolved?.map((result) => <div key={result.characterId} className="flex flex-wrap gap-2">
+				<span>{result.name}</span>
+				{result.save && <span>{result.save.total} / DC {result.save.dc} · {t(result.save.success ? "automation.saveSuccess" : "automation.saveFailure")}</span>}
+				{result.pending && <span>{t("automation.waiting")}</span>}
+				{result.reaction && <span>{result.reaction}</span>}
+				{result.damage !== undefined && <span>{t("automation.damage")} {result.damage}</span>}
+			</div>)}
+			{isGm && !card.automated && (card.targets ?? []).map(({ id, name }) => {
 				const attack = card.attacks.find(({ characterId }) => characterId === id);
 				const parts = card.rolls.flatMap((roll) => {
 					if (roll.total < 1 || roll.type === "utility" || !!roll.critical !== !!attack?.critical) return [];

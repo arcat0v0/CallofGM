@@ -48,6 +48,7 @@ export interface GameplayRepository {
 		characterId: string,
 		stateJson: string,
 	): Promise<void>;
+	updateAutomationWindows?(sessionId: string, json: string): Promise<void>;
 	updateSessionRuleState(
 		sessionId: string,
 		ruleStateJson: string | null,

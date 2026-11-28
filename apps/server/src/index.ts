@@ -22,6 +22,7 @@ container.sessionCommandExecutor.registerHandlers(
 
 try {
 	await container.startupService.startup();
+	await container.sessionCommandExecutor.restoreAutomationTimeouts();
 	console.log("Startup sequence completed successfully.");
 } catch (err) {
 	console.error("Startup sequence failed:", err);

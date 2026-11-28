@@ -1,4 +1,5 @@
 import {
+	AutomationWindowPrompt,
 	type ChatMessageDto,
 	DiceSealedEvent,
 	type DiceSealedEvent as DiceSealedEventPayload,
@@ -333,6 +334,10 @@ export function mapActivityEvent(
 	if (type === "rule:event") {
 		const event = RuleEvent.safeParse(payload);
 		if (!event.success) return null;
+		if (event.data.kind === "automation-window" || event.data.kind === "automation-window-closed") {
+			const prompt = AutomationWindowPrompt.safeParse(event.data.payload).data;
+			return { ...systemMessage("", prompt?.label ?? t("automation.closed"), true), ruleEvent: event.data };
+		}
 		const view = getRuleComponent(event.data.ruleId)?.formatRuleEvent({
 			kind: event.data.kind,
 			characterId: event.data.characterId,

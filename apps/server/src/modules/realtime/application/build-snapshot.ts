@@ -157,6 +157,7 @@ export class BuildSessionSnapshotUseCase {
 				allowPlayerDrawings: session.allowPlayerDrawings === 1,
 				shareCursors: session.shareCursors === 1,
 				showMapPortraits: session.showMapPortraits === 1,
+					automationLevel: session.automationLevel ?? "off",
 			}),
 			this.buildCurrentScene(session),
 			loadAudioState(this.db, sessionId),
@@ -231,6 +232,7 @@ export class BuildSessionSnapshotUseCase {
 					allowPlayerDrawings: session.allowPlayerDrawings === 1,
 					shareCursors: session.shareCursors === 1,
 					showMapPortraits: session.showMapPortraits === 1,
+					automationLevel: session.automationLevel ?? "off",
 				},
 				portraitLayout:
 					session.portraitLayout as SessionSnapshotPayload["session"]["portraitLayout"],
@@ -315,6 +317,7 @@ export class BuildSessionSnapshotUseCase {
 			allowPlayerDrawings: boolean;
 			shareCursors: boolean;
 			showMapPortraits: boolean;
+			automationLevel?: string;
 		},
 	): Promise<SnapshotCharacter[]> {
 		const isGm = actor.type === "user" && actor.role === "gm";

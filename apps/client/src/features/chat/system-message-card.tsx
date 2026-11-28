@@ -1,3 +1,6 @@
+import { AUTOMATION_RESPONSE_ACTION, AutomationWindowPrompt } from "@cogm/shared";
+import { useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
 import { sendSessionCommand } from "@/lib/session-socket";
 import type { SnapshotCharacter } from "@cogm/shared";
 import type {
@@ -282,10 +285,44 @@ function LegacySystemMessage({
 	);
 }
 
+function AutomationPromptCard({ prompt }: { prompt: AutomationWindowPrompt }) {
+	const [remaining, setRemaining] = useState(() => prompt.expiresAt - Date.now());
+	const [sent, setSent] = useState(false);
+	const closed = usePlayStore((state) => state.messages.some(({ ruleEvent }) =>
+		ruleEvent?.kind === "automation-window-closed" &&
+		(ruleEvent.payload as { id?: string } | null)?.id === prompt.id));
+	useEffect(() => {
+		if (closed || sent) return;
+		const refresh = () => setRemaining(prompt.expiresAt - Date.now());
+		refresh();
+		const timer = setInterval(refresh, 250);
+		const timeout = setTimeout(() => clearInterval(timer), Math.max(0, prompt.expiresAt - Date.now()) + 300);
+		return () => { clearInterval(timer); clearTimeout(timeout); };
+	}, [prompt.expiresAt, closed, sent]);
+	function respond(accept: boolean) {
+		if (sendSessionCommand("rule:action", {
+			action: AUTOMATION_RESPONSE_ACTION, characterId: prompt.characterId, input: { id: prompt.id, accept },
+		})) setSent(true);
+	}
+	return <article className="flex flex-wrap items-center gap-2 rounded-xl bg-md-surface-container p-3 text-body-medium">
+		<strong>{prompt.label}</strong>
+		{remaining > 0 && !closed && !sent ? <>
+			<span>{Math.ceil(remaining / 1000)} s</span>
+			<Button type="button" size="sm" onClick={() => respond(true)}>{t("automation.accept")}</Button>
+			<Button type="button" size="sm" variant="outline" onClick={() => respond(false)}>{t("automation.skip")}</Button>
+		</> : <span>{t("automation.closed")}</span>}
+	</article>;
+}
+
 function RuleCardMessage({ event }: { event: NonNullable<ChatMessage["ruleEvent"]> }) {
 	const isGm = usePlayStore((state) => state.viewer.isGm);
 	const messages = usePlayStore((state) => state.messages);
 	const pending = usePlayStore((state) => state.pendingChecks);
+	if (event.kind === "automation-window-closed") return null;
+	if (event.kind === "automation-window") {
+		const prompt = AutomationWindowPrompt.safeParse(event.payload);
+		return prompt.success ? <AutomationPromptCard prompt={prompt.data} /> : null;
+	}
 	const Card = getRuleComponent(event.ruleId)?.ruleEventCard;
 	if (!Card) return null;
 	const results = new Map(messages.flatMap((message) => message.requestId
