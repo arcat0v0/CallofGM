@@ -41,6 +41,7 @@ async function prepareAttack(
 	targetId: string,
 	slot: "primary" | "secondary",
 	options: dh.RollOptions,
+	spellcastSource?: "primary" | "multiclass",
 ) {
 	const entry =
 		slot === "primary"
@@ -55,10 +56,22 @@ async function prepareAttack(
 	);
 	let trait: dh.Trait;
 	if (weapon.trait === "spellcast") {
-		const subclass = character.sheet.subclass;
-		if (!subclass) invalid("A spellcasting trait is required");
-		const raw = "custom" in subclass ? subclass.custom.data : await runtime.findContentEntry?.(subclass.packId, subclass.entryId, "subclass");
-		trait = parse(dh.SubclassEntry, raw).spellcastTrait ?? invalid("A spellcasting trait is required");
+		const choices = spellcastSource === "primary"
+			? [character.sheet.subclass]
+			: spellcastSource === "multiclass"
+				? [character.sheet.multiclass?.subclass]
+				: [character.sheet.subclass, character.sheet.multiclass?.subclass];
+		const possibleTraits = await Promise.all(choices.map(async subclass => {
+			if (!subclass) return undefined;
+			const raw = "custom" in subclass
+				? subclass.custom.data
+				: await runtime.findContentEntry?.(subclass.packId, subclass.entryId, "subclass");
+			const data = dh.SubclassEntry.safeParse(raw);
+			return data.success ? data.data.spellcastTrait : undefined;
+		}));
+		trait = options.trait && possibleTraits.includes(options.trait)
+			? options.trait
+			: possibleTraits.find(candidate => candidate !== undefined) ?? invalid("A spellcasting trait is required");
 	} else trait = weapon.trait;
 	const target = effectiveCharacter(
 		await participant(runtime, targetId),
@@ -96,14 +109,14 @@ export async function prepareCheck(
 ) {
 	if (!canAct(character.state)) invalid("This character cannot act");
 	if (skillKey === "attack") {
-		const { targetId, weapon, ...options } = parse(
+		const { targetId, weapon, spellcastSource, ...options } = parse(
 			dh.AttackInput,
 			input?.options,
 		);
 		experienceModifier(character, options);
 		return {
 			mode: skillKey,
-			...(await prepareAttack(character, runtime, targetId, weapon, options)),
+			...(await prepareAttack(character, runtime, targetId, weapon, options, spellcastSource)),
 		} as const;
 	}
 	if (skillKey !== "action" && skillKey !== "reaction") unsupportedRuleAction();

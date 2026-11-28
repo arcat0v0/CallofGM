@@ -37,6 +37,7 @@ const AttackOptions = RollOptions.omit({
 }).extend({
 	targetId: Id,
 	weapon: z.enum(["primary", "secondary"]),
+	spellcastSource: z.enum(["primary", "multiclass"]).optional(),
 });
 const Participant = z.object({ characterId: Id, options: RollOptions });
 export const RollAction = z.discriminatedUnion("action", [

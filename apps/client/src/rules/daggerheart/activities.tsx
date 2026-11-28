@@ -66,9 +66,23 @@ export function SheetActivities({
 	const state = dh.SessionState.safeParse(character.state);
 	if (!sheet.success) return null;
 	const sources: RecordSource[] = [];
-	for (const kind of ["class", "subclass", "community", "adversary"] as const) {
+	for (const kind of [
+		"class",
+		"subclass",
+		"community",
+		"adversary",
+	] as const) {
 		const choice = sheet.data[kind];
 		if (choice) sources.push({ source: { kind }, type: kind, choice });
+	}
+	if (sheet.data.multiclass) {
+		for (const kind of ["class", "subclass"] as const) {
+			sources.push({
+				source: { kind, multiclass: true },
+				type: kind,
+				choice: sheet.data.multiclass[kind],
+			});
+		}
 	}
 	sheet.data.ancestry.forEach(({ entry, featureId }, index) =>
 		sources.push({
@@ -133,7 +147,9 @@ export function SheetActivities({
 											setManual((previous) =>
 												checked === true
 													? [...previous, target.characterId]
-													: previous.filter((id) => id !== target.characterId),
+													: previous.filter(
+															(id) => id !== target.characterId,
+														),
 											)
 										}
 									/>
@@ -180,11 +196,23 @@ export function SheetActivities({
 								? [
 										...(entry.features ?? []),
 										...(entry.foundation ?? []),
-										...(sheet.data.level >= 2
+										...(record.source.kind === "subclass" &&
+										!record.source.multiclass &&
+										sheet.data.subclassRank !== "foundation"
 											? (entry.specialization ?? [])
 											: []),
-										...(sheet.data.level >= 5 ? (entry.mastery ?? []) : []),
-										...(entry.hopeFeature ? [entry.hopeFeature] : []),
+										...(record.source.kind === "subclass" &&
+										!record.source.multiclass &&
+										sheet.data.subclassRank === "mastery"
+											? (entry.mastery ?? [])
+											: []),
+										...(entry.hopeFeature &&
+										!(
+											record.source.kind === "class" &&
+											record.source.multiclass
+										)
+											? [entry.hopeFeature]
+											: []),
 									].filter(
 										(feature) =>
 											!record.feature || record.feature === feature.id,
@@ -192,11 +220,17 @@ export function SheetActivities({
 								: [];
 							const cardKey =
 								record.source.kind === "domainCard" ? record.source.key : "";
-							function buttons(item: Entry, name: string, featureId?: string) {
+							function buttons(
+								item: Entry,
+								name: string,
+								featureId?: string,
+							) {
 								return (
 									<div className="flex flex-col gap-2">
 										{item.description && (
-											<p className="whitespace-pre-wrap">{item.description}</p>
+											<p className="whitespace-pre-wrap">
+												{item.description}
+											</p>
 										)}
 										<div className="flex flex-wrap gap-2">
 											{item.activities.length ? (

@@ -51,6 +51,7 @@ function Controls({
 	const [trait, setTrait] = useState("none");
 	const [target, setTarget] = useState("");
 	const [weapon, setWeapon] = useState("primary");
+	const [spellcastSource, setSpellcastSource] = useState("auto");
 	const [tagAttack, setTagAttack] = useState(false);
 	const [partnerWeapon, setPartnerWeapon] = useState("primary");
 	const [advantage, setAdvantage] = useState("0");
@@ -79,7 +80,7 @@ function Controls({
 	};
 	const options =
 		mode === "attack"
-			? dh.AttackInput.safeParse({ ...base, targetId: target, weapon })
+			? dh.AttackInput.safeParse({ ...base, targetId: target, weapon, spellcastSource: spellcastSource === "auto" ? undefined : spellcastSource })
 			: dh.RollOptions.safeParse({
 					...base,
 					trait: trait === "none" ? undefined : trait,
@@ -265,6 +266,14 @@ function Controls({
 								target={target}
 								change={setTarget}
 							/>
+							{mode === "attack" && sheet?.multiclass && <Select value={spellcastSource} onValueChange={setSpellcastSource}>
+								<SelectTrigger aria-label="施法属性来源"><SelectValue /></SelectTrigger>
+								<SelectContent>
+									<SelectItem value="auto">施法属性 · 自动</SelectItem>
+									<SelectItem value="primary">施法属性 · 主子职</SelectItem>
+									<SelectItem value="multiclass">施法属性 · 兼职子职</SelectItem>
+								</SelectContent>
+							</Select>}
 						</div>
 					) : (
 						<div className="grid grid-cols-2 gap-2">

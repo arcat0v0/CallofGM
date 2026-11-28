@@ -213,7 +213,11 @@ export class UpdateCharacterUseCase {
 		let nextSheetVersion = character.sheetVersion;
 		if (sheetChanged) {
 			const ruleSystem = this.ruleRegistry.get(character.ruleId);
-			const parsed = ruleSystem.characterSheetSchema.parse(input.sheetData);
+			let parsed = ruleSystem.characterSheetSchema.parse(input.sheetData);
+			if (character.kind === "pc" && ruleSystem.validateCharacterUpdate) {
+				const previous = ruleSystem.characterSheetSchema.parse(JSON.parse(character.sheetJson));
+				parsed = await ruleSystem.validateCharacterUpdate(previous, parsed);
+			}
 			nextSheetJson = JSON.stringify(parsed);
 			if (nextSheetJson !== character.sheetJson) {
 				sheetTouched = true;

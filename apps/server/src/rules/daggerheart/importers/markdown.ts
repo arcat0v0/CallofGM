@@ -85,7 +85,7 @@ function body(text: string, list: Heading[], index: number, boundary?: number) {
 	return text.slice(head.end, after?.start).trim();
 }
 
-const traits = new Map([
+const traits = new Map<string, dh.Trait>([
 	["敏捷", "agility"],
 	["力量", "strength"],
 	["灵巧", "finesse"],
@@ -129,6 +129,19 @@ const environments = new Map([
 	["险境", "traversal"],
 	["事件", "event"],
 ]);
+
+function armorModifiers(text: string) {
+	const modifiers: Partial<Record<dh.Trait | "evasion", number>> = {};
+	const effect = text.split(/[:：]/, 2)[1] ?? "";
+	for (const clause of effect.split(/[;；。]/)) {
+		const match = /^([^\s]+)\s+([+−-]\d+)$/.exec(clause.trim());
+		if (!match) continue;
+		const [, name, raw] = match;
+		const key = name === "闪避值" || name === "闪避" ? "evasion" : traits.get(name!);
+		if (key) modifiers[key] = Number(raw!.replace("−", "-"));
+	}
+	return modifiers;
+}
 
 function damage(text: string) {
 	const dice = /\b\d*d\d+(?:\s*[+\-−–]\s*\d+)?/i
@@ -389,6 +402,7 @@ export function convertMarkdown(chinese: string) {
 			add("armor", cells[0]!, () => ({
 				tier: num(cells[1]),
 				baseThresholds: { major: num(cells[2]), severe: num(cells[3]) },
+				equippedModifiers: armorModifiers(cells[5] ?? ""),
 				baseScore: num(cells[4]),
 				description: cells[5] ?? "",
 			}));

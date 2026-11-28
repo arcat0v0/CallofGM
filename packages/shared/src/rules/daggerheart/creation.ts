@@ -53,8 +53,12 @@ export function deriveStartingStats(
 ) {
 	const profession = catalogEntry(catalog, "class", sheet.class);
 	const armor = catalogEntry(catalog, "armor", sheet.armor);
+	const mods = armor?.equippedModifiers ?? {};
+	const traits = { ...sheet.traits };
+	for (const trait of TRAITS) traits[trait] += mods[trait] ?? 0;
 	return {
-		evasion: profession?.startingEvasion ?? 0,
+		traits,
+		evasion: Math.max(0, (profession?.startingEvasion ?? 0) + (mods.evasion ?? 0)),
 		hpSlots: profession?.startingHp ?? 1,
 		stressSlots: 6,
 		startingHope: 2,
@@ -167,7 +171,6 @@ export function createGuidedSheet(
 		subclass: sheet.subclass,
 		ancestry: sheet.ancestry,
 		community: sheet.community,
-		traits: sheet.traits,
 		primaryWeapon: sheet.primaryWeapon,
 		secondaryWeapon: sheet.secondaryWeapon,
 		armor: sheet.armor,

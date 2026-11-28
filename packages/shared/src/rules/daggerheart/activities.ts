@@ -18,8 +18,9 @@ export const ActiveModifier = z.object({
 	sceneId: Id.nullable(),
 });
 export const ActivitySource = z.discriminatedUnion("kind", [
-	z.object({ kind: z.enum(["class", "subclass", "community", "adversary"]) }),
+	z.object({ kind: z.enum(["community", "adversary"]) }),
 	z.object({ kind: z.enum(["ancestry", "inventory"]), index: Count }),
+	z.object({ kind: z.enum(["class", "subclass"]), multiclass: z.literal(true).optional() }),
 	z.object({ kind: z.literal("domainCard"), key: z.string().min(1).max(500) }),
 ]);
 export const ActivityAction = z.discriminatedUnion("action", [

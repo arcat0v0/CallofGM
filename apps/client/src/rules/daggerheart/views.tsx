@@ -15,6 +15,7 @@ import type {
 import { stateBars, statusLabelsOfState } from "./token";
 import { ResourceControls } from "./resource-controls";
 import { SheetActivities } from "./activities";
+import { DaggerheartAdvancement } from "./advancement";
 
 export function traitLabel(trait: daggerheart.Trait) {
 	return t(`daggerheart.trait.${trait}`);
@@ -122,6 +123,7 @@ export function DaggerheartSheetViewer({
 
 export function DaggerheartProfileEditor({
 	sheet,
+	onChange,
 	onValidityChange,
 	characterName,
 	onCharacterNameChange,
@@ -164,6 +166,7 @@ export function DaggerheartProfileEditor({
 				</label>
 			)}
 			<DaggerheartSheetViewer sheet={current} background="" />
+			{!current.adversary && <DaggerheartAdvancement sheet={current} onChange={onChange} />}
 			{children}
 			{onSubmitAction && (
 				<Button

@@ -1,4 +1,9 @@
 import { z } from "zod";
+import {
+	Advancement,
+	AdvancementRequest,
+	CardDestination,
+} from "./advancement-options";
 import type { ActiveModifier } from "./activities";
 import {
 	AdversaryEntry,
@@ -22,6 +27,7 @@ import {
 	Name,
 	PositiveCount,
 	TRAITS,
+	Trait,
 	tierForLevel,
 } from "./definitions";
 
@@ -52,7 +58,7 @@ export const Traits = z.object({
 	knowledge: TraitValue.default(0),
 });
 
-export const CharacterSheet = z.object({
+const Sheet = z.object({
 	adversary: entryChoice(AdversaryEntry).nullable().default(null),
 	level: Level.default(1),
 	class: entryChoice(ClassEntry).nullable().default(null),
@@ -118,11 +124,56 @@ export const CharacterSheet = z.object({
 		.array(z.object({ question: z.string(), answer: z.string() }))
 		.default([]),
 });
+export const Multiclass = z.object({
+	class: EntryReference,
+	subclass: EntryReference,
+	domain: EntryReference,
+});
+export const AdvancementSnapshot = Sheet.pick({
+	level: true,
+	traits: true,
+	evasion: true,
+	hpSlots: true,
+	stressSlots: true,
+	proficiency: true,
+	experiences: true,
+	domainCards: true,
+	damageThresholds: true,
+}).extend({
+	markedTraits: z.array(Trait).max(6),
+	subclassRank: z.enum(["foundation", "specialization", "mastery"]),
+	multiclass: Multiclass.nullable(),
+});
+export const CharacterSheet = Sheet.extend({
+	markedTraits: AdvancementSnapshot.shape.markedTraits.default([]),
+	subclassRank: AdvancementSnapshot.shape.subclassRank.default("foundation"),
+	multiclass: Multiclass.nullable().default(null),
+	advancementHistory: z
+		.array(
+			z.object({
+				level: Level,
+				choices: z.array(Advancement).max(2),
+				card: EntryReference,
+				destination: CardDestination.optional(),
+				experience: Name.optional(),
+				exchange: z
+					.object({ remove: z.string(), card: EntryReference })
+					.optional(),
+				before: AdvancementSnapshot,
+			}),
+		)
+		.max(9)
+		.default([]),
+	advancementRequest: AdvancementRequest.optional(),
+});
 export type CharacterSheet = z.infer<typeof CharacterSheet>;
 
 export function applyModifiers(
 	sheet: CharacterSheet,
-	modifiers: readonly Pick<z.infer<typeof ActiveModifier>, "field" | "delta">[],
+	modifiers: readonly Pick<
+		z.infer<typeof ActiveModifier>,
+		"field" | "delta"
+	>[],
 ): CharacterSheet {
 	const totals = new Map<string, number>();
 	for (const { field, delta } of modifiers)

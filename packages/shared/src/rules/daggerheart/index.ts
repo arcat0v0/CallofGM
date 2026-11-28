@@ -11,3 +11,5 @@ export * from "./state";
 export * from "./activities";
 
 export * from "./creation";
+export * from "./advancement-options";
+export * from "./advancement";

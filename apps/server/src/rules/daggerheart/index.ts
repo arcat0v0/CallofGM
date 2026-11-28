@@ -79,6 +79,7 @@ function filterSpotlight(
 	};
 }
 
+import { validateCharacterAdvancement } from "./character-advancement";
 import { validateGuidedCreation, type FindCatalogEntry } from "./character-creation";
 
 export class DaggerheartRuleSystem extends RuleSystem<Sheet, State> {
@@ -96,6 +97,10 @@ export class DaggerheartRuleSystem extends RuleSystem<Sheet, State> {
 
 	validateNewCharacter(sheet: Sheet) {
 		return validateGuidedCreation(sheet, this.findCatalogEntry);
+	}
+
+	validateCharacterUpdate(previous: Sheet, submitted: Sheet) {
+		return validateCharacterAdvancement(previous, submitted, this.findCatalogEntry);
 	}
 
 	async validateCheckOptions(

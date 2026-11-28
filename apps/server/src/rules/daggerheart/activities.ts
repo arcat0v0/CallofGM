@@ -116,6 +116,11 @@ async function sourceData(
 			choice = item.entry;
 			break;
 		}
+		case "class":
+		case "subclass":
+			type = source.kind;
+			choice = source.multiclass ? sheet.multiclass?.[type] : sheet[type];
+			break;
 		default:
 			type = source.kind;
 			choice = sheet[type];
@@ -146,10 +151,12 @@ function resolveFeature(
 	const available = [
 		...(data.features ?? []),
 		...(data.foundation ?? []),
-		...(data.hopeFeature ? [data.hopeFeature] : []),
+		...(data.hopeFeature && !(source.kind === "class" && source.multiclass) ? [data.hopeFeature] : []),
 	];
-	if (actor.sheet.level >= 2) available.push(...(data.specialization ?? []));
-	if (actor.sheet.level >= 5) available.push(...(data.mastery ?? []));
+	if (source.kind === "subclass" && !source.multiclass) {
+		if (actor.sheet.subclassRank !== "foundation") available.push(...(data.specialization ?? []));
+		if (actor.sheet.subclassRank === "mastery") available.push(...(data.mastery ?? []));
+	}
 	return (
 		available.find((feature) => feature.id === id) ??
 		invalid("Feature is not available")

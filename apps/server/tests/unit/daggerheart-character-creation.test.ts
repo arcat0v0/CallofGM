@@ -45,6 +45,7 @@ add("knife", "weapon", {
 add("cloak", "armor", {
 	tier: 1,
 	baseScore: 3,
+	equippedModifiers: { evasion: -1, agility: -1 },
 	baseThresholds: { major: 4, severe: 8 },
 });
 for (const [id, domain, level] of [
@@ -85,7 +86,8 @@ describe("匕首之心引导建卡", () => {
 			find,
 		);
 		expect(sheet).toMatchObject({
-			evasion: 10,
+			evasion: 9,
+			traits: { agility: 1 },
 			hpSlots: 7,
 			stressSlots: 6,
 			startingHope: 2,

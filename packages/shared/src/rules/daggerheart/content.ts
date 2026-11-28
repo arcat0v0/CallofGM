@@ -121,6 +121,7 @@ export const WeaponEntry = WithFeatures.extend({
 });
 export const ArmorEntry = WithFeatures.extend({
 	tier: Tier,
+	equippedModifiers: z.partialRecord(z.union([Trait, z.literal("evasion")]), z.number().int().min(-12).max(12)).default({}),
 	baseScore: Count,
 	baseThresholds: DamageThresholds,
 });

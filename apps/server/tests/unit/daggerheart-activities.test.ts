@@ -133,3 +133,37 @@ test("recall is authoritative and a card in the vault cannot be used without pay
 		domainCardStatus: { [key]: { location: "loadout" } },
 	});
 });
+
+test("allows only earned subclass ranks and multiclass foundation features", async () => {
+	const pc = actor("a");
+	const primary = { packId: "test-pack", entryId: "primary" };
+	const secondary = { packId: "test-pack", entryId: "secondary" };
+	const classRef = { packId: "test-pack", entryId: "profession" };
+	const domain = { packId: "test-pack", entryId: "shore" };
+	const feature = (id: string) => ({ id, name: id, description: "辨认航线。" });
+	pc.sheet = dh.CharacterSheet.parse({
+		...pc.sheet, level: 8, subclass: primary,
+		multiclass: { class: classRef, subclass: secondary, domain },
+	});
+	const runtime: Runtime = {
+		...env([pc]),
+		findContentEntry: async (_pack, id, type) => type === "class"
+			? { startingEvasion: 8, startingHp: 5, features: [feature("training")], hopeFeature: feature("resolve") }
+			: {
+				class: classRef,
+				foundation: [feature(`${id}-foundation`)],
+				specialization: [feature(`${id}-specialization`)],
+			},
+	};
+	const use = (source: unknown, featureId: string) => rule.applyRuleAction(
+		{ action: "use-activity", characterId: "a", input: { source, featureId } },
+		runtime,
+	);
+	await expect(use({ kind: "subclass" }, "primary-specialization")).rejects.toThrow("not available");
+	pc.sheet.subclassRank = "specialization";
+	expect(await use({ kind: "subclass" }, "primary-specialization")).toBeDefined();
+	expect(await use({ kind: "subclass", multiclass: true }, "secondary-foundation")).toBeDefined();
+	await expect(use({ kind: "subclass", multiclass: true }, "secondary-specialization")).rejects.toThrow("not available");
+	expect(await use({ kind: "class", multiclass: true }, "training")).toBeDefined();
+	await expect(use({ kind: "class", multiclass: true }, "resolve")).rejects.toThrow("not available");
+});
