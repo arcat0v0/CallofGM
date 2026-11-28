@@ -1,5 +1,6 @@
 import {
 	createGrid,
+	levelOfDoc,
 	NEUTRAL_MEASUREMENT_POLICY,
 	TemplateData,
 	TokenData,
@@ -53,6 +54,7 @@ export async function readActivityTargets(
 		);
 	}
 	const config = parseMapConfig(scene.mapJson);
+	const templateLevel = levelOfDoc(config, template);
 	const factor =
 		measurement?.defaultUnits === "ft" &&
 		/^(m|meters?|metres?|米)$/i.test(config.grid.units)
@@ -76,7 +78,7 @@ export async function readActivityTargets(
 	}
 	const grid = createGrid(config.grid);
 	const covered = tokens.filter((token) =>
-		tokenCovered(
+		levelOfDoc(config, token) === templateLevel && tokenCovered(
 			grid,
 			template,
 			token,

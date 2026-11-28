@@ -258,7 +258,7 @@ export class DrizzleMediaRepository implements MediaRepository {
 
 	/**
 	 * 持座者（有效 claim，含 OB）可读其所在团「当前地图实例」引用的素材：
-	 * - 实例 `map_json` 的底图 / 前景；
+	 * - 实例 `map_json` 的底图 / 前景与楼层底图；
 	 * - 实例内**非隐藏**、未删除的 token / tile（`img`）与环境音（`assetId`）；
 	 * - 实例内非隐藏的关联 token（`linked`）在自身没有 `img` 时回退展示的人物原型 token 图。
 	 *
@@ -275,7 +275,9 @@ export class DrizzleMediaRepository implements MediaRepository {
 		const instances = await db
 			.select({
 				id: sessionScenes.id,
-				inMapConfig: sql<number | null>`(json_extract(${sessionScenes.mapJson}, '$.background.assetId') = ${assetId} or json_extract(${sessionScenes.mapJson}, '$.foreground.assetId') = ${assetId})`,
+				inMapConfig: sql<number | null>`(json_extract(${sessionScenes.mapJson}, '$.background.assetId') = ${assetId} or json_extract(${sessionScenes.mapJson}, '$.foreground.assetId') = ${assetId}
+					or exists (select 1 from json_each(${sessionScenes.mapJson}, '$.levels') as level
+						where json_extract(level.value, '$.background.assetId') = ${assetId}))`,
 			})
 			.from(sessionClaims)
 			.innerJoin(sessions, eq(sessions.id, sessionClaims.sessionId))
