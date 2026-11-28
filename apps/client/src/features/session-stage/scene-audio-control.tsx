@@ -13,6 +13,13 @@ function SceneAudioControl({ variant }: { variant: PlayViewport }) {
 	const setMuted = usePlayStore((state) => state.setMuted);
 	const localVolume = usePlayStore((state) => state.localVolume);
 	const setLocalVolume = usePlayStore((state) => state.setLocalVolume);
+	const inMap = usePlayStore((state) => state.mapScene !== null);
+	const ambientVolume = usePlayStore((state) => state.ambientVolume);
+	const setAmbientVolume = usePlayStore((state) => state.setAmbientVolume);
+	const ambient = inMap ? (
+		<LocalVolumeControl value={ambientVolume} onChange={setAmbientVolume} label={t("stage.ambientVolume")}
+			compact className="stage-glass rounded-full px-2" />
+	) : null;
 	const label = muted ? t("stage.unmute") : t("stage.mute");
 
 	if (variant !== "desktop") {
@@ -41,11 +48,13 @@ function SceneAudioControl({ variant }: { variant: PlayViewport }) {
 					compact
 					className="stage-glass rounded-full px-2"
 				/>
+				{ambient}
 			</div>
 		);
 	}
 
 	return (
+		<>
 		<SceneAudioStatus
 			trackName={bgmStatusLabel(bgm)}
 			volume={muted ? 0 : (bgm?.volume ?? 0)}
@@ -55,6 +64,8 @@ function SceneAudioControl({ variant }: { variant: PlayViewport }) {
 			localVolume={localVolume}
 			onLocalVolumeChange={setLocalVolume}
 		/>
+		{ambient}
+		</>
 	);
 }
 

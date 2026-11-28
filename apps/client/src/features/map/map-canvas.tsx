@@ -147,6 +147,7 @@ function MapCanvas({
 					{ visionRenderer },
 					{ lightingRenderer },
 					{ editingRenderer },
+					{ ambientRenderer },
 					{ editingTools },
 					{ RegionTool },
 				] = await Promise.all([
@@ -157,6 +158,7 @@ function MapCanvas({
 					import("./vision/vision-renderer"),
 					import("./lighting/light-renderer"),
 					import("./edit/edit-renderer"),
+					import("./ambient/ambient-renderer"),
 					import("./edit/edit-tool"),
 					import("./regions/region-tool"),
 				]);
@@ -196,6 +198,7 @@ function MapCanvas({
 						visionRenderer(env.exploration),
 						lightingRenderer,
 						editingRenderer,
+						ambientRenderer,
 						...(env.extensions?.renderers ?? []),
 					],
 					tools: [

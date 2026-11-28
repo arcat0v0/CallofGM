@@ -2026,6 +2026,7 @@ export const zhCN: Record<string, string> = {
 	"stage.audioPlaybackFailed": "音频加载或播放失败，请检查网络后重试",
 	"stage.audioRetry": "重试播放",
 	"stage.audioLoading": "正在加载音频",
+	"stage.ambientVolume": "环境音",
 	"stage.localVolume": "本地音量",
 
 	"chat.title": "桌边对话",
