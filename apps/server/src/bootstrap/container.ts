@@ -1,4 +1,5 @@
 import { fileURLToPath } from "node:url";
+import { FiveEBitsDnd5eImporter, FoundryDnd5eImporter } from "@/rules/dnd5e/content-import";
 import { FiveEBitsDnd5rImporter, FoundryDnd5rImporter } from "@/rules/dnd5r/content-import";
 import { type AppConfig, loadConfig } from "@/config/app-config";
 import {
@@ -113,6 +114,7 @@ import { Coc7eRuleSystem } from "@/rules/coc7e";
 import { Dnd5rRuleSystem } from "@/rules/dnd5r";
 import { DaggerheartRuleSystem } from "@/rules/daggerheart";
 import { DaggerheartSrdImporter } from "@/rules/daggerheart/importers";
+import { Dnd5eRuleSystem } from "@/rules/dnd5e";
 import { RuleRegistry } from "@/rules/registry";
 import { StartupService } from "./startup";
 
@@ -154,9 +156,10 @@ export class Container {
 	readonly contentPackRepo: ContentPackRepository;
 	readonly contentAssetStore: ContentAssetStore;
 	readonly contentImporters: ContentImporterRegistry;
-	readonly requiredContentPacks: ReadonlySet<string> = new Set(["dnd5r-srd"]);
+	readonly requiredContentPacks: ReadonlySet<string> = new Set(["dnd5r-srd", "dnd5e-srd"]);
 	readonly bundledContentPacks: ReadonlyMap<string, string> = new Map([
 		["dnd5r-srd", fileURLToPath(new URL("../../content/dnd5r-srd/", import.meta.url))],
+		["dnd5e-srd", fileURLToPath(new URL("../../content/dnd5e-srd/", import.meta.url))],
 	]);
 	readonly themeMetadataRepo: ThemeMetadataRepository;
 
@@ -213,6 +216,8 @@ export class Container {
 		this.contentImporters = new ContentImporterRegistry();
 		this.contentImporters.register(new NativeCogmpackImporter());
 		this.contentImporters.register(new DaggerheartSrdImporter());
+		this.contentImporters.register(new FoundryDnd5eImporter());
+		this.contentImporters.register(new FiveEBitsDnd5eImporter());
 		this.contentImporters.register(new FoundryDnd5rImporter());
 		this.contentImporters.register(new FiveEBitsDnd5rImporter());
 		this.themeMetadataRepo = new DrizzleThemeMetadataRepository(this.db);
@@ -285,6 +290,7 @@ export class Container {
 		);
 
 		const dndRule = new Dnd5rRuleSystem();
+		const legacyDndRule = new Dnd5eRuleSystem();
 		this.startupService = new StartupService(
 			this.dbContext.sqlite,
 			this.db,
@@ -304,6 +310,7 @@ export class Container {
 						if (current && !current.enabled) await this.contentPackRepo.setEnabled(id, true);
 					}
 					dndRule.loadCatalog(await this.contentPackRepo.listPackEntries("dnd5r-srd"));
+					legacyDndRule.loadCatalog(await this.contentPackRepo.listPackEntries("dnd5e-srd"));
 				},
 				onPeriodicMaintenance: async () => {
 					await cleanupPendingUploads.execute();
@@ -320,6 +327,7 @@ export class Container {
 			if (!pack?.enabled || pack.ruleId !== "daggerheart" || pack.manifest.kind !== "content") return null;
 			return this.contentPackRepo.findEntry(packId, entryId);
 		}));
+		this.ruleRegistry.register(legacyDndRule);
 
 		this.connectionRegistry = new ConnectionRegistry(
 			new DrizzleActiveClaimLookup(this.db),

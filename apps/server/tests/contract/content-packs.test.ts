@@ -155,7 +155,7 @@ describe("content pack API", () => {
 		const list = await (
 			await request("/api/v1/admin/content-packs", { headers: asAdmin() })
 		).json();
-		expect(list.items).toMatchObject([{ id: "dnd5r-srd", enabled: true }]);
+		expect(list.items).toMatchObject(expect.arrayContaining([{ id: "dnd5e-srd", enabled: true }, { id: "dnd5r-srd", enabled: true }].map((pack) => expect.objectContaining(pack))));
 	});
 
 	test("install, list, search, read, serve assets and credit", async () => {
@@ -412,7 +412,7 @@ describe("content pack API", () => {
 		expect(
 			(await (await request("/api/v1/admin/content-packs", { headers: asAdmin() })).json())
 				.items,
-		).toMatchObject([{ id: "dnd5r-srd", enabled: true }]);
+		).toMatchObject(expect.arrayContaining([{ id: "dnd5e-srd", enabled: true }, { id: "dnd5r-srd", enabled: true }].map((pack) => expect.objectContaining(pack))));
 	});
 	test("uploads two 5e-bits datasets together through the importer registry", async () => {
 		const form = new FormData();

@@ -1,12 +1,14 @@
 import { coc7eComponent } from "./coc7e/component";
 import { daggerheartComponent } from "./daggerheart/component";
 import { dnd5rComponent } from "./dnd5r/component";
+import { dnd5eComponent } from "./dnd5e/component";
 import type { RuleComponent } from "./types";
 
 const registry = new Map<string, RuleComponent>([
 	[coc7eComponent.metadata.id, coc7eComponent],
 	[dnd5rComponent.metadata.id, dnd5rComponent],
 	[daggerheartComponent.metadata.id, daggerheartComponent],
+	[dnd5eComponent.metadata.id, dnd5eComponent],
 ]);
 
 /**

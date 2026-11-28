@@ -89,12 +89,13 @@ test("a player-created 5R character joins by review and plays through rewind and
 	}
 	try {
 		const rules = RuleListResponse.parse(await request("/rules", gmToken));
-		expect(rules.map(({ id }) => id)).toEqual(["coc7e", "dnd5r", "daggerheart"]);
+		expect(rules.map(({ id }) => id)).toEqual(["coc7e", "dnd5r", "daggerheart", "dnd5e"]);
 		expect(rules.map(({ permanentFieldRange }) => permanentFieldRange)).toEqual(
 			[
 				{ min: 1, max: 99 },
 				{ min: 1, max: 30 },
 				{ min: -99, max: 99 },
+				{ min: 1, max: 30 },
 			],
 		);
 		const base = { ...dnd5r.createBlankSheet(), spellSlotsOverride: [1], resistances: ["fire"] };

@@ -94,7 +94,7 @@ CallofGM/
 
 ## 规则系统抽象
 
-已注册 CoC 7e（`coc7e`）、D&D 第五版 2024（`dnd5r`）和匕首之心（`daggerheart`）。**所有规则相关逻辑必须通过统一的规则系统接口接入，通用业务代码禁止硬编码任何具体规则的判定**（见 `AGENTS.md`）。
+已注册 CoC 7e（`coc7e`）、D&D 第五版 2024（`dnd5r`）、匕首之心（`daggerheart`）和 D&D 第五版 2014（`dnd5e`）。**所有规则相关逻辑必须通过统一的规则系统接口接入，通用业务代码禁止硬编码任何具体规则的判定**（见 `AGENTS.md`）。
 
 - 服务端以面向对象组织：`RuleSystem` 抽象类 + 每种规则一个实现类（`apps/server/src/rules/{ruleId}/`）。职责边界：
   - 不可变元数据：`id`、`name`、实现 `version`、核心兼容 `apiVersion`、`description`、`permanentSheetFields`、可选的 `permanentFieldRange`（`{ min, max }`）
