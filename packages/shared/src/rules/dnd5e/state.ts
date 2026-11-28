@@ -1,3 +1,5 @@
+import { RuntimeEffect } from "./runtime-effects";
+import { EntryReference } from "./content/fields";
 import { z } from "zod";
 import { Condition, catalogId } from "./gameplay";
 
@@ -13,6 +15,7 @@ export const SessionState = z.object({
 	maxHp: z.number().int().min(1).max(9999),
 	tempHp: z.number().int().min(0).max(9999),
 	conditions: z.array(Condition).max(15),
+	effects: z.array(RuntimeEffect).max(100).optional(),
 	exhaustion: z.number().int().min(0).max(6),
 	deathSaves: DeathSaves,
 	hitDice: z.number().int().min(0).max(20),
@@ -21,6 +24,30 @@ export const SessionState = z.object({
 	maxSpellSlots: slots,
 	pactSlots: slots.default([]),
 	maxPactSlots: slots.default([]),
+	concentration: z
+		.object({
+			id: z.string().min(1).max(128),
+			source: EntryReference.required(),
+			name: z.string(),
+			saves: z.array(z.string()).optional(),
+			pendingEffects: z
+				.array(
+					z.object({
+						requestId: z.string(),
+						targetId: z.string(),
+						instances: z.array(RuntimeEffect),
+					}),
+				)
+				.optional(),
+		})
+		.optional(),
+	pendingRest: z.literal("short").optional(),
+	ammoSpent: z
+		.record(z.string().max(500), z.number().int().nonnegative())
+		.optional(),
+	itemUses: z
+		.record(z.string().max(800), z.number().int().nonnegative())
+		.optional(),
 	resources: z.record(
 		catalogId,
 		z.object({
@@ -40,7 +67,9 @@ export const PublicSessionState = SessionState.pick({
 	tempHp: true,
 	conditions: true,
 	exhaustion: true,
-}).partial();
+})
+	.extend({ concentrating: z.boolean() })
+	.partial();
 export type PublicSessionState = z.infer<typeof PublicSessionState>;
 
 /** GM 通过通用 `state:edit` 提交的状态编辑：目前只支持直接设定当前 HP */

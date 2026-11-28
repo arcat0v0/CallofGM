@@ -1,3 +1,4 @@
+import { SRD_SPELLS } from "./srd-spells";
 import type { Ability, DamageType, Skill } from "./gameplay";
 import type { AttackDamage } from "./sheet";
 import { CREATURES } from "./creature-data";
@@ -457,17 +458,4 @@ export interface SpellEntry {
 	classes: readonly string[];
 }
 // SRD 5.1 examples. The full catalog will use content packs.
-export const SPELLS: Readonly<Record<string, SpellEntry>> = {
-	"magic-missile": {
-		name: "Magic Missile",
-		level: 1,
-		school: "Evocation",
-		classes: ["sorcerer", "wizard"],
-	},
-	"cure-wounds": {
-		name: "Cure Wounds",
-		level: 1,
-		school: "Evocation",
-		classes: ["bard", "cleric", "druid", "paladin", "ranger"],
-	},
-};
+export const SPELLS: Readonly<Record<string, SpellEntry>> = SRD_SPELLS;

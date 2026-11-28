@@ -333,6 +333,10 @@ test("2014 region actions validate and dispatch through existing rules", async (
 		(await rule.applyRuleAction(status!, runtime)).mutations?.[0]?.state
 			.conditions,
 	).toContain("poisoned");
+	expect(
+		(await rule.applyRuleAction(status!, runtime)).mutations?.[0]?.state
+			.effects,
+	).toMatchObject([{ id: "condition-poisoned", statuses: ["poisoned"] }]);
 	const rest = rule.regionAction(
 		{ type: "ruleAction", actionId: "long-rest", params: {} },
 		character.id,

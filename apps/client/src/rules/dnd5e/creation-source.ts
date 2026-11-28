@@ -17,6 +17,20 @@ const builtInOptions = {
 	weapon: dnd5e.WEAPONS,
 };
 
+const fields = {
+	class: "classId",
+	race: "speciesId",
+	background: "backgroundId",
+	spell: "spellIds",
+	weapon: "weaponIds",
+} as const;
+function optionId(
+	kind: CreationOptionKind,
+	entry: { packId: string; entryId: string },
+) {
+	return dnd5e.selectionId(fields[kind], entry);
+}
+
 export const contentLibraryOptions: CreationOptionsSource = {
 	async load() {
 		const options: Partial<Record<CreationOptionKind, Option[]>> = {};
@@ -28,13 +42,15 @@ export const contentLibraryOptions: CreationOptionsSource = {
 				limit: 100,
 			});
 			for (const entry of page.items) {
-				const kind = entry.type as CreationOptionKind;
+				const kind = (
+					entry.type === "species" ? "race" : entry.type
+				) as CreationOptionKind;
 				if (
 					Object.hasOwn(builtInOptions, kind) &&
-					Object.hasOwn(builtInOptions[kind], entry.entryId)
+					Object.hasOwn(builtInOptions[kind], optionId(kind, entry))
 				)
 					(options[kind] ??= []).push({
-						value: entry.entryId,
+						value: optionId(kind, entry),
 						label: entry.nameAlt ?? entry.name,
 					});
 			}

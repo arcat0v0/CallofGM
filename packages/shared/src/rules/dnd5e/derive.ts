@@ -1,4 +1,10 @@
 import {
+	activeConditions,
+	effectValues,
+	type RuntimeEffect,
+} from "./runtime-effects";
+import { effectiveMaxHp, effectiveSpeed } from "./state";
+import {
 	classProgress,
 	multiclassCasterLevel,
 	MULTICLASS_ARMOR,
@@ -17,6 +23,8 @@ import {
 	ABILITIES,
 	type Ability,
 	type DamageType,
+	DAMAGE_TYPES,
+	type Condition,
 	SKILLS,
 	type Skill,
 } from "./gameplay";
@@ -90,6 +98,7 @@ export interface DerivedAttack {
 }
 
 export interface DerivedCharacter {
+	actionBlocked: boolean;
 	abilities: AbilityScores;
 	abilityModifiers: Record<Ability, number>;
 	proficiencyBonus: number;
@@ -124,12 +133,32 @@ export function abilityModifier(score: number): number {
 	return Math.floor((score - 10) / 2);
 }
 
-export function deriveCharacter(sheet: CharacterSheet): DerivedCharacter {
+type CharacterConditions = readonly Condition[];
+
+export function deriveCharacter(
+	sheet: CharacterSheet,
+	state?: {
+		conditions: CharacterConditions;
+		exhaustion: number;
+		effects?: RuntimeEffect[];
+	},
+): DerivedCharacter {
 	const cls = CLASSES[sheet.classId];
 	const creature = sheet.creatureId ? CREATURES[sheet.creatureId] : undefined;
 	const race = creature ? undefined : RACES[sheet.raceId];
 	const background = creature ? undefined : BACKGROUNDS[sheet.backgroundId];
-	const abilities = creature?.abilities ?? applyAbilityIncreases(sheet);
+	const effects = effectValues(state?.effects);
+	const active = activeConditions(state ?? { conditions: [], exhaustion: 0 });
+	const baseAbilities = creature?.abilities ?? applyAbilityIncreases(sheet);
+	const abilities = Object.fromEntries(
+		ABILITIES.map((id) => [
+			id,
+			Math.max(
+				1,
+				Math.min(30, effects.number("abilities." + id, baseAbilities[id])),
+			),
+		]),
+	) as AbilityScores;
 	const { level } = sheet;
 	const career = classProgress(sheet);
 	const firstClassLevel = career[0]!.level;
@@ -449,11 +478,18 @@ export function deriveCharacter(sheet: CharacterSheet): DerivedCharacter {
 			});
 	}
 	return {
+		actionBlocked:
+			active.conditions.includes("incapacitated") || active.exhaustion >= 6,
 		abilities,
 		abilityModifiers,
 		proficiencyBonus,
 		saveProficiencies,
-		savingThrows,
+		savingThrows: Object.fromEntries(
+			ABILITIES.map((id) => [
+				id,
+				effects.number("saves." + id, savingThrows[id]),
+			]),
+		) as typeof savingThrows,
 		skillProficiencies,
 		toolProficiencies: [
 			...new Set([
@@ -465,14 +501,19 @@ export function deriveCharacter(sheet: CharacterSheet): DerivedCharacter {
 					: []),
 			]),
 		],
-		skillModifiers,
-		maxHp: Math.max(1, maxHp),
-		armorClass,
+		skillModifiers: Object.fromEntries(
+			Object.entries(skillModifiers).map(([id, base]) => [
+				id,
+				effects.number("skills." + id, base),
+			]),
+		) as typeof skillModifiers,
+		maxHp: effectiveMaxHp(effects.number("maxHp", maxHp), active.exhaustion),
+		armorClass: Math.max(0, effects.number("armorClass", armorClass)),
 		armorTrained,
 		stealthDisadvantage: armor?.stealthDisadvantage ?? false,
 		initiative:
 			sheet.initiativeModifier ?? creature?.initiative ?? dex + jackOfAllTrades,
-		speed,
+		speed: effectiveSpeed(Math.max(0, effects.number("speed", speed)), active),
 		hitDie,
 		maxHitDice,
 		spellcastingAbility,
@@ -485,11 +526,24 @@ export function deriveCharacter(sheet: CharacterSheet): DerivedCharacter {
 			creature?.passivePerception ?? 10 + skillModifiers.perception,
 		attacks,
 		resources,
-		resistances: [...(race?.resistances ?? []), ...sheet.resistances],
-		immunities: [...(creature?.immunities ?? []), ...sheet.immunities],
-		vulnerabilities: [
-			...(creature?.vulnerabilities ?? []),
-			...sheet.vulnerabilities,
-		],
+		resistances: DAMAGE_TYPES.filter((type) =>
+			effects.flag(
+				"resistances." + type,
+				race?.resistances?.includes(type) || sheet.resistances.includes(type),
+			),
+		),
+		immunities: DAMAGE_TYPES.filter((type) =>
+			effects.flag(
+				"immunities." + type,
+				creature?.immunities?.includes(type) || sheet.immunities.includes(type),
+			),
+		),
+		vulnerabilities: DAMAGE_TYPES.filter((type) =>
+			effects.flag(
+				"vulnerabilities." + type,
+				creature?.vulnerabilities?.includes(type) ||
+					sheet.vulnerabilities.includes(type),
+			),
+		),
 	};
 }

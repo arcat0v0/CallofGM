@@ -94,7 +94,11 @@ export const dnd5eStatusEffects: RuleStatusEffects = {
 		if (!view) {
 			return [];
 		}
-		const ids = new Set<string>(view.conditions ?? []);
+		const ids = new Set<string>(
+			"effects" in view
+				? dnd5e.activeConditions(view as dnd5e.SessionState).conditions
+				: (view.conditions ?? []),
+		);
 		if ((view.exhaustion ?? 0) > 0) {
 			ids.add("exhaustion");
 		}

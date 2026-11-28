@@ -1,6 +1,39 @@
 import { z } from "zod";
-import { Ability, Skill } from "./gameplay";
-import { AbilityScores } from "./sheet";
+
+import {
+	BackgroundEntryData,
+	ClassEntryData,
+	ConsumableEntryData,
+	ContainerEntryData,
+	EquipmentEntryData,
+	FeatEntryData,
+	LootEntryData,
+	SpeciesEntryData,
+	SpellEntryData,
+	SubclassEntryData,
+	ToolEntryData,
+	WeaponEntryData,
+} from "./content/entries";
+import { MonsterEntryData } from "./content/monster";
+
+export * from "./content/activities";
+export * from "./content/effects";
+export {
+	BackgroundEntryData,
+	ClassEntryData,
+	ConsumableEntryData,
+	ContainerEntryData,
+	EquipmentEntryData,
+	FeatEntryData,
+	LootEntryData,
+	SpeciesEntryData,
+	SpellEntryData,
+	SubclassEntryData,
+	ToolEntryData,
+	WeaponEntryData,
+};
+export { EntryReference } from "./content/fields";
+export { MonsterEntryData, Multiattack } from "./content/monster";
 
 export const ReferenceEntryData = z.object({
 	summary: z.string().max(2000).optional(),
@@ -14,29 +47,19 @@ export const ReferenceEntryData = z.object({
 });
 export type ReferenceEntryData = z.infer<typeof ReferenceEntryData>;
 
-export const RaceEntryData = z.object({
-	speed: z.number().int().nonnegative(),
-	abilityIncreases: z.partialRecord(Ability, z.number().int().min(1).max(2)),
-});
-export const BackgroundEntryData = z.strictObject({
-	skills: z.array(Skill).max(2),
-});
-export const SpellEntryData = z.object({
-	level: z.number().int().min(0).max(9),
-	school: z.string().min(1).max(64),
-	description: z.string().max(20000).optional(),
-});
-export const MonsterEntryData = z.object({
-	abilities: AbilityScores,
-	armorClass: z.number().int().positive(),
-	maxHp: z.number().int().positive(),
-	challengeRating: z.string().min(1).max(16),
-});
-
 export const contentEntrySchemas = {
 	reference: ReferenceEntryData,
-	race: RaceEntryData,
+	class: ClassEntryData,
+	subclass: SubclassEntryData,
+	species: SpeciesEntryData,
 	background: BackgroundEntryData,
+	feat: FeatEntryData,
 	spell: SpellEntryData,
+	weapon: WeaponEntryData,
+	equipment: EquipmentEntryData,
+	consumable: ConsumableEntryData,
+	tool: ToolEntryData,
+	loot: LootEntryData,
+	container: ContainerEntryData,
 	monster: MonsterEntryData,
 } as const satisfies Record<string, z.ZodType>;

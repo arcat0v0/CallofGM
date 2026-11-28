@@ -1,3 +1,5 @@
+import { DndActivityEvent } from "./activity-event";
+import { loadDndCatalog } from "./content-catalog";
 import { dnd5e } from "@cogm/shared";
 import { t } from "@/i18n";
 import type { RuleComponent } from "../types";
@@ -234,5 +236,71 @@ export const dnd5eComponent: RuleComponent = {
 			reviewSummary: DndCreationReview,
 		},
 	},
-	formatRuleEvent: () => null,
+	prepareContent: loadDndCatalog,
+	ruleEventCard: DndActivityEvent,
+	formatRuleEvent: ({ kind, payload }) => {
+		if (kind === "activity-used") {
+			const card = dnd5e.ActivityCard.safeParse(payload).data;
+			return card
+				? {
+						speaker: card.actor,
+						body: card.entry + " · " + card.activity,
+						groupedRequestIds: card.requests.map(({ id }) => id),
+					}
+				: null;
+		}
+		if (payload && typeof payload === "object") {
+			const { name, total, type, healing, spell, dc } = payload as Record<
+				string,
+				unknown
+			>;
+			if (
+				(kind === "concentration-started" ||
+					kind === "concentration-ended" ||
+					kind === "concentration-check") &&
+				typeof name === "string" &&
+				typeof spell === "string"
+			)
+				return {
+					speaker: name,
+					body: t("dnd5e.concentration." + kind, {
+						spell,
+						dc: Number(dc) || 0,
+					}),
+				};
+			if (
+				kind === "damage-applied" &&
+				typeof name === "string" &&
+				typeof total === "number"
+			)
+				return {
+					speaker: name,
+					body: t("dnd5e.applyDamage.record", { total }),
+				};
+			if (kind === "party-rest" && (type === "short" || type === "long"))
+				return { speaker: "", body: t("dnd5e.partyRest." + type) };
+			if (
+				kind === "rest-resolved" &&
+				typeof name === "string" &&
+				typeof healing === "number"
+			)
+				return {
+					speaker: name,
+					body: t("dnd5e.partyRest.record", { healing }),
+				};
+		}
+		if (
+			!["effect-applied", "effect-removed", "effect-expired"].includes(kind) ||
+			!payload ||
+			typeof payload !== "object"
+		)
+			return null;
+		const content = payload as { name?: unknown; effects?: unknown };
+		if (typeof content.name !== "string" || !Array.isArray(content.effects))
+			return null;
+		return {
+			speaker: content.name,
+			body: t("dnd5e.effects." + kind) + " " + content.effects.join(", "),
+		};
+	},
 };

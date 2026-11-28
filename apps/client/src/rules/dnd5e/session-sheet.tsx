@@ -1,3 +1,6 @@
+import { DndActivityPanel } from "./activity-panel";
+import { useDndCatalog } from "./content-catalog";
+import { sendDndAction } from "./runtime-actions";
 import { dnd5e } from "@cogm/shared";
 import { Search } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -29,14 +32,18 @@ import { DndStateActions } from "./runtime-actions";
 
 export function DndSessionSheet({
 	target,
+	characters,
 	isGm,
 	canPerform,
 	onPerform,
 }: RuleSessionSheetProps) {
+	const { catalog } = useDndCatalog();
 	const parsed = dnd5e.CharacterSheet.safeParse(target.sheet);
 	const stateParsed = dnd5e.SessionState.safeParse(target.state);
 	const [search, setSearch] = useState("");
-	const derived = parsed.success ? dnd5e.deriveCharacter(parsed.data) : null;
+	const derived = parsed.success
+		? dnd5e.deriveCharacter(parsed.data, stateParsed.data)
+		: null;
 	const visibleSkills = useMemo(() => {
 		const keyword = search.trim().toLocaleLowerCase();
 		return SKILLS.filter(
@@ -160,9 +167,7 @@ export function DndSessionSheet({
 					},
 					{
 						label: t("dnd5e.derived.speed"),
-						value: stateParsed.success
-							? dnd5e.effectiveSpeed(derived.speed, stateParsed.data)
-							: derived.speed,
+						value: derived.speed,
 					},
 					{
 						label: t("dnd5e.derived.passivePerception"),
@@ -284,6 +289,30 @@ export function DndSessionSheet({
 					</div>
 				</TabsContent>
 				<TabsContent value="actions" className="flex flex-col gap-4">
+					<DndActivityPanel
+						sheet={sheet}
+						catalog={catalog}
+						context={{ target, characters, canPerform, isGm }}
+					/>
+					{state?.concentration && (
+						<div className="flex items-center gap-2">
+							<span>{state.concentration.name}</span>
+							{(canPerform || isGm) && (
+								<Button
+									type="button"
+									variant="outline"
+									onClick={() =>
+										sendDndAction({
+											action: "concentration-end",
+											characterId: target.characterId,
+										})
+									}
+								>
+									{t("dnd5e.concentration.end")}
+								</Button>
+							)}
+						</div>
+					)}
 					{state && canPerform ? (
 						<DndStateActions character={target} state={state} gm={isGm} />
 					) : (

@@ -62,6 +62,56 @@ export function DndStateActions({
 
 	return (
 		<FieldGroup>
+			{gm && (
+				<div className="flex flex-wrap gap-2">
+					<Button
+						type="button"
+						variant="outline"
+						onClick={() =>
+							sendDndAction({ action: "party-rest", input: { type: "short" } })
+						}
+					>
+						{t("dnd5e.actions.partyShortRest")}
+					</Button>
+					<Button
+						type="button"
+						variant="outline"
+						onClick={() =>
+							sendDndAction({ action: "party-rest", input: { type: "long" } })
+						}
+					>
+						{t("dnd5e.actions.partyLongRest")}
+					</Button>
+				</div>
+			)}
+			{!gm && state.pendingRest === "short" && (
+				<Field>
+					<FieldLabel htmlFor="dnd5e-rest-dice">
+						{t("dnd5e.actions.hitDice")}
+					</FieldLabel>
+					<Input
+						id="dnd5e-rest-dice"
+						type="number"
+						min={0}
+						max={state.hitDice}
+						value={hitDice}
+						onChange={(event) => setHitDice(event.target.value)}
+					/>
+					<Button
+						type="button"
+						disabled={!validHitDice || numericHitDice > state.hitDice}
+						onClick={() =>
+							sendDndAction({
+								action: "rest-confirm",
+								characterId: character.characterId,
+								input: { hitDice: numericHitDice },
+							})
+						}
+					>
+						{t("dnd5e.actions.confirmRest")}
+					</Button>
+				</Field>
+			)}
 			{gm ? (
 				<>
 					<div className="grid gap-3 sm:grid-cols-3">

@@ -3,21 +3,23 @@ import { dnd5e, RegionData, regionMovementCost, RuleId } from "../src";
 
 test("exports the 2014 rule namespace, SRD content shapes, and measurement policy", () => {
 	expect(RuleId.parse("dnd5e")).toBe("dnd5e");
-	expect(Object.keys(dnd5e.contentEntrySchemas)).toEqual([
-		"reference",
-		"race",
-		"background",
-		"spell",
-		"monster",
-	]);
+	expect(Object.keys(dnd5e.contentEntrySchemas)).toEqual(
+		expect.arrayContaining([
+			"reference",
+			"species",
+			"background",
+			"spell",
+			"monster",
+		]),
+	);
 	expect(
-		dnd5e.contentEntrySchemas.spell.safeParse({ level: 1, school: "Evocation" })
+		dnd5e.contentEntrySchemas.spell.safeParse({ level: 1, school: "evocation" })
 			.success,
 	).toBe(true);
 	expect(
 		dnd5e.contentEntrySchemas.background.safeParse({
 			skills: [],
-			abilityIncreases: { wis: 2 },
+			abilities: ["wis"],
 		}).success,
 	).toBe(false);
 	expect(dnd5e.dnd5eMeasurementPolicy).toMatchObject({
