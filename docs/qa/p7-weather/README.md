@@ -21,4 +21,4 @@
 
 `MapConfig.weather` 保存 `{ type, intensity, windDirection, windSpeed }`。旧场景默认 `{ type: "none", intensity: 0.5, windDirection: 0, windSpeed: 0 }`。强度和风速范围为 0–1，风向为 0–360°，0° 向屏幕右侧，顺时针增加。
 
-天气层位于顶层贴图之上、手动迷雾之下。这样天气能覆盖 token 与屋顶，同时保留迷雾的遮挡效果，笔记与地图交互提示也能清楚显示。P4 可通过 `WeatherRenderer` 的 `SuppressWeatherAt(sceneX, sceneY)` 构造参数接入区域查询。
+接入 P4 后，天气层位于光照层之上、视野与手动迷雾之下。玩家启用棋子视野时，天气使用与棋子相同的可见视野蒙版。渲染器把粒子中心换算到场景坐标，使用共享的 `suppressWeatherAt` 查询当前楼层的区域。[楼层与天气联合验证](../p7-levels/README.md)
