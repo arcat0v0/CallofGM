@@ -4,7 +4,6 @@ import { ExplorationBitmap } from "../src/features/map/vision/exploration-bitmap
 import { ExplorationSync, type ExplorationTransport } from "../src/features/map/vision/exploration-sync";
 import { TokenVisionCache, visionContains, visionPerspective } from "../src/features/map/vision/vision-model";
 import { LightFieldCache } from "../src/features/map/lighting/light-model";
-import { exploredCoverage } from "../src/features/map/vision/exploration-feather";
 import { roofTargetAlpha } from "../src/features/map/tiles/roof";
 import { ApiError } from "../src/lib/api";
 
@@ -65,15 +64,6 @@ test("global illumination ends at its threshold and zero-range sources need illu
 	expect(visionContains([cache.get(a)!], point, field)).toBe(true);
 });
 
-test("exploration feather spreads only into the immediate neighbour and keeps low crisp", () => {
-	const cells = new Uint8Array([1, 1, 0, 0]);
-	expect(exploredCoverage(cells, 4, 1, 0, true)).toBe(1);
-	expect(exploredCoverage(cells, 4, 1, 1, true)).toBeGreaterThan(0.8);
-	expect(exploredCoverage(cells, 4, 1, 2, true)).toBe(0.25);
-	expect(exploredCoverage(cells, 4, 1, 3, true)).toBe(0);
-	expect(exploredCoverage(cells, 4, 1, 2, false)).toBe(0);
-});
-
 test("bitmap accumulates a union and encodes the server RLE format", () => {
 	const bitmap = new ExplorationBitmap(3, 2);
 	const rect = (x: number, y: number) => [{ x, y }, { x: x + 8, y }, { x: x + 8, y: y + 8 }, { x, y: y + 8 }];
@@ -109,6 +99,30 @@ test("sync batches uploads at ten seconds and checkpoints pending progress", asy
 	now++;
 	await state.flush(true);
 	expect(sent.at(-1)).toEqual({ runs: [0, 2, 623], leaving: true });
+	state.dispose();
+});
+
+test("the render texture is sampled only when preparing persistence", async () => {
+	let samples = 0;
+	let writes = 0;
+	const remote: ExplorationTransport = {
+		read: async () => ({ width: 25, height: 25, revision: { scene: 0, user: 0 }, bitmap: null }),
+		write: async (_, { runs }) => {
+			writes++;
+			expect(runs).toEqual([0, 1, 624]);
+		},
+	};
+	const config = defaultMapConfig({ canvas: { width: 200, height: 200 } });
+	const state = new ExplorationSync(
+		config, { sessionId: "test", sceneId: "texture", userId: crypto.randomUUID() }, () => {}, remote, () => 1000,
+		(bitmap) => { samples++; bitmap.cells[0] = 1; },
+	);
+	await Promise.resolve();
+	state.markDirty();
+	state.markDirty();
+	expect(samples).toBe(0);
+	await state.flush();
+	expect([samples, writes]).toEqual([1, 1]);
 	state.dispose();
 });
 

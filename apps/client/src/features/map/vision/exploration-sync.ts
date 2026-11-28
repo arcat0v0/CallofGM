@@ -56,9 +56,10 @@ export class ExplorationSync {
 	constructor(
 		config: MapConfig,
 		private readonly identity: ExplorationIdentity | null,
-		private readonly onChange: () => void,
+		private readonly onChange: (reason: "load" | "reset") => void,
 		private readonly remote = transport,
 		private readonly now = Date.now,
+		private readonly sample?: (bitmap: ExplorationBitmap) => void,
 	) {
 		const { width, height } = fogExplorationResolution(config);
 		this.bitmap = new ExplorationBitmap(width, height);
@@ -89,7 +90,7 @@ export class ExplorationSync {
 				this.bitmap.merge(local);
 			}
 			this.restorePending();
-			this.onChange();
+			this.onChange("load");
 			this.schedule();
 		} catch {
 			if (!controller.signal.aborted && !this.closed) {
@@ -105,6 +106,7 @@ export class ExplorationSync {
 
 	private payload(): FogExplorationUpload | null {
 		if (!this.revision) return null;
+		this.sample?.(this.bitmap);
 		return {
 			width: this.bitmap.width,
 			height: this.bitmap.height,
@@ -191,7 +193,7 @@ export class ExplorationSync {
 		this.dirty = false;
 		this.revision = undefined;
 		this.bitmap = new ExplorationBitmap(this.bitmap.width, this.bitmap.height);
-		this.onChange();
+		this.onChange("reset");
 		void this.load();
 	}
 

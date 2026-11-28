@@ -1,9 +1,10 @@
 import { fogExplorationResolution, type MapConfig } from "@cogm/shared";
 import { CanvasSource, Container, Graphics, RenderTexture, Sprite, Texture } from "pixi.js";
+import type { Rect } from "../engine/view";
 import type { MapLayerRenderer, MapLayerRendererRegistration, MapRenderContext } from "../engine/layers";
-import { illuminated, type LightField } from "../lighting/light-model";
+import { type LightField } from "../lighting/light-model";
 import { ExplorationSync, type ExplorationBinding } from "./exploration-sync";
-import { exploredCoverage } from "./exploration-feather";
+import type { ExplorationBitmap } from "./exploration-bitmap";
 import { TokenVisionCache, visionPerspective, type VisionSource } from "./vision-model";
 
 const MASKED = ["tilesBelow", "drawings", "templates", "tokens", "tilesOverhead", "notes"] as const;
@@ -14,7 +15,9 @@ class VisionRenderer implements MapLayerRenderer {
 	private readonly cache = new TokenVisionCache();
 	private readonly mask = new Sprite();
 	private readonly fog = new Sprite();
-	private readonly explored = new Sprite();
+	private exploredTexture?: RenderTexture;
+	private exploredBounds?: Rect;
+	private exploredSceneSize?: { width: number; height: number };
 	private readonly bitmapCanvas = document.createElement("canvas");
 	private maskTexture: RenderTexture | undefined;
 	private fogTexture: RenderTexture | undefined;
@@ -23,7 +26,7 @@ class VisionRenderer implements MapLayerRenderer {
 	private lightField: LightField | undefined;
 	private exploration: ExplorationSync | undefined;
 	private explorationKey = "";
-	private painted = new WeakSet<VisionSource>();
+	private seedPending = true;
 	private sources: readonly VisionSource[] | null = null;
 	private config: MapConfig | undefined;
 	private scheduled = false;
@@ -86,11 +89,12 @@ class VisionRenderer implements MapLayerRenderer {
 		this.stopExploration();
 		if (key) {
 			this.explorationKey = key;
-			this.exploration = new ExplorationSync(config, identity, () => {
-				this.painted = new WeakSet();
+			this.exploration = new ExplorationSync(config, identity, (reason) => {
+				if (reason === "reset") this.clearExplored();
+				this.seedPending = true;
 				this.dirtyFog = true;
 				this.schedule();
-			});
+			}, undefined, undefined, (bitmap) => this.sampleExploration(bitmap));
 		}
 	}
 
@@ -98,7 +102,8 @@ class VisionRenderer implements MapLayerRenderer {
 		this.exploration?.dispose();
 		this.exploration = undefined;
 		this.explorationKey = "";
-		this.painted = new WeakSet();
+		this.clearExplored();
+		this.seedPending = true;
 		this.dirtyFog = true;
 	}
 
@@ -145,21 +150,6 @@ class VisionRenderer implements MapLayerRenderer {
 		this.sources = sources;
 		this.config = config;
 
-		if (this.exploration) {
-			const fresh = sources.filter((source) => !this.painted.has(source) || (lightsChanged && source.litOnly));
-			const personal = fresh.filter((source) => !source.litOnly);
-			const litOnly = fresh.filter((source) => source.litOnly);
-			const bitmap = this.exploration.bitmap;
-			const expanded = bitmap.accumulate(personal.map(({ points }) => points), engine.sceneSize);
-			const lit = (field.global || field.positive.length > 0) && bitmap.accumulate(
-				litOnly.map(({ points }) => points), engine.sceneSize, (point) => illuminated(field, point),
-			);
-			if (expanded || lit) {
-				this.dirtyFog = true;
-				this.exploration.markDirty();
-			}
-			for (const source of fresh) this.painted.add(source);
-		}
 		if (changed || this.dirtyFog) {
 			this.drawTextures(sources, field, changed, this.dirtyFog || config !== previousConfig);
 			this.dirtyFog = false;
@@ -239,24 +229,48 @@ class VisionRenderer implements MapLayerRenderer {
 		}
 
 		this.fogTexture = allocate(this.fogTexture);
-		const { config, sceneSize } = engine;
-		const base = new Graphics().rect(0, 0, textureWidth, textureHeight).fill(config.fogColors.unexplored);
-		stage.addChild(base);
-		let hole: Graphics | undefined;
-		if (this.exploration && (drawExplored || this.explored.texture === Texture.EMPTY ? this.drawExploredBitmap() : true)) {
-			hole = new Graphics().rect(-x * sx, -y * sy, sceneSize.width * sx, sceneSize.height * sy).fill(0xffffff);
-			hole.blendMode = "erase";
-			this.explored.position.set(-x * sx, -y * sy);
-			this.explored.width = sceneSize.width * sx;
-			this.explored.height = sceneSize.height * sy;
-			stage.addChild(hole, this.explored);
+		const { config } = engine;
+		if (this.exploration) {
+			const previous = this.exploredTexture;
+			const before = this.exploredBounds;
+			if (!previous || !before || previous.width !== textureWidth || previous.height !== textureHeight ||
+				before.x !== x || before.y !== y || before.width !== width || before.height !== height) {
+				this.exploredTexture = RenderTexture.create({ width: textureWidth, height: textureHeight,
+					scaleMode: tier === "low" ? "nearest" : "linear" });
+				this.exploredBounds = engine.canvasBounds;
+				this.exploredSceneSize = engine.sceneSize;
+				if (previous && before) {
+					const old = new Sprite(previous);
+					old.position.set((before.x - x) * sx, (before.y - y) * sy);
+					old.width = before.width * sx;
+					old.height = before.height * sy;
+					renderer.render({ container: old, target: this.exploredTexture, clear: true });
+					old.destroy();
+					previous.destroy(true);
+				}
+			}
+			if (this.seedPending) this.seedExploration(sx, sy);
+			if (drawMask || drawExplored) {
+				const visible = new Sprite(this.maskTexture);
+				renderer.render({ container: visible, target: this.exploredTexture, clear: false });
+				visible.destroy();
+				if (sources.length) this.exploration.markDirty();
+			}
+		}
+		stage.addChild(new Graphics().rect(0, 0, textureWidth, textureHeight).fill(config.fogColors.unexplored));
+		if (this.exploredTexture) {
+			const erase = new Sprite(this.exploredTexture);
+			erase.blendMode = "erase";
+			const dim = new Sprite(this.exploredTexture);
+			dim.tint = config.fogColors.explored;
+			dim.alpha = 0.65;
+			stage.addChild(erase, dim);
 		}
 		const visible = new Sprite(this.maskTexture);
 		visible.blendMode = "erase";
 		stage.addChild(visible);
 
 		renderer.render({ container: stage, target: this.fogTexture, clear: true, clearColor: [0, 0, 0, 0] });
-		if (this.explored.parent === stage) stage.removeChild(this.explored);
 		stage.destroy({ children: true });
 		this.fog.texture = this.fogTexture;
 		this.fog.position.set(x, y);
@@ -265,37 +279,64 @@ class VisionRenderer implements MapLayerRenderer {
 		this.fog.visible = true;
 	}
 
-	private drawExploredBitmap(): boolean {
-		const { bitmap } = this.exploration!;
+	private clearExplored(): void {
+		this.exploredTexture?.destroy(true);
+		this.exploredTexture = undefined;
+		this.exploredBounds = this.exploredSceneSize = undefined;
+	}
+
+	// Feather only the persisted RLE seed. Live polygons already carry the vision mask edge.
+	private seedExploration(sx: number, sy: number): void {
+		this.seedPending = false;
+		const bitmap = this.exploration!.bitmap;
+		if (!bitmap.cells.some(Boolean)) return;
+		const { engine } = this.ctx;
 		const canvas = this.bitmapCanvas;
-		if (canvas.width !== bitmap.width) canvas.width = bitmap.width;
-		if (canvas.height !== bitmap.height) canvas.height = bitmap.height;
+		canvas.width = bitmap.width;
+		canvas.height = bitmap.height;
 		const ctx = canvas.getContext("2d");
-		if (!ctx) return false;
+		if (!ctx) return;
 		const image = ctx.createImageData(bitmap.width, bitmap.height);
-		const color = (value: string) => Number.parseInt(value.slice(1), 16);
-		const explored = color(this.ctx.engine.config.fogColors.explored);
-		const hidden = color(this.ctx.engine.config.fogColors.unexplored);
-		const feather = this.ctx.engine.profile.tier !== "low";
 		for (let index = 0; index < bitmap.cells.length; index++) {
-			const amount = exploredCoverage(bitmap.cells, bitmap.width, bitmap.height, index, feather);
-			const offset = index * 4;
-			for (let channel = 0; channel < 3; channel++) {
-				const shift = (2 - channel) * 8;
-				image.data[offset + channel] = ((hidden >> shift) & 255) * (1 - amount) +
-					((explored >> shift) & 255) * amount;
-			}
-			image.data[offset + 3] = 255 - 89 * amount;
+			image.data.fill(255, index * 4, index * 4 + 3);
+			image.data[index * 4 + 3] = bitmap.cells[index] ? 255 : 0;
 		}
 		ctx.putImageData(image, 0, 0);
-		if (this.explored.texture === Texture.EMPTY || this.explored.texture.width !== bitmap.width ||
-			this.explored.texture.height !== bitmap.height) {
-			if (this.explored.texture !== Texture.EMPTY) this.explored.texture.destroy(true);
-			this.explored.texture = new Texture({
-				source: new CanvasSource({ resource: canvas, scaleMode: feather ? "linear" : "nearest" }),
-			});
-		} else this.explored.texture.source.update();
-		return true;
+		const feather = engine.profile.tier !== "low";
+		const seed = document.createElement("canvas");
+		seed.width = Math.max(1, Math.ceil(engine.sceneSize.width * sx));
+		seed.height = Math.max(1, Math.ceil(engine.sceneSize.height * sy));
+		const painter = seed.getContext("2d")!;
+		painter.imageSmoothingEnabled = feather;
+		if (feather) painter.filter = `blur(${1.5 * Math.max(seed.width / bitmap.width, seed.height / bitmap.height)}px)`;
+		painter.drawImage(canvas, 0, 0, seed.width, seed.height);
+		const sprite = new Sprite(new Texture({ source: new CanvasSource({ resource: seed }) }));
+		sprite.position.set(-engine.canvasBounds.x * sx, -engine.canvasBounds.y * sy);
+		engine.pixi.app.renderer.render({ container: sprite, target: this.exploredTexture, clear: false });
+		sprite.destroy({ texture: true, textureSource: true });
+	}
+
+	// Read back only the small persistence target. The local mask keeps its original resolution.
+	private sampleExploration(bitmap: ExplorationBitmap): void {
+		const texture = this.exploredTexture;
+		const bounds = this.exploredBounds;
+		const sceneSize = this.exploredSceneSize;
+		if (!texture || !bounds || !sceneSize) return;
+		const { engine } = this.ctx;
+		const sx = texture.width / bounds.width;
+		const sy = texture.height / bounds.height;
+		const sample = RenderTexture.create({ width: bitmap.width, height: bitmap.height });
+		const sprite = new Sprite(texture);
+		sprite.scale.set(bitmap.width / (sceneSize.width * sx), bitmap.height / (sceneSize.height * sy));
+		sprite.position.set(bounds.x * sx * sprite.scale.x, bounds.y * sy * sprite.scale.y);
+		const renderer = engine.pixi.app.renderer;
+		renderer.render({ container: sprite, target: sample, clear: true });
+		const { pixels } = renderer.extract.pixels(sample);
+		for (let index = 0; index < bitmap.cells.length; index++) {
+			if (pixels[index * 4 + 3]! > 127) bitmap.cells[index] = 1;
+		}
+		sprite.destroy();
+		sample.destroy(true);
 	}
 
 	destroy(): void {
@@ -304,8 +345,6 @@ class VisionRenderer implements MapLayerRenderer {
 		if (this.masked) this.setMasks(false);
 		this.mask.destroy();
 		this.fog.destroy();
-		if (this.explored.texture !== Texture.EMPTY) this.explored.texture.destroy(true);
-		this.explored.destroy();
 		this.maskTexture?.destroy(true);
 		this.fogTexture?.destroy(true);
 		this.coverageTexture?.destroy(true);
