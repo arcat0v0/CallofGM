@@ -508,14 +508,17 @@ describe("content pack API", () => {
 		expect((await request(adminPath, { method: "DELETE", headers: asAdmin() })).status).toBe(409);
 	});
 
-	test("the bundled catalog localizes declared D&D fields and preserves original rules", async () => {
-		const path = "/api/v1/content/packs/dnd5r-srd/entries";
-		const id = "dnd5r-qa-overlay";
-		const spellId = "phbEvilAndGoodPr";
+	test.each([
+		["dnd5r", "phbEvilAndGoodPr"],
+		["dnd5e", "xmDBqZhRVrtLP8h2"],
+	])("the %s bundled catalog localizes declared fields and preserves original rules", async (ruleId, spellId) => {
+		const targetPackId = ruleId + "-srd";
+		const path = "/api/v1/content/packs/" + targetPackId + "/entries";
+		const id = ruleId + "-qa-overlay";
 		const pack = zipSync({
 			"manifest.json": encode(JSON.stringify(manifest({
-				id, ruleId: "dnd5r", kind: "language-overlay", language: "zh-CN",
-				targetPackId: "dnd5r-srd", targetVersionRange: "*", entryTypes: ["spell"],
+				id, ruleId, kind: "language-overlay", language: "zh-CN",
+				targetPackId, targetVersionRange: "*", entryTypes: ["spell"],
 			}))),
 			"entries/spell.jsonl": encode(JSON.stringify({
 				id: spellId, type: "spell", name: "验收示例",

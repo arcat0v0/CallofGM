@@ -1,6 +1,6 @@
+import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { FiveEBitsDnd5eImporter, FoundryDnd5eImporter } from "@/rules/dnd5e/content-import";
-import { existsSync } from "node:fs";
 import { FiveEBitsDnd5rImporter, FoundryDnd5rImporter } from "@/rules/dnd5r/content-import";
 import { type AppConfig, loadConfig } from "@/config/app-config";
 import {
@@ -162,9 +162,12 @@ export class Container {
 	readonly bundledContentPacks: ReadonlyMap<string, string> = new Map([
 		["dnd5r-srd", fileURLToPath(new URL("../../content/dnd5r-srd/", import.meta.url))],
 		["dnd5e-srd", fileURLToPath(new URL("../../content/dnd5e-srd/", import.meta.url))],
-		...(existsSync(new URL("../../content/dnd5r-srd-zh-llm/manifest.json", import.meta.url))
-			? [["dnd5r-srd-zh-llm", fileURLToPath(new URL("../../content/dnd5r-srd-zh-llm/", import.meta.url))] as const]
-			: []),
+		...["dnd5r-srd-zh-llm", "dnd5e-srd-zh-llm"].flatMap((id) => {
+			const directory = new URL("../../content/" + id + "/", import.meta.url);
+			return existsSync(new URL("manifest.json", directory))
+				? [[id, fileURLToPath(directory)] as const]
+				: [];
+		}),
 	]);
 	readonly themeMetadataRepo: ThemeMetadataRepository;
 

@@ -1,7 +1,9 @@
 import { mkdir, rename } from "node:fs/promises";
 import { join } from "node:path";
-import { ContentEntry, ContentOverlayEntry, ContentPackManifest, dnd5r } from "@cogm/shared";
+import { parseArgs } from "node:util";
+import { ContentEntry, ContentOverlayEntry, ContentPackManifest, dnd5e, dnd5r } from "@cogm/shared";
 import { z } from "zod";
+import type { ConvertedContentPack } from "../src/modules/content-packs";
 import { Dnd5rChmImporter } from "../src/rules/dnd5r/content-import/chm";
 import { sha256 } from "../src/rules/dnd5r/content-import/chm-evidence";
 import { readBundledContentPack } from "../src/modules/content-packs/infrastructure/bundled-content-pack";
@@ -12,6 +14,11 @@ const MODEL = "claude-opus-5-5";
 const reply = z.array(z.strictObject({ key: z.string(), text: z.string().min(1).max(30000) }));
 type Translation = z.infer<typeof reply>[number];
 type Translate = (fields: readonly Translation[]) => Promise<unknown>;
+const targets = {
+	[dnd5r.SRD_PACK_ID]: { ruleId: "dnd5r", rule: dnd5r, srd: "5.2.1" },
+	[dnd5e.SRD_PACK_ID]: { ruleId: "dnd5e", rule: dnd5e, srd: "5.1" },
+} as const;
+type TargetPackId = keyof typeof targets;
 
 const lookup = (value: unknown, key: string): unknown =>
 	value && typeof value === "object" && Object.hasOwn(value, key) ? Reflect.get(value, key) : undefined;
@@ -29,14 +36,17 @@ export async function translateMissing(
 	base: readonly ContentEntry[],
 	covered: readonly ContentOverlayEntry[],
 	translate: Translate,
+	targetPackId: TargetPackId = dnd5r.SRD_PACK_ID,
 ): Promise<ContentOverlayEntry[]> {
-	const coveredById = new Map(covered.map((entry) => [entry.id, entry]));
-	const types = dnd5r.contentTranslatablePaths;
+	const coveredById = new Map(covered.map((entry) => [entry.type + ":" + entry.id, entry]));
+	const rule = targets[targetPackId].rule;
+	const types: Readonly<Record<string, readonly string[]>> = rule.contentTranslatablePaths;
+	const schemas: Readonly<Record<string, z.ZodType>> = rule.contentEntrySchemas;
 	const missing = base.flatMap((row, index) => {
-		const overlay = coveredById.get(row.id);
+		const overlay = coveredById.get(row.type + ":" + row.id);
 		const available = [
 			{ key: "name", text: row.name },
-			...(types[row.type as keyof typeof types] ?? [])
+			...(types[row.type] ?? [])
 				.flatMap((path) => fields(row.data, path.split("."), ["data"])),
 		];
 		return available.filter(({ key }) =>
@@ -80,8 +90,7 @@ export async function translateMissing(
 	}
 	return Array.from(result, ([index, entry]) => {
 		const row = base[index]!;
-		const type = row.type as keyof typeof types;
-		const { accepted } = applyOverlayData(row.data, entry.data, types[type] ?? [], dnd5r.contentEntrySchemas[type],
+		const { accepted } = applyOverlayData(row.data, entry.data, types[row.type] ?? [], schemas[row.type],
 			(path) => { throw new Error("Invalid translated field: " + row.id + " " + path); });
 		return ContentOverlayEntry.parse({ ...entry, data: accepted });
 	});
@@ -119,32 +128,62 @@ function anthropic(key: string, cache: string): Translate {
 	};
 }
 
-if (import.meta.main) {
-	const key = Bun.env.ANTHROPIC_API_KEY;
-	const [archivePath, cache = "/tmp/cogm-dnd5r-translations"] = Bun.argv.slice(2);
-	if (!key || !archivePath) throw new Error("Set ANTHROPIC_API_KEY and provide the pinned SRD5.2Chm ZIP path");
-	await mkdir(cache, { recursive: true });
-	const base = await readBundledContentPack(new URL("../content/dnd5r-srd/", import.meta.url).pathname);
-	const source = await new Dnd5rChmImporter(async () => base).convert([{ name: "source.zip", data: await Bun.file(archivePath).bytes() }]);
+export async function writeSupplement(
+	targetPackId: TargetPackId,
+	base: ConvertedContentPack,
+	covered: readonly ContentOverlayEntry[],
+	translate: Translate,
+	output: string,
+): Promise<void> {
+	const manifest = ContentPackManifest.parse(base.manifest);
+	const target = targets[targetPackId];
+	if (manifest.id !== targetPackId || manifest.kind !== "content" || manifest.ruleId !== target.ruleId)
+		throw new Error("The base manifest does not match " + targetPackId);
 	const entries = await translateMissing(
 		base.entries.map(({ value }) => ContentEntry.parse(value)),
-		source.entries.map(({ value }) => ContentOverlayEntry.parse(value)),
-		anthropic(key, cache),
+		covered,
+		translate,
+		targetPackId,
 	);
-	const manifest = ContentPackManifest.parse(base.manifest);
 	const types = [...new Set(entries.map(({ type }) => type))].sort();
-	const output = new URL("../content/dnd5r-srd-zh-llm/", import.meta.url).pathname;
+	const overlay = ContentPackManifest.parse({
+		formatVersion: 1, kind: "language-overlay", id: targetPackId + "-zh-llm", version: "1.0.0",
+		ruleId: manifest.ruleId, name: manifest.name + " 中文补译", language: "zh-CN", targetPackId,
+		targetVersionRange: manifest.version, entryTypes: types, priority: 0,
+		description: "Machine-translated SRD display text.",
+		license: { ...manifest.license, attribution: target.rule.SRD_ATTRIBUTION + "\nAdapted by CoGM. Machine translated into Simplified Chinese." },
+		source: { name: "Wizards of the Coast SRD " + target.srd, url: target.rule.SRD_URL },
+	});
 	await mkdir(join(output, "entries"), { recursive: true });
 	for (const type of types) {
 		await Bun.write(join(output, "entries", type + ".jsonl"), entries.filter((entry) => entry.type === type)
 			.map((entry) => JSON.stringify(entry)).join("\n") + "\n");
 	}
-	await Bun.write(join(output, "manifest.json"), JSON.stringify({
-		...manifest, kind: "language-overlay", id: "dnd5r-srd-zh-llm", version: "1.0.0",
-		name: "D&D 2024 SRD 5.2.1 中文补译", language: "zh-CN", targetPackId: manifest.id,
-		targetVersionRange: manifest.version, entryTypes: types, priority: 0,
-		description: "Machine-translated display text for fields missing from the community overlay.",
-		license: { ...manifest.license, attribution: dnd5r.SRD_ATTRIBUTION + "\nAdapted by CoGM. Machine translated into Simplified Chinese." },
-		source: { name: "Wizards of the Coast SRD 5.2.1", url: dnd5r.SRD_URL },
-	}, null, 2) + "\n");
+	await Bun.write(join(output, "manifest.json"), JSON.stringify(overlay, null, 2) + "\n");
+}
+
+if (import.meta.main) {
+	const { values, positionals } = parseArgs({
+		args: Bun.argv.slice(2),
+		options: {
+			target: { type: "string", default: dnd5r.SRD_PACK_ID },
+			cache: { type: "string" },
+		},
+		allowPositionals: true,
+	});
+	if (!Object.hasOwn(targets, values.target)) throw new Error("Use --target dnd5r-srd or --target dnd5e-srd");
+	const targetPackId = values.target as TargetPackId;
+	const [archivePath, legacyCache] = positionals;
+	if (targetPackId === dnd5r.SRD_PACK_ID ? !archivePath || positionals.length > 2 : positionals.length > 0)
+		throw new Error("Provide the pinned SRD5.2Chm ZIP only for --target dnd5r-srd");
+	const key = Bun.env.ANTHROPIC_API_KEY;
+	if (!key) throw new Error("Set ANTHROPIC_API_KEY to generate translations");
+	const cache = values.cache ?? legacyCache ?? "/tmp/cogm-" + targets[targetPackId].ruleId + "-translations";
+	await mkdir(cache, { recursive: true });
+	const base = await readBundledContentPack(new URL("../content/" + targetPackId + "/", import.meta.url).pathname);
+	const source = archivePath && await new Dnd5rChmImporter(async () => base)
+		.convert([{ name: "source.zip", data: await Bun.file(archivePath).bytes() }]);
+	const covered = source ? source.entries.map(({ value }) => ContentOverlayEntry.parse(value)) : [];
+	const output = new URL("../content/" + targetPackId + "-zh-llm/", import.meta.url).pathname;
+	await writeSupplement(targetPackId, base, covered, anthropic(key, cache), output);
 }
