@@ -385,6 +385,7 @@ export const zhCN: Record<string, string> = {
 	"contentLibrary.allTypes": "全部类型",
 	"contentLibrary.results": "资料列表",
 	"contentLibrary.loadMore": "加载更多",
+	"contentLibrary.showOriginal": "显示原文",
 	"contentLibrary.emptyTitle": "没有资料",
 	"contentLibrary.emptyDescription": "管理员安装内容包后，这里会出现对应规则的资料。",
 	"contentLibrary.emptySearch": "没有找到匹配的条目。",
