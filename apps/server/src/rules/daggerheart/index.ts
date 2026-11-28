@@ -1,12 +1,22 @@
-import { daggerheart, type TurnTrackerView } from "@cogm/shared";
+import {
+	daggerheart,
+	type RuleActionCommand,
+	type TurnTrackerView,
+} from "@cogm/shared";
 import { AppError } from "@/platform/errors/app-error";
 import { validationFailed } from "@/platform/errors/validation";
 import {
 	RULE_API_VERSION,
 	RuleSystem,
 	type PermanentFieldEditInput,
-	unsupportedRuleAction,
+	type CheckInput,
 } from "../rule-system";
+import { type Character, type Runtime } from "./roll";
+import {
+	applyRollAction,
+	prepareCheck,
+	resolveDaggerheartCheck,
+} from "./roll-actions";
 
 type Sheet = daggerheart.CharacterSheet;
 type State = daggerheart.SessionState;
@@ -55,13 +65,27 @@ export class DaggerheartRuleSystem extends RuleSystem<Sheet, State> {
 	readonly measurement = daggerheart.daggerheartMeasurementPolicy;
 	readonly publicStateFields = Object.keys(publicFields);
 
-	// Duality rolls will be handled by these hooks when their options and results are introduced.
-	async validateCheckOptions(): Promise<never> {
-		return unsupportedRuleAction();
+	async validateCheckOptions(
+		character: Character,
+		skillKey: string,
+		input: CheckInput,
+		runtime: Runtime,
+	) {
+		await prepareCheck(character, skillKey, input, runtime);
+		return input?.options ?? {};
 	}
 
-	async resolveCheck(): Promise<never> {
-		return unsupportedRuleAction();
+	async resolveCheck(
+		character: Character,
+		skillKey: string,
+		input: CheckInput,
+		runtime: Runtime,
+	) {
+		return resolveDaggerheartCheck(character, skillKey, input, runtime);
+	}
+
+	async applyRuleAction(command: RuleActionCommand, runtime: Runtime) {
+		return applyRollAction(command, runtime);
 	}
 
 	createEmptySheet() {
@@ -187,6 +211,8 @@ export class DaggerheartRuleSystem extends RuleSystem<Sheet, State> {
 		);
 		return {
 			...(fear.visibility === "public" ? { fear } : {}),
+			spotlightPass: parsed.data.spotlightPass,
+			pendingTagTeams: parsed.data.pendingTagTeams,
 			countdowns: countdowns.filter(
 				({ visibility }) => visibility === "public",
 			),
@@ -229,6 +255,11 @@ export class DaggerheartRuleSystem extends RuleSystem<Sheet, State> {
 		const { spotlight, actionTokens } = parsed.data;
 		return {
 			...parsed.data,
+			pendingTagTeams: Object.fromEntries(
+				Object.entries(parsed.data.pendingTagTeams).filter(
+					([id, pending]) => isEnrolled(id) && isEnrolled(pending.partnerId),
+				),
+			),
 			spotlight: filterSpotlight(
 				spotlight,
 				({ characterId }) => characterId === null || isEnrolled(characterId),

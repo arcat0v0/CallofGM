@@ -131,13 +131,4 @@ describe("Daggerheart rule system", () => {
 			),
 		).toEqual(expected);
 	});
-
-	test("reports pending rolls through the normal rule action error", async () => {
-		await expect(rule.validateCheckOptions()).rejects.toMatchObject({
-			code: "RULE_ACTION_UNSUPPORTED",
-		});
-		await expect(rule.resolveCheck()).rejects.toMatchObject({
-			code: "RULE_ACTION_UNSUPPORTED",
-		});
-	});
 });

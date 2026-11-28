@@ -224,6 +224,7 @@ export interface TestContext {
 }
 
 export interface TestSetupOptions {
+	ruleId?: string;
 	gmPassword?: string;
 	extraHandlers?: CommandHandler[];
 	randomSource?: RandomSource;
@@ -482,7 +483,7 @@ export async function setupTestApp(
 		ownerId: seeded.gmUserId,
 		name: "Test Module",
 		description: "",
-		ruleId: "coc7e",
+		ruleId: options.ruleId ?? "coc7e",
 		themeId: null,
 		sourceTemplateId: null,
 		sourceTemplateVersion: null,
@@ -514,7 +515,7 @@ export async function setupTestApp(
 			name: char.name,
 			background: "",
 			kind: char.kind,
-			ruleId: "coc7e",
+			ruleId: options.ruleId ?? "coc7e",
 			sheetJson: JSON.stringify(char.sheet ?? defaultSheet),
 			sheetVersion: 1,
 			profileVersion: 1,

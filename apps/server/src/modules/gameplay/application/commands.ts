@@ -121,6 +121,9 @@ function buildRuleRuntime(ctx: CommandHandlerContext, repo: GameplayRepository, 
 		hidden,
 		random: ctx.randomSource,
 		ruleState: ctx.session.ruleStateJson ? JSON.parse(ctx.session.ruleStateJson) : null,
+		async findContentEntry(packId, entryId, type) {
+			return repo.findContentEntry?.(ctx.session.ruleId, packId, entryId, type);
+		},
 		async findCharacter(id) {
 			let loaded = cache.get(id);
 			if (!loaded) {
@@ -400,7 +403,7 @@ export class PerformCheckHandler implements CommandHandler {
 		const loaded = await loadCharacterContext(ctx, repo, input.characterId, this.ruleRegistry);
 		const { sessionCharacter, rule } = loaded;
 		const runtime = buildRuleRuntime(ctx, repo, this.ruleRegistry, hidden);
-		const { result, mutations } = await rule.resolveCheck(
+		const { result, mutations, ruleState } = await rule.resolveCheck(
 			runtimeCharacter(loaded),
 			input.skillKey,
 			checkInput(input),
@@ -428,6 +431,7 @@ export class PerformCheckHandler implements CommandHandler {
 		);
 
 		events.push(...await persistRuleMutations(ctx, repo, rule, runtime, mutations, hidden));
+		await persistRuleState(ctx, repo, rule, ruleState, events);
 
 		return { events, replyPayload: { rolled: true, hidden } };
 	}
@@ -567,7 +571,7 @@ export class RespondCheckRequestHandler implements CommandHandler {
 		const input: CheckInput = request.optionsJson
 			? { options: JSON.parse(request.optionsJson) }
 			: undefined;
-		const { result: skillResult, mutations } = await rule.resolveCheck(
+		const { result: skillResult, mutations, ruleState } = await rule.resolveCheck(
 			runtimeCharacter(loaded),
 			request.skillKey,
 			input,
@@ -604,6 +608,7 @@ export class RespondCheckRequestHandler implements CommandHandler {
 		);
 
 		events.push(...await persistRuleMutations(ctx, repo, rule, runtime, mutations, hidden));
+		await persistRuleState(ctx, repo, rule, ruleState, events);
 
 		return {
 			events,
@@ -715,6 +720,12 @@ function ruleStateChangedEvents(
  * allowWhenEnded 由具体动作经 `RuleSystem.ruleActionPolicy` 声明，故处理器自身放行结团后的
  * 命令并在 execute 内部按策略拒绝。
  */
+async function persistRuleState(ctx: CommandHandlerContext, repo: GameplayRepository, rule: RuleSystem<unknown, unknown>, state: unknown, events: ProducedEvent[]) {
+	if (state === undefined) return;
+	await repo.updateSessionRuleState(ctx.sessionId, state === null ? null : JSON.stringify(state));
+	events.push(...ruleStateChangedEvents(rule, state));
+}
+
 class RuleActionHandler implements CommandHandler {
 	readonly type = "rule:action" as const;
 	readonly allowWhenEnded = true;
@@ -741,13 +752,7 @@ class RuleActionHandler implements CommandHandler {
 			events.push(...(await this.buildEvents(ctx, rule, runtime, emitted)));
 		}
 		events.push(...(await persistRuleMutations(ctx, repo, rule, runtime, update.mutations, hidden)));
-		if (update.ruleState !== undefined) {
-			await repo.updateSessionRuleState(
-				ctx.sessionId,
-				update.ruleState === null ? null : JSON.stringify(update.ruleState),
-			);
-			events.push(...ruleStateChangedEvents(rule, update.ruleState));
-		}
+		await persistRuleState(ctx, repo, rule, update.ruleState, events);
 		return { events, replyPayload: update.replyPayload ?? { ok: true } };
 	}
 
