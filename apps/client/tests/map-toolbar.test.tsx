@@ -177,6 +177,7 @@ describe("MapToolbar", () => {
 		fireEvent.click(view.getByRole("button", { name: "场景设置" }));
 		const panel = view.getByRole("group", { name: "场景设置" });
 		expect(panel.textContent).toContain("网格类型");
+		expect(view.getByRole("combobox", { name: "天气" }).textContent).toBe("无");
 		expect((view.getByLabelText("距离单位") as HTMLInputElement).value).toBe("ft");
 	});
 
