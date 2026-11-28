@@ -82,6 +82,8 @@ export interface MapEngineEvents {
 		screen: MapPoint;
 		pointerType: MapPointerEvent["pointerType"];
 	};
+	/** 桌面 Alt+左键点击：用于 ping（Shift 为强调 / 拉视角）。引擎吞掉这次按下，不交给当前工具 */
+	"alt-click": { world: MapPoint; screen: MapPoint; shiftKey: boolean };
 	/** 文档命令被服务端拒绝或失败：React 层负责提示 */
 	"command-error": { error: Error };
 }
@@ -840,6 +842,14 @@ export class MapEngine {
 			}
 			const info = this.toolEvent(event);
 			this.lastPointer = info;
+			if (event.altKey && event.button === 0 && info.pointerType === "mouse") {
+				this.events.emit("alt-click", {
+					world: info.world,
+					screen: info.screen,
+					shiftKey: info.shiftKey,
+				});
+				return;
+			}
 			this.press.down(event.pointerId, info.screen, performance.now(), () => {
 				const latest = this.lastPointer ?? info;
 				this.switcher.tool?.onLongPress?.(latest);
