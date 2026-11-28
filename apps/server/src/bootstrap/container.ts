@@ -106,6 +106,7 @@ import { HttpLimits } from "@/platform/security/http-limits";
 import { SecretBox } from "@/platform/security/secret-box";
 import { Coc7eRuleSystem } from "@/rules/coc7e";
 import { Dnd5rRuleSystem } from "@/rules/dnd5r";
+import { DaggerheartRuleSystem } from "@/rules/daggerheart";
 import { RuleRegistry } from "@/rules/registry";
 import { StartupService } from "./startup";
 
@@ -288,6 +289,7 @@ export class Container {
 		this.ruleRegistry = new RuleRegistry();
 		this.ruleRegistry.register(new Coc7eRuleSystem());
 		this.ruleRegistry.register(new Dnd5rRuleSystem());
+		this.ruleRegistry.register(new DaggerheartRuleSystem());
 
 		this.connectionRegistry = new ConnectionRegistry(
 			new DrizzleActiveClaimLookup(this.db),
