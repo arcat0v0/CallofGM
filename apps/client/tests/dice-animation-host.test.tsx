@@ -25,7 +25,7 @@ const replayedEvent = {
 
 describe("DiceAnimationHost", () => {
 	afterEach(() => {
-		useDiceEventStore.setState({ latest: null });
+		useDiceEventStore.setState({ latest: null, activeId: null });
 	});
 
 	test("renders nothing when no animation is active", () => {
@@ -37,6 +37,17 @@ describe("DiceAnimationHost", () => {
 		const { container } = render(<DiceAnimationHost />);
 		act(() => useDiceEventStore.getState().observe(replayedEvent));
 		expect(container.firstChild).toBeNull();
+	});
+
+	test("publishes the active roll once and keeps later rolls queued", () => {
+		const { container } = render(<DiceAnimationHost />);
+		const first = { ...replayedEvent, replayed: false, eventId: 10 };
+		const second = { ...first, eventId: 11 };
+		act(() => useDiceEventStore.getState().observe(first));
+		expect(useDiceEventStore.getState().activeId).toBe(10);
+		expect(container.firstElementChild?.getAttribute("data-slot")).toBe("dice-animation-stage");
+		act(() => useDiceEventStore.getState().observe(second));
+		expect(useDiceEventStore.getState().activeId).toBe(10);
 	});
 
 	test("DiceAnimationLayer renders nothing when request is null", () => {
