@@ -1,6 +1,13 @@
 import { z } from "zod";
 import { TurnCombatant } from "../../turn-tracker";
 import { PendingTagTeam } from "./roll";
+import {
+	DeathRecord,
+	DeathStatus,
+	Defenses,
+	RestPlan,
+	RiskRecovery,
+} from "./resources";
 import { Condition, Count, Hope, Id, Name, PositiveCount } from "./definitions";
 
 const Visibility = z.enum(["public", "gm"]);
@@ -18,18 +25,13 @@ const Markers = z.object({
 export const StateEditInput = Markers.partial();
 export const SessionState = Markers.extend({
 	hpSlots: PositiveCount,
-	stressSlots: PositiveCount,
+	stressSlots: Count,
 	maxHope: Hope,
 	armorSlots: Count,
-	deathMoves: z
-		.array(
-			z.object({
-				move: z.enum(["blazeOfGlory", "avoidDeath", "riskItAll"]),
-				outcome: z.string().optional(),
-				scar: z.boolean().default(false),
-			}),
-		)
-		.default([]),
+	defenses: Defenses.prefault({}),
+	deathStatus: DeathStatus.optional(),
+	pendingRiskRecovery: RiskRecovery.optional(),
+	deathMoves: z.array(DeathRecord).default([]),
 	domainCardStatus: z
 		.record(
 			Id,
@@ -66,6 +68,7 @@ export const PublicSessionState = SessionState.pick({
 	conditions: true,
 	temporaryTags: true,
 	customConditions: true,
+	deathStatus: true,
 }).partial();
 
 export const Countdown = z
@@ -90,6 +93,9 @@ export const Spotlight = z.object({
 	round: PositiveCount.nullable().default(null),
 });
 export const RuleState = z.object({
+	massiveDamage: z.boolean().default(false),
+	shortRests: Count.max(3).default(0),
+	restPlans: z.record(Id, RestPlan).default({}),
 	spotlightPass: z.literal("gm").nullable().default(null),
 	tagTeamUsed: z.array(Id).default([]),
 	pendingTagTeams: z.record(Id, PendingTagTeam).default({}),

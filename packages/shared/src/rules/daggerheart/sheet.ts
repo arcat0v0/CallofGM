@@ -118,6 +118,14 @@ export const CharacterSheet = z.object({
 });
 export type CharacterSheet = z.infer<typeof CharacterSheet>;
 
+export function domainCardKey(
+	card: CharacterSheet["domainCards"]["loadout"][number],
+): string {
+	return "custom" in card
+		? `custom:${card.custom.name}`
+		: `${card.packId}/${card.entryId}`;
+}
+
 export function createBlankSheet(): CharacterSheet {
 	return CharacterSheet.parse({});
 }

@@ -135,7 +135,10 @@ export const AdversaryEntry = WithFeatures.extend({
 		"support",
 	]),
 	difficulty: Count,
-	thresholds: DamageThresholds.nullable(),
+	thresholds: z
+		.object({ major: Count, severe: Count.nullable() })
+		.refine(({ major, severe }) => severe === null || severe >= major)
+		.nullable(),
 	hp: PositiveCount,
 	stress: Count,
 	attackModifier: z.number().int(),
