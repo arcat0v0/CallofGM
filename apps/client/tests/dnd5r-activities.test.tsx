@@ -68,8 +68,8 @@ test("the bottom sheet places and selects through the P2 template tool before se
 			config: MapConfig.parse({
 				grid: { type: "square", size: 100, distance: 5, units: "ft" },
 			}),
-			getView: () => ({ center: { x: 50, y: 50 } }),
-			getTargets: () => [],
+			getView: () => ({ center: { x: 4000, y: 3000 } }),
+			getTargets: () => ["near"],
 			setTargets: (ids: readonly string[]) => {
 				selected = ids;
 			},
@@ -80,8 +80,9 @@ test("the bottom sheet places and selects through the P2 template tool before se
 			templates: new TemplateSettings(),
 		},
 		store: {
+			getDoc: () => ({ id: "near", x: 0, y: 0, width: 1, height: 1, characterId: "caster" }),
 			getDocs: () => [
-				{ id: "near", x: 0, y: 0, width: 1, height: 1 },
+				{ id: "near", x: 0, y: 0, width: 1, height: 1, characterId: "caster" },
 				{ id: "far", x: 900, y: 900, width: 1, height: 1 },
 			],
 			create: async (_collection: string, records: unknown[]) => {

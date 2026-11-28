@@ -1,6 +1,6 @@
 import { Checkbox } from "@/components/ui/checkbox";
 import { Choice } from "./guided-creation";
-import { dnd5r } from "@cogm/shared";
+import { dnd5r, type TemplateGeometry } from "@cogm/shared";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -15,6 +15,7 @@ import { useActiveMapSession } from "@/features/map/active-session";
 import { useEngineTargets } from "@/features/map/map-session";
 import { createMeasureContext } from "@/features/map/measure/measure-context";
 import { placeTemplate } from "@/features/map/measure/template-actions";
+import { coveredTokens } from "@/features/map/measure/template-model";
 import { t } from "@/i18n";
 import { sendSessionCommand } from "@/lib/session-socket";
 import type { RuleSessionSheetProps } from "../types";
@@ -116,27 +117,27 @@ export function DndActivityPanel({
 				const factor = /^(m|meters?|metres?|米)$/i.test(measure.units)
 					? 0.3048
 					: 1;
-				const point = map.engine.getView().center;
+				const center = map.engine.getView().center;
+				const anchor = template.shape === "circle" && tokens.length
+					? map.store.getDoc("tokens", tokens[0]!)
+					: undefined;
+				const geometry: TemplateGeometry = {
+					x: anchor ? anchor.x + anchor.width * measure.grid.size / 2 : center.x,
+					y: anchor ? anchor.y + anchor.height * measure.grid.size / 2 : center.y,
+					shape: template.shape,
+					distance: template.distance * factor,
+					width: (template.width ?? (template.shape === "rect" ? template.distance : 5)) * factor,
+					direction: template.direction ?? map.measure.templates.getSnapshot().direction,
+					angle: template.angle ?? 90,
+				};
+				if (selected.activity.type === "save" && selected.activity.target?.type !== "self"
+					&& !coveredTokens(measure, geometry, map.store.getDocs("tokens")).some(({ characterId }) => characterId)) {
+					toast.error(t("dnd5r.activity.templateNoTargets"));
+					return;
+				}
 				templateId = await placeTemplate(
-					{
-						engine: map.engine,
-						store: map.store,
-						onError: map.measure.onError,
-					},
-					measure,
-					{
-						...point,
-						shape: template.shape,
-						distance: template.distance * factor,
-						width:
-							(template.width ??
-								(template.shape === "rect" ? template.distance : 5)) * factor,
-						direction:
-							template.direction ??
-							map.measure.templates.getSnapshot().direction,
-						angle: template.angle ?? 90,
-					},
-					{ color: "#ff6b35" },
+					{ engine: map.engine, store: map.store, onError: map.measure.onError },
+					measure, geometry, { color: "#ff6b35" },
 				);
 				if (!templateId) return;
 			}
