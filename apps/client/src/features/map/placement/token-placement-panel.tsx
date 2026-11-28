@@ -192,7 +192,7 @@ export function TokenPlacementPanel({
 	return (
 		<div className={cn("flex min-h-0 flex-col gap-3", className)}>
 			<p className="text-md-on-surface-variant text-label-medium">
-				{t("map.place.description")}
+				{t(isModule ? "map.place.descriptionModule" : "map.place.description")}
 			</p>
 			<InputGroup className="h-10">
 				<InputGroupAddon>

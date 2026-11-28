@@ -69,8 +69,8 @@ export function GridStep({
 	}
 
 	return (
-		<div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_21rem]">
-			<div className="border-md-outline-variant/60 relative h-72 overflow-hidden rounded-lg border sm:h-96 lg:h-[min(34rem,62dvh)]">
+		<div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_21rem] lg:items-start">
+			<div className="border-md-outline-variant/60 sticky top-0 z-10 h-56 overflow-hidden rounded-lg border sm:h-96 lg:h-[min(34rem,62dvh)]">
 				<MapCanvas
 					environment={preview.env}
 					controls={false}

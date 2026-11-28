@@ -536,7 +536,7 @@ export function ModuleScenesTab({
 	return (
 		<div className="flex flex-col gap-5">
 			<div className="flex flex-wrap items-center justify-between gap-3">
-				<div className="flex min-w-0 flex-1 items-center gap-3">
+				<div className="flex min-w-0 basis-full items-center gap-3 sm:flex-1">
 					{scenes.length > 0 ? (
 						<InputGroup className="h-10 max-w-xs min-w-0 flex-1 rounded-full border-md-outline-variant/80 px-4">
 							<InputGroupAddon className="text-md-on-surface-variant">

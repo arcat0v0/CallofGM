@@ -1,4 +1,4 @@
-import type { ModuleDto, SceneDto } from "@cogm/shared";
+import type { MapConfig, ModuleDto, SceneDto } from "@cogm/shared";
 import { Link } from "@tanstack/react-router";
 import { ChevronLeft, Grid3x3, Map as MapIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
@@ -125,8 +125,9 @@ function SettingsAside({
 	session: MapSession | null;
 }) {
 	const { store, autosaver, align } = loaded;
+	// 侧栏可以关了再开：始终从存储里的当前配置起步（含尚未保存的修改），而不是加载时的那份
 	const [form, setForm] = useState<GridFormValue>(() =>
-		formFromConfig(loaded.scene.map ?? (store.getMapConfig() as never)),
+		formFromConfig(store.getMapConfig() ?? (loaded.scene.map as MapConfig)),
 	);
 	const errors = validateGrid(form.grid, form.padding);
 

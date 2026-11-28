@@ -3988,6 +3988,8 @@ export const zhCN: Record<string, string> = {
 
 	// ---- 模组地图场景：列表、新建向导与模板编辑器 ----
 	"map.place.moduleNpcs": "本模组 NPC",
+	"map.place.descriptionModule":
+		"点击放到当前视野中央，或把条目拖到地图上。预置的 NPC 在开团后首次切到这张地图时，各自生成一个独立实例。",
 	"gm.module.sceneKindMap": "地图",
 	"gm.module.sceneKindStage": "舞台",
 	"gm.module.createMapScene": "新建地图场景",
