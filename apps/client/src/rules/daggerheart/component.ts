@@ -48,7 +48,7 @@ import { DaggerheartCreationEditor } from "./creation";
 export const daggerheartComponent: RuleComponent = {
 	senses: daggerheart.senses,
 	regionActions: [{ id: "mark-stress", label: "标记 1 点压力" }],
-	metadata: daggerheart.metadata,
+	metadata: { ...daggerheart.metadata, automationLevels: daggerheart.automationLevels },
 	shortName: daggerheart.metadata.name,
 	createEmptySheet: daggerheart.createBlankSheet,
 	creationEditor: DaggerheartCreationEditor,

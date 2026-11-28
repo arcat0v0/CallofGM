@@ -1,5 +1,6 @@
 import {
-	RegionDoc, TokenData, regionAt, tokenCenter, type RegionTriggerEvent, type RuleActionCommand,
+	RegionDoc, TokenData, docsOnLevel, levelOfDoc, sceneLevelExists, regionAt, tokenCenter,
+	type MapConfig, type SceneLevelId, type MapPoint, type RegionTriggerEvent, type RuleActionCommand,
 	type SceneDoc, type RegionTriggerAction, type RegionTriggeredEvent, type RegionSceneRequestedEvent,
 } from "@cogm/shared";
 import type { CommandHandler, CommandHandlerContext, ProducedEvent } from "@/modules/realtime";
@@ -31,7 +32,7 @@ export class RegionTriggers {
 		private readonly ctx: CommandHandlerContext,
 		private readonly repo: MapsRepository,
 		private readonly sceneId: string,
-		private readonly gridSize: number,
+		private readonly config: MapConfig,
 		private readonly regions: readonly SceneDoc<"regions">[],
 		private readonly commands?: RegionCommands,
 	) {}
@@ -42,10 +43,15 @@ export class RegionTriggers {
 		const players = token.ownerUserIds.length > 0 || !!token.characterId &&
 			(await this.repo.findSessionCharacter(ctx.sessionId, token.characterId))?.kind === "pc";
 		const events: ProducedEvent[] = [];
-		for (const [index, behavior] of region.behaviors.entries()) {
-			if (behavior.type !== "trigger" || !behavior.events.includes(type) || behavior.playersOnly && !players) continue;
+		for (const [index, regionBehavior] of region.behaviors.entries()) {
+			const behavior = regionBehavior.type === "changeLevel"
+				? { type: "trigger", events: ["enter"], action: regionBehavior, once: false, playersOnly: false } as const
+				: regionBehavior;
+			if (behavior.type !== "trigger" || !behavior.events.some((event) => event === type) ||
+				(behavior.playersOnly && !players)) continue;
 			const key = JSON.stringify([sceneId, region.id, index]);
 			if (behavior.once && await this.hasFired(key)) continue;
+			const previous = movement.after;
 			const effects = await this.action(behavior.action, movement);
 			if (effects === null) continue;
 			this.seen.add(key);
@@ -54,6 +60,7 @@ export class RegionTriggers {
 				visibility: { type: "gmOnly" },
 				payload: { key, sceneId, regionId: region.id, tokenId: movement.after.id, event: type, action: behavior.action.type } satisfies RegionTriggeredEvent,
 			});
+			if (movement.after !== previous) break;
 		}
 		return events;
 	}
@@ -67,22 +74,22 @@ export class RegionTriggers {
 		const ref = { kind: "session", id: this.sceneId } as const;
 		const { ctx, commands } = this;
 		switch (action.type) {
+			case "changeLevel":
+				return this.relocate(movement, action.levelId);
 			case "teleport": {
 				let { x, y } = action;
+				let levelId = action.levelId;
 				if (action.regionId) {
-					const shape = this.regions.find(({ id }) => id === action.regionId)?.shapes[0];
+					const destinationRegion = this.regions.find(({ id }) => id === action.regionId);
+					const shape = destinationRegion?.shapes[0];
 					if (!shape) return null;
 					const destination = shape.type === "polygon" ? shape.points[0]! : shape.type === "rect"
 						? { x: shape.x + shape.width / 2, y: shape.y + shape.height / 2 } : shape;
 					({ x, y } = destination);
+					levelId = destinationRegion?.levelId ?? null;
 				}
 				if (x === undefined || y === undefined) return null;
-				const before = movement.after;
-				const token = TokenData.parse(before.data);
-				const after = { ...before, data: { ...before.data, x: x - token.width * this.gridSize / 2, y: y - token.height * this.gridSize / 2 } };
-				await this.repo.updateDocs(ref, "tokens", [after]);
-				movement.after = after;
-				return buildUpdatedEvents(this.sceneId, "tokens", [{ before, after }]);
+				return this.relocate(movement, levelId, { x, y });
 			}
 			case "showNote": {
 				const [before] = await this.repo.findDocs(ref, "notes", [action.noteId]);
@@ -120,12 +127,32 @@ export class RegionTriggers {
 		}
 	}
 
+	private async relocate(movement: DocChange, target: SceneLevelId | undefined, point?: MapPoint): Promise<ProducedEvent[] | null> {
+		const before = movement.after;
+		const token = TokenData.parse(before.data);
+		const id = target === undefined ? levelOfDoc(this.config, token) : target;
+		if (!sceneLevelExists(this.config, id) || (!point && id === (token.levelId ?? null))) return null;
+		const { size } = this.config.grid;
+		const level = this.config.levels.find((level) => level.id === id);
+		const after = {
+			...before,
+			data: { ...before.data,
+				...(point ? { x: point.x - token.width * size / 2, y: point.y - token.height * size / 2 } : {}),
+				...(target !== undefined ? { levelId: id, elevation: level?.bottom ?? 0 } : {}),
+			},
+			updatedAt: this.ctx.clock.nowEpochMs(),
+		};
+		await this.repo.updateDocs({ kind: "session", id: this.sceneId }, "tokens", [after]);
+		movement.after = after;
+		return buildUpdatedEvents(this.sceneId, "tokens", [{ before, after }]);
+	}
+
 	async turn(type: "turnStart" | "turnEnd", token: StoredSceneDoc): Promise<ProducedEvent[]> {
 		const data = TokenData.parse(token.data);
 		const events: ProducedEvent[] = [];
 		const movement = { before: token, after: token };
-		for (const region of this.regions) {
-			if (regionAt(region, tokenCenter(data, this.gridSize), data.elevation)) events.push(...await this.fire(region, type, movement));
+		for (const region of docsOnLevel(this.regions, levelOfDoc(this.config, data))) {
+			if (regionAt(region, tokenCenter(data, this.config.grid.size), data.elevation)) events.push(...await this.fire(region, type, movement));
 		}
 		return events;
 	}
@@ -156,10 +183,14 @@ export function triggerRegionsOnTurn(
 			const scene = await repo.findSessionScene(ctx.sessionId, sceneId);
 			if (!scene) return result;
 			const ref = { kind: "session", id: sceneId } as const;
-			const regions = (await repo.listDocs(ref, "regions")).map(storedRegion);
+			const config = parseMapConfig(scene.mapJson);
+			const regions = (await repo.listDocs(ref, "regions")).map((doc) => {
+				const region = storedRegion(doc);
+				return { ...region, levelId: levelOfDoc(config, region) };
+			});
 			if (!regions.length) return result;
 			const tokens = await repo.listDocs(ref, "tokens");
-			const triggers = new RegionTriggers(ctx, repo, sceneId, parseMapConfig(scene.mapJson).grid.size, regions, commands);
+			const triggers = new RegionTriggers(ctx, repo, sceneId, config, regions, commands);
 			const events = [...(result.events ?? [])];
 			for (const [event, combatants] of [["turnEnd", ending], ["turnStart", starting]] as const) {
 				for (const combatant of combatants) {

@@ -1,3 +1,4 @@
+import { resolveArmorWindow } from "./automated-damage";
 import {
 	daggerheart,
 	type RegionTriggerAction,
@@ -86,7 +87,8 @@ import { validateGuidedCreation, type FindCatalogEntry } from "./character-creat
 export class DaggerheartRuleSystem extends RuleSystem<Sheet, State> {
 	readonly senses = daggerheart.senses;
 	readonly id = daggerheart.metadata.id;
-	readonly metadata = { ...daggerheart.metadata, apiVersion: RULE_API_VERSION };
+	readonly resolveAutomationWindow = resolveArmorWindow;
+	readonly metadata = { ...daggerheart.metadata, automationLevels: daggerheart.automationLevels, apiVersion: RULE_API_VERSION };
 	readonly characterSheetSchema = daggerheart.CharacterSheet;
 	readonly sessionStateSchema = daggerheart.SessionState;
 	readonly contentEntrySchemas = daggerheart.contentEntrySchemas;

@@ -56,6 +56,7 @@ describe("Module map templates", () => {
 				map: {
 					grid: { type: "hex-cols-odd", size: 90, distance: 1.5, units: "m" },
 					canvas: { width: 2400, height: 1800 },
+					levels: [{ id: "upper", name: "二楼", bottom: 5, top: 15 }],
 				},
 			},
 		);
@@ -70,7 +71,7 @@ describe("Module map templates", () => {
 			ctx.gmToken,
 			{
 				docs: [
-					{ x: 400, y: 400, characterId: "npc-orc", name: "兽人守卫" },
+					{ x: 400, y: 400, characterId: "npc-orc", name: "兽人守卫", levelId: "upper" },
 					{ x: 600, y: 400, name: "宝箱", hidden: true },
 				],
 			},
@@ -85,7 +86,7 @@ describe("Module map templates", () => {
 		expect(note.status).toBe(200);
 		const noteId = ((await note.json()) as { docs: { id: string }[] }).docs[0]!.id;
 		const additions = {
-			walls: { c: [20, 0, 20, 60], door: "secret", ds: "locked" },
+			walls: { c: [20, 0, 20, 60], levelId: "upper", door: "secret", ds: "locked" },
 			lights: { x: 30, y: 40, bright: 10, hidden: true },
 			regions: {
 				shapes: [{ type: "ellipse", x: 60, y: 60, radiusX: 10, radiusY: 20 }],
@@ -124,10 +125,14 @@ describe("Module map templates", () => {
 			expect(docs[collection]).toHaveLength(1);
 			expect(docs[collection][0].id).not.toBe(id);
 		}
-		expect(docs.walls[0]).toMatchObject({ door: "secret", ds: "locked" });
+		expect(docs.walls[0]).toMatchObject({ door: "secret", ds: "locked", levelId: "upper" });
 		expect(docs.regions[0].behaviors[0].action).toEqual({ type: "showNote", noteId: docs.notes[0].id });
 		const guard = docs.tokens.find((t: any) => t.name === "兽人守卫");
 		// 预置怪物 token 复制时生成了团内实例（不再指向模组 NPC 本体）
+		expect(guard.levelId).toBe("upper");
+		const copy = await ctx.container.mapsRepoFactory(ctx.container.db)
+			.findSessionScene(ctx.sessionId, reply.payload.sessionSceneId);
+		expect(JSON.parse(copy!.mapJson).levels).toEqual(scene.map.levels);
 		expect(guard.characterId).not.toBe("npc-orc");
 		expect(guard.linked).toBe(false);
 		const instances = await ctx.container.db

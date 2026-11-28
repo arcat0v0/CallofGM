@@ -1,11 +1,13 @@
-import type { MapConfig } from "@cogm/shared";
-import { useCallback, useId } from "react";
+import { MapConfig, type MapWeatherConfig, MapWeatherType } from "@cogm/shared";
+import { useCallback, useId, useRef } from "react";
 import { toast } from "sonner";
+import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
 	Select,
 	SelectContent,
+	SelectGroup,
 	SelectItem,
 	SelectTrigger,
 	SelectValue,
@@ -27,10 +29,11 @@ import {
 	type GridPatch,
 	gridPatchChanges,
 } from "./grid-config";
+import { LevelSettings } from "./level-settings";
 import { useDraftCommit } from "./use-draft-commit";
 
 /**
- * 场景设置（GM）：编辑当前地图的网格类型、格子大小、每格距离与单位、网格颜色与透明度、偏移。
+ * 场景设置（GM）：编辑当前地图的网格和天气。
  * 整份 `MapConfig` 经 `saveConfig` 提交（团内缺省走 `scene-map:update`，模组编辑器传自己的实现），
  * 数值字段停手后提交，颜色与透明度同理，避免每个中间值都发命令。
  */
@@ -47,6 +50,7 @@ export function SceneConfigPanel({
 	// 配置（含服务端回写）与权限变化时重绘
 	useCollectionVersion(session);
 	const unitsId = useId();
+	const weatherId = useId();
 	const config = session.store.getMapConfig();
 	const profiles = getRuleComponent(session.host.getRuleId())?.measurementPolicy?.rangeProfiles;
 	const save = useCallback(async (next: MapConfig) => {
@@ -57,32 +61,80 @@ export function SceneConfigPanel({
 		}
 	}, [session, saveConfig]);
 
+	const pendingSave = useRef(Promise.resolve());
 	const commit = useCallback(
-		async (patch: GridPatch) => {
-			const current = session.store.getMapConfig();
-			if (!current || !gridPatchChanges(current, patch)) return;
-			const next = applyGridPatch(current, patch);
-			if (!next) {
-				toast.error(t("map.scene.invalid"));
-				return;
-			}
-			await save(next);
+		(update: (current: MapConfig) => MapConfig | null) => {
+			const sceneId = session.store.getSceneId();
+			pendingSave.current = pendingSave.current
+				.then(async () => {
+					const current = session.store.getMapConfig();
+					if (
+						!current ||
+						session.store.getSceneId() !== sceneId ||
+						!session.store.permissions.isGm
+					) {
+						return;
+					}
+					const next = update(current);
+					if (!next) return;
+					const parsed = MapConfig.safeParse(next);
+					if (!parsed.success) {
+						toast.error(t("map.scene.invalid"));
+						return;
+					}
+					await save(parsed.data);
+				})
+				.catch((error) => {
+					toast.error(errorText(error, "map.scene.saveFailed"));
+				});
 		},
 		[session, save],
 	);
 
+	const commitGrid = (patch: GridPatch) => commit((current) => {
+		if (!gridPatchChanges(current, patch)) return null;
+		const next = applyGridPatch(current, patch);
+		if (!next) toast.error(t("map.scene.invalid"));
+		return next;
+	});
+	const commitWeather = (patch: Partial<MapWeatherConfig>) => commit((current) => {
+		const next = MapConfig.safeParse({
+			...current,
+			weather: { ...current.weather, ...patch },
+		});
+		if (!next.success) {
+			toast.error(t("map.scene.invalid"));
+			return null;
+		}
+		return next.data;
+	});
+
 	const grid = config?.grid;
 	const [color, setColor] = useDraftCommit(grid?.color ?? "#000000", (value) =>
-		void commit({ color: value }),
+		commitGrid({ color: value }),
 	);
 	const [alpha, setAlpha] = useDraftCommit(grid?.alpha ?? 0.35, (value) =>
-		void commit({ alpha: value }),
+		commitGrid({ alpha: value }),
 	);
 	const [units, setUnits] = useDraftCommit(grid?.units ?? "", (value) =>
-		void commit({ units: value }),
+		commitGrid({ units: value }),
 	);
 
-	if (!config || !grid) {
+	const weather = config?.weather;
+	const [intensity, setIntensity] = useDraftCommit(
+		weather?.intensity ?? 0.5,
+		(value) => commitWeather({ intensity: value }),
+	);
+	const [windDirection, setWindDirection] = useDraftCommit(
+		weather?.windDirection ?? 0,
+		(value) => commitWeather({ windDirection: value }),
+	);
+	const [windSpeed, setWindSpeed] = useDraftCommit(
+		weather?.windSpeed ?? 0,
+		(value) => commitWeather({ windSpeed: value }),
+	);
+
+	if (!config || !grid || !weather || !session.store.permissions.isGm) {
 		return null;
 	}
 
@@ -99,7 +151,7 @@ export function SceneConfigPanel({
 				<Select
 					value={grid.type}
 					onValueChange={(value) =>
-						void commit({ type: value as typeof grid.type })
+						commitGrid({ type: value as typeof grid.type })
 					}
 				>
 					<SelectTrigger aria-label={t("map.scene.gridType")} className="h-9">
@@ -156,7 +208,7 @@ export function SceneConfigPanel({
 					min={GRID_LIMITS.size.min}
 					max={GRID_LIMITS.size.max}
 					step={10}
-					onCommit={(size) => void commit({ size })}
+					onCommit={(size) => commitGrid({ size })}
 				/>
 				<TokenNumberField
 					label={t("map.scene.distance")}
@@ -164,7 +216,7 @@ export function SceneConfigPanel({
 					min={GRID_LIMITS.distance.min}
 					max={GRID_LIMITS.distance.max}
 					step={1}
-					onCommit={(distance) => void commit({ distance })}
+					onCommit={(distance) => commitGrid({ distance })}
 				/>
 				<div className="flex min-w-0 flex-col gap-1">
 					<Label
@@ -187,7 +239,7 @@ export function SceneConfigPanel({
 					min={GRID_LIMITS.offset.min}
 					max={GRID_LIMITS.offset.max}
 					step={1}
-					onCommit={(offsetX) => void commit({ offsetX })}
+					onCommit={(offsetX) => commitGrid({ offsetX })}
 				/>
 				<TokenNumberField
 					label={t("map.scene.offsetY")}
@@ -195,7 +247,7 @@ export function SceneConfigPanel({
 					min={GRID_LIMITS.offset.min}
 					max={GRID_LIMITS.offset.max}
 					step={1}
-					onCommit={(offsetY) => void commit({ offsetY })}
+					onCommit={(offsetY) => commitGrid({ offsetY })}
 				/>
 			</div>
 
@@ -220,6 +272,62 @@ export function SceneConfigPanel({
 			<ToggleRow label={t("map.vision.exploration")} checked={config.fogExploration}
 				disabled={!config.tokenVision}
 				onCheckedChange={(fogExploration) => void save({ ...config, fogExploration })} />
+			<Field>
+				<FieldLabel htmlFor={weatherId}>{t("map.scene.weather")}</FieldLabel>
+				<Select
+					value={weather.type}
+					onValueChange={(value) => {
+						const type = MapWeatherType.safeParse(value);
+						if (type.success) commitWeather({ type: type.data });
+					}}
+				>
+					<SelectTrigger id={weatherId} className="h-9">
+						<SelectValue />
+					</SelectTrigger>
+					<SelectContent data-scheme-island="dark">
+						<SelectGroup>
+							{MapWeatherType.options.map((type) => (
+								<SelectItem key={type} value={type}>
+									{t(`map.scene.weather.${type}`)}
+								</SelectItem>
+							))}
+						</SelectGroup>
+					</SelectContent>
+				</Select>
+			</Field>
+			{weather.type !== "none" && (
+				<>
+					<SliderRow
+						label={t("map.scene.weatherIntensity")}
+						value={intensity}
+						min={0}
+						max={1}
+						step={0.05}
+						format={(value) => `${Math.round(value * 100)}%`}
+						onValueChange={setIntensity}
+					/>
+					<SliderRow
+						label={t("map.scene.windDirection")}
+						value={windDirection}
+						min={0}
+						max={360}
+						step={5}
+						format={(value) => `${value}°`}
+						onValueChange={setWindDirection}
+					/>
+					<SliderRow
+						label={t("map.scene.windSpeed")}
+						value={windSpeed}
+						min={0}
+						max={1}
+						step={0.05}
+						format={(value) => `${Math.round(value * 100)}%`}
+						onValueChange={setWindSpeed}
+					/>
+				</>
+			)}
+
+			<LevelSettings key={session.store.getSceneId()} config={config} commit={commit} />
 			<p className="text-md-on-surface-variant text-label-small">
 				{t(
 					session.host.kind === "module" ? "map.scene.hintModule" : "map.scene.hint",

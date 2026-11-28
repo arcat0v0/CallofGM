@@ -1,3 +1,4 @@
+import { MapDocumentLevelId } from "./config";
 import { z } from "zod";
 
 const Coordinate = z.number().finite().min(-1_000_000).max(1_000_000);
@@ -92,6 +93,7 @@ export const TokenLight = z.object({
 export type TokenLight = z.infer<typeof TokenLight>;
 
 export const LightData = TokenLight.extend({
+	levelId: MapDocumentLevelId,
 	x: Coordinate,
 	y: Coordinate,
 	rotation: Degrees.default(0),
@@ -99,6 +101,7 @@ export const LightData = TokenLight.extend({
 export type LightData = z.infer<typeof LightData>;
 
 export const TokenData = z.object({
+	levelId: MapDocumentLevelId,
 	/** 左上角像素坐标 */
 	x: Coordinate,
 	y: Coordinate,
@@ -145,6 +148,7 @@ export type PrototypeToken = z.infer<typeof PrototypeToken>;
 
 export const TILE_LAYERS = ["below", "overhead"] as const;
 export const TileData = z.object({
+	levelId: MapDocumentLevelId,
 	x: Coordinate,
 	y: Coordinate,
 	width: z.number().finite().min(1).max(100_000),
@@ -168,6 +172,7 @@ export const DRAWING_TYPES = [
 	"text",
 ] as const;
 export const DrawingData = z.object({
+	levelId: MapDocumentLevelId,
 	type: z.enum(DRAWING_TYPES),
 	/** 绝对坐标扁平数组：rect/ellipse 为 [x1,y1,x2,y2]，freehand/polygon 为顶点序列，text 为 [x,y] */
 	points: z.array(Coordinate).min(2).max(4000),
@@ -188,6 +193,7 @@ export const DrawingData = z.object({
 export type DrawingData = z.infer<typeof DrawingData>;
 
 export const TemplateData = z.object({
+	levelId: MapDocumentLevelId,
 	shape: z.enum(["circle", "cone", "ray", "rect"]),
 	x: Coordinate,
 	y: Coordinate,
@@ -212,6 +218,7 @@ export const NOTE_ICONS = [
 	"door",
 ] as const;
 export const NoteData = z.object({
+	levelId: MapDocumentLevelId,
 	x: Coordinate,
 	y: Coordinate,
 	icon: z.enum(NOTE_ICONS).default("pin"),
@@ -222,6 +229,7 @@ export const NoteData = z.object({
 export type NoteData = z.infer<typeof NoteData>;
 
 export const FogRevealData = z.object({
+	levelId: MapDocumentLevelId,
 	mode: z.enum(["reveal", "hide"]),
 	/** 绝对坐标扁平多边形顶点 */
 	polygon: z.array(Coordinate).min(6).max(2000),
@@ -234,6 +242,7 @@ export const WallDoorState = z.enum(["closed", "open", "locked"]);
 export type WallDoorState = z.infer<typeof WallDoorState>;
 
 export const WallData = z.object({
+	levelId: MapDocumentLevelId,
 	c: z.tuple([Coordinate, Coordinate, Coordinate, Coordinate]),
 	move: z.enum(["none", "normal"]).default("normal"),
 	sight: WallSenseRestriction.default("normal"),
@@ -288,9 +297,10 @@ export const RegionTriggerAction = z.discriminatedUnion("type", [
 		statusId: AssetId,
 		operation: z.enum(["add", "remove"]).default("add"),
 	}),
-	z.object({ type: z.literal("teleport"), x: Coordinate.optional(), y: Coordinate.optional(), regionId: AssetId.optional() })
+	z.object({ type: z.literal("teleport"), levelId: MapDocumentLevelId, x: Coordinate.optional(), y: Coordinate.optional(), regionId: AssetId.optional() })
 		.refine(({ x, y, regionId }) => regionId ? x === undefined && y === undefined : x !== undefined && y !== undefined),
 
+	z.object({ type: z.literal("changeLevel"), levelId: MapDocumentLevelId.default(null) }),
 	z.object({ type: z.literal("switchScene"), sceneId: AssetId, confirm: z.boolean().default(true) }),
 	z.object({ type: z.literal("showNote"), noteId: AssetId }),
 ]);
@@ -306,10 +316,12 @@ export const RegionBehavior = z.discriminatedUnion("type", [
 		playersOnly: z.boolean().default(false),
 	}),
 	z.object({ type: z.literal("suppressWeather") }),
+	z.object({ type: z.literal("changeLevel"), levelId: MapDocumentLevelId.default(null) }),
 ]);
 export type RegionBehavior = z.infer<typeof RegionBehavior>;
 
 export const RegionData = z.object({
+	levelId: MapDocumentLevelId,
 	shapes: z.array(RegionShape).min(1).max(100),
 	elevation: z.object({
 		min: Coordinate.nullable().default(null),
@@ -322,6 +334,7 @@ export const RegionData = z.object({
 export type RegionData = z.infer<typeof RegionData>;
 
 export const AmbientSoundData = z.object({
+	levelId: MapDocumentLevelId,
 	x: Coordinate,
 	y: Coordinate,
 	radius: SceneDistance,
@@ -351,6 +364,7 @@ export type SceneDocDataMap = {
 };
 
 export const SceneDocEnvelope = z.object({
+	levelId: MapDocumentLevelId,
 	id: z.string().min(1).max(64),
 	sort: z.number().int().default(0),
 	hidden: z.boolean().default(false),
@@ -376,6 +390,7 @@ export type SceneDoc<C extends SceneDocCollection = SceneDocCollection> = {
 
 export const SceneDocLoose = z
 	.object({
+		levelId: MapDocumentLevelId,
 		id: z.string().min(1).max(64),
 		sort: z.number().int(),
 		hidden: z.boolean(),

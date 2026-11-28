@@ -68,6 +68,7 @@ export const dnd5rComponent: RuleComponent = {
 	creationTitle: () => t("dnd5r.guide.creationTitle"),
 	unfinishedCreationText: () => t("dnd5r.guide.unfinishedSteps"),
 	metadata: {
+		automationLevels: dnd5r.automationLevels,
 		id: "dnd5r",
 		name: "D&D 5e（2024）",
 		version: "1.0.0",

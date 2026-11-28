@@ -1,3 +1,4 @@
+import { automateDamage } from "./automated-damage";
 import { daggerheart as dh, type RuleActionCommand } from "@cogm/shared";
 import {
 	unsupportedRuleAction,
@@ -98,6 +99,8 @@ async function prepareAttack(
 			difficulty: enemy?.difficulty ?? target.sheet.evasion,
 		},
 		damage,
+		target,
+		thresholds: enemy?.thresholds ?? target.sheet.damageThresholds,
 	};
 }
 
@@ -150,9 +153,14 @@ export async function resolveDaggerheartCheck(
 	}
 	const state = parse(dh.RuleState, runtime.ruleState ?? {});
 	const settled = settleDuality(rolled, character, state);
+	const auto = prepared.mode === "attack" && rolled.damage
+		? automateDamage(prepared.target.id === character.id ? { ...prepared.target, state: settled.mutation.state } : prepared.target,
+			{ amount: rolled.damage.total, type: prepared.damage.damageType }, runtime, prepared.thresholds)
+		: {};
 	return {
+		...auto,
 		result: settled.result,
-		mutations: [settled.mutation],
+		mutations: [...[settled.mutation].filter((entry) => !auto.mutations?.some(({ characterId }) => entry.characterId === characterId)), ...auto.mutations ?? []],
 		ruleState: settled.ruleState !== state ? settled.ruleState : undefined,
 	};
 }
@@ -238,17 +246,18 @@ export async function applyRollAction(
 						damageType: attack?.damageType,
 					}
 				: undefined;
+		const auto = damage ? automateDamage(target, { amount: damage.total, type: damage.damageType ?? "physical" }, runtime) : {};
+		const mutations = [
+			...(character.state.modifiers.length ? [{
+				characterId: character.id, state: spendModifierUse(character.state, runtime), hints: [],
+			}] : []),
+			...auto.mutations ?? [],
+		];
 		return {
-			mutations: character.state.modifiers.length
-				? [
-						{
-							characterId: character.id,
-							state: spendModifierUse(character.state, runtime),
-							hints: [],
-						},
-					]
-				: undefined,
+			...auto,
+			mutations: mutations.length ? mutations : undefined,
 			events: [
+				...auto.events ?? [],
 				customEvent("adversary-attack-rolled", character, {
 					die,
 					total,

@@ -25,7 +25,7 @@ const replayedEvent = {
 
 describe("DiceAnimationHost", () => {
 	afterEach(() => {
-		useDiceEventStore.setState({ latest: null });
+		useDiceEventStore.setState({ latest: null, activeId: null });
 	});
 
 	test("renders nothing when no animation is active", () => {
@@ -37,6 +37,20 @@ describe("DiceAnimationHost", () => {
 		const { container } = render(<DiceAnimationHost />);
 		act(() => useDiceEventStore.getState().observe(replayedEvent));
 		expect(container.firstChild).toBeNull();
+	});
+
+	test("publishes the active roll when a live event starts", () => {
+		render(<DiceAnimationHost />);
+		const changes: Array<number | null> = [];
+		const unsubscribe = useDiceEventStore.subscribe(({ activeId }, previous) => {
+			if (activeId !== previous.activeId) changes.push(activeId);
+		});
+		try {
+			act(() => useDiceEventStore.getState().observe({ ...replayedEvent, replayed: false, eventId: 10 }));
+			expect(changes[0]).toBe(10);
+		} finally {
+			unsubscribe();
+		}
 	});
 
 	test("DiceAnimationLayer renders nothing when request is null", () => {

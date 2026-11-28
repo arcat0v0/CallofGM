@@ -161,6 +161,7 @@ describe("Media access for battle-map assets", () => {
 		// 全部素材由 GM 上传：玩家只能靠「当前地图实例引用」读取
 		assets.bg = await upload("map", 4200, 300);
 		assets.fg = await upload("map", 300, 300);
+		assets.floor = await upload("map", 300, 200);
 		assets.tokenVisible = await upload("token", 64, 64);
 		assets.tokenHidden = await upload("token", 64, 64);
 		assets.tokenDeleted = await upload("token", 64, 64);
@@ -202,6 +203,7 @@ describe("Media access for battle-map assets", () => {
 			map: {
 				background: mapLayer(assets.bg!, 4200, 300),
 				foreground: mapLayer(assets.fg!, 300, 300),
+				levels: [{ id: "upper", name: "上层", bottom: 10, top: 20, background: mapLayer(assets.floor!, 300, 200) }],
 			},
 		});
 		instanceA = created.payload.sessionSceneId;
@@ -343,6 +345,7 @@ describe("Media access for battle-map assets", () => {
 
 	test("member reads the current map foreground", async () => {
 		await expectReadableByMembers(assets.fg!);
+		await expectReadableByMembers(assets.floor!);
 	});
 
 	test("ambient audio access follows the current map and document visibility", async () => {
@@ -460,6 +463,7 @@ describe("Media access for battle-map assets", () => {
 		await expectReadableByMembers(assets.otherToken!);
 		await expectReadableByMembers(assets.otherTile!);
 		await expectHiddenFromMembers(assets.bg!);
+		await expectHiddenFromMembers(assets.floor!);
 		await expectHiddenFromMembers(assets.tokenVisible!);
 		await expectHiddenFromMembers(assets.tileVisible!);
 

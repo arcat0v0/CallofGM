@@ -1,4 +1,4 @@
-import type { RuleSenses, TokenSight } from "@cogm/shared";
+import type { AutomationWindow, RuleSenses, TokenSight } from "@cogm/shared";
 import type {
 	MeasurementPolicy,
 	RegionTriggerAction,
@@ -68,6 +68,7 @@ export interface RecentCheckEvent {
 
 export interface RuleRuntime<TSheet, TState> {
 	sceneId?: string | null;
+	automationLevel?: string;
 	sceneActivationId?(): string | null;
 	isGm: boolean;
 	requested: boolean;
@@ -95,7 +96,7 @@ export interface RuleMutation<TState> extends StateMutationResult<TState> {
 	damageTaken?: number;
 }
 
-export interface RuleCheckResult<TState> extends Pick<RuleActionResult<TState>, "mutations" | "events" | "checkRequests"> {
+export interface RuleCheckResult<TState> extends Pick<RuleActionResult<TState>, "mutations" | "events" | "checkRequests" | "automationWindows"> {
 	result: unknown;
 	ruleState?: unknown;
 }
@@ -124,6 +125,7 @@ export type RuleEmittedEvent =
 	  };
 
 export interface RuleActionResult<TState> {
+	automationWindows?: AutomationWindow[];
 	checkRequests?: { id: string; characterId: string; skillKey: string; options?: unknown; hidden?: boolean }[];
 	mutations?: RuleMutation<TState>[];
 	ruleState?: unknown;
@@ -151,6 +153,9 @@ export function unsupportedRuleAction(): never {
 
 export abstract class RuleSystem<TSheet, TSessionState> {
 	readonly senses?: RuleSenses;
+	resolveAutomationWindow?(
+		window: AutomationWindow, accepted: boolean, runtime: RuleRuntime<TSheet, TSessionState>,
+	): Promise<RuleActionResult<TSessionState>>;
 	settleRuleMutations?(
 		mutations: RuleMutation<TSessionState>[],
 		runtime: RuleRuntime<TSheet, TSessionState>,

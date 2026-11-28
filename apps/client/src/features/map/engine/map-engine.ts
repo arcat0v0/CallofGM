@@ -3,6 +3,7 @@ import {
 	type MapConfig,
 	type MapPoint,
 	mapCanvasRect,
+	mapConfigForLevel,
 	mapSceneSize,
 	tokenCenter,
 } from "@cogm/shared";
@@ -21,6 +22,7 @@ import type {
 	SceneDocStore,
 	SceneDocStoreChange,
 } from "../store/scene-doc-store";
+import { WeatherRenderer } from "../weather/weather-renderer";
 import { MapColorResolver } from "./colors";
 import { DisposableBag, TypedEmitter } from "./emitter";
 import { PressGesture } from "./gesture";
@@ -139,6 +141,11 @@ function toError(value: unknown): Error {
 function coreRenderers(): MapLayerRendererRegistration[] {
 	return [
 		{
+			id: "core:lowerBackground",
+			layer: "background",
+			create: () => new MediaLayerRenderer("lower"),
+		},
+		{
 			id: "core:background",
 			layer: "background",
 			create: () => new MediaLayerRenderer("background"),
@@ -149,6 +156,7 @@ function coreRenderers(): MapLayerRendererRegistration[] {
 			layer: "tilesOverhead",
 			create: () => new MediaLayerRenderer("foreground"),
 		},
+		{ id: "core:weather", layer: "weather", create: () => new WeatherRenderer() },
 	];
 }
 
@@ -264,7 +272,7 @@ export class MapEngine {
 		const profile = qualityProfile(options.quality);
 		const signals = readDeviceSignals();
 		const resolution = resolveResolution(profile, signals.devicePixelRatio);
-		const config = options.store.getMapConfig() ?? defaultMapConfig();
+		const config = mapConfigForLevel(options.store.getMapConfig() ?? defaultMapConfig(), options.store.getLevelId?.() ?? null);
 		const width = Math.max(1, host.clientWidth);
 		const height = Math.max(1, host.clientHeight);
 
@@ -647,6 +655,10 @@ export class MapEngine {
 			return;
 		}
 		this.selection = ids;
+		this.store.followToken?.(ids.find((id) => {
+			const token = this.store.getDoc("tokens", id);
+			return !!token && this.store.permissions.ownsToken(token);
+		}));
 		this.events.emit("selection", { ids });
 	}
 
@@ -906,12 +918,13 @@ export class MapEngine {
 		this.scheduler.invalidate();
 		if (change.type === "reset") {
 			this.setVisionPerspective(null);
-			this.setSelection([]);
+			if (!change.levelChanged) this.setSelection([]);
+			else this.setSelection(this.selection.filter((id) => this.store.getDoc("tokens", id)));
 			this.setTargets([]);
 			this.setHover(null);
 			const config = this.store.getMapConfig();
 			if (config) {
-				this.reconfigure(config, true);
+				this.reconfigure(config, !change.levelChanged);
 			}
 			return;
 		}
@@ -931,6 +944,7 @@ export class MapEngine {
 
 	private reconfigure(config: MapConfig, resetView: boolean): void {
 		const previous = this.currentConfig;
+		config = mapConfigForLevel(config, this.store.getLevelId?.() ?? null);
 		const view = this.getView();
 		this.applyGeometry(config);
 		const screen = this.screenSize();

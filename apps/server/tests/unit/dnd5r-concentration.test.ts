@@ -104,3 +104,19 @@ for (const reason of ["stunned", "zero-hp"] as const) {
 		for (const id of ["one", "two"]) expect(actors.get(id)?.state.effects).toEqual([]);
 	});
 }
+
+test("full automation rolls damage-induced concentration immediately", async () => {
+	const { caster, actors, runtime, persist, cast } = setup([1]);
+	runtime.automationLevel = "full";
+	persist(await cast());
+	const damage = await rules.applyRuleAction({
+		action: "damage", characterId: caster.id, input: { amount: 6 },
+	}, runtime);
+	const settled = await rules.settleRuleMutations(damage.mutations!, runtime);
+	persist(settled);
+	expect(settled.checkRequests).toEqual([]);
+	expect(settled.events).toContainEqual(expect.objectContaining({
+		kind: "check", skillKey: "save:con", result: expect.objectContaining({ success: false, dc: 10 }),
+	}));
+	for (const { state } of actors.values()) expect(state.effects).toEqual([]);
+});

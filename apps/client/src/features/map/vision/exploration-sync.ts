@@ -12,6 +12,7 @@ export interface ExplorationIdentity {
 	sessionId: string;
 	sceneId: string;
 	userId: string;
+	levelId?: string;
 }
 
 export interface ExplorationBinding {
@@ -24,8 +25,9 @@ export interface ExplorationTransport {
 	write(identity: ExplorationIdentity, bitmap: FogExplorationUpload, leaving: boolean): Promise<void>;
 }
 
-function path({ sessionId, sceneId }: ExplorationIdentity): string {
-	return `/sessions/${encodeURIComponent(sessionId)}/scenes/${encodeURIComponent(sceneId)}/fog-exploration`;
+function path({ sessionId, sceneId, levelId }: ExplorationIdentity): string {
+	const endpoint = `/sessions/${encodeURIComponent(sessionId)}/scenes/${encodeURIComponent(sceneId)}/fog-exploration`;
+	return levelId ? `${endpoint}?levelId=${encodeURIComponent(levelId)}` : endpoint;
 }
 
 const transport: ExplorationTransport = {

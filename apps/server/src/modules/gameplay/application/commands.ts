@@ -1,5 +1,6 @@
 import { readActivityTargets } from "./activity-targets";
 import {
+	AUTOMATION_RESPONSE_ACTION, AutomationWindow, AutomationWindowResponse,
 	type CheckAmendedEvent,
 	type CheckRequestDto,
 	CreateCheckRequestCommand,
@@ -132,6 +133,7 @@ function buildRuleRuntime(ctx: CommandHandlerContext, repo: GameplayRepository, 
 		newId: () => ctx.idGenerator.nextId(),
 		listCharacterIds: () => repo.listSessionCharacterIds(ctx.sessionId),
 		mapTargets: (input) => readActivityTargets(ctx, input, registry.get(ctx.session.ruleId).measurement),
+		automationLevel: ctx.session.automationLevel,
 		ruleState: ctx.session.ruleStateJson ? JSON.parse(ctx.session.ruleStateJson) : null,
 		async findContentEntry(packId, entryId, type) {
 			return repo.findContentEntry?.(ctx.session.ruleId, packId, entryId, type);
@@ -450,7 +452,7 @@ export class PerformCheckHandler implements CommandHandler {
 		events.push(...await persistRuleMutations(ctx, repo, rule, runtime, update.mutations, hidden));
 		await persistRuleState(ctx, repo, rule, update.ruleState, events);
 
-		return { events, replyPayload: { rolled: true, hidden } };
+		return { events, ...automationTimeouts(ctx, update), replyPayload: { rolled: true, hidden } };
 	}
 }
 
@@ -621,6 +623,7 @@ export class RespondCheckRequestHandler implements CommandHandler {
 
 		return {
 			events,
+			...automationTimeouts(ctx, update),
 			replyPayload: { requestId: request.id, rolled: true, hidden },
 		};
 	}
@@ -745,14 +748,44 @@ class RuleActionHandler implements CommandHandler {
 		const repo = this.repoFactory(ctx.tx);
 		const runtime = buildRuleRuntime(ctx, repo, this.registry);
 		if (!runtime.isGm && (!parsed.data.characterId || ctx.seat?.role !== "pc" || ctx.seat.characterId !== parsed.data.characterId)) throw new ForbiddenError("Players can only act with their claimed character");
-		if (!policy.ignorePhase) assertPlayerCanRoll(ctx);
-		const update = await rule.applyRuleAction(parsed.data, runtime);
+		const responding = parsed.data.action === AUTOMATION_RESPONSE_ACTION;
+		if (!responding && !policy.ignorePhase) assertPlayerCanRoll(ctx);
+		let update: RuleActionResult<unknown>;
+		if (responding) {
+			const input = AutomationWindowResponse.safeParse(parsed.data.input);
+			if (!input.success) throw validationFailed(input.error);
+			const pending = loadAutomationWindows(ctx);
+			const window = pending.find((entry) => entry.id === input.data.id && entry.characterId === parsed.data.characterId);
+			if (!window || !rule.resolveAutomationWindow) {
+				if (ctx.connectionId === "automation") return {};
+				throw new AppError("AUTOMATION_WINDOW_CLOSED", "The reaction window has closed", 409);
+			}
+			const expired = (runtime.now ?? 0) >= window.expiresAt;
+			const accept = input.data.accept && !expired && ctx.connectionId !== "automation";
+			update = await rule.resolveAutomationWindow(window, accept, runtime);
+			await repo.updateAutomationWindows?.(ctx.sessionId, JSON.stringify(pending.filter(({ id }) => id !== window.id)));
+			update.events = [...update.events ?? [], {
+				kind: "rule", ruleKind: "automation-window-closed", characterId: window.characterId,
+				payload: { id: window.id },
+			}];
+		} else update = await rule.applyRuleAction(parsed.data, runtime);
 		const hidden = update.hidden === true;
 		const events = await stageRuleOutputs(ctx, repo, rule, runtime, update, hidden);
 		events.push(...(await persistRuleMutations(ctx, repo, rule, runtime, update.mutations, hidden)));
 		await persistRuleState(ctx, repo, rule, update.ruleState, events);
-		return { events, replyPayload: update.replyPayload ?? { ok: true } };
+		return { events, ...automationTimeouts(ctx, update), replyPayload: update.replyPayload ?? { ok: true } };
 	}
+}
+
+function loadAutomationWindows(ctx: CommandHandlerContext) {
+	return AutomationWindow.array().parse(JSON.parse(ctx.session.automationWindowsJson ?? "[]"));
+}
+
+function automationTimeouts(ctx: CommandHandlerContext, update: RuleActionResult<unknown>) {
+	return update.automationWindows?.length ? {
+		automationTimeouts: update.automationWindows.map(({ id, characterId, label, expiresAt }) => ({ id, characterId, label, expiresAt })),
+		automationOwnerId: ctx.session.ownerId,
+	} : {};
 }
 
 async function stageRuleOutputs(
@@ -764,6 +797,22 @@ async function stageRuleOutputs(
 	hidden: boolean,
 ) {
 	const events: ProducedEvent[] = [];
+	if (update.automationWindows?.length) {
+		const windows = loadAutomationWindows(ctx);
+		if (windows.length + update.automationWindows.length > 200)
+			throw new AppError("AUTOMATION_LIMIT", "Too many pending reactions", 409);
+		if (!repo.updateAutomationWindows) unsupportedRuleAction();
+		await repo.updateAutomationWindows(ctx.sessionId, JSON.stringify([...windows, ...update.automationWindows]));
+		for (const { id, label, characterId, expiresAt } of update.automationWindows) {
+			const target = await runtime.findCharacter(characterId);
+			events.push({
+				type: "rule:event", payload: { ruleId: rule.id, kind: "automation-window", characterId,
+					payload: { id, label, characterId, expiresAt } },
+				visibility: target?.kind === "pc" && !hidden
+					? { type: "selectedPcIds", pcIds: [characterId] } : { type: "gmOnly" },
+			});
+		}
+	}
 	for (const request of update.checkRequests ?? []) {
 		const target = await runtime.findCharacter(request.characterId);
 		if (!target) throw new CharacterNotFoundError();

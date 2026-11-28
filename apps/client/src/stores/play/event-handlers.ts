@@ -1,4 +1,5 @@
 import {
+	AUTOMATION_RESPONSE_ACTION, AutomationWindowPrompt, RuleEvent,
 	type ChatMessageDto,
 	type CheckRequestDto,
 	DiceSealedEvent,
@@ -209,6 +210,24 @@ const eventHandlers: Record<EventType, EventReducer> = {
 	},
 	"state:changed": reduceCharacterActivity,
 	"rule:event": (state, payload, type, eventId, occurredAt) => {
+		const event = RuleEvent.safeParse(payload).data;
+		if (event?.kind === "automation-window") {
+			const prompt = AutomationWindowPrompt.safeParse(event.payload).data;
+			if (prompt && prompt.expiresAt > Date.now()) {
+				const id = "automation:" + prompt.id;
+				const reply = (accept: boolean) => sendSessionCommand("rule:action", {
+					action: AUTOMATION_RESPONSE_ACTION, characterId: prompt.characterId, input: { id: prompt.id, accept },
+				});
+				toast.message(prompt.label, {
+					id, duration: prompt.expiresAt - Date.now(),
+					action: { label: t("automation.accept"), onClick: () => reply(true) },
+					cancel: { label: t("automation.skip"), onClick: () => reply(false) },
+				});
+			}
+		} else if (event?.kind === "automation-window-closed") {
+			const id = (event.payload as { id?: string } | null)?.id;
+			if (id) toast.dismiss("automation:" + id);
+		}
 		return withActivityMessage(state, type, payload, eventId, occurredAt, {});
 	},
 	"rule:state-changed": reduceRuleState,

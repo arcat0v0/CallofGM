@@ -34,6 +34,8 @@ export const sessions = sqliteTable(
 		diceSkin: text("dice_skin").notNull().default("olive"),
 		allowPlayerDrawings: integer("allow_player_drawings").notNull().default(1),
 		shareCursors: integer("share_cursors").notNull().default(1),
+		automationWindowsJson: text("automation_windows_json").notNull().default("[]"),
+		automationLevel: text("automation_level").notNull().default("off"),
 		showMapPortraits: integer("show_map_portraits").notNull().default(0),
 		portraitLayout: text("portrait_layout").notNull().default("auto"),
 		portraitScale: text("portrait_scale").notNull().default("md"),

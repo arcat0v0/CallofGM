@@ -44,6 +44,8 @@ export interface SessionRecord {
 	allowPlayerDrawings: number;
 	shareCursors: number;
 	showMapPortraits: number;
+	automationLevel?: string;
+	automationWindowsJson?: string;
 	portraitLayout: string;
 	portraitScale: string;
 	stageCompositionJson: string | null;

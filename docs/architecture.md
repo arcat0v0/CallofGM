@@ -189,6 +189,9 @@ CallofGM/
 - **文档存储**：`SceneDocStore` 接口两种实现——团内 `SessionSceneDocStore`（play store 的 `map-slice`，从快照与 `scene-doc:*` 事件归约，命令走 WS，带临时通道）与模组编辑器的 `ModuleSceneDocStore`（REST `/api/v1/gm/scenes/:id/docs`，无临时通道）；两者共用纯归约函数，同一套地图组件用于团前准备和团内。
 - **模组地图编辑器**：路由 `/gm/module/:moduleId/map/:sceneId`，与团内共用 `MapCanvas` 与 `MapToolbar`，差异经宿主适配器（`features/map/host/`：`MapHost` / `MapEnvironment`，团内与模组两种实现）注入——放置面板列本模组 NPC 与 GM 人物库、笔记的情报选择器列本模组情报、迷雾开关与网格设置经模组 REST 保存，无临时通道。新建地图向导选底图（`map` 用途上传或复用模组场景底图）→ 经 `/meta` 读尺寸（失败时浏览器解码）→ 设网格（默认格距与单位取规则 `MeasurementPolicy`，支持方格两交点、六角两格心的两点对齐 `alignGrid`）→ 创建。模组 token 引用 GM 人物库 NPC（校验归属、规则与 NPC 类型并套用 `prototypeToken`）；copy-on-first-use 时为每个预置 token 创建团内实例并改指向新实例，清空玩家所有者，来源失效时退化为保留名称与图片的普通 token。创建/更新地图场景时校验底图与前景素材存在且与声明的图片/视频类型一致。
 - **Token 显示与规则钩子**：资源条与状态图标经 `RuleComponent.tokenBars`（可选字段与当前/最大值，支持公开投影状态）与 `RuleComponent.statusEffects`（图标、标签、当前生效项）提供，coc7e 为 HP/MP/SAN 与 6 种状态，dnd5r 为 HP/临时 HP 与 15 种状态；名牌六档显示模式、性情边框、目标标记（目标仅本地，不广播）。
+- **天气与楼层**：绘制顺序为贴图 → 光照 → 天气 → 视野 → 手动迷雾 → 笔记与交互。天气与棋子共用玩家视野蒙版，粒子中心经楼层变换后查询 `suppressWeatherAt`。天气使用按需帧申请，在标签页隐藏或系统减少动态效果时释放。场景 JSON 存有序 `levels`，文档可选 `levelId`，空值为地面。楼层视图统一投影环境对象，服务端按照棋子楼层处理墙体、区域和测量模板覆盖。探索迷雾按场景、用户、楼层隔离，模组实例化保留楼层 ID。
+- **战斗自动化能力**：`RuleSystem.metadata.automationLevels` 声明规则可用的 `{id,label,description}`，团设置 `automationLevel` 默认 `off`。规则返回带期限的 `AutomationWindow`，通用层只保存不透明的规则数据、向 GM 和目标投递提示并验证响应者与期限。提交后定时器把默认响应加入相同的团命令队列，重启恢复未结窗口，历史回溯清空活动窗口。命中、豁免、减伤、专注和反应资源均由规则执行，结果走同一状态与历史路径。
+
 - **团内布局**：`selectMapLayoutMode` 在地图场景下切到 `map-sidebar`（桌面与手机横屏：地图占主区，聊天/掷骰/回合追踪在侧栏）或 `map-compact`（手机竖屏：地图铺满，聊天收进可折叠底部面板）；`MapStage` 以 `--map-stage-inset` 让画布避开侧栏。主题插槽 `PlayLayoutCtx.view.mapMode?` / `GmConsoleLayoutCtx.view.mapMode?` 为可选新增字段，旧主题不受影响。演绎发言在地图底部以浮动对话框显示（深色孤岛）；立绘默认隐藏，团设置 `showMapPortraits` 打开。统一工具栏 `MapToolbar`（桌面竖条 / 移动底部抽屉，按权限与 `capabilities` 过滤工具与面板）。回合追踪按 `characterId`（规则给出 `tokenId` 时优先）关联 token：当前行动者高亮，点击参战者平移到其 token。
 
 ## 掷骰与鉴定引擎

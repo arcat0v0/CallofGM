@@ -72,6 +72,10 @@ export class DrizzleGameplayRepository implements GameplayRepository {
 		return rows[0] ?? null;
 	}
 
+	async updateAutomationWindows(sessionId: string, automationWindowsJson: string): Promise<void> {
+		await this.db.update(sessions).set({ automationWindowsJson }).where(eq(sessions.id, sessionId));
+	}
+
 	async updateSessionRuleState(
 		sessionId: string,
 		ruleStateJson: string | null,

@@ -15,3 +15,5 @@ export * from "./advancement-options";
 export * from "./advancement";
 
 export { senses } from "./senses";
+
+export const automationLevels = [{ id: "auto-damage", label: "自动应用伤害", description: "命中后按伤害阈值标记生命值。" }];

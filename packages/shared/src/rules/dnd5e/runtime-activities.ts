@@ -16,6 +16,15 @@ export const ActivityCard = z.object({
 	description: z.string().optional(),
 	slotLevel: z.number().int().optional(),
 	onSave: z.enum(["none", "half", "full"]).optional(),
+	automated: z.boolean().optional(),
+	resolved: z.array(z.object({
+		characterId: z.string(),
+		name: z.string(),
+		damage: z.number().optional(),
+		save: z.object({ total: z.number(), success: z.boolean(), dc: z.number().optional() }).optional(),
+		pending: z.boolean().optional(),
+		reaction: z.string().optional(),
+	})).optional(),
 	attacks: z.array(
 		z.object({
 			characterId: z.string().optional(),
