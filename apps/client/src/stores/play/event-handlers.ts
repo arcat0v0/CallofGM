@@ -28,6 +28,7 @@ import {
 	reduceHandoutGrant,
 } from "./slices/handouts-slice";
 import {
+	applyFogExplorationReset,
 	applyMapTemp,
 	reduceMapConfigUpdated,
 	reduceMapSceneChanged,
@@ -270,6 +271,7 @@ const directEventHandlers: Record<
 	"handout:grants": applyHandoutOverview,
 	"presence:updated": applyPresence,
 	"session:kicked": applyKick,
+	"fog-exploration:reset": applyFogExplorationReset,
 	"audio:se": (set, payload) => {
 		set(() => reduceSeCue(payload));
 	},

@@ -1,11 +1,13 @@
 import {
 	index,
 	integer,
+	primaryKey,
 	sqliteTable,
 	text,
 	uniqueIndex,
 } from "drizzle-orm/sqlite-core";
 import { scenes } from "./catalog";
+import { users } from "./identity";
 import { sessions } from "./sessions";
 
 /**
@@ -26,6 +28,7 @@ export const sessionScenes = sqliteTable(
 		deletedAt: integer("deleted_at"),
 		createdAt: integer("created_at").notNull(),
 		updatedAt: integer("updated_at").notNull(),
+		explorationRevision: integer("exploration_revision").notNull().default(0),
 	},
 	(table) => [
 		index("session_scenes_session_idx").on(table.sessionId),
@@ -34,6 +37,21 @@ export const sessionScenes = sqliteTable(
 			table.moduleSceneId,
 		),
 	],
+);
+
+export const sceneFogExplorations = sqliteTable(
+	"scene_fog_explorations",
+	{
+		sceneId: text("scene_id").notNull().references(() => sessionScenes.id, { onDelete: "cascade" }),
+		userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+		width: integer("width"),
+		height: integer("height"),
+		runsJson: text("runs_json"),
+		revision: integer("revision").notNull().default(0),
+		/** 即使 GM 清图，仍保留上一次上传时间用于限频。 */
+		uploadedAt: integer("uploaded_at"),
+	},
+	(table) => [primaryKey({ columns: [table.sceneId, table.userId] })],
 );
 
 function sceneDocTable(name: string) {

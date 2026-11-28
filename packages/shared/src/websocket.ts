@@ -95,6 +95,7 @@ export const DirectControlMessageType = z.enum([
 	"presence:updated",
 	"session:kicked",
 	"session:refresh",
+	"fog-exploration:reset",
 ]);
 
 export const DirectControlMessage = z.object({

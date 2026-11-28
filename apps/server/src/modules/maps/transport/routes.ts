@@ -13,14 +13,21 @@ import { SceneDocService, parseMapConfig } from "../application/scene-doc-servic
 import {
 	toWireDoc,
 } from "../application/scene-docs";
+import { createFogExplorationRoutes } from "./fog-exploration-routes";
 
 const ModuleSceneDocsBody = SceneDocCreateCommand.omit({ sceneId: true });
+
+export function createMapRoutes(container: Container) {
+	return new Elysia()
+		.use(createModuleMapRoutes(container))
+		.use(createFogExplorationRoutes(container));
+}
 
 /**
  * 模组地图模板的文档编辑（模组编辑器 / `ModuleSceneDocStore`）。
  * 与团内共用 `SceneDocService`，GM 拥有全部集合的完整权限；模板文档不产生事件。
  */
-export function createMapRoutes(container: Container) {
+function createModuleMapRoutes(container: Container) {
 	const { catalogRepo } = container;
 
 	const requireOwnedMapScene = async (sceneId: string, ownerId: string) => {

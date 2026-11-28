@@ -314,6 +314,17 @@ describe("play store map slice", () => {
 	beforeEach(() => usePlayStore.getState().reset());
 	afterEach(() => usePlayStore.getState().reset());
 
+	test("exploration reset is a repeatable scene-scoped invalidation signal", () => {
+		const message = { protocolVersion: 1 as const, type: "fog-exploration:reset", payload: { sceneId: SCENE } };
+		usePlayStore.getState().applyMessage(message);
+		const first = usePlayStore.getState().fogExplorationReset;
+		expect(first).toEqual({ sceneId: SCENE });
+		usePlayStore.getState().applyMessage(message);
+		expect(usePlayStore.getState().fogExplorationReset).not.toBe(first);
+		usePlayStore.getState().applyMessage({ ...message, payload: {} });
+		expect(usePlayStore.getState().fogExplorationReset).toEqual(first);
+	});
+
 	test("snapshot hydrates the map scene and docs", () => {
 		usePlayStore.getState().applySnapshot(snapshot(), 5);
 		const state = usePlayStore.getState();
