@@ -1,4 +1,6 @@
 import { SCENE_DOC_COLLECTIONS, type SceneDocCollection } from "@cogm/shared";
+import { ZodError } from "zod";
+import { TokenSpawnInvalidError } from "../domain/errors";
 import type { MapsRepository, ModuleSceneRecord, SessionSceneRecord, StoredSceneDoc } from "./ports";
 import { parseMapConfig } from "./scene-doc-service";
 import {
@@ -82,24 +84,32 @@ async function copyDocs(
 	await repo.insertDocs({ kind: "session", id: sceneId }, collection, remapped);
 }
 
-/** 模板 token 指向模组 NPC 原型：为其生成团内实例；原型已不可用时降级为无人物 token */
+/**
+ * 模板 token 指向资料库 NPC 来源：每个 token 生成独立的团内实例，token 改指实例；
+ * 来源已被删除 / 换了规则 / 人物卡已无法解析时降级为无人物 token（保留名字与图片）。
+ * 模板里没有玩家所有者，复制时一律清空，实例 token 永不关联。
+ */
 async function resolveTokenCharacter(
 	deps: TokenInstanceDeps,
 	session: TokenSession,
 	data: Record<string, unknown>,
 ): Promise<{ data: Record<string, unknown>; spawned: boolean }> {
+	const detached = { ...data, characterId: null, linked: false, ownerUserIds: [] };
 	const sourceId = data.characterId;
 	if (typeof sourceId !== "string") {
-		return { data: { ...data, characterId: null, linked: false }, spawned: false };
+		return { data: detached, spawned: false };
 	}
 	try {
 		const { instanceId } = await spawnTokenInstance(deps, session, sourceId);
 		return {
-			data: { ...data, characterId: instanceId, linked: false },
+			data: { ...detached, characterId: instanceId },
 			spawned: true,
 		};
-	} catch {
-		return { data: { ...data, characterId: null, linked: false }, spawned: false };
+	} catch (error) {
+		if (error instanceof TokenSpawnInvalidError || error instanceof ZodError) {
+			return { data: detached, spawned: false };
+		}
+		throw error;
 	}
 }
 

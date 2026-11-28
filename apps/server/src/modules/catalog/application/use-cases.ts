@@ -31,6 +31,25 @@ async function requireImageAsset(
 	}
 }
 
+/** 地图底图 / 前景：素材必须存在，且媒体类别与声明的 kind 一致（图片或视频） */
+async function requireMapMedia(
+	repo: CatalogRepository,
+	map: MapConfig,
+): Promise<void> {
+	for (const layer of [map.background, map.foreground]) {
+		if (!layer) {
+			continue;
+		}
+		const asset = await repo.findMediaAsset(layer.assetId);
+		if (!asset) {
+			throw new MediaAssetNotFoundError();
+		}
+		if (!asset.mimeType.startsWith(`${layer.kind}/`)) {
+			throw new MediaAssetInvalidError();
+		}
+	}
+}
+
 async function requireAudioAsset(
 	repo: CatalogRepository,
 	assetId: string,
@@ -116,6 +135,9 @@ export class CreateSceneUseCase {
 		if (input.bgAssetId) {
 			await requireImageAsset(this.repo, input.bgAssetId);
 		}
+		if (input.kind === "map" && input.map) {
+			await requireMapMedia(this.repo, input.map);
+		}
 		const scene: CatalogScene = {
 			id: this.idGenerator.nextId(),
 			moduleId: input.moduleId,
@@ -156,9 +178,14 @@ export class UpdateSceneUseCase {
 			await requireImageAsset(this.repo, rest.bgAssetId);
 		}
 		if (map && scene.kind === "map") {
+			await requireMapMedia(this.repo, map);
 			rest.mapJson = JSON.stringify(map);
 			// 地图卡片预览：底图为图片时同步封面
 			rest.bgAssetId = map.background?.kind === "image" ? map.background.assetId : null;
+		}
+		// 舞台场景收到只含 map 的请求时没有任何可写字段：原样返回，避免空 UPDATE
+		if (Object.keys(rest).length === 0) {
+			return scene;
 		}
 		return this.repo.updateScene(id, rest);
 	}

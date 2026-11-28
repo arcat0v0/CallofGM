@@ -20,12 +20,21 @@ import {
 	TokenSpawnInvalidError,
 } from "../domain/errors";
 import type { DocChange } from "./scene-docs";
-import { spawnTokenInstance } from "./token-instances";
+import { resolveLibraryNpc, spawnTokenInstance } from "./token-instances";
 import type { MapsRepository, SceneRef, StoredSceneDoc } from "./ports";
 
 /** 会话上下文：仅团内场景需要（怪物实例、规则状态） */
 export interface SessionContext {
 	id: string;
+	ownerId: string;
+	ruleId: string;
+}
+
+/**
+ * 模组模板上下文：模板里的 token 没有团内人物，`characterId` 指向 GM 资料库里的 NPC（来源），
+ * 开团首次切到该地图时由 copy-on-first-use 为它生成实例（见 `scene-copy.ts`）。
+ */
+export interface ModuleContext {
 	ownerId: string;
 	ruleId: string;
 }
@@ -40,6 +49,8 @@ export interface SceneDocServiceInput {
 	actor: SceneActor;
 	policy: SceneDocPolicyContext;
 	session: SessionContext | null;
+	/** 模组模板编辑时提供（与 `session` 互斥） */
+	module?: ModuleContext | null;
 }
 
 export interface CreateResult {
@@ -136,12 +147,59 @@ export class SceneDocService {
 		return { docs: created, charactersChanged };
 	}
 
+	/**
+	 * 模组模板里的 token：不生成实例，只校验并引用资料库 NPC 来源，套用其原型 token 的默认值。
+	 * `spawn` 与直接给 `characterId` 等价（模板里都是「预置怪物」），始终 `linked = false`、无玩家所有者。
+	 */
+	private async prepareModuleToken(
+		raw: Record<string, unknown>,
+		fields: Record<string, unknown>,
+		module: ModuleContext,
+	): Promise<{ fields: Record<string, unknown>; spawned: boolean }> {
+		let sourceId: string | null = null;
+		if (raw.spawn !== undefined) {
+			const spawn = TokenSpawn.safeParse(raw.spawn);
+			if (!spawn.success) {
+				throw new TokenSpawnInvalidError("Invalid token spawn source");
+			}
+			sourceId = spawn.data.characterId;
+		} else if (typeof fields.characterId === "string") {
+			sourceId = fields.characterId;
+		}
+		if (sourceId === null) {
+			return {
+				fields: { ...fields, characterId: null, linked: false, ownerUserIds: [] },
+				spawned: false,
+			};
+		}
+		const { source, prototype } = await resolveLibraryNpc(
+			this.input.repo,
+			module.ownerId,
+			module.ruleId,
+			sourceId,
+		);
+		return {
+			fields: {
+				name: source.name,
+				...(prototype ?? {}),
+				...fields,
+				characterId: source.id,
+				linked: false,
+				ownerUserIds: [],
+			},
+			spawned: false,
+		};
+	}
+
 	/** 为 token 套用原型、生成怪物/NPC 实例或校验关联人物 */
 	private async prepareToken(
 		raw: Record<string, unknown>,
 		fields: Record<string, unknown>,
 	): Promise<{ fields: Record<string, unknown>; spawned: boolean }> {
-		const { repo, session, ids, now, actor, ruleRegistry } = this.input;
+		const { repo, session, module, ids, now, actor, ruleRegistry } = this.input;
+		if (!session && module) {
+			return this.prepareModuleToken(raw, fields, module);
+		}
 		if (raw.spawn !== undefined) {
 			if (!actor.isGm || !session) {
 				throw new SceneDocForbiddenError(
@@ -234,6 +292,10 @@ export class SceneDocService {
 			const data = parsed.data as Record<string, unknown>;
 			this.assertBounds(collection, data);
 			await this.assertTokenCharacter(collection, before, data);
+			if (collection === "tokens" && this.input.module) {
+				data.linked = false;
+				data.ownerUserIds = [];
+			}
 			const after: StoredSceneDoc = {
 				...before,
 				data,
@@ -259,13 +321,23 @@ export class SceneDocService {
 		before: StoredSceneDoc,
 		data: Record<string, unknown>,
 	): Promise<void> {
-		const { session, repo } = this.input;
+		const { session, module, repo } = this.input;
 		if (
 			collection !== "tokens" ||
-			!session ||
 			data.characterId === before.data.characterId ||
 			typeof data.characterId !== "string"
 		) {
+			return;
+		}
+		if (!session) {
+			if (module) {
+				await resolveLibraryNpc(
+					repo,
+					module.ownerId,
+					module.ruleId,
+					data.characterId,
+				);
+			}
 			return;
 		}
 		if (!(await repo.findSessionCharacter(session.id, data.characterId))) {

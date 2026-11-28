@@ -32,7 +32,7 @@ export function createMapRoutes(container: Container) {
 		if (!module || module.ownerId !== ownerId) {
 			throw new MapSceneNotFoundError();
 		}
-		return scene;
+		return { scene, module };
 	};
 
 	const parseCollection = (value: string): SceneDocCollection => {
@@ -92,7 +92,7 @@ export function createMapRoutes(container: Container) {
 		actor: Parameters<typeof requireGm>[0],
 	) {
 		const gm = requireGm(actor);
-		const scene = await requireOwnedMapScene(params.id, gm.userId);
+		const { scene, module } = await requireOwnedMapScene(params.id, gm.userId);
 		const collection = parseCollection(params.collection);
 		const parsed = ModuleSceneDocsBody.safeParse({ collection, ...(body as object) });
 		if (!parsed.success) {
@@ -110,6 +110,7 @@ export function createMapRoutes(container: Container) {
 				actor: { isGm: true, userId: gm.userId, seatRole: null, characterId: null },
 				policy: { allowPlayerDrawings: true },
 				session: null,
+				module: { ownerId: module.ownerId, ruleId: module.ruleId },
 			});
 			if (mode === "create") {
 				const result = await service.create(collection, parsed.data.docs);
