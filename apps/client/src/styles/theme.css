@@ -13,8 +13,6 @@
  */
 
 @theme {
-  --color-daggerheart-hope-die: #ffd074;
-  --color-daggerheart-fear-die: #ba91f4;
   /* ── 字体（MD3 双字族：brand 表达 / plain 可读）────────────────── */
   --font-sans:
     system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB",
@@ -449,6 +447,10 @@
   --color-dossier-olive: #2e3324;
   --color-dossier-bone: #e9dfc6;
   --container-charsheet: 67.5rem;
+
+  /* ── 规则专属骰色 ────────────────────────────────────────────── */
+  --color-daggerheart-hope-die: #ffd074;
+  --color-daggerheart-fear-die: #ba91f4;
 
   /* ── 纸张 / 阶段字卡（骰票、鉴定单、阶段横幅；实体隐喻，明暗两种配色取值不变）── */
   --color-paper: #e9dfc6;
