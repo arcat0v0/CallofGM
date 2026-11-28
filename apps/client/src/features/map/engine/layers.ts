@@ -24,6 +24,7 @@ export const MAP_LAYER_ORDER = [
 	"templates",
 	"tokens",
 	"tilesOverhead",
+	"vision",
 	"fog",
 	"notes",
 	"controls",

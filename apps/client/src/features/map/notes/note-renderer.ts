@@ -28,7 +28,7 @@ interface NoteViewEnv {
 	icons: StatusIconAtlas;
 	fontFamily: string;
 	textResolution: number;
-	onActivate(id: string): void;
+	onActivate(id: string, position: MapPoint): void;
 	/** 当前是否应响应点击（选择模式下点笔记打开它） */
 	canActivate(): boolean;
 }
@@ -72,11 +72,11 @@ export class NoteView {
 			const id = this.state?.doc.id;
 			if (
 				down &&
-				id !== undefined &&
+				id !== undefined && this.state &&
 				this.env.canActivate() &&
 				Math.hypot(event.global.x - down.x, event.global.y - down.y) <= TAP_SLOP_PX
 			) {
-				this.env.onActivate(id);
+				this.env.onActivate(id, this.state.position);
 			}
 		});
 		this.root.on("pointerupoutside", () => {
@@ -188,7 +188,9 @@ export class NoteLayerRenderer extends DocLayerRenderer<"notes", NoteView> {
 			icons: this.icons,
 			fontFamily: getComputedStyle(engine.canvas).fontFamily || "sans-serif",
 			textResolution: Math.min(4, engine.resolution * 2),
-			onActivate: (id) => this.deps.settings.requestOpen(id),
+			onActivate: (id, position) => {
+				if (engine.canSeeWorld(position)) this.deps.settings.requestOpen(id);
+			},
 			canActivate: () => engine.toolMode === "select",
 		};
 		super.mount(ctx);

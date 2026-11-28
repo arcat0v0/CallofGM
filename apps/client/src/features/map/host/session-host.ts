@@ -55,5 +55,19 @@ export function createSessionEnvironment(
 		host: createSessionMapHost(play),
 		characters: createPlayStoreCharacterSource(play),
 		sceneTools: createPlayStoreSceneToolsDeps(play),
+		exploration: {
+			identity(sceneId) {
+				const { sessionId, viewer } = play.getState();
+				return sessionId && viewer.holderKind === "user" && viewer.holderId
+					? { sessionId, sceneId, userId: viewer.holderId }
+					: null;
+			},
+			subscribeReset(callback) {
+				return play.subscribe((state, previous) => {
+					const reset = state.fogExplorationReset;
+					if (reset && reset !== previous.fogExplorationReset) callback(reset.sceneId);
+				});
+			},
+		},
 	};
 }

@@ -225,7 +225,7 @@ export function MapToolbar({
 	} else if (openPanel === "ping") {
 		panel = <PingPanel session={session} onClose={closePanel} />;
 	} else if (openPanel === "view") {
-		panel = <ViewPanel onClose={closePanel} />;
+		panel = <ViewPanel session={session} onClose={closePanel} />;
 	} else if (mode === "ruler" && hasMode("ruler")) {
 		panel = <RulerPanel session={session} />;
 	} else if (mode === "template" && hasMode("template")) {
