@@ -126,17 +126,25 @@ export default defineTheme({
 | `join.layout` | `JoinLayoutCtx` | 进团页整体布局；`nodes.header/notice/seats/spectator/action`、`view`（含 `sessionName`/`ended`/`loadError`）、`actions.join` |
 | `join.header` | `JoinHeaderCtx` | 团名、模组名、状态，以及加载中 / 已结团 / 链接错误状态 |
 | `join.seat-card` | `JoinSeatCardCtx` | PC/OB 座位卡；`seat`、`selected`、`disabled`、`onSelect`、`variant` |
-| `play.layout` | `PlayLayoutCtx` | 玩家沉浸视图布局；`nodes.stage/chat/composer/dock/overlays/connection`、`viewport`、聊天开关（`view.chatOpen` / `actions.setChatOpen`；`dock`、`chatOpen` 为可选） |
+| `play.layout` | `PlayLayoutCtx` | 玩家沉浸视图布局；`nodes.stage/chat/composer/dock/overlays/connection`、`viewport`、聊天开关（`view.chatOpen` / `actions.setChatOpen`；`dock`、`chatOpen` 为可选）；`view.mapMode`（可选）：当前场景是地图场景，见下「地图模式」 |
 | `play.stage` | `PlayStageCtx` | 舞台外壳；`nodes.sceneInfo/portrait/dialogue/audio`、场景视图数据 |
 | `play.scene-info` | `PlaySceneInfoCtx` | 左上场景/阶段信息；由核心渲染（主题通常只调整外观） |
 | `play.dialogue` | `PlayDialogueCtx` | 当前演绎对话框；`speaker`、`roleLabel`、`expressionLabel`、`text`、`size` |
 | `play.chat-panel` | `PlayChatPanelCtx` | 聊天面板；`messages: ChatMessageView[]`、`compact`、`onCollapse` |
 | `play.chat-message` | `PlayChatMessageCtx` | 单条聊天消息气泡；`message`、`variant` |
 | `play.history` | `PlayHistoryCtx` | 玩家历史覆盖层；`open`、`onClose`、`messages`、`selfName`、`hasOlder`、`loadingOlder`、`onLoadOlder`；默认主题提供视觉小说式全屏实现 |
-| `gm-console.layout` | `GmConsoleLayoutCtx` | GM 控制台全屏布局；`nodes.topbar/controls/stage/chat/dock/overlays/connection/endedBanner`（`topbar`/`dock` 为新增可选节点） |
+| `gm-console.layout` | `GmConsoleLayoutCtx` | GM 控制台全屏布局；`nodes.topbar/controls/stage/chat/dock/overlays/connection/endedBanner`（`topbar`/`dock` 为新增可选节点）；`view.mapMode`（可选）：当前场景是地图场景，见下「地图模式」 |
 | `gm-console.stage` | `GmConsoleStageCtx` | 控制台舞台外壳；默认实现复用 `play.stage` 的桌面视口布局，使立绘与玩家端一致 |
 | `gm-admin.shell` | `GmAdminShellCtx` | GM 后台外壳；`nodes.nav/content` |
 | `gm-admin.nav` | `GmAdminNavCtx` | 导航栏；`items`（含 label/icon/to/active）、`onNavigate`、`onLogout`、可选 `accountMenu`（核心渲染的用户菜单，含配色切换；主题应放在导航的账号区） |
+
+### 地图模式
+
+场景类型为地图（`scene.kind = map`）时，核心把铺满的战斗地图（PixiJS 画布 + 工具栏 + 浮动对话框）放进 `stage` 节点，**不经过** `play.stage` / `gm-console.stage` 插槽，并向布局插槽传 `view.mapMode = true`。该字段可选、向后兼容：不认识它的主题布局照常摆放 `stage`，只是地图会铺满 `stage` 所在的区域。
+
+布局通过 CSS 变量告诉地图要避开哪些区域：在 `stage` 节点的祖先上设置 `--map-stage-inset`（`padding` 简写，上 右 下 左，如 `1rem 25rem 1rem 1rem`），地图画布就缩进成嵌在主区域里的圆角卡片，HUD 与面板因此不会被侧栏盖住；变量缺省为 `0`（铺满）。默认主题的做法：桌面 / 手机横屏把骰子、回合追踪 dock 收进右侧聊天栏，地图避开它；GM 控制台避开两侧面板、顶栏与工具 dock；手机竖屏不设变量，地图铺满布局给的区域，聊天记录收进底部面板（`play.layout` 默认实现可展开 / 收起）。
+
+演绎发言在地图模式下以浮动对话框显示在地图底部（沿用 `play.dialogue` 插槽，深色孤岛内），立绘默认隐藏，团设置 `showMapPortraits` 打开后叠在地图上。
 
 `ChatMessageView.isSystem` 是稳定字段：系统消息（骰点结果、状态提示等）由服务端/核心标记，主题应据此渲染，不得通过匹配文案判断。`speakerRoleLabel`、`roleLabel` 等展示文案已由核心本地化；`expressionLabel` 为该条发言使用的表情标签。`hidden`、`outcome`、`pending`、`rejected`、`rejectionReason` 为可选的展示状态字段，主题可据此渲染暗骰、成功/失败、待审查与拒绝理由。`eventId` 与 `anchorable` 用于历史覆盖层标识可回溯条目。
 

@@ -166,6 +166,13 @@ export type PlayLayoutCtx = {
     phase: SessionPhase | null;
     landscapeChatOpen: boolean;
     chatOpen?: boolean;
+    /**
+     * 当前场景是地图场景（`stage` 节点是铺满的战斗地图而不是舞台）。可选且向后兼容：
+     * 不认识它的主题布局照常摆放 `stage`。
+     * 地图的版面由布局经 CSS 变量 `--map-stage-inset`（padding 简写，如 `1rem 25rem 1rem 1rem`）
+     * 声明地图四周要避开的区域；缺省为 0，地图铺满 `stage` 节点所在的区域。
+     */
+    mapMode?: boolean;
   };
   actions: {
     setLandscapeChatOpen: (open: boolean) => void;
@@ -244,6 +251,8 @@ export type GmConsoleLayoutCtx = {
   view: {
     sessionId: string;
     status: SessionStatus | null;
+    /** 当前场景是地图场景；语义同 `PlayLayoutCtx.view.mapMode`（可选，向后兼容） */
+    mapMode?: boolean;
   };
 };
 

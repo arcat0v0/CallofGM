@@ -47,4 +47,35 @@ describe("GM 团设置：地图开关", () => {
 			payload: { ...SessionSettingsDefaults, shareCursors: false },
 		});
 	});
+
+	test("地图模式立绘开关默认关闭，切换时整份设置经 session:settings 同步", () => {
+		const { getByRole } = render(
+			<GmSessionSettingsDialog open onOpenChange={() => undefined} />,
+		);
+		const portraits = getByRole("switch", { name: "地图模式下显示立绘" });
+		expect(portraits.getAttribute("aria-checked")).toBe("false");
+
+		fireEvent.click(portraits);
+		expect(sent.at(-1)).toEqual({
+			type: "session:settings",
+			payload: { ...SessionSettingsDefaults, showMapPortraits: true },
+		});
+	});
+
+	test("开启后再次切换会关回去，且不改动其他设置", () => {
+		usePlayStore.setState({
+			settings: { ...SessionSettingsDefaults, showMapPortraits: true, shareCursors: false },
+		});
+		const { getByRole } = render(
+			<GmSessionSettingsDialog open onOpenChange={() => undefined} />,
+		);
+		const portraits = getByRole("switch", { name: "地图模式下显示立绘" });
+		expect(portraits.getAttribute("aria-checked")).toBe("true");
+
+		fireEvent.click(portraits);
+		expect(sent.at(-1)).toEqual({
+			type: "session:settings",
+			payload: { ...SessionSettingsDefaults, showMapPortraits: false, shareCursors: false },
+		});
+	});
 });

@@ -105,6 +105,23 @@ function GmSessionSettingsDialog({
 						}
 					/>
 				</div>
+				<div className="bg-md-surface-container flex items-center justify-between gap-3 rounded-lg px-4 py-3">
+					<div className="flex min-w-0 flex-col">
+						<span className="text-foreground text-label-large">
+							{t("gm.console.showMapPortraits")}
+						</span>
+						<span className="text-md-on-surface-variant text-label-small">
+							{t("gm.console.showMapPortraitsDescription")}
+						</span>
+					</div>
+					<Switch
+						aria-label={t("gm.console.showMapPortraits")}
+						checked={settings.showMapPortraits}
+						onCheckedChange={(checked) =>
+							update({ showMapPortraits: Boolean(checked) })
+						}
+					/>
+				</div>
 				<div className="bg-md-surface-container flex flex-col gap-3 rounded-lg px-4 py-3">
 					<div className="flex min-w-0 flex-col">
 						<span className="text-foreground text-label-large">
