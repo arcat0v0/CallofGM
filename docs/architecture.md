@@ -94,7 +94,7 @@ CallofGM/
 
 ## 规则系统抽象
 
-已注册 CoC 7e（`coc7e`）与 D&D 第五版 2024（`dnd5r`）。**所有规则相关逻辑必须通过统一的规则系统接口接入，通用业务代码禁止硬编码任何具体规则的判定**（见 `AGENTS.md`）。
+已注册 CoC 7e（`coc7e`）、D&D 第五版 2024（`dnd5r`）和匕首之心（`daggerheart`）。**所有规则相关逻辑必须通过统一的规则系统接口接入，通用业务代码禁止硬编码任何具体规则的判定**（见 `AGENTS.md`）。
 
 - 服务端以面向对象组织：`RuleSystem` 抽象类 + 每种规则一个实现类（`apps/server/src/rules/{ruleId}/`）。职责边界：
   - 不可变元数据：`id`、`name`、实现 `version`、核心兼容 `apiVersion`、`description`、`permanentSheetFields`、可选的 `permanentFieldRange`（`{ min, max }`）
@@ -106,20 +106,23 @@ CallofGM/
   - 车卡属性生成（`CharacterCreationCapability`）是可选能力：规则校验 GM 在提交链接上设定的生成方式（`parseCreationOptions`），用注入的 `RandomSource` 一次性掷出结果（`rollCreation`），并声明可选候选项数（`creationChoiceCount`，CoC 7e 的天命改购点占一个候选项）。通用层只保存与转发不透明 JSON，并在提交人物时锁定选择；CoC 7e 的“天命 N（可改购点）”与“购点 + 骰幸运”schema 在 `packages/shared/src/rules/coc7e/generation.ts`。客户端对应 `RuleComponent.capabilities.characterCreation`（链接设定编辑器、链接标签、审核比对），车卡编辑器经 `RuleCreationEditorProps.creation` 取得掷骰上下文。
   - 团内状态的 schema 定义与初始化由规则拥有。初始化接收人物卡及团和人物标识。
   - 允许扩展项声明：CoC 允许自定义技能（名称/基础值/当前值），不允许自定义属性、公式、成功等级或特殊检定
-  - 供结构化 UI 调用的规则动作定义（技能鉴定、理智检定等）；不解析聊天文本命令
+  - `RuleComponent.parseDiceCommand` 在客户端将规则骰点命令转换为结构化鉴定或规则动作。匕首之心提供 `/dh`、`/rx` 和 `/dmg`，服务端统一按团规则校验结构化载荷。
 - 服务端维护规则注册表 `ruleId → RuleSystem 实例`；模组、团、人物、模板各自记录 `ruleId`，创建时必须显式提交，创建后不可切换。服务端不提供默认规则。
 - `GET /api/v1/rules` 暴露已注册且 `apiVersion` 兼容的元数据；前端选择器只消费该接口，不硬编码规则列表。
 - 客户端由 `apps/client/src/rules/registry.ts` 按 `ruleId` 查找 `RuleComponent`。每个规则负责其人物卡、检定、状态编辑与事件展示，幸运和 Excel 导入等可选能力由组件声明。运行时界面通过注册表取用实现，默认主题通过现有主题 SDK 插槽属性取用数据。
 - 通用层只保留规则无关能力：普通骰点表达式、事件广播与可见性、演绎队列、团状态机。
 - `packages/shared` 按规则命名空间组织：通用 schema 在 `src/` 顶层，规则专属 schema 在 `src/rules/{ruleId}/` 下，以 `coc7e`、`dnd5r` 等命名空间导出。`RuleId` 协议为受限字符串，具体合法性由服务端注册表校验。
 - 快照、日志与 WS 规则相关 payload 携带 `ruleId`，由对应规则模块的 zod schema 校验。
-- 骰点与鉴定入口统一使用 `packages/shared` 定义的结构化 WS command：普通骰点由骰点面板提交表达式，玩家自主鉴定由人物卡提交技能标识，GM 鉴定请求由控制台创建并由目标玩家确认响应。聊天消息只承载文本，不参与规则动作解析。
+- 骰点与鉴定入口统一使用 `packages/shared` 定义的结构化 WS command：普通骰点由骰点面板提交表达式，玩家自主鉴定由人物卡提交技能标识，GM 鉴定请求由控制台创建并由目标玩家确认响应。聊天消息作为文本存储，骰点输入先由客户端路由到结构化命令。
 - 鉴定信封只有 `{ characterId, skillKey, hidden?, options? }`：难度、奖惩骰、优劣势等规则参数一律放在 `options`，由所属规则的 zod schema 校验（CoC 7e 为 `{ difficulty, bonusDice, penaltyDice }`，缺省值由规则补全）。`check_requests.options_json` 保存规则校验后的选项，`CheckRequestDto` 不再有顶层难度字段。迁移 `0016_check_request_options` 先把旧的难度/奖惩骰列回填进 `options_json` 再删除这些列；回溯恢复旧检查点时由 `parseRuntimeSnapshot` 把旧形态折叠进 `options`。
 - GM 状态编辑 `state:edit` 的载荷为 `{ characterId, edit }`，`edit` 对通用层不透明，字段与范围由规则的 `applyGmStateEdit` 校验（类型错误为 `VALIDATION_FAILED`，CoC 7e 超过 0–99 上限为 `STATE_EDIT_OUT_OF_RANGE`）。
 - `check:resolved` / `check:amended` 事件载荷携带 `ruleId`（团的规则），客户端据此选择规则组件；旧事件没有该字段时，客户端依次回退到结果内的 `ruleId`、角色所属规则与团规则，仍无法识别则不渲染。
 - D&D 按 `packages/shared/src/rules/dnd5r/` 定义的人物卡、目录和规则指令运行，服务端实现位于 `apps/server/src/rules/dnd5r/`。普通鉴定沿用 `check:perform` / `check:request` / `check:respond`。可选 `options` 交规则校验，`check_requests.options_json` 保存已校验的请求选项以供重连和回溯。攻击会读取目标团内人物卡，结果省略目标 AC。
 - `rule:action` 封装规则专属动作，由团所属 `RuleSystem` 校验和执行。通用层核验团状态、角色席位和阶段并持久化变更；未识别的动作名返回 `RULE_ACTION_UNSUPPORTED`。D&D 用该指令处理遭遇、伤害、治疗、状态、资源和休整；CoC 7e 用它处理 `san-check`、`spend-luck`、`recover-luck` 与 DEX 顺序遭遇。规则运行态（遭遇）写入 `sessions.rule_state_json`。迁移 `0008_rule_runtime` 添加这两个可空 JSON 列。
 - `rule:event` 是通用的规则结算事件 `{ ruleId, kind, characterId?, payload }`（如 CoC 幸运恢复 `kind: "luck-recovered"`），随历史与运行检查点保存；客户端由对应 `RuleComponent.formatRuleEvent` 渲染。历史中旧版 `luck:recovered` 事件不再产生，但仍可回放，由 `RuleComponent.formatLegacyEvent` 渲染。
+- `RuleRuntime.findContentEntry` 通过当前事务的资料库仓储查找已启用包内的指定类型条目。鉴定和规则动作可读取武器、领域卡、敌人等条目。
+- `resolveCheck` 的可选 `ruleState` 与人物变更及鉴定事件在同一指令事务中写入。匕首之心可在行动检定中更新恐惧、聚光灯和动态倒计时。快照、实时更新与历史补发使用 `viewRuleState` 的可见性投影，GM 专属的恐惧池和倒计时从玩家视图移除。
+- `validateNewCharacter` 与 `validateCharacterUpdate` 是可选的人物生命周期钩子，用于校验建卡资料引用并对已存人物执行进阶或撤销。
 - 游戏指令通过绑定到当前指令事务的 `GameplayRepository` 读写团规则状态及角色团内状态。NPC 状态事件在写入后通过同一仓储读取公开字段配置。
 
 - 客户端实时状态保留 `usePlayStore` 作为公开入口。`apps/client/src/stores/play/` 下的 Zustand 切片管理各业务状态，快照协调器和事件处理器负责路由 WebSocket 更新。页面继续使用现有选择器与 Store 方法，默认主题消费插槽属性。
@@ -132,6 +135,7 @@ CallofGM/
 - `RuleSystem.viewTurnTracker(ruleState, viewer)`：对 GM 返回完整视图（隐藏者带 `hidden` 标记，便于取消隐藏）；对其他人必须在服务端滤掉 `hidden` 的参战者，当前行动者是隐藏者时玩家看不到谁在行动。动作仍走 `rule:action`（`encounter-start` / `next` / `end` / `add` / `remove` / `set-order` / `hide` 等，均为 GM 专属）。
 - 同步：快照携带按请求者投影的 `ruleState` 与 `turnTracker`；一次规则状态变更拆成两条 `rule:state-changed` 事件——`gmOnly` 带完整状态与 GM 视图，`playerOnly` 带经 `viewRuleState` 过滤的状态与玩家视图，隐藏的参战者不会出现在任何下发给非 GM 的载荷里。规则运行态在检查点内，回溯自动恢复，无需额外处理。
 - dnd5r：先攻排序按先攻值、DEX、名字；支持延迟行动（轮转跳过，恢复后紧排在当前行动者之后）、中途加入与移除、重设先攻、隐藏。旧遭遇状态缺少 `dex` / `hidden` / `delayed` 时由 schema 默认值补全。
+- daggerheart：`mode: "spotlight"` 可同时标记多个行动者。恐惧结果将聚光灯交给 GM，地图按当前行动者高亮关联 token。
 - coc7e：`mode: "dex-order"`，按 DEX 降序，持枪就绪者按 DEX+50；支持增删、切换持枪就绪与隐藏；轮次推进同 dnd5r。
 - 客户端：通用 `TurnTrackerPanel`（`features/turn-tracker/`）渲染视图，规则经 `RuleComponent.turnTrackerControls` 提供操作区；入口为玩家工具栏（桌面气泡 / 移动弹窗，仅在有进行中的回合时出现）与 GM 工具坞「战斗顺序」。
 
@@ -142,7 +146,7 @@ CallofGM/
 - 存储：迁移 `0017_content_packs` 新增 `content_packs`、`content_entries` 与 FTS5 虚表 `content_entries_fts`（trigram 分词，中日韩文本可按 ≥3 字符子串命中，更短的查询退回 LIKE；虚表由仓储在安装/删除时维护，不在 Drizzle 模型内）。图片存于配置 `[contentPacks] dir`（默认 `data/content-packs/<packId>/assets/…`），经 `GET /api/v1/content/assets/:packId/*` 提供，路径防逃逸且只允许位图格式。
 - API：管理员 `POST/GET /api/v1/admin/content-packs`、`PATCH/DELETE :id`、`GET /api/v1/admin/content-importers`；登录用户 `GET /api/v1/content/entries`（`ruleId`、`type`、`q`、`lang`、`limit`、`cursor`，键集分页）、`/entries/:packId/:entryId`、`/assets/:packId/*`；公开 `GET /api/v1/content/attributions`。停用的包对用户接口与资源不可见。
 - 语言覆盖包只含 `{ id, type, name, data 的可翻译字段 }`，读取时按请求语言深度合并进底包同 id/type 条目（译名替换，原名转入 `nameAlt`）；底包被覆盖包依赖时不可删除。
-- 导入器框架：`ContentImporter { id, ruleId, label, remoteSource?, accepts, convert }`，注册表按 ruleId 分组（规则专属优先，`*` 为通用）；P1 只有原生 `.cogmpack` 导入器（路径白名单、大小限制、jsonl 逐行解析）。FVTT、5e-bits、匕首之心 markdown 导入器与远程源安装留给后续各期。
+- 导入器框架：`ContentImporter { id, ruleId, label, remoteSource?, accepts, convert }`，注册表按 ruleId 分组（规则专属优先，`*` 为通用）；原生 `.cogmpack` 导入器逐行解析 JSONL。声明 `remoteSource` 后，管理员可调用 `POST /api/v1/admin/content-importers/:id/install`，由服务端下载注册的固定来源。匕首之心导入器校验锁定归档内的中英文 Markdown 摘要，远程安装和离线上传经同一转换路径生成条目和覆盖报告。
 - 客户端：管理后台 `/admin/content-packs`、通用资料库 `ContentLibrary`（搜索 + 类型筛选 + 列表 + 详情抽屉，条目详情由 `RuleComponent.contentEntryView` 渲染，缺省为字段表；入口为 GM 工具坞与人物卡页）、公开页 `/credits`。
 
 ## 战斗地图（P2）

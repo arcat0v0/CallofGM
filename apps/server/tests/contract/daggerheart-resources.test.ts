@@ -109,6 +109,33 @@ test("players submit private rest choices and the GM resolves them once for the 
 			restPlans: {},
 			fear: { current: 5 },
 		});
+		sendCommand(gm, "rule:action", {
+			action: "fear-visibility", input: { visibility: "gm" },
+		}, "hide-fear");
+		await gm.waitFor(msg => msg.commandId === "hide-fear");
+		for (const characterId of ["scout", "ally"]) {
+			const commandId = `short-plan-${characterId}`;
+			sendCommand(gm, "rule:action", {
+				action: "rest-plan", characterId,
+				input: { kind: "short", moves: [{ move: "prepare" }, { move: "clearStress" }] },
+			}, commandId);
+			expect((await gm.waitFor(msg => msg.commandId === commandId)).type).toBe("command:accepted");
+		}
+		random.push(1, 1, 2);
+		sendCommand(gm, "rule:action", {
+			action: "rest-resolve", input: { kind: "short" },
+		}, "hidden-rest");
+		const hiddenRest = await player.waitFor(msg =>
+			msg.type === "rule:event" && msg.payload.kind === "rest-resolved" &&
+			msg.payload.payload.kind === "short",
+		);
+		expect(hiddenRest.payload.payload).toMatchObject({ fearHidden: true, fearGained: 0 });
+		expect(hiddenRest.payload.payload).not.toHaveProperty("fearDie");
+		const [hiddenRow] = await ctx.container.db.select({ state: sessions.ruleStateJson })
+			.from(sessions).where(eq(sessions.id, ctx.sessionId));
+		expect(JSON.parse(hiddenRow?.state ?? "null")).toMatchObject({
+			fear: { current: 7, visibility: "gm" },
+		});
 	} finally {
 		await closeWs(player);
 		await closeWs(gm);

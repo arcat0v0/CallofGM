@@ -202,7 +202,7 @@ function SlotTracks({
 	return (
 		<div className="grid gap-3 sm:grid-cols-2">
 			{stateBars(state.data).map(
-				({ key, label, current, max, barClassName }) => (
+				({ key, label, current, max }) => (
 					<fieldset key={key} className="min-w-0">
 						<legend>
 							{label} · {current} / {max}
@@ -215,12 +215,11 @@ function SlotTracks({
 									<Button
 										key={slot}
 										type="button"
-										variant="outline"
+										variant={marked ? "tonal" : "outline"}
 										size="icon-sm"
 										disabled={!canEdit}
 										aria-label={`${label} ${slot}`}
 										aria-pressed={marked}
-										className={marked ? barClassName : undefined}
 										onClick={() =>
 											sendTool(
 												"set-slot-track",
@@ -233,7 +232,7 @@ function SlotTracks({
 											)
 										}
 									>
-										{slot}
+										{marked ? "✓" : slot}
 									</Button>
 								);
 							})}

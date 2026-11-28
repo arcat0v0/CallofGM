@@ -168,3 +168,40 @@ describe("rule component registry", () => {
 		expect(rule?.playerTurnTrackerLabel?.(ruleState)).toBe("聚光灯");
 	});
 });
+
+test("Daggerheart shows marked slots distinctly and keeps read-only tracks disabled", () => {
+	const rule = getRuleComponent("daggerheart");
+	if (!rule) throw new Error("Missing Daggerheart rule");
+	const Sheet = rule.sessionSheet;
+	const target = {
+		characterId: "scout",
+		name: "巡查员",
+		kind: "pc" as const,
+		ruleId: "daggerheart" as const,
+		sheet: rule.createEmptySheet(),
+		state: { hope: 2, maxHope: 6 },
+		currentExpressionKey: null,
+		portraits: [],
+		claim: null,
+	};
+	const props = {
+		target,
+		characters: [],
+		canPerform: false,
+		isGm: false,
+		ruleState: null,
+		search: "",
+		onSearchChange: () => {},
+		onPerform: () => {},
+	};
+	const view = render(<Sheet {...props} />);
+	const marked = view.getByRole("button", { name: "希望 2" }) as HTMLButtonElement;
+	const open = view.getByRole("button", { name: "希望 3" }) as HTMLButtonElement;
+	expect(marked.getAttribute("aria-pressed")).toBe("true");
+	expect(marked.textContent).toBe("✓");
+	expect(open.getAttribute("aria-pressed")).toBe("false");
+	expect(open.textContent).toBe("3");
+	expect(marked.disabled).toBe(true);
+	view.rerender(<Sheet {...props} canPerform />);
+	expect(marked.disabled).toBe(false);
+});
