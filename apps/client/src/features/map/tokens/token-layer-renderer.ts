@@ -12,6 +12,7 @@ import { canViewDisplayMode } from "./token-display";
 import { tokenPixelSize } from "./token-geometry";
 import type { TokenInteraction } from "./token-interaction";
 import { TokenTextureCache } from "./token-textures";
+import type { TurnHighlight } from "../turn/turn-highlight";
 import { TokenView, type TokenViewEnv, type TokenViewState } from "./token-view";
 
 export interface TokenRendererDeps {
@@ -22,6 +23,8 @@ export interface TokenRendererDeps {
 	getRule: (ruleId: string) => TokenRule | null;
 	/** 没有关联人物的 token 使用的规则（通常是本团规则）；没有则其状态标记不显示 */
 	getSessionRule: () => TokenRule | null;
+	/** 回合追踪器里当前行动者的高亮集合；模组编辑器没有回合追踪时不传 */
+	turnHighlight?: TurnHighlight;
 }
 
 /** 一次刷新批次里共用的、与单个 token 无关的输入 */
@@ -50,6 +53,7 @@ export class TokenLayerRenderer extends DocLayerRenderer<"tokens", TokenView> {
 	private selected: ReadonlySet<string> = new Set();
 	private targeted: ReadonlySet<string> = new Set();
 	private hovered: string | null = null;
+	private activeTurn: ReadonlySet<string> = new Set();
 
 	constructor(private readonly deps: TokenRendererDeps) {
 		super();
@@ -62,6 +66,7 @@ export class TokenLayerRenderer extends DocLayerRenderer<"tokens", TokenView> {
 		this.selected = new Set(engine.getSelection());
 		this.targeted = new Set(engine.getTargets());
 		this.hovered = engine.getHover();
+		this.activeTurn = this.deps.turnHighlight?.ids ?? this.activeTurn;
 		this.env = {
 			colors: engine.colors,
 			textures: this.textures,
@@ -98,6 +103,17 @@ export class TokenLayerRenderer extends DocLayerRenderer<"tokens", TokenView> {
 		bag.add(
 			this.deps.interaction.subscribe((ids) => this.refreshIds(ids)),
 		);
+		const highlight = this.deps.turnHighlight;
+		if (highlight) {
+			bag.add(
+				highlight.subscribe(() => {
+					const next = highlight.ids;
+					const changed = symmetricDifference(this.activeTurn, next);
+					this.activeTurn = next;
+					this.refreshIds(changed);
+				}),
+			);
+		}
 		bag.add(this.deps.characters?.subscribe(() => this.refreshAll()) ?? (() => undefined));
 		bag.add(
 			store.subscribe((change) => {
@@ -184,6 +200,7 @@ export class TokenLayerRenderer extends DocLayerRenderer<"tokens", TokenView> {
 			hovered,
 			selected,
 			targeted: ref.targeted.has(doc.id),
+			activeTurn: this.activeTurn.has(doc.id),
 			beingDragged: ref.dragged.has(doc.id),
 			bars: showBars
 				? resolveTokenBars(rule, character?.state, doc.bars)

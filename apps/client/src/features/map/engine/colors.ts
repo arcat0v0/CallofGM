@@ -165,6 +165,8 @@ export function parseCssColor(input: string): ResolvedColor | null {
 export const MAP_COLOR_VARS = {
 	selection: "--color-map-selection",
 	target: "--color-map-target",
+	/** 回合追踪里当前行动者的 token 高亮 */
+	activeTurn: "--color-map-active-turn",
 	dispositionFriendly: "--color-map-disposition-friendly",
 	dispositionNeutral: "--color-map-disposition-neutral",
 	dispositionHostile: "--color-map-disposition-hostile",

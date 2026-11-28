@@ -71,6 +71,8 @@ export interface MapEngineEvents {
 	/** 指针悬停的文档 id（无悬停为 null） */
 	hover: { id: string | null };
 	tool: { mode: MapToolMode };
+	/** 本机隐藏的图层集合变化（图层开关；仅影响本机显示） */
+	layers: { hidden: readonly MapLayerId[] };
 	background: { status: BackgroundStatus; error?: Error };
 	/** 选中的 token 请求删除（Delete 键）：由 React 层确认后执行，没有监听者时不做任何事 */
 	"delete-request": { ids: readonly string[] };
@@ -98,6 +100,8 @@ export interface MapEngineOptions {
 	/** 交互工具（每种模式一个） */
 	tools?: readonly MapToolRegistration[];
 	toolMode?: MapToolMode;
+	/** 重建引擎时沿用上次隐藏的图层 */
+	hiddenLayers?: readonly MapLayerId[];
 	signal?: AbortSignal;
 }
 
@@ -172,6 +176,7 @@ export class MapEngine {
 	private canvasRect: Rect;
 	private sceneDims: { width: number; height: number };
 	private desiredTool: MapToolMode = "select";
+	private readonly hiddenLayerIds = new Set<MapLayerId>();
 	private selection: readonly string[] = [];
 	private targetIds: readonly string[] = [];
 	private hoverId: string | null = null;
@@ -269,6 +274,10 @@ export class MapEngine {
 		for (const id of MAP_LAYER_ORDER) {
 			const layer = new Container({ label: `layer:${id}` });
 			layer.sortableChildren = SORTABLE_LAYERS.has(id);
+			layer.visible = !(options.hiddenLayers ?? []).includes(id);
+			if (!layer.visible) {
+				this.hiddenLayerIds.add(id);
+			}
 			this.layerMap.set(id, layer);
 			sceneRoot.addChild(layer);
 		}
@@ -416,6 +425,24 @@ export class MapEngine {
 		}
 		this.cancelCapture();
 		this.events.emit("tool", { mode });
+	}
+
+	/** 本机隐藏的图层（图层开关）；不改动数据，也不影响其他人 */
+	getHiddenLayers(): readonly MapLayerId[] {
+		return MAP_LAYER_ORDER.filter((id) => this.hiddenLayerIds.has(id));
+	}
+
+	setLayerVisible(id: MapLayerId, visible: boolean): void {
+		if (this.destroyed || this.hiddenLayerIds.has(id) === !visible) {
+			return;
+		}
+		if (visible) {
+			this.hiddenLayerIds.delete(id);
+		} else {
+			this.hiddenLayerIds.add(id);
+		}
+		this.layer(id).visible = visible;
+		this.events.emit("layers", { hidden: this.getHiddenLayers() });
 	}
 
 	/** 底图加载状态（创建完成时可能已经在加载，供 React 同步初值） */

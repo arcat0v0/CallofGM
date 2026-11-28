@@ -4,6 +4,7 @@ import { PixiBoxOverlay } from "./box-overlay";
 import type { TokenCharacterSource } from "./character-source";
 import { SelectTool, SelectToolSettings } from "./select-tool";
 import { TokenInteraction } from "./token-interaction";
+import { TurnHighlight } from "../turn/turn-highlight";
 import { TokenLayerRenderer, type TokenRendererDeps } from "./token-layer-renderer";
 
 export interface TokenFeatureDeps {
@@ -18,6 +19,8 @@ export interface TokenFeature {
 	tool: MapToolRegistration;
 	interaction: TokenInteraction;
 	settings: SelectToolSettings;
+	/** 回合追踪器写入、token 渲染器读取的当前行动者高亮 */
+	turnHighlight: TurnHighlight;
 	dispose(): void;
 }
 
@@ -28,9 +31,11 @@ export interface TokenFeature {
 export function createTokenFeature(deps: TokenFeatureDeps): TokenFeature {
 	const interaction = new TokenInteraction();
 	const settings = new SelectToolSettings();
+	const turnHighlight = new TurnHighlight();
 	return {
 		interaction,
 		settings,
+		turnHighlight,
 		renderer: {
 			id: "tokens",
 			layer: "tokens",
@@ -40,6 +45,7 @@ export function createTokenFeature(deps: TokenFeatureDeps): TokenFeature {
 					characters: deps.characters,
 					getRule: deps.getRule,
 					getSessionRule: deps.getSessionRule,
+					turnHighlight,
 				}),
 		},
 		tool: {

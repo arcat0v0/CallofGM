@@ -8,7 +8,12 @@ import type { NoteSettings } from "../scene-tools/settings";
 import { StatusIconAtlas } from "../tokens/status-icons";
 import { NOTE_RADIUS_PX } from "./note-geometry";
 import { NOTE_ICON_COMPONENTS } from "./note-icons";
-import { isNoteVisible, type NoteViewer } from "./note-visibility";
+import {
+	isNoteVisible,
+	type NoteFog,
+	type NoteViewer,
+	noteFogState,
+} from "./note-visibility";
 
 /** 图标在圆底内的边长占比 */
 const ICON_RATIO = 1.15;
@@ -162,6 +167,11 @@ export class NoteLayerRenderer extends DocLayerRenderer<"notes", NoteView> {
 	private icons!: StatusIconAtlas;
 	private scale = 1;
 	private selectedId: string | null = null;
+	private fogCache: {
+		reveals: readonly SceneDoc<"fogReveals">[];
+		enabled: boolean;
+		fog: NoteFog;
+	} | null = null;
 
 	constructor(private readonly deps: NoteRendererDeps) {
 		super();
@@ -200,7 +210,12 @@ export class NoteLayerRenderer extends DocLayerRenderer<"notes", NoteView> {
 		bag.add(engine.colors.onChange(() => this.refreshAll()));
 		bag.add(
 			ctx.store.subscribe((change) => {
-				if (change.type === "access") {
+				if (
+					change.type === "access" ||
+					change.type === "config" ||
+					(change.type === "docs" && change.collection === "fogReveals")
+				) {
+					// 迷雾揭开 / 遮蔽或开关变化会改变哪些笔记落在雾里
 					this.refreshAll();
 				}
 			}),
@@ -218,12 +233,26 @@ export class NoteLayerRenderer extends DocLayerRenderer<"notes", NoteView> {
 		}
 	}
 
+	/** 当前迷雾状态；按迷雾文档与开关缓存，避免每条笔记重算 */
+	private fogState(): NoteFog {
+		const { store } = this.ctx;
+		const reveals = store.getDocs("fogReveals");
+		const enabled = store.getMapConfig()?.fog.enabled ?? false;
+		if (
+			this.fogCache?.reveals !== reveals ||
+			this.fogCache.enabled !== enabled
+		) {
+			this.fogCache = { reveals, enabled, fog: noteFogState(enabled, reveals) };
+		}
+		return this.fogCache.fog;
+	}
+
 	private stateFor(doc: SceneDoc<"notes">): NoteViewState {
 		return {
 			doc,
 			position: this.deps.overrides.get(doc.id) ?? { x: doc.x, y: doc.y },
 			selected: doc.id === this.selectedId,
-			visible: isNoteVisible(doc, this.deps.viewer.get()),
+			visible: isNoteVisible(doc, this.deps.viewer.get(), this.fogState()),
 			isGm: this.ctx.store.permissions.isGm,
 		};
 	}

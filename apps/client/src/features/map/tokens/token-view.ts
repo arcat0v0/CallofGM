@@ -30,6 +30,8 @@ export interface TokenViewState {
 	hovered: boolean;
 	selected: boolean;
 	targeted: boolean;
+	/** 回合追踪器里的当前行动者 */
+	activeTurn: boolean;
 	/** 有其他人正在拖动这个 token（原位置变淡，旁边显示幽灵） */
 	beingDragged: boolean;
 	/** 已按 displayBars 可见性过滤 */
@@ -64,6 +66,7 @@ export class TokenView {
 	private readonly mask = new Graphics();
 	private readonly ring = new Graphics();
 	private readonly highlight = new Graphics();
+	private readonly turnMark = new Graphics();
 	private readonly targetMark = new Graphics();
 	private readonly barsGraphics = new Graphics();
 	private readonly statusRow = new Container({ label: "token-status" });
@@ -98,6 +101,7 @@ export class TokenView {
 			this.ring,
 		);
 		this.root.addChild(
+			this.turnMark,
 			this.body,
 			this.highlight,
 			this.targetMark,
@@ -135,6 +139,9 @@ export class TokenView {
 		);
 		this.draw("highlight", `${size.width}|${size.height}|${state.selected}|${state.hovered}|${gridSize}|${this.colorVersion}`, () =>
 			this.drawHighlight(state, size),
+		);
+		this.draw("turn", `${size.width}|${size.height}|${state.activeTurn}|${gridSize}|${this.colorVersion}`, () =>
+			this.drawTurn(state, size),
 		);
 		this.draw("target", `${size.width}|${size.height}|${state.targeted}|${gridSize}|${this.colorVersion}`, () =>
 			this.drawTarget(state, size),
@@ -250,6 +257,36 @@ export class TokenView {
 		} else {
 			g.stroke({ width: width * 0.6, color, alpha: 0.55 });
 		}
+	}
+
+	/**
+	 * 当前行动者：token 外一圈醒目的光环（半透明底 + 实线环）和头顶的向下三角，
+	 * 用地图专属 token `--color-map-active-turn`，与选中（框）、目标（四角括号）区分开。
+	 */
+	private drawTurn(
+		state: TokenViewState,
+		size: { width: number; height: number },
+	): void {
+		const g = this.turnMark.clear();
+		if (!state.activeTurn) {
+			return;
+		}
+		const { color } = this.env.colors.get("activeTurn");
+		const width = Math.max(4, state.gridSize * 0.06);
+		const gap = width * 1.4;
+		const cx = size.width / 2;
+		const cy = size.height / 2;
+		const rx = size.width / 2 + gap;
+		const ry = size.height / 2 + gap;
+		g.ellipse(cx, cy, rx, ry)
+			.fill({ color, alpha: 0.2 })
+			.stroke({ width, color, alpha: 0.95 });
+		const arm = Math.max(7, state.gridSize * 0.13);
+		const tip = cy - ry - width * 0.5;
+		g.poly([cx - arm, tip - arm * 1.1, cx + arm, tip - arm * 1.1, cx, tip]).fill({
+			color,
+			alpha: 1,
+		});
 	}
 
 	/** FVTT 风格的目标标记：包围盒四角的向内括号 */
