@@ -1,12 +1,14 @@
-# P5 D&D 2024 建卡与升级浏览器巡检
+# P5 D&D 5e（2024）建卡与升级巡检
 
-在 Chromium 中使用测试玩家账号走完 D&D 2024 建卡。职业选择战士，背景选择士兵，分配力量 +2、体质 +1，选择骰子作为游戏工具。物种选择矮人，语言选择矮人语与精灵语。采用标准数组并完成技能、精通与起始装备选择后，提交人物卡。
-
-在人物库打开该人物，选择由服务器掷骰增加生命值，确认战士 2 级及掷骰记录已写入。撤销最新一级后，人物回到战士 1 级，人物版本继续递增。
+Chromium 使用 1440 × 1000 桌面和 390 × 844 手机视口。测试人物 Ember Archivist 是红龙龙裔法师，侍僧背景提供智力 +2、感知 +1。用有效草稿恢复建卡，检查背景的两种属性提升模式、属性分配、中文标题和提交状态，并在浏览器提交建卡。桌面与手机分别检查浅色、深色主题。
 
 | 视口 | 截图 |
 | --- | --- |
-| 1440 × 1000 | [背景提升、工具与装备](desktop-background.png) |
-| 1440 × 1000 | [升级记录](desktop-level-history.png) |
-| 390 × 844 | [标准数组分配](phone-scores.png) |
-| 390 × 844 | [升级选择](phone-level-up.png) |
+| 桌面浅色 | [背景属性提升](desktop-background.png) |
+| 桌面深色 | [背景属性提升](desktop-background-dark.png) |
+| 手机浅色 | [标准数组分配](phone-scores.png) |
+| 手机深色 | [标准数组分配](phone-scores-dark.png) |
+| 桌面 | [Acid Splash 活动面板](activity-panel.png) |
+| 手机 | [选择短休生命骰](runtime-actions.png) |
+| 手机 | [提升一级并选择 Cleric](phone-level-up.png) |
+| 桌面 | [兼职升级记录](desktop-level-history.png) |
