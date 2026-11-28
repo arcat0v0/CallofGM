@@ -9,7 +9,8 @@ const packId = "dnd5r-srd";
 const ref = (entryId: string) => ({ packId, entryId });
 const rows = [
 	{ entryId: "fighter", name: "Fighter", type: "class", data: { hitDie: 10, saves: ["str"], proficiencies: {}, levels: [{ level: 1 }, { level: 2 }] } },
-	{ entryId: "soldier", name: "Soldier", type: "background", data: { abilities: ["str", "con", "dex"], proficiencies: {} } },
+	{ entryId: "soldier", name: "Soldier", type: "background", data: { abilities: ["str", "con", "dex"], proficiencies: { tools: ["art:calligrapher"] }, startingOptions: [{ label: "gold", gold: 50, items: [] }] } },
+	{ entryId: "phbtulCalligraph", name: "Calligrapher's Supplies", type: "tool", data: { category: "artisan" } },
 	{ entryId: "dwarf", name: "Dwarf", type: "species", data: { sizes: ["medium"], movement: { walk: 30 } } },
 ].map((row) => ({ ...row, packId }));
 const catalog = dnd5r.createCatalog(rows);
@@ -17,7 +18,7 @@ const sheet = dnd5r.buildGuidedSheet({
 	class: ref("fighter"), background: ref("soldier"), species: ref("dwarf"), size: "medium",
 	increases: { str: 2, con: 1 }, method: "standard",
 	scores: { str: 15, dex: 14, con: 13, int: 12, wis: 10, cha: 8 },
-	classEquipment: "", backgroundEquipment: "", skills: [], languages: ["Dwarvish", "Elvish"],
+	classEquipment: "", backgroundEquipment: "gold", skills: [], languages: ["Dwarvish", "Elvish"],
 	spells: [], masteries: [],
 }, catalog);
 
@@ -80,4 +81,14 @@ test("long option lists can be searched without losing selected options", () => 
 	expect(view.getByRole("checkbox", { name: "Spell 11" })).toBeTruthy();
 	fireEvent.input(view.getByRole("searchbox"), { target: { value: "" } });
 	expect(view.getByRole("checkbox", { name: "Spell 0" }).getAttribute("aria-checked")).toBe("true");
+});
+
+test("background names come from the pack and the gold choice keeps its localized label", () => {
+	const view = render(<DndGuidedCreation sheet={sheet} catalog={catalog} onChange={() => undefined}
+		onValidityChange={() => undefined} showValidation={false} />);
+	fireEvent.click(view.getByRole("button", { name: "下一步" }));
+	expect(view.getByText(/Calligrapher's Supplies/)).toBeTruthy();
+	expect(view.getByRole("combobox", { name: "起始装备" }).textContent).toContain("金币选项 · 50 金币");
+	expect(view.container.textContent).not.toContain("art:calligrapher");
+	expect(view.container.textContent).not.toContain("gold");
 });

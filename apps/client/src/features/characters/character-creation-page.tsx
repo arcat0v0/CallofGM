@@ -497,7 +497,7 @@ export function CharacterCreationPageView({
 				<Label>{t("rules.label")}</Label>
 				<div className="flex h-10 items-center rounded-md border border-field-border bg-field px-3.5">
 					<Badge variant="soft" tone="default" size="sm">
-						{ruleId || invite?.ruleId}
+						{rule?.shortName ?? t("common.unknown")}
 					</Badge>
 				</div>
 				<p className="text-body-small text-foreground-tertiary">
@@ -587,7 +587,7 @@ export function CharacterCreationPageView({
 				{invite ? (
 					<p className="text-body-medium text-foreground-secondary">
 						{t("characterCreation.inviteTarget", { name: invite.targetName })} ·{" "}
-						{invite.ruleId}
+						{getRuleComponent(invite.ruleId)?.shortName ?? t("common.unknown")}
 					</p>
 				) : null}
 				{restoredNotice ? (

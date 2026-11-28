@@ -25,6 +25,8 @@ import type { RuleSheetViewerProps } from "../types";
 import { DndSourceCredit } from "./catalog-picker";
 import { namedRecordRows } from "./editor-controls";
 import {
+	spellDetails,
+	unavailableEntry,
 	ABILITIES,
 	abilityLabel,
 	backgroundLabel,
@@ -450,16 +452,9 @@ export function DndSheetViewer({
 										className="rounded-xl bg-md-surface-container px-3.5 py-2.5"
 									>
 										<p className="text-foreground text-label-large-emph select-text">
-											{catalog.spells[id]?.name ?? id}
+											{catalog.spells[id]?.name ?? unavailableEntry()}
 										</p>
-										<p className="text-foreground-secondary text-body-small">
-											{t("dnd5r.spells.level", {
-												level: catalog.spells[id]?.level ?? 0,
-											})}
-											{catalog.spells[id]?.school
-												? ` · ${catalog.spells[id]?.school}`
-												: ""}
-										</p>
+										<p className="text-foreground-secondary text-body-small">{spellDetails(catalog.spells[id])}</p>
 									</div>
 								))}
 								{namedRecordRows(sheet.customSpells).map(

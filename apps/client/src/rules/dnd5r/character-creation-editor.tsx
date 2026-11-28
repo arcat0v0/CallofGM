@@ -48,6 +48,9 @@ import {
 	namedRecordRows,
 } from "./editor-controls";
 import {
+	spellDetails,
+	toolProficiencyLabel,
+	weaponDetails,
 	ABILITIES,
 	abilityLabel,
 	backgroundLabel,
@@ -233,6 +236,11 @@ function DndEditor({
 	const fileInputRef = useRef<HTMLInputElement>(null);
 	const derived = useMemo(() => dnd5r.deriveCharacter(sheet, catalog), [sheet, catalog]);
 	const background = catalog.backgrounds[sheet.backgroundId];
+	const backgroundRef = sheet.catalogRefs.backgroundId;
+	const backgroundTools = background?.tool.split(", ").filter(Boolean).map((id) =>
+		toolProficiencyLabel(id, catalog, "packId" in backgroundRef ? backgroundRef.packId : undefined),
+	).join(t("common.listSeparator"));
+
 	const species = catalog.species[sheet.speciesId];
 	const cls = catalog.classes[sheet.classId];
 	const schema = dnd5r.CharacterSheet.superRefine((value, ctx) => {
@@ -340,12 +348,12 @@ function DndEditor({
 	const weaponItems = Object.entries(catalog.weapons).map(([id, weapon]) => ({
 		id,
 		name: weapon.name,
-		meta: `${weapon.category} · ${weapon.kind} · ${weapon.damage.count}d${weapon.damage.sides} ${damageLabel(weapon.damage.type)} · ${weapon.properties.join(", ") || weapon.mastery}`,
+		meta: weaponDetails(weapon),
 	}));
 	const spellItems = Object.entries(catalog.spells).map(([id, spell]) => ({
 		id,
 		name: spell.name,
-		meta: `${t("dnd5r.spells.level", { level: spell.level })} · ${spell.school}`,
+		meta: spellDetails(spell) ?? "",
 	}));
 
 	return (
@@ -558,7 +566,7 @@ function DndEditor({
 												.map(skillLabel)
 												.join(t("common.listSeparator")),
 											feat: background.feat,
-											tool: background.tool,
+											tool: backgroundTools ?? "",
 										})
 									: undefined
 							}
@@ -823,7 +831,7 @@ function DndEditor({
 								{ value: "none", label: t("dnd5r.equipment.noArmor") },
 								...Object.entries(catalog.armors).map(([id, armor]) => ({
 									value: id,
-									label: `${armor.name} · AC ${armor.ac} · ${armor.category}`,
+									label: `${armor.name} · AC ${armor.ac} · ${t("dnd5r.armor.category." + armor.category)}`,
 								})),
 							]}
 							onChange={(value) =>

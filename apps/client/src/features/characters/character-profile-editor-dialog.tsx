@@ -256,7 +256,7 @@ function CharacterProfileEditorDialogContent({
 									{t("characterProfile.rule")}
 								</span>
 								<Badge variant="soft" tone="accent">
-									{character.ruleId}
+									{rule.shortName}
 								</Badge>
 							</div>
 						</div>
