@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { safeMultiLineText, safeSingleLineText } from "../../text-safety";
 import { catalogRef, selectionId, SheetCatalogRefs } from "./catalog-refs";
+import { ClassLevel, entryKey } from "./multiclass";
 import { Ability, catalogId, DamageType, Skill } from "./gameplay";
 
 export const AbilityScores = z.strictObject({
@@ -53,6 +54,7 @@ export const CharacterSheet = z
 		level: z.number().int().min(1).max(20),
 		abilities: AbilityScores,
 		classId: selection.optional(),
+		classLevels: z.array(ClassLevel).min(1).max(20).optional(),
 		className: label.optional(),
 		subclass: safeSingleLineText({ max: 120 }).default(""),
 		speciesId: selection.optional(),
@@ -118,10 +120,10 @@ export const CharacterSheet = z
 			...sheet
 		} = raw;
 		// Old drafts and in-memory editors can still supply their selection keys.
-		const classRef =
+		const classRef = sheet.classLevels?.[0]?.class ?? (
 			classId === undefined
 				? (catalogRefs?.classId ?? catalogRef("classId", "custom"))
-				: catalogRef("classId", classId);
+				: catalogRef("classId", classId));
 		const speciesRef =
 			speciesId === undefined
 				? (catalogRefs?.speciesId ?? catalogRef("speciesId", "custom"))
@@ -177,6 +179,9 @@ export const CharacterSheet = z
 		const invalid = (path: string, message: string) =>
 			ctx.addIssue({ code: "custom", path: [path], message });
 
+		if (sheet.classLevels && (sheet.classLevels.reduce((sum, item) => sum + item.level, 0) !== sheet.level
+			|| new Set(sheet.classLevels.map(({ class: ref }) => entryKey(ref))).size !== sheet.classLevels.length))
+			invalid("classLevels", "Class levels must be unique and add up to the character level");
 		for (const [field, choices] of [
 			["weaponIds", sheet.weaponIds],
 			["spellIds", sheet.spellIds],

@@ -139,6 +139,8 @@ export type EncounterState = z.infer<typeof EncounterState>;
 
 const initiativeValue = z.number().int().min(-30).max(100);
 
+export const HitDie = z.union([z.literal(6), z.literal(8), z.literal(10), z.literal(12)]);
+export const HitDiceSelection = z.array(HitDie).max(20);
 export const ItemRechargePeriod = z.enum(["dawn", "dusk", "day", "roll"]);
 export type ItemRechargePeriod = z.infer<typeof ItemRechargePeriod>;
 export const DamageApplication = z.enum(["full", "half", "double", "heal", "temp-hp"]);
@@ -163,7 +165,7 @@ export const Action = z.discriminatedUnion("action", [
 	}),
 	z.strictObject({
 		action: z.literal("rest-confirm"), characterId,
-		input: z.strictObject({ hitDice: z.number().int().min(0).max(20) }),
+		input: z.strictObject({ hitDice: z.number().int().min(0).max(20), dice: HitDiceSelection.optional() }),
 	}),
 	z.strictObject({
 		action: z.literal("damage"),
@@ -188,7 +190,7 @@ export const Action = z.discriminatedUnion("action", [
 		action: z.literal("short-rest"),
 		characterId,
 		input: z
-			.strictObject({ hitDice: z.number().int().min(0).max(20) })
+			.strictObject({ hitDice: z.number().int().min(0).max(20), dice: HitDiceSelection.optional() })
 			.optional(),
 	}),
 	z.strictObject({ action: z.literal("long-rest"), characterId,
@@ -208,7 +210,7 @@ export const Action = z.discriminatedUnion("action", [
 		input: z.strictObject({
 			source: z.strictObject({ packId: z.string().min(1).max(64), entryId: characterId }),
 			activityId: z.string().min(1).max(512), targetIds: z.array(characterId).max(100).default([]),
-			slotLevel: z.number().int().min(1).max(9).optional(), templateId: characterId.optional(),
+			slotLevel: z.number().int().min(1).max(9).optional(), slotPool: z.enum(["spell", "pact"]).optional(), templateId: characterId.optional(),
 			overrideCosts: z.boolean().optional(),
 			replaceConcentration: z.boolean().optional(),
 		}),

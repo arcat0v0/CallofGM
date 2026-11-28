@@ -103,6 +103,25 @@ function proficiencies(grants: string[], choices: Row[] = []) {
 	};
 }
 
+// SRD 5.2.1 class descriptions specify grants that Foundry represents as primary-only exclusions.
+function srdMulticlassProficiencies(
+	system: Row,
+	primary: ReturnType<typeof proficiencies>,
+	secondary: ReturnType<typeof proficiencies> | undefined,
+) {
+	if (!hasFoundrySrdLicense({ system })) return secondary;
+	const choice = { count: 1, from: primary.skillChoices?.from ?? skills };
+	switch (system.identifier) {
+		case "bard": return { armor: ["light"], tools: ["musical-instrument:choose-one"], skillChoices: { count: 1, from: skills } };
+		case "cleric": return { armor: ["light", "medium", "shield"] };
+		case "druid": return { armor: ["light", "shield"] };
+		case "ranger": return { armor: ["light", "medium", "shield"], weapons: ["mar"], skillChoices: choice };
+		case "rogue": return { armor: ["light"], tools: ["thief"], skillChoices: choice };
+		case "warlock": return { armor: ["light"] };
+		default: return secondary;
+	}
+}
+
 function advancement(system: Row) {
 	const rows = array(system.advancement).map(record);
 	const trait = rows.filter(
@@ -115,8 +134,15 @@ function advancement(system: Row) {
 	const secondary = rows.filter(
 		(entry) => entry.type === "Trait" && entry.classRestriction === "secondary",
 	);
-	const multiclass = secondary.length
+	const primaryAbility = record(system.primaryAbility);
+	const abilities = strings(primaryAbility.value).filter((value) =>
+		dnd5r.Ability.safeParse(value).success);
+	const prerequisites = primaryAbility.all
+		? [Object.fromEntries(abilities.map((ability) => [ability, 13]))]
+		: abilities.map((ability) => ({ [ability]: 13 }));
+	const multiclass = (secondary.length || abilities.length)
 		? {
+				prerequisites: abilities.length ? prerequisites : undefined,
 				proficiencies: proficiencies(
 					secondary.flatMap((entry) =>
 						strings(record(entry.configuration).grants),
@@ -555,6 +581,7 @@ export function foundryEntry(
 		}
 		case "class": {
 			const a = advancementData();
+			const multiclassProficiencies = srdMulticlassProficiencies(system, a.proficiencies, a.multiclass?.proficiencies);
 			return draft(kind, {
 				...base,
 				hitDie: number(
@@ -567,7 +594,7 @@ export function foundryEntry(
 				levels: a.levels,
 				spellcasting: a.spellcasting,
 				proficiencies: a.proficiencies,
-				multiclass: a.multiclass,
+				multiclass: { ...a.multiclass, proficiencies: multiclassProficiencies },
 			});
 		}
 		case "subclass": {

@@ -96,6 +96,7 @@ export function spendActivityCosts(
 	catalog: dnd5r.DndCatalog,
 	slotLevel: number,
 	override: boolean,
+	pool: "spell" | "pact" = "spell",
 ): State {
 	const costs = choice.activity.consumption;
 	if (override || !costs?.length) return actor.state;
@@ -107,7 +108,11 @@ export function spendActivityCosts(
 	for (const cost of costs) {
 		if (cost.type === "spellSlot") {
 			const index = (choice.spellLevel ? slotLevel : (cost.level ?? slotLevel)) - 1;
-			next.spellSlots[index] = spend(next.spellSlots[index] ?? 0, cost);
+			if (pool === "pact") {
+				const slots = next.pactSlots?.slice() ?? [];
+				slots[index] = spend(slots[index] ?? 0, cost);
+				next.pactSlots = slots;
+			} else next.spellSlots[index] = spend(next.spellSlots[index] ?? 0, cost);
 		} else if (cost.type === "resource") {
 			const resource = Object.hasOwn(next.resources, cost.resourceId) ? next.resources[cost.resourceId] : undefined;
 			if (!resource) invalid("Activity resource is unavailable");
@@ -217,7 +222,7 @@ export async function executeActivity(
 	const baseLevel = choice.spellLevel ?? 0;
 	const usesSlot = activity.consumption?.some(({ type }) => type === "spellSlot");
 	const pactLevel = profile.pactMagic && baseLevel && usesSlot
-		? actor.state.maxSpellSlots.findIndex((max) => max > 0) + 1
+		? (actor.state.maxPactSlots ?? actor.state.maxSpellSlots).findIndex((max) => max > 0) + 1
 		: 0;
 	const slotLevel = action.input.slotLevel ?? Math.max(pactLevel, baseLevel);
 	if (slotLevel < baseLevel || (action.input.slotLevel && !baseLevel))
@@ -228,7 +233,9 @@ export async function executeActivity(
 		invalid("Spellcasting requires armor training");
 	if (action.input.overrideCosts && !runtime.isGm)
 		throw new AppError("FORBIDDEN", "Only the GM may override activity costs", 403);
-	const spent = spendActivityCosts(choice, actor, catalog, slotLevel, !!action.input.overrideCosts);
+	const pool = action.input.slotPool
+		?? (actor.state.pactSlots?.[slotLevel - 1] && !actor.state.spellSlots[slotLevel - 1] ? "pact" : "spell");
+	const spent = spendActivityCosts(choice, actor, catalog, slotLevel, !!action.input.overrideCosts, pool);
 	const expected = dnd5r.activityTemplate(activity);
 	const scoped = await runtime.mapTargets?.({ templateId, expected });
 	if (templateId && (!expected || !scoped))

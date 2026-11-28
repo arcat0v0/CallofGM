@@ -1,3 +1,6 @@
+import { classProfiles, multiclassSpellSlots } from "./multiclass";
+import { spellSlotsForLevel } from "./spell-slots";
+export { spellSlotsForLevel } from "./spell-slots";
 import { activeConditions, effectValues, type RuntimeEffect } from "./runtime-effects";
 import { DAMAGE_TYPES, type Condition } from "./gameplay";
 import type { DndCatalog, WeaponEntry } from "./content-catalog";
@@ -14,67 +17,6 @@ import type {
 	CharacterSheet,
 	Resource,
 } from "./sheet";
-
-const FULL_SLOTS = [
-	[2],
-	[3],
-	[4, 2],
-	[4, 3],
-	[4, 3, 2],
-	[4, 3, 3],
-	[4, 3, 3, 1],
-	[4, 3, 3, 2],
-	[4, 3, 3, 3, 1],
-	[4, 3, 3, 3, 2],
-	[4, 3, 3, 3, 2, 1],
-	[4, 3, 3, 3, 2, 1],
-	[4, 3, 3, 3, 2, 1, 1],
-	[4, 3, 3, 3, 2, 1, 1],
-	[4, 3, 3, 3, 2, 1, 1, 1],
-	[4, 3, 3, 3, 2, 1, 1, 1],
-	[4, 3, 3, 3, 2, 1, 1, 1, 1],
-	[4, 3, 3, 3, 3, 1, 1, 1, 1],
-	[4, 3, 3, 3, 3, 2, 1, 1, 1],
-	[4, 3, 3, 3, 3, 2, 2, 1, 1],
-];
-const HALF_SLOTS = [
-	[2],
-	[2],
-	[3],
-	[3],
-	[4, 2],
-	[4, 2],
-	[4, 3],
-	[4, 3],
-	[4, 3, 2],
-	[4, 3, 2],
-	[4, 3, 3],
-	[4, 3, 3],
-	[4, 3, 3, 1],
-	[4, 3, 3, 1],
-	[4, 3, 3, 2],
-	[4, 3, 3, 2],
-	[4, 3, 3, 3, 1],
-	[4, 3, 3, 3, 1],
-	[4, 3, 3, 3, 2],
-	[4, 3, 3, 3, 2],
-];
-
-export function spellSlotsForLevel(
-	casting: "full" | "half" | "pact" | "third" | "artificer" | undefined,
-	level: number,
-): readonly number[] {
-	if (casting === "full") return FULL_SLOTS[level - 1] ?? [];
-	if (casting === "half") return HALF_SLOTS[level - 1] ?? [];
-	if (casting === "third" && level >= 3) return FULL_SLOTS[Math.ceil(level / 3) - 1] ?? [];
-	if (casting === "artificer") return FULL_SLOTS[Math.ceil(level / 2) - 1] ?? [];
-	if (casting === "pact" && level >= 1) {
-		const slots = Array<number>(Math.min(5, Math.ceil(level / 2))).fill(0);
-		slots[slots.length - 1] = level === 1 ? 1 : level < 11 ? 2 : level < 17 ? 3 : 4;
-		return slots;
-	}
-	return [];
-}
 
 export const EXPERIENCE_THRESHOLDS = [
 	0, 300, 900, 2700, 6500, 14000, 23000, 34000, 48000, 64000, 85000, 100000,
@@ -112,6 +54,10 @@ export interface DerivedCharacter {
 	speed: number;
 	hitDie: 6 | 8 | 10 | 12;
 	maxHitDice: number;
+	hitDicePools: Partial<Record<6 | 8 | 10 | 12, number>>;
+	pactSlots: readonly number[];
+	attacksPerAction: number;
+	toolProficiencies: readonly string[];
 	spellcastingAbility: Ability | null;
 	spellSaveDc: number | null;
 	spellAttackBonus: number | null;
@@ -131,6 +77,14 @@ export function abilityModifier(score: number): number {
 
 export function deriveCharacter(sheet: CharacterSheet, catalog: DndCatalog, state?: { conditions: readonly Condition[]; exhaustion: number; effects?: readonly RuntimeEffect[] }): DerivedCharacter {
 	const cls = catalog.classes[sheet.classId];
+	const profiles = classProfiles(sheet, catalog);
+	const secondary = profiles.filter(({ primary }) => !primary);
+	const grants = secondary.flatMap(({ data }) => data.multiclass?.proficiencies ?? []);
+	const armorProficiencies = [...cls?.armor ?? [], ...grants.flatMap(({ armor }) => armor ?? [])];
+	const weaponProficiencies = [...cls?.weapons ?? [], ...grants.flatMap(({ weapons }) => weapons ?? [])];
+	const classLevel = (name: string) => profiles.find(({ row }) => row.name.toLowerCase() === name)?.selection.level
+		?? (sheet.classId === name ? sheet.level : 0);
+	const fighterLevel = classLevel("fighter");
 	const creature = sheet.creatureId ? catalog.creatures[sheet.creatureId] : undefined;
 	const species = creature ? undefined : catalog.species[sheet.speciesId];
 	const background = creature ? undefined : catalog.backgrounds[sheet.backgroundId];
@@ -149,25 +103,33 @@ export function deriveCharacter(sheet: CharacterSheet, catalog: DndCatalog, stat
 	const { str, dex, con, wis } = abilityModifiers;
 	const hitDie = sheet.hitDieOverride ?? cls?.hitDie ?? 8;
 	const maxHitDice = creature ? 0 : level;
+	const hitDicePools: DerivedCharacter["hitDicePools"] = {};
+	if (!creature) {
+		if (profiles.length) {
+			for (const { data, selection } of profiles)
+				hitDicePools[data.hitDie] = (hitDicePools[data.hitDie] ?? 0) + selection.level;
+		} else hitDicePools[hitDie] = level;
+	}
+	const fixedHp = profiles.length
+		? profiles.reduce((sum, { data, selection, primary }) => sum + (primary ? data.hitDie + con : 0)
+			+ (selection.level - Number(primary)) * Math.max(1, data.hitDie / 2 + 1 + con), 0)
+		: hitDie + con + (level - 1) * Math.max(1, hitDie / 2 + 1 + con);
 	const baseMaxHp =
 		sheet.maxHpOverride ??
 		creature?.maxHp ??
-		hitDie +
-			con +
-			(level - 1) * Math.max(1, hitDie / 2 + 1 + con) +
-			(species?.hpPerLevel ?? 0) * level;
+		(fixedHp + (species?.hpPerLevel ?? 0) * level);
 	const armor = sheet.armorId ? catalog.armors[sheet.armorId] : undefined;
 	const armorTrained =
 		!armor ||
 		Boolean(
 			creature ||
 				sheet.classId === "custom" ||
-				cls?.armor.includes(armor.category),
+				armorProficiencies.includes(armor.category),
 		);
 	const shieldTrained =
 		sheet.shield &&
 		Boolean(
-			creature || sheet.classId === "custom" || cls?.armor.includes("shield"),
+			creature || sheet.classId === "custom" || armorProficiencies.includes("shield"),
 		);
 	let baseAc = 10 + dex;
 	if (armor)
@@ -178,8 +140,12 @@ export function deriveCharacter(sheet: CharacterSheet, catalog: DndCatalog, stat
 				: armor.category === "medium"
 					? Math.min(armor.dexterityCap ?? 2, dex)
 					: 0);
-	else if (sheet.classId === "barbarian") baseAc += con;
-	else if (sheet.classId === "monk" && !sheet.shield) baseAc += wis;
+	else {
+		const formulae = [baseAc];
+		if (classLevel("barbarian")) formulae.push(baseAc + con);
+		if (classLevel("monk") && !sheet.shield) formulae.push(baseAc + wis);
+		baseAc = Math.max(...formulae);
+	}
 	const baseArmorClass =
 		sheet.armorClassOverride ??
 		creature?.armorClass ??
@@ -215,6 +181,8 @@ export function deriveCharacter(sheet: CharacterSheet, catalog: DndCatalog, stat
 			...(background?.skills ?? []),
 			...(species?.skills ?? []),
 			...sheet.skills,
+			...grants.flatMap(({ skills }) => skills ?? []),
+			...secondary.flatMap(({ selection }) => selection.skills ?? []),
 		]),
 	];
 	const jackOfAllTrades =
@@ -235,13 +203,15 @@ export function deriveCharacter(sheet: CharacterSheet, catalog: DndCatalog, stat
 	) as Record<Skill, number>;
 	const spellcastingAbility =
 		sheet.spellcastingAbility ??
-		(creature ? undefined : cls?.spellcastingAbility) ??
+		(creature ? undefined : profiles.find(({ progress }) => progress)?.progress?.ability ?? cls?.spellcastingAbility) ??
 		null;
 	const spellAttackBonus = spellcastingAbility
 		? abilityModifiers[spellcastingAbility] + proficiencyBonus
 		: null;
 	const casting = creature ? undefined : cls?.casting;
-	const spellSlots = sheet.spellSlotsOverride ?? spellSlotsForLevel(casting, level);
+	const combined = profiles.length ? multiclassSpellSlots(profiles) : null;
+	const spellSlots = sheet.spellSlotsOverride ?? combined?.spellSlots ?? spellSlotsForLevel(casting, level);
+	const pactSlots = combined?.pactSlots ?? [];
 	const monk = !creature && sheet.classId === "monk" && !armor && !sheet.shield;
 	const martialArtsDie = level < 5 ? 6 : level < 11 ? 8 : level < 17 ? 10 : 12;
 	const attacks: DerivedAttack[] = creature
@@ -278,7 +248,7 @@ export function deriveCharacter(sheet: CharacterSheet, catalog: DndCatalog, stat
 			: "str";
 		const proficient =
 			weapon.category === "simple" ||
-			(cls?.weapons.some((value) => value === "mar" || value === "martial" || value.endsWith(":" + id.replace(/-/g, ""))) ?? false) ||
+			(weaponProficiencies.some((value) => value === "mar" || value === "martial" || value.endsWith(":" + id.replace(/-/g, ""))) ?? false) ||
 			(sheet.classId === "monk" && light) ||
 			(sheet.classId === "rogue" && (finesse || light));
 		const damage: AttackDamage =
@@ -429,11 +399,19 @@ export function deriveCharacter(sheet: CharacterSheet, catalog: DndCatalog, stat
 		speed: conditions.some((status) => ["restrained", "grappled", "petrified", "unconscious", "paralyzed", "stunned"].includes(status)) ? 0 : Math.max(0, values.number("speed", baseSpeed) - 5 * exhaustion),
 		hitDie,
 		maxHitDice,
+		hitDicePools,
+		pactSlots,
+		toolProficiencies: [...new Set([
+			...profiles[0]?.data.proficiencies.tools ?? [],
+			...grants.flatMap(({ tools }) => tools ?? []),
+		])],
+		attacksPerAction: fighterLevel >= 20 ? 4 : fighterLevel >= 11 ? 3
+			: ["barbarian", "fighter", "monk", "paladin", "ranger"].some((name) => classLevel(name) >= 5) ? 2 : 1,
 		spellcastingAbility,
 		spellSaveDc: spellAttackBonus === null ? null : 8 + spellAttackBonus,
 		spellAttackBonus,
 		spellSlots,
-		pactMagic: casting === "pact",
+		pactMagic: combined ? pactSlots.length > 0 : casting === "pact",
 		passivePerception:
 			creature?.passivePerception ?? 10 + skillModifiers.perception,
 		attacks: attacks.map((attack) => ({ ...attack, attackBonus: values.number("attackBonus", attack.attackBonus), damageBonus: values.number("damageBonus", attack.damageBonus) })),

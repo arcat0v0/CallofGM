@@ -56,6 +56,7 @@ export function DndActivityPanel({
 	const [selected, select] = useState<dnd5r.ActivityChoice>();
 	const [manual, setManual] = useState<string[] | undefined>();
 	const [slot, setSlot] = useState<number>();
+	const [pool, setPool] = useState<"spell" | "pact">("spell");
 	const [replaceConcentration, confirmReplacement] = useState(false);
 	const [overrideCosts, setOverrideCosts] = useState(false);
 	const [busy, setBusy] = useState(false);
@@ -72,9 +73,9 @@ export function DndActivityPanel({
 	const state = dnd5r.SessionState.safeParse(context?.target.state).data;
 	const replaces = !!state?.concentration && selected?.spellLevel !== undefined
 		&& selected.activity.duration?.concentration === true;
-	const slots = (state?.spellSlots ?? []).flatMap((count, index) =>
-		count > 0 && index + 1 >= (selected?.spellLevel ?? 0) ? [index + 1] : [],
-	);
+	const slots = (["spell", "pact"] as const).flatMap((pool) =>
+		((pool === "spell" ? state?.spellSlots : state?.pactSlots) ?? []).flatMap((count, index) =>
+			count > 0 && index + 1 >= (selected?.spellLevel ?? 0) ? [{ pool, rank: index + 1 }] : []));
 	const requiresSlot =
 		selected?.activity.consumption?.some(({ type }) => type === "spellSlot") ===
 		true;
@@ -89,13 +90,14 @@ export function DndActivityPanel({
 		setOverrideCosts(false);
 		confirmReplacement(false);
 		const level = choice.spellLevel ?? 0;
-		setSlot(
-			level > 0
-				? (state?.spellSlots ?? []).findIndex(
-						(count, index) => count > 0 && index + 1 >= level,
-					) + 1 || level
-				: undefined,
-		);
+		const available = (["spell", "pact"] as const).map((pool) => ({
+			pool,
+			rank: ((pool === "pact" ? state?.pactSlots : state?.spellSlots) ?? [])
+				.findIndex((count, index) => count > 0 && index + 1 >= level) + 1,
+		})).find(({ rank }) => rank > 0);
+		setSlot(level > 0 && choice.activity.consumption?.some(({ type }) => type === "spellSlot")
+			? available?.rank || level : undefined);
+		setPool(available?.pool ?? "spell");
 		select(choice);
 	}
 
@@ -147,6 +149,7 @@ export function DndActivityPanel({
 					activityId: selected.id,
 					targetIds: templateId ? [] : targets,
 					slotLevel: slot,
+					slotPool: pool === "pact" ? pool : undefined,
 					templateId: templateId ?? undefined,
 					overrideCosts: overrideCosts || undefined,
 					replaceConcentration: replaceConcentration || undefined,
@@ -203,16 +206,21 @@ export function DndActivityPanel({
 						{selected && activityCost(selected, slot) && (
 							<p>{activityCost(selected, slot)}</p>
 						)}
-						{context && selected?.spellLevel && slots.length > 0 ? (
+						{context && requiresSlot && selected?.spellLevel && slots.length > 0 ? (
 							<label className="flex gap-2">
 								{t("dnd5r.activity.slot")}
 								<select
-									value={slot}
-									onChange={({ target }) => setSlot(Number(target.value))}
+									value={pool + ":" + slot}
+									onChange={({ target }) => {
+										const choice = slots.find(({ pool, rank }) => pool + ":" + rank === target.value);
+										if (choice) { setSlot(choice.rank); setPool(choice.pool); }
+									}}
 									className="bg-md-surface-container rounded px-2"
 								>
-									{slots.map((level) => (
-										<option key={level}>{level}</option>
+									{slots.map(({ pool, rank }) => (
+										<option key={pool + ":" + rank} value={pool + ":" + rank}>
+											{rank}{pool === "pact" ? " · " + t("dnd5r.actions.pactSlots") : ""}
+										</option>
 									))}
 								</select>
 							</label>

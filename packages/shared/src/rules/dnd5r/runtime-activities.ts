@@ -5,6 +5,7 @@ import { contentEntrySchemas } from "./content";
 import { type DndCatalog, type CatalogRow } from "./content-catalog";
 import { catalogRef, type SheetCatalogRef } from "./catalog-refs";
 import { type CharacterSheet } from "./sheet";
+import { classProfiles } from "./multiclass";
 import { DamageType } from "./gameplay";
 
 export const ActivityCard = z.object({
@@ -119,9 +120,15 @@ export function sheetActivities(sheet: CharacterSheet, catalog: DndCatalog) {
 	if (sheet.armorId) add(catalogRef("armorId", sheet.armorId));
 	if (sheet.creatureId) add(catalogRef("creatureId", sheet.creatureId));
 	const cls = add(catalogRef("classId", sheet.classId));
+	for (const { row, selection, data, subclass } of classProfiles(sheet, catalog)) {
+		for (const level of [...data.levels, ...subclass?.levels ?? []])
+			if (level.level <= selection.level)
+				for (const ref of level.features ?? []) addWithin(row, ref);
+		if (selection.subclass) add(selection.subclass);
+	}
 	const species = add(catalogRef("speciesId", sheet.speciesId));
 	const background = add(catalogRef("backgroundId", sheet.backgroundId));
-	if (cls) {
+	if (cls && !sheet.classLevels) {
 		const parsed = contentEntrySchemas.class.safeParse(cls.data).data;
 		for (const level of parsed?.levels ?? [])
 			if (level.level <= sheet.level)
@@ -154,7 +161,7 @@ export function sheetActivities(sheet: CharacterSheet, catalog: DndCatalog) {
 		) {
 			add(row);
 		}
-		if (row.type === "subclass" && cls && row.name === sheet.subclass) {
+		if (row.type === "subclass" && !sheet.classLevels && cls && row.name === sheet.subclass) {
 			const subclass = contentEntrySchemas.subclass.safeParse(row.data).data;
 			if (
 				subclass?.class.entryId !== cls.entryId ||

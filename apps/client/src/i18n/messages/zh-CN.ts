@@ -4221,6 +4221,7 @@ export const zhCN: Record<string, string> = {
 	"dnd5r.applyDamage.heal": "治疗",
 	"dnd5r.applyDamage.temp-hp": "临时生命值",
 	"dnd5r.partyRest.halfHouseRule": "团规：本次长休只恢复一半生命骰",
+	"dnd5r.actions.pactSlots": "契约法术位",
 	"dnd5r.partyRest.short": "发起全队短休",
 	"dnd5r.partyRest.long": "执行全队长休",
 	"dnd5r.applyDamage.record": "生命值结算量为 {total}",

@@ -164,6 +164,8 @@ export class Dnd5rRuleSystem extends RuleSystem<Sheet, State> {
 		permanentFieldRange: { min: 1, max: 30 },
 	};
 	readonly characterSheetSchema = dnd5r.CharacterSheet.superRefine((sheet, ctx) => {
+		for (const message of dnd5r.multiclassIssues(sheet, this.catalog))
+			ctx.addIssue({ code: "custom", path: ["classLevels"], message });
 		const skills = this.deriveCharacter(sheet).skillProficiencies;
 		if (sheet.expertise.some((skill) => !skills.includes(skill))) {
 			ctx.addIssue({ code: "custom", path: ["expertise"], message: "Expertise requires skill proficiency" });
@@ -201,6 +203,8 @@ export class Dnd5rRuleSystem extends RuleSystem<Sheet, State> {
 			deathSaves,
 			hitDice: derived.maxHitDice,
 			maxHitDice: derived.maxHitDice,
+			...(sheet.classLevels ? { hitDicePools: derived.hitDicePools, maxHitDicePools: derived.hitDicePools } : {}),
+			...(sheet.classLevels && derived.pactSlots.length ? { pactSlots: [...derived.pactSlots], maxPactSlots: [...derived.pactSlots] } : {}),
 			spellSlots: [...derived.spellSlots],
 			maxSpellSlots: [...derived.spellSlots],
 			resources: Object.fromEntries(
@@ -228,8 +232,22 @@ export class Dnd5rRuleSystem extends RuleSystem<Sheet, State> {
 			!newSheet.spellSlotsOverride
 				? state.maxSpellSlots.findIndex((max) => max > 0)
 				: -1;
+		const maxHitDicePools = next.maxHitDicePools;
+		const hitDicePools = maxHitDicePools && Object.fromEntries(Object.entries(maxHitDicePools).map(([die, max]) => {
+			const key = die as keyof NonNullable<State["hitDicePools"]>;
+			const oldMax = state.maxHitDicePools?.[key] ?? (Number(die) === this.deriveCharacter(newSheet).hitDie ? state.maxHitDice : 0);
+			const current = state.hitDicePools?.[key] ?? (oldMax && !state.hitDicePools ? state.hitDice : 0);
+			return [die, preserveSpent(max, oldMax, current)];
+		}));
+		const previousPactMax = state.maxPactSlots ?? (pactSlot >= 0 ? state.maxSpellSlots : []);
+		const previousPact = state.pactSlots ?? (pactSlot >= 0 ? state.spellSlots : []);
+		const oldRank = previousPactMax.findIndex((value) => value > 0);
 		return {
 			...state,
+			hitDicePools,
+			maxHitDicePools,
+			pactSlots: next.maxPactSlots?.map((value) => preserveSpent(value, previousPactMax[oldRank] ?? 0, previousPact[oldRank] ?? 0)),
+			maxPactSlots: next.maxPactSlots,
 			hp: Math.min(state.hp, next.maxHp),
 			maxHp: next.maxHp,
 			hitDice: preserveSpent(next.maxHitDice, state.maxHitDice, state.hitDice),
@@ -866,7 +884,27 @@ export class Dnd5rRuleSystem extends RuleSystem<Sheet, State> {
 				if (dice > state.hitDice)
 					ruleError("There are not enough unspent Hit Point Dice");
 				const profile = this.deriveCharacter(character.sheet, character.state);
-				const rolls = Array.from({ length: dice }, () => runtime.random.randomInt(1, profile.hitDie));
+				const pools = state.hitDicePools && { ...state.hitDicePools };
+				const maxima = state.maxHitDicePools;
+				const explicit = action.action === "short-rest" ? action.input?.dice : undefined;
+				const faces = explicit ?? Array.from({ length: dice }, () => profile.hitDie);
+				if (!long && (faces.length !== dice || (explicit && !pools))) ruleError("Invalid Hit Dice selection");
+				if (pools && maxima) {
+					if (long) {
+						let recover = action.input?.recoverHalfHitDice ? Math.max(1, Math.floor(state.maxHitDice / 2)) : state.maxHitDice;
+						for (const die of [12, 10, 8, 6] as const) {
+							const amount = Math.min(recover, (maxima[die] ?? 0) - (pools[die] ?? 0));
+							if (amount > 0) pools[die] = (pools[die] ?? 0) + amount;
+							recover -= Math.max(0, amount);
+						}
+					} else {
+						for (const die of faces) {
+							if (!(pools[die] ?? 0)) ruleError("That Hit Die is unavailable");
+							pools[die] = pools[die]! - 1;
+						}
+					}
+				}
+				const rolls = faces.map((die) => runtime.random.randomInt(1, die));
 				const healing = rolls.reduce((sum, value) => sum + Math.max(0, value + profile.abilityModifiers.con), 0);
 				outcome = { type: long ? "long" : "short", rolls, healing };
 				const resources = Object.fromEntries(
@@ -894,14 +932,17 @@ export class Dnd5rRuleSystem extends RuleSystem<Sheet, State> {
 					...state,
 					hp: long ? state.maxHp : Math.min(state.maxHp, state.hp + healing),
 					tempHp: long ? 0 : state.tempHp,
-					hitDice: !long ? state.hitDice - dice
+					...(pools ? { hitDicePools: pools } : {}),
+					...(state.maxPactSlots ? { pactSlots: state.maxPactSlots.slice() } : {}),
+					hitDice: pools ? Object.values(pools).reduce((sum, value) => sum + value, 0)
+						: !long ? state.hitDice - dice
 						: action.input?.recoverHalfHitDice
 							? Math.min(state.maxHitDice, state.hitDice + Math.max(1, Math.floor(state.maxHitDice / 2)))
 							: state.maxHitDice,
 					...(state.pendingRest ? { pendingRest: undefined } : {}),
 					...(state.itemUses ? { itemUses: recoverItemUses(character, this.catalog, runtime.random, long ? "longRest" : "shortRest") } : {}),
 					spellSlots:
-						long || profile.pactMagic
+						long || (profile.pactMagic && !state.maxPactSlots)
 							? state.maxSpellSlots.slice()
 							: state.spellSlots,
 					resources,

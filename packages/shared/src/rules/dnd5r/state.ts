@@ -4,6 +4,7 @@ import { Condition, catalogId } from "./gameplay";
 import { RuntimeEffect } from "./runtime-effects";
 import { EntryReference } from "./content/fields";
 
+const pool = z.partialRecord(z.enum(["6", "8", "10", "12"]), z.number().int().min(0).max(20));
 const slots = z.array(z.number().int().min(0).max(20)).max(9);
 export const DeathSaves = z.object({
 	successes: z.number().int().min(0).max(3),
@@ -21,6 +22,10 @@ export const SessionState = z.object({
 	deathSaves: DeathSaves,
 	hitDice: z.number().int().min(0).max(20),
 	maxHitDice: z.number().int().min(0).max(20),
+	hitDicePools: pool.optional(),
+	maxHitDicePools: pool.optional(),
+	pactSlots: slots.optional(),
+	maxPactSlots: slots.optional(),
 	spellSlots: slots,
 	maxSpellSlots: slots,
 	concentration: z.object({

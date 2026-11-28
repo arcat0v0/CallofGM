@@ -52,7 +52,11 @@ export function DndStateActions({
 		Number.isInteger(numericAmount) &&
 		numericAmount >= 1 &&
 		numericAmount <= 9999;
-	const numericHitDice = Number(hitDice);
+	const [diceByFace, setDiceByFace] = useState<Partial<Record<6 | 8 | 10 | 12, number>>>({});
+	const selectedDice = ([6, 8, 10, 12] as const).flatMap((face) =>
+		Array.from({ length: Math.min(diceByFace[face] ?? 0, state.hitDicePools?.[face] ?? 0) }, () => face));
+	const numericHitDice = state.hitDicePools ? selectedDice.length : Number(hitDice);
+	const restDice = { hitDice: numericHitDice, ...(state.hitDicePools ? { dice: selectedDice } : {}) };
 	const validHitDice =
 		Number.isInteger(numericHitDice) &&
 		numericHitDice >= 0 &&
@@ -125,7 +129,8 @@ export function DndStateActions({
 								type="number"
 								min={0}
 								max={20}
-								value={hitDice}
+								disabled={!!state.hitDicePools}
+								value={state.hitDicePools ? numericHitDice : hitDice}
 								onChange={(event) => setHitDice(event.target.value)}
 							/>
 							<FieldDescription>
@@ -143,7 +148,7 @@ export function DndStateActions({
 								sendDndAction({
 									action: "short-rest",
 									characterId: character.characterId,
-									input: { hitDice: numericHitDice },
+									input: restDice,
 								})
 							}
 						>
@@ -206,13 +211,26 @@ export function DndStateActions({
 					))}
 				</div>
 			</Field>}
+			{state.hitDicePools && (gm || state.pendingRest) && <Field>
+				<FieldLabel>{t("dnd5r.actions.hitDice")}</FieldLabel>
+				<div className="grid grid-cols-2 gap-2">
+					{([6, 8, 10, 12] as const).filter((face) => state.maxHitDicePools?.[face]).map((face) => (
+						<label key={face}>
+							d{face} · {state.hitDicePools?.[face] ?? 0}/{state.maxHitDicePools?.[face]}
+							<Input type="number" min={0} max={state.hitDicePools?.[face] ?? 0}
+								value={diceByFace[face] ?? 0}
+								onChange={(event) => setDiceByFace({ ...diceByFace, [face]: Math.max(0, Math.min(20, Number.parseInt(event.target.value, 10) || 0)) })} />
+						</label>
+					))}
+				</div>
+			</Field>}
 			{state.pendingRest && <Field>
 				<FieldLabel htmlFor="pending-rest-dice">{t("dnd5r.actions.hitDice")}</FieldLabel>
-				<Input id="pending-rest-dice" type="number" min={0} max={state.hitDice}
-					value={hitDice} onChange={(event) => setHitDice(event.target.value)} />
+				{!state.hitDicePools && <Input id="pending-rest-dice" type="number" min={0} max={state.hitDice}
+					value={hitDice} onChange={(event) => setHitDice(event.target.value)} />}
 				<Button type="button" disabled={!validHitDice || numericHitDice > state.hitDice}
 					onClick={() => sendDndAction({
-						action: "rest-confirm", characterId: character.characterId, input: { hitDice: numericHitDice },
+						action: "rest-confirm", characterId: character.characterId, input: restDice,
 					})}>
 					{t("dnd5r.partyRest.confirm")}
 				</Button>
