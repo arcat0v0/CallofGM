@@ -1,3 +1,4 @@
+import { readActivityTargets } from "./activity-targets";
 import {
 	type CheckAmendedEvent,
 	type CheckRequestDto,
@@ -129,6 +130,7 @@ function buildRuleRuntime(ctx: CommandHandlerContext, repo: GameplayRepository, 
 		now: ctx.clock.nowEpochMs(),
 		newId: () => ctx.idGenerator.nextId(),
 		listCharacterIds: () => repo.listSessionCharacterIds(ctx.sessionId),
+		mapTargets: (input) => readActivityTargets(ctx, input, registry.get(ctx.session.ruleId).measurement),
 		ruleState: ctx.session.ruleStateJson ? JSON.parse(ctx.session.ruleStateJson) : null,
 		async findContentEntry(packId, entryId, type) {
 			return repo.findContentEntry?.(ctx.session.ruleId, packId, entryId, type);
@@ -448,6 +450,24 @@ export class PerformCheckHandler implements CommandHandler {
 	}
 }
 
+async function stageCheckRequest(
+	ctx: CommandHandlerContext,
+	repo: GameplayRepository,
+	request: { id: string; characterId: string; skillKey: string; hidden?: boolean; options?: unknown },
+	gmOnly: boolean,
+): Promise<ProducedEvent> {
+	const { id, characterId, skillKey, options } = request;
+	const hidden = request.hidden === true;
+	const now = ctx.clock.nowEpochMs();
+	await repo.insertCheckRequest({ id, characterId, skillKey, hidden: hidden ? 1 : 0, sessionId: ctx.sessionId,
+		optionsJson: options === undefined ? null : JSON.stringify(options), status: "pending",
+		resolvedCheckResultJson: null, createdAt: now });
+	const dto: CheckRequestDto = { id, sessionId: ctx.sessionId, characterId, skillKey, hidden,
+		...(options === undefined ? {} : { options }), status: "pending", createdAt: now };
+	return { type: "check:requested", payload: { request: dto },
+		visibility: gmOnly ? { type: "gmOnly" } : { type: "selectedPcIds", pcIds: [characterId] } };
+}
+
 export class CreateCheckRequestHandler implements CommandHandler {
 	readonly type = "check:request" as const;
 
@@ -498,41 +518,13 @@ export class CreateCheckRequestHandler implements CommandHandler {
 			runtime,
 		);
 
-		const now = ctx.clock.nowEpochMs();
 		const requestId = ctx.idGenerator.nextId();
-		await repo.insertCheckRequest({
-			id: requestId,
-			sessionId: ctx.sessionId,
-			characterId: input.characterId,
-			skillKey: input.skillKey,
-			hidden: input.hidden === true ? 1 : 0,
-			optionsJson: options === undefined ? null : JSON.stringify(options),
-			status: "pending",
-			resolvedCheckResultJson: null,
-			createdAt: now,
-		});
-
-		const requestDto: CheckRequestDto = {
-			id: requestId,
-			sessionId: ctx.sessionId,
-			characterId: input.characterId,
-			skillKey: input.skillKey,
-			hidden: input.hidden === true,
-			...(options === undefined ? {} : { options }),
-			status: "pending",
-			createdAt: now,
-		};
-
 		return {
-			events: [
-				{
-					type: "check:requested",
-					payload: { request: requestDto },
-					visibility: { type: "selectedPcIds", pcIds: [input.characterId] },
-				},
-			],
+			events: [await stageCheckRequest(ctx, repo, { id: requestId, characterId: input.characterId,
+				skillKey: input.skillKey, hidden: input.hidden === true, options }, false)],
 			replyPayload: { requestId },
 		};
+
 	}
 }
 
@@ -760,6 +752,14 @@ class RuleActionHandler implements CommandHandler {
 		const update = await rule.applyRuleAction(parsed.data, runtime);
 		const hidden = update.hidden === true;
 		const events = await buildRuleEvents(rule, runtime, update.events, hidden);
+		for (const request of update.checkRequests ?? []) {
+			const target = await runtime.findCharacter(request.characterId);
+			if (!target) throw new CharacterNotFoundError();
+			const options = await rule.validateCheckOptions(target, request.skillKey,
+				request.options === undefined ? undefined : { options: request.options },
+				{ ...runtime, requested: true });
+			events.push(await stageCheckRequest(ctx, repo, { ...request, options }, target.kind === "npc"));
+		}
 		events.push(...(await persistRuleMutations(ctx, repo, rule, runtime, update.mutations, hidden)));
 		await persistRuleState(ctx, repo, rule, update.ruleState, events);
 		return { events, replyPayload: update.replyPayload ?? { ok: true } };

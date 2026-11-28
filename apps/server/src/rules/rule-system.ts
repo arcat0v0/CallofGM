@@ -77,6 +77,10 @@ export interface RuleRuntime<TSheet, TState> {
 	now?: number;
 	newId?(): string;
 	listCharacterIds?(): Promise<string[]>;
+	mapTargets?(input: {
+		templateId?: string;
+		expected?: { shape: string; distance: number; width?: number; angle?: number; direction?: number };
+	}): Promise<{ visible: string[]; covered: string[] } | null>;
 	findCharacter(id: string): Promise<RuntimeCharacter<TSheet, TState> | null>;
 	findContentEntry?(packId: string, entryId: string, type: string): Promise<unknown>;
 	listPlayerCharacterIds?(): Promise<string[]>;
@@ -120,6 +124,7 @@ export type RuleEmittedEvent =
 	  };
 
 export interface RuleActionResult<TState> {
+	checkRequests?: { id: string; characterId: string; skillKey: string; options?: unknown; hidden?: boolean }[];
 	mutations?: RuleMutation<TState>[];
 	ruleState?: unknown;
 	events?: RuleEmittedEvent[];

@@ -150,6 +150,7 @@ CallofGM/
 - 导入器框架：`ContentImporter { id, ruleId, label, remoteSource?, accepts, convert }`，注册表按 ruleId 分组（规则专属优先，`*` 为通用）；原生 `.cogmpack` 导入器校验路径与大小并逐行读取 JSONL。D&D 2024 导入器支持 Foundry VTT 的 YAML、JSON 和 LevelDB 提取的 JSONL，以及 5e-bits 的 2024 JSON。可一次选择多个文件，职业表和等级表需一并上传。
 - 内置 `dnd5r-srd` 位于 `apps/server/content/dnd5r-srd/`。服务端启动迁移完成后自动安装或升级该包，沿用整包校验、版本检查和署名接口。内置基础包保持启用，以便历史人物卡能解析引用。构建内容包使用 `bun apps/server/scripts/generate-dnd5r-srd.ts`，需要网络、`tar` 与 `pdftotext`。覆盖报告随包提交。加上 `--archive /tmp/dnd5r-srd.cogmpack` 可离线打包供原生导入器上传。
 - D&D 2024 人物卡在规则解析时将旧目录 ID 升级为 `{ packId, entryId }`，未知旧 ID 保留在卡内的 `customId` 中。旧角色版本和团快照继续按同一规则解析，保存新版时写出引用。服务端从已安装包读取衍生数据，客户端经内容包接口加载建卡、怪物与法术目录。
+- D&D 2024 的效果实例随团内人物状态存储。规则动作 `effect-apply` 和 `effect-remove` 由主持人管理，回合推进与休息可产生 `effect-expired`。效果变更仅接受规则定义的数值与布尔键。活动动作 `activity-use` 校验角色所属条目和可用资源，产生 `activity-used` 卡片并关联标准检定请求。团内地图从已保存的模板坐标与可见 token 在服务端重算覆盖，卡片提供骰点、命中与豁免结果供裁定。
 - 客户端：管理后台 `/admin/content-packs`、通用资料库 `ContentLibrary`（搜索 + 类型筛选 + 列表 + 详情抽屉，条目详情由 `RuleComponent.contentEntryView` 渲染，缺省为字段表；入口为 GM 工具坞与人物卡页）、公开页 `/credits`。
 
 ## 战斗地图（P2）

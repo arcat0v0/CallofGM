@@ -178,6 +178,14 @@ export const Action = z.discriminatedUnion("action", [
 		}),
 	}),
 	z.strictObject({
+		action: z.literal("activity-use"), characterId,
+		input: z.strictObject({
+			source: z.strictObject({ packId: z.string().min(1).max(64), entryId: characterId }),
+			activityId: z.string().min(1).max(512), targetIds: z.array(characterId).max(100).default([]),
+			slotLevel: z.number().int().min(1).max(9).optional(), templateId: characterId.optional(),
+		}),
+	}),
+	z.strictObject({
 		action: z.literal("effect-apply"), characterId,
 		input: z.strictObject({
 			source: z.strictObject({ packId: z.string().min(1).max(64), entryId: characterId }),

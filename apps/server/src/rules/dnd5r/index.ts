@@ -1,3 +1,4 @@
+import { executeActivity } from "./activities";
 import {
 	dnd5r,
 	type RegionTriggerAction,
@@ -123,38 +124,18 @@ function checkMode(
 ): dnd5r.RollMode {
 	const { conditions } = profile;
 	const attacking = key.startsWith("attack:");
-	const abilityCheck =
-		key.startsWith("ability:") ||
-		key.startsWith("skill:") ||
-		key === "initiative";
 	const targetConditions = target ? dnd5r.activeConditions(target.state).conditions : [];
 	const flags = profile.rollFlags[attacking ? "attack" : key.startsWith("save:") ? "save" : "check"];
 	const advantage =
 		flags.advantage || supplied === "advantage" ||
-		(attacking &&
-			(conditions.includes("invisible") ||
-				targetConditions.some(
-					(condition) =>
-						condition === "blinded" ||
-						condition === "restrained" ||
-						condition === "paralyzed" ||
-						condition === "stunned" ||
-						condition === "unconscious",
-				)));
+		(attacking && targetConditions.some((condition) =>
+			["blinded", "restrained", "paralyzed", "stunned", "unconscious"].includes(condition),
+		));
 	const disadvantage =
-		flags.disadvantage || supplied === "disadvantage" ||
-		heavy ||
+		flags.disadvantage || supplied === "disadvantage" || heavy ||
 		(!profile.armorTrained && (ability === "str" || ability === "dex")) ||
 		(key === "skill:stealth" && profile.stealthDisadvantage) ||
-		((attacking || abilityCheck) && conditions.includes("poisoned")) ||
-		(attacking &&
-			(conditions.some(
-				(condition) =>
-					condition === "blinded" ||
-					condition === "restrained" ||
-					condition === "prone",
-			) ||
-				targetConditions.includes("invisible"))) ||
+		(attacking && targetConditions.includes("invisible")) ||
 		(key === "save:dex" && conditions.includes("restrained"));
 	return advantage === disadvantage
 		? "normal"
@@ -528,6 +509,9 @@ export class Dnd5rRuleSystem extends RuleSystem<Sheet, State> {
 				))
 		)
 			ruleError("An incapacitated character cannot attack");
+		if (attack && target && state.effects?.some((effect) => effect.originActorId === target.id && effect.statuses?.includes("charmed"))) {
+			ruleError("A charmed character cannot attack its charmer");
+		}
 		const supplied = input.mode ?? "normal";
 		const heavy =
 			attack?.weapon?.properties.includes("heavy") &&
@@ -671,6 +655,11 @@ export class Dnd5rRuleSystem extends RuleSystem<Sheet, State> {
 		const character = await runtime.findCharacter(action.characterId);
 		if (!character) ruleError("Character is unavailable in this session");
 		const { state } = character;
+		if (action.action === "activity-use") {
+			const profile = this.deriveCharacter(character.sheet, state);
+			return executeActivity(action, character, runtime, this.catalog,
+				(target, ability) => checkMode(character, "attack:activity", "normal", profile, ability, target));
+		}
 		if (
 			!runtime.isGm &&
 			!(action.action === "spell-slot" && !action.input.restore) &&

@@ -1,0 +1,166 @@
+import { afterEach, expect, mock, test } from "bun:test";
+import { dnd5r, MapConfig, type SnapshotCharacter } from "@cogm/shared";
+import {
+	cleanup,
+	fireEvent,
+	render,
+	waitFor,
+	within,
+} from "@testing-library/react";
+
+const sent: [string, unknown][] = [];
+mock.module("@/lib/session-socket", () => ({
+	sendSessionCommand: (type: string, payload: unknown) => {
+		sent.push([type, payload]);
+		return "command";
+	},
+}));
+
+const { DndActivityPanel } = await import("../src/rules/dnd5r/activity-panel");
+const { DndActivityEvent } = await import("../src/rules/dnd5r/activity-event");
+const { setActiveMapSession } = await import(
+	"../src/features/map/active-session"
+);
+const { TemplateSettings } = await import(
+	"../src/features/map/measure/template-settings"
+);
+const sheet = dnd5r.CharacterSheet.parse({
+	...dnd5r.createBlankSheet(),
+	spellIds: ["dnd5r-srd/fixture"],
+});
+const caster = {
+	characterId: "caster",
+	name: "Caster",
+	state: null,
+} as SnapshotCharacter;
+const rows = [
+	{
+		packId: "dnd5r-srd",
+		entryId: "fixture",
+		type: "spell",
+		name: "Frost Burst",
+		data: {
+			level: 0,
+			school: "evocation",
+			activities: [
+				{
+					id: "burst",
+					type: "save",
+					save: { abilities: ["dex"] },
+					target: { template: { shape: "sphere", size: 10, unit: "foot" } },
+					damage: [{ type: "cold", formula: "1d6" }],
+				},
+			],
+		},
+	},
+];
+afterEach(() => {
+	cleanup();
+	setActiveMapSession(null);
+	sent.length = 0;
+});
+
+test("the bottom sheet places and selects through the P2 template tool before sending the activity", async () => {
+	const docs: unknown[] = [];
+	let selected: readonly string[] = [];
+	setActiveMapSession({
+		engine: {
+			config: MapConfig.parse({
+				grid: { type: "square", size: 100, distance: 5, units: "ft" },
+			}),
+			getView: () => ({ center: { x: 50, y: 50 } }),
+			getTargets: () => [],
+			setTargets: (ids: readonly string[]) => {
+				selected = ids;
+			},
+			events: { on: () => () => undefined },
+		},
+		measure: {
+			getPolicy: () => dnd5r.dnd5rMeasurementPolicy,
+			templates: new TemplateSettings(),
+		},
+		store: {
+			getDocs: () => [
+				{ id: "near", x: 0, y: 0, width: 1, height: 1 },
+				{ id: "far", x: 900, y: 900, width: 1, height: 1 },
+			],
+			create: async (_collection: string, records: unknown[]) => {
+				docs.push(...records);
+				return ["template"];
+			},
+			permissions: { canCreate: () => true },
+		},
+	} as unknown as NonNullable<Parameters<typeof setActiveMapSession>[0]>);
+	const view = render(
+		<DndActivityPanel
+			sheet={sheet}
+			catalog={dnd5r.createCatalog(rows)}
+			context={{
+				target: caster,
+				characters: [caster],
+				canPerform: true,
+			}}
+		/>,
+	);
+	fireEvent.click(view.getByRole("button", { name: /Frost Burst/ }));
+	const dialog = view.getByRole("dialog");
+	expect(dialog.getAttribute("data-side")).toBe("bottom");
+	fireEvent.click(
+		within(dialog).getByRole("button", { name: "放置模板并使用" }),
+	);
+	await waitFor(() =>
+		expect(sent).toMatchObject([
+			[
+				"rule:action",
+				{
+					action: "activity-use",
+					characterId: "caster",
+					input: { templateId: "template", activityId: "burst", targetIds: [] },
+				},
+			],
+		]),
+	);
+	expect(selected).toEqual(["near"]);
+	expect(docs).toMatchObject([{ shape: "circle", distance: 10, x: 50, y: 50 }]);
+});
+
+test("one activity card collects each target's result and rolls only a pending request", () => {
+	const view = render(
+		<DndActivityEvent
+			results={new Map([["a", "Dexterity · 19"]])}
+			pendingIds={new Set(["b"])}
+			respond={(requestId) => sent.push(["check:respond", { requestId }])}
+			event={{
+				kind: "activity-used",
+				payload: {
+					actor: "Caster",
+					entry: "Frost Burst",
+					type: "save",
+					activity: "save",
+					attacks: [],
+					rolls: [{ type: "cold", dice: [5], total: 5 }],
+					requests: [
+						{
+							id: "a",
+							characterId: "a",
+							name: "First",
+							skillKey: "save:dex",
+							dc: 15,
+						},
+						{
+							id: "b",
+							characterId: "b",
+							name: "Second",
+							skillKey: "save:dex",
+							dc: 15,
+						},
+					],
+				},
+			}}
+		/>,
+	);
+	expect(view.getByText("Dexterity · 19")).toBeTruthy();
+	expect(view.getByText("等待豁免或检定")).toBeTruthy();
+	fireEvent.click(view.getByRole("button", { name: "掷骰" }));
+	expect(sent).toEqual([["check:respond", { requestId: "b" }]]);
+});

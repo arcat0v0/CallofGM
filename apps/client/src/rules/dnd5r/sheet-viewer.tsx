@@ -1,3 +1,4 @@
+import { DndActivityPanel } from "./activity-panel";
 import { useDndCatalog } from "./content-catalog";
 import { dnd5r } from "@cogm/shared";
 import {
@@ -90,6 +91,7 @@ export function DndSheetViewer({
 
 	return (
 		<div className="flex flex-col gap-5">
+			<DndActivityPanel sheet={sheet} catalog={catalog} />
 			<SheetSection
 				title="核心概念与衍生数值"
 				description="展示职业、起源、战斗基础数值与伤害抗性。"

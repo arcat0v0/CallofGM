@@ -1,3 +1,4 @@
+import { DndActivityEvent } from "./activity-event";
 import { getDndCatalog, loadDndCatalog } from "./content-catalog";
 import { dnd5r } from "@cogm/shared";
 import { t } from "@/i18n";
@@ -222,7 +223,13 @@ export const dnd5rComponent: RuleComponent = {
 	buildCheckDiceAnimation,
 	renderCheckCardExtra: DndCheckCard,
 	turnTrackerControls: DndTurnTrackerControls,
+	ruleEventCard: DndActivityEvent,
 	formatRuleEvent: ({ kind, payload }) => {
+		if (kind === "activity-used") {
+			const card = dnd5r.ActivityCard.safeParse(payload).data;
+			return card ? { speaker: card.actor, body: card.entry + " · " + card.activity,
+				groupedRequestIds: card.requests.map(({ id }) => id) } : null;
+		}
 		if (!["effect-applied", "effect-removed", "effect-expired"].includes(kind) || !payload || typeof payload !== "object") return null;
 		const content = payload as { name?: unknown; effects?: unknown };
 		if (typeof content.name !== "string" || !Array.isArray(content.effects)) return null;

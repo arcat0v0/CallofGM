@@ -1,0 +1,264 @@
+import { dnd5r } from "@cogm/shared";
+import { useMemo, useState } from "react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import {
+	Sheet,
+	SheetContent,
+	SheetDescription,
+	SheetHeader,
+	SheetTitle,
+} from "@/components/ui/sheet";
+import { useActiveMapSession } from "@/features/map/active-session";
+import { useEngineTargets } from "@/features/map/map-session";
+import { createMeasureContext } from "@/features/map/measure/measure-context";
+import { placeTemplate } from "@/features/map/measure/template-actions";
+import { t } from "@/i18n";
+import { sendSessionCommand } from "@/lib/session-socket";
+import type { RuleSessionSheetProps } from "../types";
+
+type Context = Pick<
+	RuleSessionSheetProps,
+	"target" | "characters" | "canPerform"
+>;
+
+export function activityCost(choice: dnd5r.ActivityChoice, slot?: number) {
+	const args = (choice.activity.consumption ?? []).map((cost) => {
+		const kind =
+			cost.type === "spellSlot"
+				? t("dnd5r.activity.slot") +
+					" " +
+					(cost.level ?? slot ?? choice.spellLevel)
+				: cost.type === "resource"
+					? cost.resourceId
+					: t("dnd5r.activity." + cost.type);
+		return cost.amount + " × " + kind;
+	});
+	const activation = choice.activity.activation;
+	if (activation && ["action", "bonusAction", "reaction", "legendary", "lair"].includes(activation.type))
+		args.unshift((activation.cost ?? 1) + " × " + t("dnd5r.activity.activation." + activation.type));
+	return args.join(" · ");
+}
+
+export function DndActivityPanel({
+	sheet,
+	catalog,
+	context,
+}: {
+	sheet: dnd5r.CharacterSheet;
+	catalog: dnd5r.DndCatalog;
+	context?: Context;
+}) {
+	const choices = useMemo(
+		() => dnd5r.sheetActivities(sheet, catalog),
+		[sheet, catalog],
+	);
+	const [selected, select] = useState<dnd5r.ActivityChoice>();
+	const [manual, setManual] = useState<string[] | undefined>();
+	const [slot, setSlot] = useState<number>();
+	const [busy, setBusy] = useState(false);
+	const map = useActiveMapSession();
+	const tokens = useEngineTargets(map);
+	const chosenTokens = [
+		...new Set(
+			tokens.flatMap(
+				(id) => map?.store.getDoc("tokens", id)?.characterId ?? [],
+			),
+		),
+	];
+	const template = selected && dnd5r.activityTemplate(selected.activity);
+	const state = dnd5r.SessionState.safeParse(context?.target.state).data;
+	const slots = (state?.spellSlots ?? []).flatMap((count, index) =>
+		count > 0 && index + 1 >= (selected?.spellLevel ?? 0) ? [index + 1] : [],
+	);
+	const requiresSlot =
+		selected?.activity.consumption?.some(({ type }) => type === "spellSlot") ===
+		true;
+	const targets = manual ?? chosenTokens;
+	const needsTarget =
+		selected?.activity.type === "save" &&
+		selected.activity.target?.type !== "self" &&
+		!(map && template);
+
+	function open(choice: dnd5r.ActivityChoice) {
+		setManual(undefined);
+		const level = choice.spellLevel ?? 0;
+		setSlot(
+			level > 0
+				? (state?.spellSlots ?? []).findIndex(
+						(count, index) => count > 0 && index + 1 >= level,
+					) + 1 || level
+				: undefined,
+		);
+		select(choice);
+	}
+
+	async function use() {
+		if (!selected || !context?.canPerform || busy) return;
+		setBusy(true);
+		try {
+			let templateId: string | null = null;
+			if (template && map) {
+				const measure = createMeasureContext(
+					map.engine.config,
+					map.measure.getPolicy(),
+				);
+				const factor = /^(m|meters?|metres?|米)$/i.test(measure.units)
+					? 0.3048
+					: 1;
+				const point = map.engine.getView().center;
+				templateId = await placeTemplate(
+					{
+						engine: map.engine,
+						store: map.store,
+						onError: map.measure.onError,
+					},
+					measure,
+					{
+						...point,
+						shape: template.shape,
+						distance: template.distance * factor,
+						width:
+							(template.width ??
+								(template.shape === "rect" ? template.distance : 5)) * factor,
+						direction:
+							template.direction ??
+							map.measure.templates.getSnapshot().direction,
+						angle: template.angle ?? 90,
+					},
+					{ color: "#ff6b35" },
+				);
+				if (!templateId) return;
+			}
+			const sent = sendSessionCommand("rule:action", {
+				action: "activity-use",
+				characterId: context.target.characterId,
+				input: {
+					source: {
+						packId: selected.row.packId,
+						entryId: selected.row.entryId,
+					},
+					activityId: selected.id,
+					targetIds: templateId ? [] : targets,
+					slotLevel: slot,
+					templateId: templateId ?? undefined,
+				},
+			});
+			if (!sent) toast.error(t("chat.notConnected"));
+			else select(undefined);
+		} finally {
+			setBusy(false);
+		}
+	}
+
+	if (!choices.length) return null;
+	return (
+		<section className="flex flex-col gap-2">
+			<h3 className="text-label-large">{t("dnd5r.activity.title")}</h3>
+			<div className="flex flex-wrap gap-2">
+				{choices.map((choice) => (
+					<Button
+						key={choice.row.packId + "/" + choice.row.entryId + "/" + choice.id}
+						type="button"
+						size="sm"
+						variant="outline"
+						onClick={() => open(choice)}
+					>
+						{choice.row.name} ·{" "}
+						{choice.activity.name ??
+							t("dnd5r.activity." + choice.activity.type)}
+						{activityCost(choice) ? " · " + activityCost(choice) : ""}
+					</Button>
+				))}
+			</div>
+			<Sheet
+				open={selected !== undefined}
+				onOpenChange={(value) => {
+					if (!value && !busy) select(undefined);
+				}}
+			>
+				<SheetContent
+					side="bottom"
+					className="inset-x-0 bottom-0 mx-auto max-h-[85dvh] max-w-2xl overflow-y-auto rounded-t-3xl p-5"
+				>
+					<SheetHeader>
+						<SheetTitle>{selected?.row.name}</SheetTitle>
+						<SheetDescription>
+							{selected?.activity.name ??
+								(selected && t("dnd5r.activity." + selected.activity.type))}
+						</SheetDescription>
+					</SheetHeader>
+					<div className="flex flex-col gap-3">
+						{selected?.activity.description && (
+							<p>{selected.activity.description}</p>
+						)}
+						{selected && activityCost(selected, slot) && (
+							<p>{activityCost(selected, slot)}</p>
+						)}
+						{context && selected?.spellLevel && slots.length > 0 ? (
+							<label className="flex gap-2">
+								{t("dnd5r.activity.slot")}
+								<select
+									value={slot}
+									onChange={({ target }) => setSlot(Number(target.value))}
+									className="bg-md-surface-container rounded px-2"
+								>
+									{slots.map((level) => (
+										<option key={level}>{level}</option>
+									))}
+								</select>
+							</label>
+						) : null}
+						{context &&
+						!(map && template) &&
+						selected?.activity.target?.type !== "self" ? (
+							<fieldset className="flex flex-col gap-1">
+								<legend>{t("dnd5r.activity.targets")}</legend>
+								{context.characters.map((character) => (
+									<label
+										key={character.characterId}
+										className="flex min-h-9 items-center gap-2"
+									>
+										<input
+											type="checkbox"
+											checked={targets.includes(character.characterId)}
+											onChange={({ target }) => {
+												const next = target.checked
+													? [...targets, character.characterId]
+													: targets.filter(
+															(id) => id !== character.characterId,
+														);
+												setManual(next);
+											}}
+										/>
+										{character.name}
+									</label>
+								))}
+							</fieldset>
+						) : null}
+						{context && map && template ? (
+							<p>{t("dnd5r.activity.templateCenter")}</p>
+						) : null}
+						{context?.canPerform ? (
+							<Button
+								type="button"
+								disabled={
+									busy ||
+									(needsTarget && !targets.length) ||
+									(requiresSlot && !slots.length)
+								}
+								onClick={() => void use()}
+							>
+								{t(
+									map && template
+										? "dnd5r.activity.placeAndUse"
+										: "dnd5r.activity.use",
+								)}
+							</Button>
+						) : null}
+					</div>
+				</SheetContent>
+			</Sheet>
+		</section>
+	);
+}

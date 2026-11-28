@@ -1,3 +1,4 @@
+import { DndActivityPanel } from "./activity-panel";
 import { useDndCatalog } from "./content-catalog";
 import { dnd5r } from "@cogm/shared";
 import { Search } from "lucide-react";
@@ -30,6 +31,7 @@ import { DndStateActions } from "./runtime-actions";
 
 export function DndSessionSheet({
 	target,
+	characters,
 	isGm,
 	ruleState,
 	canPerform,
@@ -275,6 +277,7 @@ export function DndSessionSheet({
 					</div>
 				</TabsContent>
 				<TabsContent value="actions" className="flex flex-col gap-4">
+					<DndActivityPanel sheet={sheet} catalog={catalog} context={{ target, characters: characters ?? [target], canPerform }} />
 					{state && canPerform ? (
 						<DndStateActions character={target} state={state} gm={isGm} />
 					) : (

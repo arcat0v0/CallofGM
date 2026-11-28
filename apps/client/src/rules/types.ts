@@ -221,6 +221,7 @@ export type RuleTurnTrackerControlsProps = {
 
 /** 规则专属结算事件（`rule:event`）在聊天区/历史中的展示 */
 export type RuleEventView = {
+	groupedRequestIds?: string[];
 	/** 系统消息发言人（通常是角色名） */
 	speaker: string;
 	body: string;
@@ -230,6 +231,13 @@ export type RuleEventInput = {
 	kind: string;
 	characterId?: string;
 	payload: unknown;
+};
+
+export type RuleEventCardProps = {
+	event: RuleEventInput;
+	results: ReadonlyMap<string, string>;
+	pendingIds: ReadonlySet<string>;
+	respond: (requestId: string) => void;
 };
 
 export type RuleComponent = {
@@ -294,6 +302,7 @@ export type RuleComponent = {
 	/** 资料库条目详情；缺省由通用资料库以字段表展示条目 data */
 	contentEntryView?: ComponentType<{ entry: ContentEntryDto }>;
 	/** 渲染本规则的 `rule:event`；不识别的 kind 返回 null */
+	ruleEventCard?: ComponentType<RuleEventCardProps>;
 	formatRuleEvent: (event: RuleEventInput) => RuleEventView | null;
 	/** 渲染历史中已不再产生的旧版事件类型（如旧 `luck:recovered`）；不识别返回 null */
 	formatLegacyEvent?: (
