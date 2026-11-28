@@ -69,9 +69,20 @@ export interface MapTool {
 	destroy?(): void;
 }
 
+/**
+ * 修饰键手势：在 `modes` 里的模式下按住修饰键按下鼠标左键，这次手势改由 `create` 出的临时工具处理
+ * （如选择模式下 Ctrl+拖动 = 标尺）。临时工具只服务这一次手势，手势结束即 `destroy`。
+ */
+export interface MapToolChord {
+	modifier: "ctrl";
+	modes: readonly MapToolMode[];
+	create(ctx: MapToolContext): MapTool;
+}
+
 export interface MapToolRegistration {
 	mode: MapToolMode;
 	create(ctx: MapToolContext): MapTool;
+	chord?: MapToolChord;
 }
 
 export class ToolRegistry {
@@ -99,6 +110,23 @@ export class ToolRegistry {
 
 	modes(): MapToolMode[] {
 		return MAP_TOOL_MODES.filter((mode) => this.registrations.has(mode));
+	}
+
+	/** 当前模式下按住 `modifier` 时可借用的临时工具（没有则 undefined） */
+	findChord(
+		mode: MapToolMode | null,
+		modifier: MapToolChord["modifier"],
+	): MapToolChord | undefined {
+		if (mode === null) {
+			return undefined;
+		}
+		for (const registration of this.registrations.values()) {
+			const chord = registration.chord;
+			if (chord?.modifier === modifier && chord.modes.includes(mode)) {
+				return chord;
+			}
+		}
+		return undefined;
 	}
 }
 

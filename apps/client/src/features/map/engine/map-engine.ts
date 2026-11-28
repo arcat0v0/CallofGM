@@ -39,6 +39,7 @@ import { GridRenderer } from "./renderers/grid-renderer";
 import { MediaLayerRenderer } from "./renderers/media-layer-renderer";
 import {
 	type MapPointerEvent,
+	type MapTool,
 	type MapToolMode,
 	type MapToolRegistration,
 	ToolRegistry,
@@ -173,6 +174,8 @@ export class MapEngine {
 	private targetIds: readonly string[] = [];
 	private hoverId: string | null = null;
 	private capturedPointer: number | null = null;
+	/** 修饰键手势（如 Ctrl+拖动标尺）借用的临时工具；手势结束即销毁 */
+	private gestureTool: MapTool | null = null;
 	private viewPending = false;
 	private destroyed = false;
 	private bgStatus: BackgroundStatus = "idle";
@@ -311,6 +314,7 @@ export class MapEngine {
 			return;
 		}
 		this.destroyed = true;
+		this.endChord();
 		this.switcher.clear();
 		for (const { renderer, bag } of [...this.mounted.values()].reverse()) {
 			bag.dispose();
@@ -767,13 +771,48 @@ export class MapEngine {
 		};
 	}
 
+	/** 当前接收指针 / 键盘输入的工具：修饰键手势进行中为临时工具，否则为当前模式的工具 */
+	private activeTool(): MapTool | null {
+		return this.gestureTool ?? this.switcher.tool;
+	}
+
+	private endChord(): void {
+		const tool = this.gestureTool;
+		this.gestureTool = null;
+		tool?.destroy?.();
+	}
+
+	/** 修饰键手势：满足条件时由临时工具接管本次按下，接管成功返回 true */
+	private beginChord(info: MapPointerEvent): boolean {
+		if (
+			info.button !== 0 ||
+			info.pointerType !== "mouse" ||
+			!(info.ctrlKey || info.metaKey)
+		) {
+			return false;
+		}
+		const chord = this.toolRegistry.findChord(this.switcher.mode, "ctrl");
+		if (!chord) {
+			return false;
+		}
+		const tool = chord.create({ engine: this, store: this.store });
+		if (tool.onPointerDown?.(info) !== true) {
+			tool.destroy?.();
+			return false;
+		}
+		this.gestureTool = tool;
+		return true;
+	}
+
 	private cancelCapture(): void {
 		if (this.capturedPointer === null) {
 			return;
 		}
+		const tool = this.activeTool();
 		this.capturedPointer = null;
 		this.viewport.plugins.resume("drag");
-		this.switcher.tool?.onPointerCancel?.();
+		tool?.onPointerCancel?.();
+		this.endChord();
 	}
 
 	private releaseCapture(): void {
@@ -805,6 +844,11 @@ export class MapEngine {
 				const latest = this.lastPointer ?? info;
 				this.switcher.tool?.onLongPress?.(latest);
 			});
+			if (this.beginChord(info)) {
+				this.capturedPointer = event.pointerId;
+				viewport.plugins.pause("drag");
+				return;
+			}
 			const tool = this.switcher.tool;
 			if (!tool?.onPointerDown) {
 				return;
@@ -819,7 +863,7 @@ export class MapEngine {
 			this.lastPointer = info;
 			this.press.move(event.pointerId, info.screen);
 			this.events.emit("pointer", { world: info.world, screen: info.screen });
-			const tool = this.switcher.tool;
+			const tool = this.activeTool();
 			tool?.onPointerMove?.(info);
 			canvas.style.cursor = tool?.getCursor?.() ?? "";
 		};
@@ -827,8 +871,10 @@ export class MapEngine {
 			const info = this.toolEvent(event);
 			const outcome = this.press.up(event.pointerId, performance.now());
 			if (this.capturedPointer === event.pointerId) {
+				const tool = this.activeTool();
 				this.releaseCapture();
-				this.switcher.tool?.onPointerUp?.(info);
+				tool?.onPointerUp?.(info);
+				this.endChord();
 			} else if (outcome === "tap") {
 				this.switcher.tool?.onTap?.(info);
 			}
@@ -849,7 +895,7 @@ export class MapEngine {
 			this.events.emit("pointer", { world: null, screen: null });
 		};
 		const onKeyDown = (event: KeyboardEvent) => {
-			if (this.switcher.tool?.onKeyDown?.(event) === true) {
+			if (this.activeTool()?.onKeyDown?.(event) === true) {
 				event.preventDefault();
 			}
 		};

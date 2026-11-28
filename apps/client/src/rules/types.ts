@@ -4,6 +4,7 @@ import type {
 	CharacterSheetContextResponse,
 	CheckRequestDto,
 	ContentEntryDto,
+	MeasurementPolicy,
 	RuleMetadata,
 	SnapshotCharacter,
 	TurnTrackerView,
@@ -254,6 +255,8 @@ export type RuleComponent = {
 	statusLabelsOfState: (state: unknown) => string[];
 	stateBars: (state: unknown) => RuleStateBar[];
 	publicStateOptions: () => Array<{ value: string; label: string }>;
+	/** 战斗地图的测量策略（标尺 / 模板的距离规则、单位、档位与覆盖方式）；缺省则用中性策略（精确距离） */
+	measurementPolicy?: MeasurementPolicy;
 	/** 战斗地图 token 的资源条；缺省则 token 不显示条 */
 	tokenBars?: RuleTokenBars;
 	/** 战斗地图 token 的状态图标；缺省则 token 不显示状态 */

@@ -205,6 +205,7 @@ export const coc7eComponent: RuleComponent = {
 	statusLabelsOfState: (state) =>
 		statusLabels(coc7eStateView(state)?.statuses ?? []),
 	stateBars: coc7eStateBars,
+	measurementPolicy: coc7e.coc7eMeasurementPolicy,
 	tokenBars: coc7eTokenBars,
 	statusEffects: coc7eStatusEffects,
 	stateFieldLabel: (key) =>

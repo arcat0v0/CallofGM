@@ -152,6 +152,7 @@ export const dnd5rComponent: RuleComponent = {
 			});
 		return bars;
 	},
+	measurementPolicy: dnd5r.dnd5rMeasurementPolicy,
 	tokenBars: dnd5rTokenBars,
 	statusEffects: dnd5rStatusEffects,
 	publicStateOptions: () => [
