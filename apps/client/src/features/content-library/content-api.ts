@@ -36,10 +36,11 @@ export async function installRemoteContentPack(id: string): Promise<ContentPackI
 export async function setContentPackEnabled(
 	id: string,
 	enabled: boolean,
+	priority?: number,
 ): Promise<ContentPackDto> {
 	return api<ContentPackDto>(`/admin/content-packs/${encodeURIComponent(id)}`, {
 		method: "PATCH",
-		body: JSON.stringify({ enabled }),
+		body: JSON.stringify({ enabled, priority }),
 	});
 }
 

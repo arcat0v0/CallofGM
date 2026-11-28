@@ -39,13 +39,13 @@ export function Choices<T extends string>({
 	label, options, selected, onChange,
 }: {
 	label: string;
-	options: readonly { value: T; label: string }[];
+	options: readonly { value: T; label: string; alias?: string | null }[];
 	selected: readonly T[];
 	onChange: (value: T[]) => void;
 }) {
 	const [query, setQuery] = useState("");
 	const search = query.trim().toLocaleLowerCase();
-	const visible = options.filter(({ label }) => label.toLocaleLowerCase().includes(search));
+	const visible = options.filter(({ label, alias }) => (label + " " + (alias ?? "")).toLocaleLowerCase().includes(search));
 	return <fieldset className="min-w-0">
 		<legend className="mb-2 text-label-large">{label}</legend>
 		{options.length > 8 && <Input type="search" className="mb-2" aria-label={guideText("searchChoices") + " " + label}
@@ -61,7 +61,7 @@ export function Choices<T extends string>({
 	</fieldset>;
 }
 
-const optionsFor = (rows: readonly dnd5r.CatalogRow[]) => rows.map((row) => ({ value: dnd5r.entryKey(row), label: row.name }));
+const optionsFor = (rows: readonly dnd5r.CatalogRow[]) => rows.map((row) => ({ value: dnd5r.entryKey(row), label: row.name, alias: row.nameAlt }));
 export const refsFor = (ids: string[], catalog: dnd5r.DndCatalog) =>
 	ids.flatMap((id) => {
 		const row = catalog.entries.get(id);
@@ -169,7 +169,9 @@ export function DndGuidedCreation({
 	};
 	const cls = dnd5r.ClassEntryData.safeParse(dnd5r.catalogRow(catalog, plan.class)?.data).data;
 	const bg = dnd5r.BackgroundEntryData.safeParse(dnd5r.catalogRow(catalog, plan.background)?.data).data;
-	const species = dnd5r.SpeciesEntryData.safeParse(dnd5r.catalogRow(catalog, plan.species)?.data).data;
+	const speciesRow = dnd5r.catalogRow(catalog, plan.species);
+	const species = dnd5r.SpeciesEntryData.safeParse(speciesRow?.data).data;
+	const originalLineages = dnd5r.SpeciesEntryData.safeParse(speciesRow?.originalData).data?.lineages;
 	const result = useMemo(() => {
 		const parsed = dnd5r.CreationPlan.safeParse(plan);
 		if (!parsed.success) return { error: guideText("incomplete") };
@@ -248,7 +250,7 @@ export function DndGuidedCreation({
 					value: size, label: guideText(size),
 				}))} onChange={(size) => { const value = species.sizes.find((item) => item === size); patch({ size: value }); }} />
 				{species.lineages?.length ? <Choice label={guideText("lineage")} value={plan.lineage ?? ""}
-					options={species.lineages.map(({ name, resistance }) => ({ value: name, label: name + (resistance ? " · " + t("dnd5r.damage." + resistance) : "") }))}
+					options={species.lineages.map(({ name, resistance }, index) => ({ value: originalLineages?.[index]?.name ?? name, label: name + (resistance ? " · " + t("dnd5r.damage." + resistance) : "") }))}
 					onChange={(lineage) => patch({ lineage: lineage || undefined })} /> : null}
 				{species.bonusSkill && <Choice label={guideText("skills")} value={plan.bonusSkill ?? ""}
 					options={Object.keys(dnd5r.SKILLS).filter((skill) => !bg?.proficiencies.skills?.includes(skill as dnd5r.Skill))

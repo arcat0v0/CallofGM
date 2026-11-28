@@ -13,6 +13,8 @@ export const ActivityCard = z.object({
 	targets: z.array(z.object({ id: z.string(), name: z.string() })).optional(),
 	entry: z.string(),
 	activity: z.string(),
+	entryKey: z.string().optional(),
+	activityId: z.string().optional(),
 	type: z.enum(["attack", "damage", "heal", "save", "check", "utility"]),
 	description: z.string().optional(),
 	slotLevel: z.number().int().optional(),
@@ -54,7 +56,7 @@ export interface ActivityChoice {
 	spellLevel?: number;
 }
 
-function expand(row: CatalogRow): ActivityChoice[] {
+export function entryActivities(row: CatalogRow): ActivityChoice[] {
 	const object =
 		row.data && typeof row.data === "object"
 			? (row.data as Record<string, unknown>)
@@ -148,7 +150,7 @@ export function sheetActivities(sheet: CharacterSheet, catalog: DndCatalog) {
 	const feats = new Set(sheet.feats);
 	for (const row of catalog.entries.values()) {
 		if (
-			(row.type === "feat" && feats.has(row.name)) ||
+			(row.type === "feat" && feats.has(row.originalName ?? row.name)) ||
 			([
 				"equipment",
 				"weapon",
@@ -157,11 +159,11 @@ export function sheetActivities(sheet: CharacterSheet, catalog: DndCatalog) {
 				"loot",
 				"container",
 			].includes(row.type) &&
-				inventory.has(row.name))
+				inventory.has(row.originalName ?? row.name))
 		) {
 			add(row);
 		}
-		if (row.type === "subclass" && !sheet.classLevels && cls && row.name === sheet.subclass) {
+		if (row.type === "subclass" && !sheet.classLevels && cls && (row.originalName ?? row.name) === sheet.subclass) {
 			const subclass = contentEntrySchemas.subclass.safeParse(row.data).data;
 			if (
 				subclass?.class.entryId !== cls.entryId ||
@@ -174,7 +176,7 @@ export function sheetActivities(sheet: CharacterSheet, catalog: DndCatalog) {
 					for (const ref of level.features ?? []) addWithin(row, ref);
 		}
 	}
-	return [...rows.values()].flatMap(expand);
+	return [...rows.values()].flatMap(entryActivities);
 }
 
 export function remainingInventory(
@@ -185,7 +187,10 @@ export function remainingInventory(
 	const spentByName = new Map<string, number>();
 	for (const [key, spent] of Object.entries(ammoSpent)) {
 		const row = catalog.entries.get(key);
-		if (row) spentByName.set(row.name, (spentByName.get(row.name) ?? 0) + spent);
+		if (row) {
+			const name = row.originalName ?? row.name;
+			spentByName.set(name, (spentByName.get(name) ?? 0) + spent);
+		}
 	}
 	return sheet.inventory.map((item) => {
 		const spent = spentByName.get(item.name) ?? 0;

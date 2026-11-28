@@ -1,3 +1,4 @@
+import { catalogNameAlt } from "./content-catalog";
 import { dnd5r } from "@cogm/shared";
 import { t } from "@/i18n";
 import type { CatalogPickerItem } from "./catalog-picker";
@@ -17,13 +18,14 @@ export function featItems(
 	level: number,
 ): CatalogPickerItem[] {
 	return [
-		...new Map(catalog.feats.map((entry) => [entry.name, entry])).values(),
+		...new Map(catalog.feats.map((entry) => [entry.originalName ?? entry.name, entry])).values(),
 	]
 		.filter(({ category }) =>
 			FEAT_CATEGORIES.some(({ value }) => value === category),
 		)
-		.map(({ name, category, level: minimumLevel, prerequisite }) => ({
-			id: name,
+		.map(({ name, originalName, nameAlt, category, level: minimumLevel, prerequisite }) => ({
+			id: originalName ?? name,
+			alias: nameAlt,
 			name,
 			category,
 			disabled: level < minimumLevel,
@@ -37,9 +39,10 @@ export function featItems(
 
 export function gearItems(catalog: dnd5r.DndCatalog): CatalogPickerItem[] {
 	return [
-		...new Map(catalog.gear.map((entry) => [entry.name, entry])).values(),
-	].map(({ name, weight, priceGp }) => ({
-		id: name,
+		...new Map(catalog.gear.map((entry) => [entry.originalName ?? entry.name, entry])).values(),
+	].map(({ name, originalName, nameAlt, weight, priceGp }) => ({
+		id: originalName ?? name,
+			alias: nameAlt,
 		name,
 		meta: `${t("dnd5r.reference.weight", { value: weight ?? "—" })} · ${t("dnd5r.reference.cost", { value: priceGp === undefined ? "—" : Math.round(priceGp * 100) })}`,
 	}));
@@ -51,6 +54,7 @@ export function creatureItems(catalog: dnd5r.DndCatalog): CatalogPickerItem[] {
 		return {
 			id,
 			name: creature.name,
+			alias: catalogNameAlt(catalog, "creatureId", id),
 			meta: creature.cr ? `CR ${creature.cr}` : "CR —",
 			disabled: !importable,
 			badge: importable

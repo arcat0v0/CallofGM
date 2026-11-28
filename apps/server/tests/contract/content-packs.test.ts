@@ -377,19 +377,53 @@ describe("content pack API", () => {
 			headers: { ...asAdmin(), "Content-Type": "application/json" },
 			body: JSON.stringify({ enabled }),
 		});
+
+		// 底包被覆盖包依赖时不能删除
+		const blocked = await request("/api/v1/admin/content-packs/coc-handbook", {
+			method: "DELETE",
+			headers: asAdmin(),
+		});
+		expect(blocked.status).toBe(409);
+		expect((await blocked.json()).code).toBe("CONTENT_PACK_IN_USE");
+
+		// 停用覆盖包后读取回到原文
+		const toggled = await toggle("coc-handbook-zh", false);
 		expect((await toggled.json()).enabled).toBe(false);
+		expect(await preferred()).toBe("备用译名");
+		const deleted = await request("/api/v1/admin/content-packs/coc-handbook-zh-low", {
+			method: "DELETE",
+			headers: asAdmin(),
+		});
+		expect(deleted.status).toBe(200);
 		const back = await (
 			await request("/api/v1/content/entries?ruleId=coc7e&q=sanity&lang=zh-CN", {
 				headers: asPlayer(),
 			})
 		).json();
 		expect(back.items[0].name).toBe("Sanity");
+		const disabledSearch = await (await request(
+			`/api/v1/content/entries?ruleId=coc7e&q=${encodeURIComponent("理智检定")}`,
+			{ headers: asPlayer() },
+		)).json();
+		expect(disabledSearch.items).toEqual([]);
+		expect((await toggle("coc-handbook-zh", true)).status).toBe(200);
+		expect(await preferred()).toBe("理智检定");
 	});
 
 	test("upgrading, disabling and deleting a pack", async () => {
 		const upgraded = await upload(basePack("1.1.0"));
 		expect(upgraded.status).toBe(200);
 		expect((await upgraded.json()).report.replacedVersion).toBe("1.0.0");
+		const incompatible = await (await request(
+			"/api/v1/content/entries/coc-handbook/sanity?lang=zh-CN",
+			{ headers: asPlayer() },
+		)).json();
+		expect(incompatible.name).toBe("Sanity");
+		const incompatibleSearch = await (await request(
+			`/api/v1/content/entries?ruleId=coc7e&q=${encodeURIComponent("理智检定")}`,
+			{ headers: asPlayer() },
+		)).json();
+		expect(incompatibleSearch.items).toEqual([]);
 
 		const disable = await request("/api/v1/admin/content-packs/coc-handbook", {
 			method: "PATCH",
@@ -473,6 +507,39 @@ describe("content pack API", () => {
 		const adminPath = "/api/v1/admin/content-packs/dnd5r-srd";
 		expect((await request(adminPath, { method: "DELETE", headers: asAdmin() })).status).toBe(409);
 	});
+
+	test("the bundled catalog localizes declared D&D fields and preserves original rules", async () => {
+		const path = "/api/v1/content/packs/dnd5r-srd/entries";
+		const id = "dnd5r-qa-overlay";
+		const spellId = "phbEvilAndGoodPr";
+		const pack = zipSync({
+			"manifest.json": encode(JSON.stringify(manifest({
+				id, ruleId: "dnd5r", kind: "language-overlay", language: "zh-CN",
+				targetPackId: "dnd5r-srd", targetVersionRange: "*", entryTypes: ["spell"],
+			}))),
+			"entries/spell.jsonl": encode(JSON.stringify({
+				id: spellId, type: "spell", name: "验收示例",
+				data: { body: "自写校验正文。", level: "九环" },
+			})),
+		});
+		expect((await upload(pack)).status).toBe(200);
+		const response = await request(`/api/v1/admin/content-packs/${id}`, {
+			method: "PATCH",
+			headers: { ...asAdmin(), "Content-Type": "application/json" },
+			body: JSON.stringify({ enabled: true, priority: 20 }),
+		});
+		expect(await response.json()).toMatchObject({ priority: 20, enabled: true });
+		const read = async (query: string) => (await (await request(path + query, {
+			headers: asPlayer(),
+		})).json()).items.find((item: { entryId: string }) => item.entryId === spellId);
+		expect(await read("?lang=zh-CN")).toMatchObject({
+			name: "验收示例", nameAlt: "Protection from Evil and Good",
+			data: { body: "自写校验正文。", level: 1 },
+		});
+		expect(await read("?lang=zh-CN&original=true")).toMatchObject({ name: "Protection from Evil and Good" });
+		expect((await request(`/api/v1/admin/content-packs/${id}`, { method: "DELETE", headers: asAdmin() })).status).toBe(200);
+	});
+
 	test("startup upgrades and re-enables a previously installed bundle", async () => {
 		const repo = ctx.container.contentPackRepo;
 		const current = await repo.findPack("dnd5r-srd");

@@ -1,4 +1,6 @@
 export const zhCN: Record<string, string> = {
+	"contentPacks.priority": "覆盖优先级",
+	"contentPacks.installDndChm": "安装 D&D 塞壬舵中文覆盖",
 	"contentPacks.installDaggerheart": "安装匕首之心 SRD 内容包",
 	"contentPacks.srd": "系统参考文档",
 	"contentPacks.conversionDetails": "转换覆盖率与署名",

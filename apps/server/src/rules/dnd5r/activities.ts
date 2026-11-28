@@ -288,6 +288,8 @@ export async function executeActivity(
 		targets: targets.map(({ id, name }) => ({ id, name })),
 		actor: actor.name,
 		entry: choice.row.name,
+		entryKey: dnd5r.entryKey(choice.row),
+		activityId: choice.id,
 		activity: activity.name ?? activity.type,
 		type: activity.type,
 		description: activity.description,

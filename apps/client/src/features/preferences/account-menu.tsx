@@ -1,3 +1,4 @@
+import { ContentLanguageToggle } from "./content-language";
 import type { ComponentProps } from "react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
@@ -86,6 +87,7 @@ function AccountMenu({
 							{t("colorScheme.label")}
 						</span>
 						<ColorSchemeControl />
+						<ContentLanguageToggle />
 					</div>
 				</div>
 			</PopoverContent>

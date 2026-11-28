@@ -82,7 +82,7 @@ export function deriveCharacter(sheet: CharacterSheet, catalog: DndCatalog, stat
 	const grants = secondary.flatMap(({ data }) => data.multiclass?.proficiencies ?? []);
 	const armorProficiencies = [...cls?.armor ?? [], ...grants.flatMap(({ armor }) => armor ?? [])];
 	const weaponProficiencies = [...cls?.weapons ?? [], ...grants.flatMap(({ weapons }) => weapons ?? [])];
-	const classLevel = (name: string) => profiles.find(({ row }) => row.name.toLowerCase() === name)?.selection.level
+	const classLevel = (name: string) => profiles.find(({ row }) => (row.originalName ?? row.name).toLowerCase() === name)?.selection.level
 		?? (sheet.classId === name ? sheet.level : 0);
 	const fighterLevel = classLevel("fighter");
 	const creature = sheet.creatureId ? catalog.creatures[sheet.creatureId] : undefined;
@@ -237,7 +237,7 @@ export function deriveCharacter(sheet: CharacterSheet, catalog: DndCatalog, stat
 	for (const id of sheet.weaponIds) {
 		const weapon = catalog.weapons[id];
 		if (!weapon) continue;
-		const attackId = id.includes("/") ? weapon.name.toLowerCase().replace(/['’]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 56).replace(/-$/, "") : id;
+		const attackId = id.includes("/") ? (weapon.originalName ?? weapon.name).toLowerCase().replace(/['’]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 56).replace(/-$/, "") : id;
 		if (attacks.some((attack) => attack.id === attackId)) continue;
 		const finesse = weapon.properties.includes("finesse");
 		const light = weapon.properties.includes("light");

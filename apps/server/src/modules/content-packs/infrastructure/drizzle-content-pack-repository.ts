@@ -120,10 +120,15 @@ export class DrizzleContentPackRepository implements ContentPackRepository {
 		await db.delete(contentPacks).where(eq(contentPacks.id, id));
 	}
 
-	async setEnabled(id: string, enabled: boolean): Promise<boolean> {
+	async setEnabled(id: string, enabled: boolean, priority?: number): Promise<boolean> {
 		const updated = await this.db
 			.update(contentPacks)
-			.set({ enabled: enabled ? 1 : 0 })
+			.set({
+				enabled: enabled ? 1 : 0,
+				...(priority === undefined ? {} : {
+					manifestJson: sql`json_set(${contentPacks.manifestJson}, $.priority, ${priority})`,
+				}),
+			})
 			.where(eq(contentPacks.id, id))
 			.returning({ id: contentPacks.id });
 		return updated.length > 0;

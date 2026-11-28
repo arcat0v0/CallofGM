@@ -2,6 +2,7 @@ import { dnd5r } from "@cogm/shared";
 import { Button } from "@/components/ui/button";
 import { t } from "@/i18n";
 import type { RuleEventCardProps } from "../types";
+import { useDndCatalog } from "./content-catalog";
 import { activityLabel } from "./labels";
 import { sendDndAction } from "./runtime-actions";
 
@@ -12,18 +13,23 @@ export function DndActivityEvent({
 	pendingIds,
 	respond,
 }: RuleEventCardProps) {
+	const { catalog } = useDndCatalog();
 	const card = dnd5r.ActivityCard.safeParse(event.payload).data;
 	if (!card) return null;
+	const row = card.entryKey ? catalog.entries.get(card.entryKey) : undefined;
+	const activity = row && dnd5r.entryActivities(row).find(({ id }) => id === card.activityId)?.activity;
+	const name = activity?.name ?? card.activity;
+	const description = activity?.description ?? card.description;
 	return (
 		<article className="flex flex-col gap-2 rounded-xl bg-md-surface-container p-3 text-body-medium">
 			<header>
 				<div className="text-label-medium">{card.actor}</div>
 				<h3 className="text-title-small">
-					{card.entry} ·{" "}
-					{activityLabel(card.type, card.activity)}
+					{row?.name ?? card.entry} ·{" "}
+					{activityLabel(card.type, name)}
 				</h3>
 			</header>
-			{card.description && <p>{card.description}</p>}
+			{description && <p>{description}</p>}
 			{card.onSave && <p>{t("dnd5r.activity.onSave." + card.onSave)}</p>}
 			{card.attacks.length > 0 && (
 				<ul>

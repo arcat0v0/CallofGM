@@ -356,8 +356,8 @@ export function DndSessionSheet({
 						</h3>
 						<div className="flex flex-wrap gap-2">
 							{sheet.feats.map((feat) => (
-								<Badge key={feat} variant="soft" tone="default">
-									{feat}
+								<Badge key={catalog.feats.find((entry) => entry.originalName === feat)?.name ?? feat} variant="soft" tone="default">
+									{catalog.feats.find((entry) => entry.originalName === feat)?.name ?? feat}
 								</Badge>
 							))}
 						</div>

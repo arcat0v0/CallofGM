@@ -398,7 +398,7 @@ export function DndSheetViewer({
 										className="flex items-center justify-between gap-2 rounded-xl bg-md-surface-container-high/60 px-3 py-2 text-body-small"
 									>
 										<span className="text-foreground truncate select-text">
-											{item.name}
+											{catalog.gear.find((entry) => entry.originalName === item.name)?.name ?? item.name}
 										</span>
 										<span className="text-foreground-secondary shrink-0 tabular-nums">
 											× {item.quantity}
@@ -513,8 +513,8 @@ export function DndSheetViewer({
 						) : (
 							<div className="flex flex-wrap gap-1.5">
 								{sheet.feats.map((feat) => (
-									<Badge key={feat} variant="soft" tone="default" size="sm">
-										{feat}
+									<Badge key={catalog.feats.find((entry) => entry.originalName === feat)?.name ?? feat} variant="soft" tone="default" size="sm">
+										{catalog.feats.find((entry) => entry.originalName === feat)?.name ?? feat}
 									</Badge>
 								))}
 							</div>

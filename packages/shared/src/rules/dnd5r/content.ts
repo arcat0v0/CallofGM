@@ -64,6 +64,33 @@ export const contentEntrySchemas = {
 	monster: MonsterEntryData,
 } as const satisfies Record<string, z.ZodType>;
 
+const activityText = ["name", "description", "activation.condition"] as const;
+const mechanicalText = ["summary", "body", "effects.*.name", ...activityText.map((path) => "activities.*." + path)];
+const itemText = [...mechanicalText, "attunementRequirement"];
+const monsterActions = ["traits", "actions", "bonusActions", "reactions", "legendaryActions", "lairActions"];
+
 export const contentTranslatablePaths = {
 	reference: ["summary", "body", "fields.*"],
-} as const;
+	class: mechanicalText,
+	subclass: mechanicalText,
+	species: [...mechanicalText, "lineages.*.name"],
+	background: mechanicalText,
+	feat: [...mechanicalText, "prerequisite"],
+	spell: [...mechanicalText, "activation.condition", "components.material.description"],
+	weapon: itemText,
+	equipment: itemText,
+	consumable: itemText,
+	tool: itemText,
+	loot: itemText,
+	container: itemText,
+	monster: [
+		...mechanicalText,
+		"alignment", "armorClassDetails", "senses.special", "languages.*",
+		"resistances.*.condition", "immunities.*.condition", "vulnerabilities.*.condition",
+		"multiattack.description", "multiattack.options.*.condition",
+		...monsterActions.flatMap((group) => [
+			group + ".*.name", group + ".*.description",
+			...activityText.map((path) => group + ".*.activities.*." + path),
+		]),
+	],
+} satisfies Record<keyof typeof contentEntrySchemas, readonly string[]>;

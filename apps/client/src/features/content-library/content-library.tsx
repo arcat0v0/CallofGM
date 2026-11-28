@@ -22,7 +22,7 @@ import {
 	SheetHeader,
 	SheetTitle,
 } from "@/components/ui/sheet";
-import { Toggle } from "@/components/ui/toggle";
+import { ContentLanguageToggle, useContentOriginal } from "@/features/preferences/content-language";
 import { getActiveLocale, t, useI18nVersion } from "@/i18n";
 import { errorText } from "@/lib/errors";
 import { cn } from "@/lib/utils";
@@ -130,7 +130,7 @@ function ContentLibrary({
 }) {
 	useI18nVersion();
 	const [query, setQuery] = useState("");
-	const [original, setOriginal] = useState(false);
+	const original = useContentOriginal();
 	const [type, setType] = useState(ALL_TYPES);
 	const [items, setItems] = useState<ContentEntryDto[]>([]);
 	const [nextCursor, setNextCursor] = useState<string | null>(null);
@@ -241,16 +241,7 @@ function ContentLibrary({
 						</SelectContent>
 					</Select>
 				) : null}
-				{hasOverlay ? (
-					<Toggle
-						variant="outline"
-						pressed={original}
-						onPressedChange={setOriginal}
-						disabled={loading}
-					>
-						{t("contentLibrary.showOriginal")}
-					</Toggle>
-				) : null}
+				{hasOverlay ? <ContentLanguageToggle disabled={loading} /> : null}
 			</div>
 
 			{failed ? (

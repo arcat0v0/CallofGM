@@ -214,7 +214,7 @@ export const ContentPackFailureReport = z.object({
 });
 export type ContentPackFailureReport = z.infer<typeof ContentPackFailureReport>;
 
-export const UpdateContentPackRequest = z.object({ enabled: z.boolean() });
+export const UpdateContentPackRequest = z.object({ enabled: z.boolean(), priority: z.number().int().min(-10000).max(10000).optional() });
 export type UpdateContentPackRequest = z.infer<typeof UpdateContentPackRequest>;
 
 export const ContentEntryDto = z.object({

@@ -238,8 +238,11 @@ export const dnd5rComponent: RuleComponent = {
 	formatRuleEvent: ({ kind, payload }) => {
 		if (kind === "activity-used") {
 			const card = dnd5r.ActivityCard.safeParse(payload).data;
-			return card ? { speaker: card.actor, body: card.entry + " · " + activityLabel(card.type, card.activity),
-				groupedRequestIds: card.requests.map(({ id }) => id) } : null;
+			if (!card) return null;
+			const row = card.entryKey ? getDndCatalog().entries.get(card.entryKey) : undefined;
+			const activity = row && dnd5r.entryActivities(row).find(({ id }) => id === card.activityId)?.activity;
+			return { speaker: card.actor, body: (row?.name ?? card.entry) + " · " + activityLabel(card.type, activity?.name ?? card.activity),
+				groupedRequestIds: card.requests.map(({ id }) => id) };
 		}
 		if (payload && typeof payload === "object") {
 			const { name, total, type, healing, spell, dc } = payload as Record<string, unknown>;
