@@ -1,6 +1,7 @@
 import {
 	sceneLevelExists,
 	levelOfDoc,
+	type MapLevel,
 	type SceneDoc,
 	type SceneDocCollection,
 	type SceneLevelId,
@@ -18,6 +19,12 @@ export class LevelSceneDocStore implements SceneDocStore {
 	private readonly unsubscribe: () => void;
 	private levelId: SceneLevelId = null;
 	private tokenId: string | undefined;
+	private readonly projections = new Map<SceneDocCollection, {
+		source: readonly SceneDoc[];
+		levels: readonly MapLevel[];
+		levelId: SceneLevelId;
+		docs: readonly SceneDoc[];
+	}>();
 
 	constructor(private readonly source: SceneDocStore) {
 		this.levelId = this.viewerLevel();
@@ -70,7 +77,16 @@ export class LevelSceneDocStore implements SceneDocStore {
 
 	getDocs<C extends SceneDocCollection>(collection: C): readonly SceneDoc<C>[] {
 		const docs = this.source.getDocs(collection);
-		return this.getMapConfig()?.levels.length ? docs.filter((doc) => this.visible(doc)) : docs;
+		const config = this.getMapConfig();
+		if (!config?.levels.length) return docs;
+		const existing = this.projections.get(collection);
+		if (existing?.source === docs && existing.levels === config.levels && existing.levelId === this.levelId) {
+			return existing.docs as readonly SceneDoc<C>[];
+		}
+		// Geometry caches use stable document arrays as the key while wall and light data are unchanged.
+		const filtered = docs.filter((doc) => levelOfDoc(config, doc) === this.levelId);
+		this.projections.set(collection, { source: docs, levels: config.levels, levelId: this.levelId, docs: filtered });
+		return filtered;
 	}
 
 	getDoc<C extends SceneDocCollection>(collection: C, id: string): SceneDoc<C> | undefined {

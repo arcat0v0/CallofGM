@@ -26,7 +26,9 @@ test("player floor follows a moved owned token and scopes tokens, walls and ligh
 	store.subscribe((change) => changes.push(change));
 	expect(store.getLevelId()).toBeNull();
 	expect(store.getDocs("tokens").map(({ id }) => id)).toEqual(["owned"]);
-	expect(store.getDocs("walls")).toEqual([]);
+	const groundWalls = store.getDocs("walls");
+	expect(groundWalls).toEqual([]);
+	expect(store.getDocs("walls")).toBe(groundWalls);
 	expect(store.getDocs("lights")).toHaveLength(1);
 	store.followToken("other");
 	expect(store.getLevelId()).toBeNull();
@@ -36,7 +38,10 @@ test("player floor follows a moved owned token and scopes tokens, walls and ligh
 	expect(changes).toEqual([{ type: "reset", levelChanged: true }]);
 	expect(store.getLevelId()).toBe("upper");
 	expect(store.getDocs("tokens").map(({ id }) => id)).toEqual(["owned", "other"]);
-	expect(store.getDocs("walls")).toHaveLength(1);
+	const upperWalls = store.getDocs("walls");
+	expect(upperWalls).toHaveLength(1);
+	expect(upperWalls).not.toBe(groundWalls);
+	expect(store.getDocs("walls")).toBe(upperWalls);
 	expect(store.getDocs("lights")).toEqual([]);
 	store.setLevelId(null);
 	expect(store.getLevelId()).toBe("upper");
