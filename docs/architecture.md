@@ -120,7 +120,7 @@ CallofGM/
 - D&D 按 `packages/shared/src/rules/dnd5r/` 定义的人物卡、目录和规则指令运行，服务端实现位于 `apps/server/src/rules/dnd5r/`。普通鉴定沿用 `check:perform` / `check:request` / `check:respond`。可选 `options` 交规则校验，`check_requests.options_json` 保存已校验的请求选项以供重连和回溯。攻击会读取目标团内人物卡，结果省略目标 AC。
 - `rule:action` 封装规则专属动作，由团所属 `RuleSystem` 校验和执行。通用层核验团状态、角色席位和阶段并持久化变更；未识别的动作名返回 `RULE_ACTION_UNSUPPORTED`。D&D 用该指令处理遭遇、伤害、治疗、状态、资源和休整；CoC 7e 用它处理 `san-check`、`spend-luck`、`recover-luck` 与 DEX 顺序遭遇。规则运行态（遭遇）写入 `sessions.rule_state_json`。迁移 `0008_rule_runtime` 添加这两个可空 JSON 列。
 - D&D 2024 的效果变更按显式优先级排序，缺省为 FVTT 模式编号乘以 10。同优先级保留输入顺序。白名单内的 custom 模式按字面值赋值，不执行脚本。
-- D&D 长休依照本项目的团规恢复一半生命骰（向下取整，至少一枚），SRD 5.2.1 的长休原文规定恢复所有已消耗的生命骰。
+- D&D 长休默认恢复所有已消耗的生命骰。GM 可为本次长休启用团规，仅恢复一半生命骰（向下取整，至少一枚）。
 - `rule:event` 是通用的规则结算事件 `{ ruleId, kind, characterId?, payload }`（如 CoC 幸运恢复 `kind: "luck-recovered"`），随历史与运行检查点保存；客户端由对应 `RuleComponent.formatRuleEvent` 渲染。历史中旧版 `luck:recovered` 事件不再产生，但仍可回放，由 `RuleComponent.formatLegacyEvent` 渲染。
 - `RuleRuntime.findContentEntry` 通过当前事务的资料库仓储查找已启用包内的指定类型条目。鉴定和规则动作可读取武器、领域卡、敌人等条目。
 - `resolveCheck` 的可选 `ruleState` 与人物变更及鉴定事件在同一指令事务中写入。匕首之心可在行动检定中更新恐惧、聚光灯和动态倒计时。快照、实时更新与历史补发使用 `viewRuleState` 的可见性投影，GM 专属的恐惧池和倒计时从玩家视图移除。

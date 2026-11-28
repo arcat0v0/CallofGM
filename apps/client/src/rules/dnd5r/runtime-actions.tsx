@@ -45,6 +45,7 @@ export function DndStateActions({
 }) {
 	const [amount, setAmount] = useState("1");
 	const [damageType, setDamageType] = useState<dnd5r.DamageType>("bludgeoning");
+	const [recoverHalfHitDice, setRecoverHalfHitDice] = useState(false);
 	const [hitDice, setHitDice] = useState("1");
 	const numericAmount = Number(amount);
 	const validAmount =
@@ -156,6 +157,7 @@ export function DndStateActions({
 								sendDndAction({
 									action: "long-rest",
 									characterId: character.characterId,
+									input: { recoverHalfHitDice },
 								})
 							}
 						>
@@ -179,10 +181,14 @@ export function DndStateActions({
 					</div>
 				</>
 			) : null}
+			{gm && <label className="flex gap-2">
+				<input type="checkbox" checked={recoverHalfHitDice} onChange={(event) => setRecoverHalfHitDice(event.target.checked)} />
+				{t("dnd5r.partyRest.halfHouseRule")}
+			</label>}
 			{gm && <div className="flex flex-wrap gap-2">
 				{(["short", "long"] as const).map((type) => (
 					<Button key={type} type="button" variant="outline"
-						onClick={() => sendDndAction({ action: "party-rest", input: { type } })}>
+						onClick={() => sendDndAction({ action: "party-rest", input: { type, recoverHalfHitDice } })}>
 						{t("dnd5r.partyRest." + type)}
 					</Button>
 				))}

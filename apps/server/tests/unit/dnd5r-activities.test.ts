@@ -265,7 +265,7 @@ test("the GM starts a party short rest and each player can choose dice once", as
 	await expect(rule.applyRuleAction(confirm, context)).rejects.toThrow("No short rest");
 });
 
-test("party long rest restores HP, half Hit Dice, slots, resources and one exhaustion level", async () => {
+test("party long rest restores all Hit Dice by default and supports half as a house rule", async () => {
 	const target = actor("resting", 12);
 	target.state = {
 		...target.state, hp: 1, maxHp: 10, tempHp: 3, hitDice: 0, maxHitDice: 5,
@@ -277,9 +277,13 @@ test("party long rest restores HP, half Hit Dice, slots, resources and one exhau
 	context.listCharacterIds = async () => [target.id];
 	const result = await rule.applyRuleAction({ action: "party-rest", input: { type: "long" } }, context);
 	expect(result.mutations![0]!.state).toMatchObject({
-		hp: 10, tempHp: 0, hitDice: 2, spellSlots: [1, 1], exhaustion: 1,
+		hp: 10, tempHp: 0, hitDice: 5, spellSlots: [1, 1], exhaustion: 1,
 		resources: { focus: { current: 2 } },
 	});
+	const house = await rule.applyRuleAction({
+		action: "party-rest", input: { type: "long", recoverHalfHitDice: true },
+	}, context);
+	expect(house.mutations![0]!.state.hitDice).toBe(2);
 });
 
 test("damage applications may heal hit points or grant non-stacking temporary hit points", async () => {

@@ -676,7 +676,7 @@ export class Dnd5rRuleSystem extends RuleSystem<Sheet, State> {
 				if (action.input.type === "short") {
 					result.mutations!.push({ characterId: id, state: { ...member.state, pendingRest: "short" }, hints: [] });
 				} else {
-					const update = await this.applyRuleAction({ action: "long-rest", characterId: id }, runtime);
+					const update = await this.applyRuleAction({ action: "long-rest", characterId: id, input: { recoverHalfHitDice: action.input.recoverHalfHitDice } }, runtime);
 					result.mutations!.push(...update.mutations ?? []);
 					result.events!.push(...update.events ?? []);
 				}
@@ -894,7 +894,10 @@ export class Dnd5rRuleSystem extends RuleSystem<Sheet, State> {
 					...state,
 					hp: long ? state.maxHp : Math.min(state.maxHp, state.hp + healing),
 					tempHp: long ? 0 : state.tempHp,
-					hitDice: long ? Math.min(state.maxHitDice, state.hitDice + Math.max(1, Math.floor(state.maxHitDice / 2))) : state.hitDice - dice,
+					hitDice: !long ? state.hitDice - dice
+						: action.input?.recoverHalfHitDice
+							? Math.min(state.maxHitDice, state.hitDice + Math.max(1, Math.floor(state.maxHitDice / 2)))
+							: state.maxHitDice,
 					...(state.pendingRest ? { pendingRest: undefined } : {}),
 					...(state.itemUses ? { itemUses: recoverItemUses(character, this.catalog, runtime.random, long ? "longRest" : "shortRest") } : {}),
 					spellSlots:

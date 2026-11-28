@@ -159,7 +159,7 @@ export const Action = z.discriminatedUnion("action", [
 	}),
 	z.strictObject({
 		action: z.literal("party-rest"),
-		input: z.strictObject({ type: z.enum(["short", "long"]) }),
+		input: z.strictObject({ type: z.enum(["short", "long"]), recoverHalfHitDice: z.boolean().optional() }),
 	}),
 	z.strictObject({
 		action: z.literal("rest-confirm"), characterId,
@@ -191,7 +191,9 @@ export const Action = z.discriminatedUnion("action", [
 			.strictObject({ hitDice: z.number().int().min(0).max(20) })
 			.optional(),
 	}),
-	z.strictObject({ action: z.literal("long-rest"), characterId }),
+	z.strictObject({ action: z.literal("long-rest"), characterId,
+		input: z.strictObject({ recoverHalfHitDice: z.boolean().optional() }).optional(),
+	}),
 	z.strictObject({
 		action: z.literal("condition"),
 		characterId,
