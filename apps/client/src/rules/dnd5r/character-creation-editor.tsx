@@ -1,3 +1,5 @@
+import { DndGuidedCreation } from "./guided-creation";
+import { DndGuidedLevel } from "./guided-level";
 import { loadDndCatalog, useDndCatalog } from "./content-catalog";
 import {
 	dnd5r,
@@ -194,7 +196,11 @@ export function DndCharacterCreationEditor(props: RuleCreationEditorProps) {
 	const source = props.sheet as Record<string, unknown>;
 	const sheet = typeof source.classId === "string" ? source as DndSheet : dnd5r.CharacterSheet.safeParse(source).data;
 	if (!sheet) return <p role="alert">{t("dnd5r.validation.invalidSheet")}</p>;
-	return <DndEditor {...props} sheet={sheet} catalog={catalog} />;
+	if (props.guidedCreation) return <DndGuidedCreation {...props} sheet={sheet} catalog={catalog} />;
+	return <>
+		{props.onSheetAction && <DndGuidedLevel sheet={sheet} catalog={catalog} onAction={props.onSheetAction} />}
+		<DndEditor {...props} sheet={sheet} catalog={catalog} />
+	</>;
 }
 
 function DndEditor({
@@ -441,7 +447,7 @@ function DndEditor({
 								/>
 							) : null}
 							{identityHeaderSlot}
-							<NumericField
+							{sheet.classLevels ? <p className="text-body-medium">{t("dnd5r.concept.level")} {sheet.level}</p> : <NumericField
 								label={t("dnd5r.concept.level")}
 								value={sheet.level}
 								min={1}
@@ -449,7 +455,7 @@ function DndEditor({
 								showValidation={showValidation}
 								onErrorChange={() => undefined}
 								onChange={(value) => onChange({ level: value ?? 1 })}
-							/>
+							/>}
 						</FieldGroup>
 					</div>
 					<div className="grid gap-4 md:grid-cols-3">

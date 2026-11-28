@@ -39,6 +39,7 @@ export type RuleCreationReviewProps = {
 
 export type RuleCreationEditorProps = {
 	guidedCreation?: boolean;
+	onSheetAction?: (input: unknown) => Promise<void>;
 	creation?: RuleCreationRollContext | null;
 	sheet: unknown;
 	onChange: (sheet: unknown) => void;

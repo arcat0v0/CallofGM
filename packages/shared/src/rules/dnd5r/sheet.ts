@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { safeMultiLineText, safeSingleLineText } from "../../text-safety";
 import { catalogRef, selectionId, SheetCatalogRefs } from "./catalog-refs";
+import { CreationPlan, LevelChoice } from "./creation-data";
 import { ClassLevel, entryKey } from "./multiclass";
 import { Ability, catalogId, DamageType, Skill } from "./gameplay";
 
@@ -48,6 +49,19 @@ const Resource = z.strictObject({
 export type Resource = z.infer<typeof Resource>;
 const selection = z.string().min(1).max(400);
 const idList = z.array(selection).max(256);
+const LevelRecord = z.strictObject({
+	level: z.number().int().min(2).max(20),
+	choice: LevelChoice,
+	hpDie: z.number().int().min(1).max(12),
+	before: z.strictObject({
+		classLevels: z.array(ClassLevel).optional(),
+		abilities: AbilityScores,
+		spellIds: idList,
+		feats: z.array(label),
+		subclass: z.string(),
+		maxHpOverride: z.number().int().positive().optional(),
+	}),
+});
 
 export const CharacterSheet = z
 	.strictObject({
@@ -55,6 +69,9 @@ export const CharacterSheet = z
 		abilities: AbilityScores,
 		classId: selection.optional(),
 		classLevels: z.array(ClassLevel).min(1).max(20).optional(),
+		creationPlan: CreationPlan.optional(),
+		levelHistory: z.array(LevelRecord).max(19).optional(),
+		gold: z.number().int().min(0).max(9999999).optional(),
 		className: label.optional(),
 		subclass: safeSingleLineText({ max: 120 }).default(""),
 		speciesId: selection.optional(),

@@ -29,6 +29,7 @@ export const UpdateCharacterRequest = z.object({
 	background: safeMultiLineText({ max: 4000 }).optional(),
 	kind: CharacterRole.optional(),
 	sheetData: z.unknown().optional(),
+	sheetAction: z.unknown().optional(),
 	/** 原型 token；null 清除 */
 	prototypeToken: PrototypeToken.nullable().optional(),
 	expectedVersion: z.number().int().positive().optional(),
@@ -39,6 +40,7 @@ export const UpdatePlCharacterRequest = z.object({
 	name: safeSingleLineText({ min: 1, max: 100 }).optional(),
 	background: safeMultiLineText({ min: 1, max: 4000 }).optional(),
 	sheetData: z.unknown().optional(),
+	sheetAction: z.unknown().optional(),
 	expectedVersion: z.number().int().positive().optional(),
 });
 export type UpdatePlCharacterRequest = z.infer<typeof UpdatePlCharacterRequest>;

@@ -1,3 +1,4 @@
+import { DndCreationRollEditor, DndCreationRollReview, guideText } from "./guided-creation";
 import { DndActivityEvent } from "./activity-event";
 import { getDndCatalog, loadDndCatalog } from "./content-catalog";
 import { dnd5r } from "@cogm/shared";
@@ -73,6 +74,13 @@ export const dnd5rComponent: RuleComponent = {
 	},
 	createEmptySheet: dnd5r.createBlankSheet,
 	creationEditor: DndCharacterCreationEditor,
+	capabilities: {
+		characterCreation: {
+			optionsEditor: DndCreationRollEditor,
+			describeOptions: (options) => dnd5r.CreationRollOptions.safeParse(options).success ? guideText("rolled") : null,
+			reviewSummary: DndCreationRollReview,
+		},
+	},
 	sheetViewer: DndSheetViewer,
 	backgroundSource: "profile",
 	parseSheet,

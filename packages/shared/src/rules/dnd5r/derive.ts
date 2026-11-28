@@ -181,6 +181,7 @@ export function deriveCharacter(sheet: CharacterSheet, catalog: DndCatalog, stat
 			...(background?.skills ?? []),
 			...(species?.skills ?? []),
 			...sheet.skills,
+			...profiles[0]?.data.proficiencies.skills ?? [],
 			...grants.flatMap(({ skills }) => skills ?? []),
 			...secondary.flatMap(({ selection }) => selection.skills ?? []),
 		]),
@@ -404,6 +405,10 @@ export function deriveCharacter(sheet: CharacterSheet, catalog: DndCatalog, stat
 		toolProficiencies: [...new Set([
 			...profiles[0]?.data.proficiencies.tools ?? [],
 			...grants.flatMap(({ tools }) => tools ?? []),
+			...profiles.flatMap(({ selection }) => selection.tools ?? []).flatMap((ref) =>
+				catalog.entries.get(ref.packId + "/" + ref.entryId)?.name ?? []),
+			...(sheet.creationPlan?.backgroundTools ?? []).flatMap((ref) =>
+				catalog.entries.get(ref.packId + "/" + ref.entryId)?.name ?? []),
 		])],
 		attacksPerAction: fighterLevel >= 20 ? 4 : fighterLevel >= 11 ? 3
 			: ["barbarian", "fighter", "monk", "paladin", "ranger"].some((name) => classLevel(name) >= 5) ? 2 : 1,

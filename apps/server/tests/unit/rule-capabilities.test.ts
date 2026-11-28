@@ -12,9 +12,9 @@ describe("optional rule capabilities", () => {
 		expect(findSkillGrowthCapability(new Dnd5rRuleSystem())).toBeNull();
 	});
 
-	test("character creation rolls are only exposed by rules that implement them", () => {
+	test("both CoC and D&D expose their server character creation rolls", () => {
 		expect(findCharacterCreationCapability(new Coc7eRuleSystem())).not.toBeNull();
-		expect(findCharacterCreationCapability(new Dnd5rRuleSystem())).toBeNull();
+		expect(findCharacterCreationCapability(new Dnd5rRuleSystem())).not.toBeNull();
 	});
 
 	test("rule actions of the other rule are unsupported rather than invalid", async () => {

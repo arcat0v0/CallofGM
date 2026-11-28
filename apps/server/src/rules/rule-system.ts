@@ -216,6 +216,9 @@ export abstract class RuleSystem<TSheet, TSessionState> {
 
 	/** 新建人物时的规则空卡 */
 	abstract createEmptySheet(): TSheet;
+	validateNewSheet?(sheet: TSheet, roll?: unknown): void;
+	validateSheetUpdate?(before: TSheet, after: TSheet): void;
+	applySheetAction?(sheet: TSheet, input: unknown, random: RandomSource): TSheet;
 
 	parseCharacterSheet?(
 		input: ArrayBuffer,

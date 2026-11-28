@@ -192,6 +192,59 @@ export class Dnd5rRuleSystem extends RuleSystem<Sheet, State> {
 		return dnd5r.createBlankSheet();
 	}
 
+	parseCreationOptions(input: unknown) {
+		const parsed = dnd5r.CreationRollOptions.safeParse(input);
+		if (!parsed.success) throw validationFailed(parsed.error);
+		return parsed.data;
+	}
+
+	rollCreation(options: unknown, random: RandomSource) {
+		this.parseCreationOptions(options);
+		const dice = Array.from({ length: 6 }, () => Array.from({ length: 4 }, () => random.randomInt(1, 6)));
+		const scores = dice.map((roll) => roll.reduce((sum, value) => sum + value, 0) - Math.min(...roll));
+		return { dice, scores };
+	}
+
+	creationChoiceCount() { return 1; }
+
+	validateNewSheet(sheet: Sheet, roll?: unknown) {
+		if (sheet.levelHistory?.length) ruleError("New sheets cannot contain level history");
+		const plan = sheet.creationPlan;
+		if (!plan) return;
+		if (plan.method === "rolled") {
+			const result = dnd5r.CreationRollResult.safeParse(roll).data;
+			if (!result || [...result.scores].sort().join() !== Object.values(plan.scores).sort().join())
+				ruleError("Use the recorded creation roll scores");
+		}
+		try {
+			const expected = dnd5r.buildGuidedSheet(plan, this.catalog);
+			for (const key of ["level", "classLevels", "abilities", "skills", "languages", "feats", "inventory", "gold", "resistances", "catalogRefs"] as const)
+				if (JSON.stringify(sheet[key]) !== JSON.stringify(expected[key])) ruleError("Sheet values do not match the creation choices");
+		} catch (error) {
+			ruleError(error instanceof Error ? error.message : "Invalid creation choices");
+		}
+	}
+
+	validateSheetUpdate(before: Sheet, after: Sheet) {
+		const guided = before.creationPlan || before.classLevels || before.levelHistory?.length;
+		if (guided && (before.level !== after.level || JSON.stringify(before.classLevels) !== JSON.stringify(after.classLevels)))
+			ruleError("Use guided advancement to change class levels");
+		if (JSON.stringify(before.levelHistory ?? []) !== JSON.stringify(after.levelHistory ?? []))
+			ruleError("Level history is managed by guided advancement");
+	}
+
+	applySheetAction(sheet: Sheet, input: unknown, random: RandomSource) {
+		const parsed = dnd5r.AdvancementAction.safeParse(input);
+		if (!parsed.success) throw validationFailed(parsed.error);
+		try {
+			const next = parsed.data.action === "undo-level" ? dnd5r.undoLevel(sheet)
+				: dnd5r.advanceLevel(sheet, parsed.data, this.catalog, (faces) => random.randomInt(1, faces));
+			return this.characterSheetSchema.parse(next);
+		} catch (error) {
+			ruleError(error instanceof Error ? error.message : "Invalid advancement choices");
+		}
+	}
+
 	initializeSessionState(sheet: Sheet, context?: SessionStateContext): State {
 		const derived = this.deriveCharacter(sheet);
 		return {
@@ -228,6 +281,7 @@ export class Dnd5rRuleSystem extends RuleSystem<Sheet, State> {
 			Math.max(0, Math.min(max, max - (oldMax - current)));
 		const pactSlot =
 			newSheet.classId === "warlock" &&
+			!state.maxPactSlots &&
 			!newSheet.creatureId &&
 			!newSheet.spellSlotsOverride
 				? state.maxSpellSlots.findIndex((max) => max > 0)

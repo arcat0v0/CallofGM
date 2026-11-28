@@ -16,6 +16,7 @@ import {
 	Formula,
 	Level,
 	LocalId,
+	Name,
 	NonnegativeInt,
 	PositiveInt,
 	SpellLevel,
@@ -37,11 +38,18 @@ export const MechanicalEntry = EntryBase.extend({
 });
 
 const Features = z.array(EntryReference);
+export const EquipmentOption = z.strictObject({
+	label: LocalId,
+	gold: NonnegativeInt,
+	tools: z.array(LocalId).optional(),
+	items: z.array(z.strictObject({ item: EntryReference, quantity: PositiveInt })),
+});
 const LevelRow = z.strictObject({
 	level: Level,
 	features: Features.optional(),
 	proficiencyBonus: PositiveInt.optional(),
 	cantripsKnown: NonnegativeInt.optional(),
+	weaponMasteries: NonnegativeInt.optional(),
 	spellsKnown: NonnegativeInt.optional(),
 	spellsPrepared: NonnegativeInt.optional(),
 	slots: z
@@ -64,6 +72,7 @@ const Proficiencies = z.strictObject({
 	armor: z.array(z.enum(["light", "medium", "heavy", "shield"])).optional(),
 	weapons: z.array(LocalId).optional(),
 	tools: z.array(LocalId).optional(),
+	toolChoices: z.strictObject({ count: PositiveInt, categories: z.array(LocalId).min(1) }).optional(),
 	skills: z.array(Skill).optional(),
 	skillChoices: z
 		.strictObject({ count: PositiveInt, from: z.array(Skill).min(1) })
@@ -77,6 +86,7 @@ const Spellcasting = z.strictObject({
 });
 
 export const ClassEntryData = MechanicalEntry.extend({
+	startingOptions: z.array(EquipmentOption).optional(),
 	hitDie: z.literal([6, 8, 10, 12]),
 	saves: z.array(Ability),
 	proficiencies: Proficiencies,
@@ -111,6 +121,9 @@ export const Movement = z.strictObject({
 });
 
 export const SpeciesEntryData = MechanicalEntry.extend({
+	lineages: z.array(z.strictObject({ name: Name, resistance: DamageType.optional() })).optional(),
+	bonusSkill: z.boolean().optional(),
+	bonusOriginFeat: z.boolean().optional(),
 	sizes: z.array(CreatureSize).min(1),
 	creatureType: LocalId.optional(),
 	movement: Movement,
@@ -122,6 +135,7 @@ export const SpeciesEntryData = MechanicalEntry.extend({
 export type SpeciesEntryData = z.infer<typeof SpeciesEntryData>;
 
 export const BackgroundEntryData = MechanicalEntry.extend({
+	startingOptions: z.array(EquipmentOption).optional(),
 	abilities: z.array(Ability).min(1),
 	proficiencies: Proficiencies,
 	feat: EntryReference.optional(),

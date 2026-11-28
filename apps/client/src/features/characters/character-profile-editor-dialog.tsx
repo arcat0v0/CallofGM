@@ -122,6 +122,15 @@ function CharacterProfileEditorDialogContent({
 		characterRef.current = character;
 	}, [character]);
 
+	async function applySheetAction(sheetAction: unknown) {
+		const next = await api<CharacterDto>(`${basePath}/${encodeURIComponent(character.id)}`, {
+			method: "PATCH", body: JSON.stringify({ sheetAction, expectedVersion: version }),
+		});
+		setVersion(next.version);
+		setFullSheet(rule.parseSheetJson(next.sheetJson) ?? rule.createEmptySheet());
+		onSaved({ ...character, ...next });
+	}
+
 	async function save() {
 		if (saving || !canEditCharacter) {
 			return;
@@ -308,6 +317,7 @@ function CharacterProfileEditorDialogContent({
 								ruleId={character.ruleId}
 								sheet={fullSheet}
 								onChange={setFullSheet}
+								onSheetAction={applySheetAction}
 								background={background}
 								onBackgroundChange={setBackground}
 								backgroundRequired={backgroundRequired}

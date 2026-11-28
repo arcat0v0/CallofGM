@@ -67,10 +67,13 @@ function usesFor(row: dnd5r.CatalogRow): Uses | undefined {
 	return (row.data as { uses?: Uses }).uses;
 }
 
-function actorVariables(actor: Character, profile: dnd5r.DerivedCharacter) {
+function actorVariables(actor: Character, profile: dnd5r.DerivedCharacter, catalog: dnd5r.DndCatalog) {
+	const classes = dnd5r.classProfiles(actor.sheet, catalog);
 	return {
 		"@prof": profile.proficiencyBonus,
-		["@classes." + actor.sheet.classId + ".levels"]: actor.sheet.level,
+		...(classes.length ? Object.fromEntries(classes.map(({ row, selection }) =>
+			["@classes." + row.name.toLowerCase() + ".levels", selection.level]))
+			: { ["@classes." + actor.sheet.classId + ".levels"]: actor.sheet.level }),
 		...Object.fromEntries(Object.entries(profile.abilityModifiers)
 			.map(([ability, mod]) => ["@abilities." + ability + ".mod", mod])),
 	};
@@ -79,7 +82,7 @@ function actorVariables(actor: Character, profile: dnd5r.DerivedCharacter) {
 function capacity(uses: Uses, actor: Character, catalog: dnd5r.DndCatalog) {
 	if (typeof uses.max === "number") return uses.max;
 	const profile = dnd5r.deriveCharacter(actor.sheet, catalog, actor.state);
-	const formula = integerFormula(uses.max, actorVariables(actor, profile));
+	const formula = integerFormula(uses.max, actorVariables(actor, profile, catalog));
 	const limit = /^(max|min)\((-?\d{1,4}),(-?\d{1,4})\)$/.exec(formula);
 	if (limit) {
 		const calculate = limit[1] === "max" ? Math.max : Math.min;
@@ -176,7 +179,7 @@ export function recoverItemUses(
 		if (recharge.type === "roll")
 			return [key, random.randomInt(1, 6) >= recharge.minimum ? max : current];
 		const recovered = recharge.formula
-			? rollActivityFormula(recharge.formula, random, actorVariables(actor, dnd5r.deriveCharacter(actor.sheet, catalog, actor.state))).total
+			? rollActivityFormula(recharge.formula, random, actorVariables(actor, dnd5r.deriveCharacter(actor.sheet, catalog, actor.state), catalog)).total
 			: max;
 		return [key, Math.min(max, current + Math.max(0, recovered))];
 	}));
@@ -213,6 +216,9 @@ export async function executeActivity(
 	if (activity.type === "summon")
 		invalid("Summoning requires manual resolution");
 	const profile = dnd5r.deriveCharacter(actor.sheet, catalog, actor.state);
+	const spellAbility = dnd5r.classProfiles(actor.sheet, catalog).find(({ selection }) =>
+		selection.spells?.some((ref) => dnd5r.entryKey(ref) === dnd5r.entryKey(choice.row)))?.progress?.ability
+		?? profile.spellcastingAbility;
 	if (
 		profile.actionBlocked ||
 		actor.state.deathSaves.dead ||
@@ -308,7 +314,7 @@ export async function executeActivity(
 		const ability =
 			activity.attack.ability ??
 			(activity.attack.source === "spell"
-				? (profile.spellcastingAbility ?? "int")
+				? (spellAbility ?? "int")
 				: activity.attack.type === "ranged" ||
 					  (finesse &&
 							profile.abilityModifiers.dex > profile.abilityModifiers.str)
@@ -382,8 +388,7 @@ export async function executeActivity(
 				: typeof dcFormula === "string" && /^\d+$/.test(dcFormula)
 					? Number(dcFormula)
 					: activity.type === "save"
-						? (profile.spellSaveDc ??
-							8 + profile.proficiencyBonus + profile.abilityModifiers.int)
+						? (8 + profile.proficiencyBonus + profile.abilityModifiers[spellAbility ?? "int"])
 						: undefined;
 		if (dc !== undefined && (!Number.isInteger(dc) || dc < 1 || dc > 40))
 			invalid("Activity DC is outside the supported range");
@@ -412,9 +417,9 @@ export async function executeActivity(
 	}
 	const formulaAbility =
 		damageAbility ??
-		(choice.spellLevel !== undefined ? profile.spellcastingAbility : null);
+		(choice.spellLevel !== undefined ? spellAbility : null);
 	const variables = {
-		...actorVariables(actor, profile),
+		...actorVariables(actor, profile, catalog),
 		"@mod": formulaAbility ? profile.abilityModifiers[formulaAbility] : 0,
 		"@item.level": slotLevel,
 	};

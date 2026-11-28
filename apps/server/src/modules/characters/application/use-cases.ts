@@ -94,6 +94,7 @@ export class CreateCharacterUseCase {
 			input.sheetData ?? ruleSystem.createEmptySheet(),
 		);
 		if (input.kind === "pc" && ruleSystem.validateNewCharacter) sheet = await ruleSystem.validateNewCharacter(sheet);
+		ruleSystem.validateNewSheet?.(sheet);
 		const now = this.clock.nowEpochMs();
 		const id = this.idGenerator.nextId();
 		const sheetJson = JSON.stringify(sheet);
@@ -144,6 +145,7 @@ export class UpdateCharacterUseCase {
 		private readonly ruleRegistry: RuleRegistry,
 		private readonly idGenerator: IdGenerator,
 		private readonly clock: Clock,
+		private readonly random: RandomSource,
 	) {}
 
 	async execute(input: {
@@ -153,6 +155,7 @@ export class UpdateCharacterUseCase {
 		background?: string;
 		kind?: string;
 		sheetData?: unknown;
+		sheetAction?: unknown;
 		prototypeToken?: PrototypeToken | null;
 		expectedVersion?: number;
 	}) {
@@ -165,7 +168,9 @@ export class UpdateCharacterUseCase {
 		if (input.prototypeToken !== undefined && !isOwner) {
 			throw new CharacterNotOwnedError("Only the owner may edit the prototype token");
 		}
-		const sheetChanged = input.sheetData !== undefined;
+		const sheetChanged = input.sheetData !== undefined || input.sheetAction !== undefined;
+		if (input.sheetAction !== undefined && (input.sheetData !== undefined || input.expectedVersion === undefined))
+			throw new AppError("VALIDATION_FAILED", "Sheet actions require a version and no replacement sheet", 400);
 		const statsChanged = sheetChanged && !isOwner;
 		if (statsChanged) {
 			throw new CharacterNotOwnedError("Only the owner may edit rule values");
@@ -213,10 +218,15 @@ export class UpdateCharacterUseCase {
 		let nextSheetVersion = character.sheetVersion;
 		if (sheetChanged) {
 			const ruleSystem = this.ruleRegistry.get(character.ruleId);
-			let parsed = ruleSystem.characterSheetSchema.parse(input.sheetData);
-			if (character.kind === "pc" && ruleSystem.validateCharacterUpdate) {
-				const previous = ruleSystem.characterSheetSchema.parse(JSON.parse(character.sheetJson));
-				parsed = await ruleSystem.validateCharacterUpdate(previous, parsed);
+			const before = ruleSystem.characterSheetSchema.parse(JSON.parse(character.sheetJson));
+			let parsed: unknown;
+			if (input.sheetAction !== undefined) {
+				if (!ruleSystem.applySheetAction) throw new AppError("RULE_ACTION_UNSUPPORTED", "Unsupported sheet action", 400);
+				parsed = ruleSystem.applySheetAction(before, input.sheetAction, this.random);
+			} else {
+				parsed = ruleSystem.characterSheetSchema.parse(input.sheetData);
+				ruleSystem.validateSheetUpdate?.(before, parsed);
+				if (character.kind === "pc" && ruleSystem.validateCharacterUpdate) parsed = await ruleSystem.validateCharacterUpdate(before, parsed);
 			}
 			nextSheetJson = JSON.stringify(parsed);
 			if (nextSheetJson !== character.sheetJson) {

@@ -7,6 +7,7 @@ export function SheetFullEditor({
 	ruleId,
 	sheet,
 	onChange,
+	onSheetAction,
 	showValidation,
 	onValidityChange,
 	onWarningsChange,
@@ -29,6 +30,7 @@ export function SheetFullEditor({
 	ruleId: string;
 	sheet: unknown;
 	onChange: (sheet: unknown) => void;
+	onSheetAction?: (input: unknown) => Promise<void>;
 	showValidation: boolean;
 	onValidityChange: (valid: boolean) => void;
 	onWarningsChange?: (count: number) => void;
@@ -54,6 +56,7 @@ export function SheetFullEditor({
 		<CreationEditor
 			sheet={sheet}
 			onChange={onChange}
+			onSheetAction={onSheetAction}
 			showValidation={showValidation}
 			onValidityChange={onValidityChange}
 			onWarningsChange={onWarningsChange}

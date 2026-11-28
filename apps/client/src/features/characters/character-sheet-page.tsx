@@ -234,6 +234,15 @@ function CharacterSheetViewContent({
 		rule.capabilities?.sheetBackground?.renderSummary,
 	);
 
+	async function applySheetAction(sheetAction: unknown) {
+		const next = await api<CharacterDto>(`${basePath}/${encodeURIComponent(character.id)}`, {
+			method: "PATCH", body: JSON.stringify({ sheetAction, expectedVersion: version }),
+		});
+		setVersion(next.version);
+		setFullSheet(rule.parseSheetJson(next.sheetJson) ?? rule.createEmptySheet());
+		onCharacterChange({ ...character, ...next });
+	}
+
 	async function save() {
 		if (saving || !canEditCharacter) {
 			return;
@@ -309,12 +318,13 @@ function CharacterSheetViewContent({
 	return (
 		<>
 			<header className="border-separator-secondary/60 bg-background sticky top-0 z-10 border-b">
-				<div className="mx-auto flex w-full max-w-[1080px] items-center gap-3 px-4 py-3 md:px-6">
+				<div className="mx-auto flex w-full max-w-[1080px] items-center gap-2 px-4 sm:gap-3 py-3 md:px-6">
 					<Button
 						type="button"
 						variant="ghost"
 						size="sm"
 						className="shrink-0"
+						aria-label={backLabel ?? t("characterSheet.back")}
 						onClick={onBack}
 					>
 						<ChevronLeft />
@@ -369,12 +379,13 @@ function CharacterSheetViewContent({
 						<Button
 							type="button"
 							variant="primary"
-							className="shrink-0"
+							className="size-11 shrink-0 px-0 sm:h-auto sm:w-auto sm:px-5"
+							aria-label={t("common.save")}
 							disabled={saving || !name.trim()}
 							onClick={() => void save()}
 						>
 							<Save />
-							{t("common.save")}
+							<span className="hidden sm:inline">{t("common.save")}</span>
 						</Button>
 					) : null}
 				</div>
@@ -428,6 +439,7 @@ function CharacterSheetViewContent({
 								ruleId={character.ruleId}
 								sheet={fullSheet}
 								onChange={setFullSheet}
+								onSheetAction={applySheetAction}
 								background={background}
 								onBackgroundChange={setBackground}
 								backgroundRequired={backgroundRequired}

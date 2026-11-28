@@ -3,7 +3,7 @@
 	"id": "dnd5r-srd",
 	"ruleId": "dnd5r",
 	"name": "D&D 2024 SRD 5.2.1",
-	"version": "1.6.0",
+	"version": "1.7.0",
 	"description": "Structured SRD 5.2.1 entries adapted from the Foundry VTT D&D 5e system.",
 	"kind": "content",
 	"language": "en",

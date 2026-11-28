@@ -142,6 +142,7 @@ export function createCharactersRoutes(container: Container) {
 		container.ruleRegistry,
 		container.idGenerator,
 		container.clock,
+		container.randomSource,
 	);
 	const deleteCharacter = new DeleteCharacterUseCase(repo, container.clock);
 	const getCharacter = new GetCharacterUseCase(repo);
@@ -317,6 +318,7 @@ export function createCharactersRoutes(container: Container) {
 					background: data.background,
 					kind: data.kind,
 					sheetData: data.sheetData,
+					sheetAction: data.sheetAction,
 					prototypeToken: data.prototypeToken,
 					expectedVersion: data.expectedVersion,
 				}),
@@ -673,6 +675,7 @@ export function createCharactersRoutes(container: Container) {
 					name: data.name,
 					background: data.background,
 					sheetData: data.sheetData,
+					sheetAction: data.sheetAction,
 					expectedVersion: data.expectedVersion,
 				}),
 			);

@@ -72,10 +72,21 @@ function grants(advancements: Row[], level?: number) {
 		);
 }
 
+function toolCategory(value: unknown) {
+	switch (value) {
+		case "game": return "gaming";
+		case "music": return "musical";
+		case "art": return "artisan";
+		default: return String(value ?? "other");
+	}
+}
+
 function proficiencies(grants: string[], choices: Row[] = []) {
 	const options = choices.find((choice) =>
 		strings(choice.pool).some((entry) => entry.startsWith("skills:")),
 	);
+	const tools = choices.find((choice) => strings(choice.pool).some((key) => /^tool:[^:]+:\*$/.test(key)));
+	const toolCount = positive(tools?.count);
 	const from = strings(options?.pool).flatMap((entry) => {
 		const code = entry.split(":").at(-1) ?? "";
 		return code === "*" ? skills : (skillCodes[code] ?? []);
@@ -90,6 +101,9 @@ function proficiencies(grants: string[], choices: Row[] = []) {
 		weapons: grants
 			.filter((entry) => entry.startsWith("weapon:"))
 			.map((entry) => entry.slice(7)),
+		toolChoices: toolCount ? { count: toolCount, categories: strings(tools?.pool)
+			.filter((key) => /^tool:[^:]+:\*$/.test(key))
+			.map((key) => toolCategory(key.split(":")[1])) } : undefined,
 		tools: grants
 			.filter((entry) => entry.startsWith("tool:"))
 			.map((entry) => entry.slice(5)),
@@ -112,7 +126,7 @@ function srdMulticlassProficiencies(
 	if (!hasFoundrySrdLicense({ system })) return secondary;
 	const choice = { count: 1, from: primary.skillChoices?.from ?? skills };
 	switch (system.identifier) {
-		case "bard": return { armor: ["light"], tools: ["musical-instrument:choose-one"], skillChoices: { count: 1, from: skills } };
+		case "bard": return { armor: ["light"], toolChoices: { count: 1, categories: ["musical"] }, skillChoices: { count: 1, from: skills } };
 		case "cleric": return { armor: ["light", "medium", "shield"] };
 		case "druid": return { armor: ["light", "shield"] };
 		case "ranger": return { armor: ["light", "medium", "shield"], weapons: ["mar"], skillChoices: choice };
@@ -120,6 +134,51 @@ function srdMulticlassProficiencies(
 		case "warlock": return { armor: ["light"] };
 		default: return secondary;
 	}
+}
+
+function startingOptions(system: Row) {
+	const rows = array(system.startingEquipment).map(record);
+	const root = rows.find((row) => row.type === "OR" && !row.group);
+	const sets = root ? rows.filter((row) => row.group === root._id) : rows.filter((row) => !row.group);
+	const options = sets.flatMap((set, index) => {
+		const entries = set.type === "AND" ? rows.filter((row) => row.group === set._id) : [set];
+		const items = entries.flatMap((row) => {
+			const raw = row.type === "linked" ? uuidRef(row.key) : undefined;
+			const item = raw?.entryId === "SsAmWV6YBqeOFihT" ? { entryId: "phbagClothesTrav" } : raw;
+			return item ? [{ item, quantity: positive(row.count) ?? 1 }] : [];
+		});
+		const gold = entries.reduce((sum, row) => sum + (row.type === "currency" && row.key === "gp" ? (positive(row.count) ?? 0) : 0), 0);
+		const tools = entries.filter((row) => row.type === "tool").map((row) => toolCategory(row.key));
+		return items.length || gold ? [{ label: String.fromCharCode(65 + index), gold, items, tools: tools.length ? tools : undefined }] : [];
+	});
+	const wealth = positive(system.wealth);
+	if (wealth && !options.some(({ gold, items }) => gold === wealth && !items.length))
+		options.push({ label: "gold", gold: wealth, items: [], tools: undefined });
+	return options.length ? options : undefined;
+}
+
+function speciesChoices(system: Row) {
+	if (!hasFoundrySrdLicense({ system })) return {};
+	switch (system.identifier) {
+		case "dragonborn": return { lineages: [
+			{ name: "Black", resistance: "acid" }, { name: "Blue", resistance: "lightning" },
+			{ name: "Brass", resistance: "fire" }, { name: "Bronze", resistance: "lightning" },
+			{ name: "Copper", resistance: "acid" }, { name: "Gold", resistance: "fire" },
+			{ name: "Green", resistance: "poison" }, { name: "Red", resistance: "fire" },
+			{ name: "Silver", resistance: "cold" }, { name: "White", resistance: "cold" },
+		] };
+		case "goliath": return { lineages: ["Cloud", "Fire", "Frost", "Hill", "Stone", "Storm"].map((name) => ({ name })) };
+		case "human": return { bonusSkill: true, bonusOriginFeat: true };
+		default: return {};
+	}
+}
+
+function officialCantrips(identifier: unknown, level: number) {
+	if (identifier === "ranger" || identifier === "paladin") return 0;
+	const first = identifier === "sorcerer" ? 4
+		: identifier === "cleric" || identifier === "wizard" ? 3
+		: ["bard", "druid", "warlock"].includes(String(identifier)) ? 2 : undefined;
+	return first === undefined ? undefined : first + Number(level >= 4) + Number(level >= 10);
 }
 
 function advancement(system: Row) {
@@ -182,7 +241,9 @@ function advancement(system: Row) {
 			level: index + 1,
 			features: grants(rows, index + 1),
 			proficiencyBonus: 2 + Math.floor(index / 4),
-			cantripsKnown: scale("cantrips-known", index + 1),
+			cantripsKnown: scale("cantrips-known", index + 1)
+				?? (hasFoundrySrdLicense({ system }) ? officialCantrips(system.identifier, index + 1) : undefined),
+			weaponMasteries: scale("mastery", index + 1),
 			slots: progression
 				? Object.fromEntries(
 						dnd5r
@@ -595,6 +656,7 @@ export function foundryEntry(
 				spellcasting: a.spellcasting,
 				proficiencies: a.proficiencies,
 				multiclass: { ...a.multiclass, proficiencies: multiclassProficiencies },
+				startingOptions: startingOptions(system),
 			});
 		}
 		case "subclass": {
@@ -618,6 +680,7 @@ export function foundryEntry(
 			const fallback = size(system.size);
 			return draft(kind, {
 				...base,
+				...speciesChoices(system),
 				sizes: sizes.length ? sizes : fallback ? [fallback] : [],
 				movement: movement(system.movement),
 				creatureType: text(type.value),
@@ -638,6 +701,7 @@ export function foundryEntry(
 					: strings(system.abilities),
 				proficiencies: a.proficiencies,
 				feat: grants(a.rows)[0],
+				startingOptions: startingOptions(system),
 				startingEquipment: array(system.startingEquipment).flatMap((raw) =>
 					record(raw).type === "linked" ? (uuidRef(record(raw).key) ?? []) : [],
 				),

@@ -11,6 +11,10 @@ export const ClassLevel = z.strictObject({
 	level: z.number().int().min(1).max(20),
 	subclass: EntryReference.required().optional(),
 	skills: z.array(Skill).max(18).optional(),
+	tools: z.array(EntryReference.required()).max(10).optional(),
+	spells: z.array(EntryReference.required()).max(40).optional(),
+	spellbook: z.array(EntryReference.required()).max(64).optional(),
+	masteries: z.array(EntryReference.required()).max(10).optional(),
 });
 export type ClassLevel = z.infer<typeof ClassLevel>;
 export const entryKey = (ref: { packId: string; entryId: string }) => ref.packId + "/" + ref.entryId;

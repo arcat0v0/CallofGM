@@ -1,7 +1,7 @@
 import { dndCatalogResponse, dndCatalogUrl } from "./dnd-catalog-fixture";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { RuleMetadata } from "@cogm/shared";
-import { coc7e } from "@cogm/shared";
+import { coc7e, dnd5r } from "@cogm/shared";
 import {
 	cleanup,
 	fireEvent,
@@ -231,14 +231,9 @@ describe("character creation page", () => {
 				}),
 			).toBeTruthy(),
 		);
-		expect(
-			await within(view.container).findByRole("tab", { name: "概念" }),
-		).toBeTruthy();
+		expect(await within(view.container).findByRole("navigation", { name: "建卡步骤" })).toBeTruthy();
+		expect(within(view.container).getByRole("option", { name: "Fighter" })).toBeTruthy();
 		expect(harness.calls.some(({ url }) => url.endsWith(dndCatalogUrl))).toBe(true);
-		fireEvent.mouseDown(within(view.container).getByRole("tab", { name: "资料库" }), { button: 0 });
-		const search = within(view.container).getByRole("searchbox", { name: "搜索生物名称或挑战等级" });
-		fireEvent.change(search, { target: { value: "Goblin Warrior" } });
-		expect(within(view.container).getByRole("button", { name: /Goblin Warrior.*可导入/ })).toBeTruthy();
 	});
 
 	test("submits a full sheet to the independent character endpoint", async () => {
@@ -536,24 +531,24 @@ describe("character creation page", () => {
 
 	test("requires detailed background in D&D 5r creation and submits once filled", async () => {
 		const harness = setup();
+		harness.get(dndCatalogUrl, dndCatalogResponse);
 		cleanupHarness = harness.restore;
-		const view = render(
-			<Harness mode="independent" onDone={() => undefined} />,
-		);
-		fireEvent.keyDown(
-			within(view.container).getByRole("combobox", { name: "规则系统" }),
-			{ key: "Enter" },
-		);
-		fireEvent.click(
-			await within(document.body).findByRole("option", {
-				name: "Dungeons & Dragons 2024",
-			}),
-		);
-		await waitFor(() =>
-			expect(
-				within(view.container).getByRole("textbox", { name: "详细背景描述" }),
-			).toBeTruthy(),
-		);
+		const catalog = dnd5r.createCatalog(dndCatalogResponse.items);
+		const ref = (entryId: string) => ({ packId: dnd5r.SRD_PACK_ID, entryId });
+		const fighter = ref("phbftrFighter000");
+		const sheet = dnd5r.buildGuidedSheet({
+			class: fighter, species: ref("phbspDwarf000000"), background: ref("phbbgAcolyte0000"),
+			size: "medium", increases: { int: 2, wis: 1 }, method: "standard",
+			scores: { str: 15, dex: 14, con: 13, int: 12, wis: 10, cha: 8 },
+			skills: ["history", "perception"], languages: ["Dwarvish", "Elvish"],
+			spells: [], masteries: dnd5r.masteryChoices(catalog, fighter).slice(0, 3).map(({ entryId }) => ref(entryId)),
+			classEquipment: "gold", backgroundEquipment: "gold",
+		}, catalog);
+		localStorage.setItem(characterCreationDraftKey("pl-1", "independent"), JSON.stringify({
+			version: 1, name: "", background: "", ruleId: "dnd5r", sheet,
+		}));
+		const view = render(<Harness mode="independent" onDone={() => undefined} />);
+		fireEvent.click(await within(view.container).findByRole("button", { name: "人物详情" }));
 		setValue(
 			within(view.container).getByRole("textbox", { name: "姓名" }),
 			"艾拉",

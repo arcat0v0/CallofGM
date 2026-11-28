@@ -12,3 +12,5 @@ export * from "./runtime-effects";
 export * from "./runtime-activities";
 
 export * from "./multiclass";
+export * from "./creation-data";
+export * from "./advancement";
