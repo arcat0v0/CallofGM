@@ -278,7 +278,7 @@ describe("JoinPage claimable filtering", () => {
 		expect(claimCall?.body).toEqual({ role: "ob" });
 	});
 
-	test("anonymous visitor preserves visible login path when claimable PCs exist", async () => {
+	test("anonymous visitor can log in or enter as a spectator when PCs exist", async () => {
 		stubJoinFetch({
 			account: null,
 			joinInfo: makeJoinInfo(
@@ -298,13 +298,18 @@ describe("JoinPage claimable filtering", () => {
 		const view = renderJoinPage();
 		await waitFor(() =>
 			expect(
-				within(view.container).queryByText("请登录玩家账号后以人物身份入团"),
+				within(view.container).queryByText(
+					"登录后可使用已审核通过的人物入团，也可以直接观战。",
+				),
 			).toBeTruthy(),
 		);
 		const loginLink = within(view.container).getByRole("link", {
 			name: /登录并进入/,
 		});
 		expect(loginLink.getAttribute("href")).toContain("/login");
+		expect(
+			within(view.container).getByRole("button", { name: /观战席/ }),
+		).toBeDefined();
 	});
 
 	test("issues fresh join-info requests when viewer identity changes while prior request is deferred", async () => {

@@ -2,6 +2,7 @@ import { createApp } from "./app";
 import { Container } from "./bootstrap/container";
 import { buildCommandHandlers } from "./bootstrap/handlers";
 import { loadConfig } from "./config/app-config";
+import { assertDiceScriptAvailable } from "./platform/dice-script";
 
 function loadConfigOrExit() {
 	try {
@@ -21,6 +22,7 @@ container.sessionCommandExecutor.registerHandlers(
 );
 
 try {
+	await assertDiceScriptAvailable();
 	await container.startupService.startup();
 	console.log("Startup sequence completed successfully.");
 } catch (err) {

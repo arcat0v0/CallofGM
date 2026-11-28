@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type { DbClient } from "@/platform/db/client";
+import { findSessionSubmission } from "@/platform/db/session-submission";
 import {
 	characterAudits,
 	characterCreationRolls,
@@ -31,11 +32,14 @@ import type {
 	CharactersRepository,
 	CharacterVersionRecord,
 	CursorPageOptions,
+	NewSubmittedCharacter,
 } from "../application/ports";
 import {
 	CharacterNotFoundError,
 	CharacterVersionConflictError,
 	ReviewAlreadyDecidedError,
+	SessionCharacterAlreadySubmittedError,
+	ReviewSheetVersionConflictError,
 } from "../domain/errors";
 
 function paginated<T extends { id: string }>(items: T[], limit: number) {
@@ -111,7 +115,7 @@ export class DrizzleCharactersRepository implements CharactersRepository {
 				ruleId: characters.ruleId,
 				ownerId: characters.ownerId,
 				ownerKind: characters.ownerKind,
-				ownerName: users.username,
+				ownerName: sql<string>`coalesce(${users.displayName}, ${users.username})`,
 				updatedAt: characters.updatedAt,
 			})
 			.from(characters)
@@ -766,10 +770,16 @@ export class DrizzleCharactersRepository implements CharactersRepository {
 		}
 
 		const userRows = await this.db
-			.select({ id: users.id, username: users.username })
+			.select({
+				id: users.id,
+				username: users.username,
+				displayName: users.displayName,
+			})
 			.from(users)
 			.where(inArray(users.id, submitterIds));
-		const userById = new Map(userRows.map((row) => [row.id, row.username]));
+		const userById = new Map(
+			userRows.map((row) => [row.id, row.displayName ?? row.username]),
+		);
 
 		const moduleIds = rows
 			.filter((row) => row.scope === "module")
@@ -874,27 +884,57 @@ export class DrizzleCharactersRepository implements CharactersRepository {
 		return rows.map((row) => row.character_reviews) as CharacterReviewRecord[];
 	}
 
-	async decideReview(input: {
-		id: string;
-		status: string;
-		decidedByUserId: string;
-		decidedAt: number;
-		decisionReason: string | null;
-	}): Promise<void> {
-		await this.db
-			.update(characterReviews)
-			.set({
-				status: input.status,
-				decidedByUserId: input.decidedByUserId,
-				decidedAt: input.decidedAt,
-				decisionReason: input.decisionReason,
-			})
-			.where(
-				and(
-					eq(characterReviews.id, input.id),
-					eq(characterReviews.status, "pending"),
-				),
-			);
+	async decideReview(
+		input: Parameters<CharactersRepository["decideReview"]>[0],
+	): Promise<void> {
+		this.db.transaction((tx) => {
+			const updated = tx
+				.update(characterReviews)
+				.set({
+					status: input.status,
+					decidedByUserId: input.decidedByUserId,
+					decidedAt: input.decidedAt,
+					decisionReason: input.decisionReason,
+				})
+				.where(
+					and(
+						eq(characterReviews.id, input.id),
+						eq(characterReviews.status, "pending"),
+						isNull(characterReviews.deletedAt),
+					),
+				)
+				.returning({ id: characterReviews.id })
+				.get();
+			if (!updated) throw new ReviewAlreadyDecidedError();
+
+			if (input.sessionSnapshot) {
+				const sheet = tx
+					.select({ version: characters.sheetVersion })
+					.from(characters)
+					.where(
+						and(
+							eq(characters.id, input.sessionSnapshot.characterId),
+							isNull(characters.deletedAt),
+						),
+					)
+					.get();
+				if (sheet?.version !== input.sessionSnapshot.baseSheetVersion) {
+					throw new ReviewSheetVersionConflictError(
+						"Sheet has been modified since submission; re-submit the latest version",
+					);
+				}
+				tx.insert(sessionCharacters)
+					.values(input.sessionSnapshot)
+					.onConflictDoUpdate({
+						target: [
+							sessionCharacters.sessionId,
+							sessionCharacters.characterId,
+						],
+						set: { deletedAt: null },
+					})
+					.run();
+			}
+		});
 	}
 
 	async findReviewForCharacter(
@@ -921,12 +961,44 @@ export class DrizzleCharactersRepository implements CharactersRepository {
 		return (rows[0] as CharacterReviewRecord | undefined) ?? null;
 	}
 
+	async findSessionSubmission(sessionId: string, userId: string) {
+		return findSessionSubmission(this.db, sessionId, userId);
+	}
+
 	async replacePendingReview(
 		review: typeof characterReviews.$inferInsert,
 		supersededAt: number,
+		newCharacter?: NewSubmittedCharacter,
 	): Promise<void> {
 		this.db.transaction(
 			(tx) => {
+				const binding =
+					review.scope === "session"
+						? findSessionSubmission(
+								tx,
+								review.targetId,
+								review.submittedByUserId,
+							)
+						: null;
+				if (binding && binding.characterId !== review.characterId) {
+					throw new SessionCharacterAlreadySubmittedError();
+				}
+				if (newCharacter) {
+					tx.insert(characters).values(newCharacter.character).run();
+					tx.insert(characterVersions).values(newCharacter.version).run();
+					if (newCharacter.creationRollId) {
+						tx.update(characterCreationRolls)
+							.set({ lockedAt: supersededAt })
+							.where(
+								and(
+									eq(characterCreationRolls.id, newCharacter.creationRollId),
+									isNull(characterCreationRolls.lockedAt),
+								),
+							)
+							.run();
+					}
+				}
+
 				const existing = tx
 					.select()
 					.from(characterReviews)
@@ -977,11 +1049,11 @@ export class DrizzleCharactersRepository implements CharactersRepository {
 
 	async findUserDisplayName(userId: string): Promise<string | null> {
 		const rows = await this.db
-			.select({ username: users.username })
+			.select({ username: users.username, displayName: users.displayName })
 			.from(users)
 			.where(eq(users.id, userId))
 			.limit(1);
-		return rows[0]?.username ?? null;
+		return rows[0]?.displayName ?? rows[0]?.username ?? null;
 	}
 
 	async listCharacterSessionCompanions(

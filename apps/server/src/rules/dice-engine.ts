@@ -1,7 +1,7 @@
+import type { DiceRollGroup } from "@cogm/shared";
 import { AppError } from "@/platform/errors/app-error";
 import type { RandomSource } from "@/platform/ports";
 
-/** 骰点表达式限制：防滥用与资源耗尽 */
 export const DICE_LIMITS = {
 	maxCount: 50,
 	maxFaces: 1000,
@@ -9,11 +9,9 @@ export const DICE_LIMITS = {
 	maxExpressionLength: 32,
 } as const;
 
-export interface DiceTerm {
-	count: number;
-	faces: number;
-	modifier: number;
-}
+type DiceTerm =
+	| { count: number; faces: number; sign: 1 | -1 }
+	| { constant: number };
 
 export class InvalidDiceExpressionError extends AppError {
 	constructor(message = "Invalid dice expression") {
@@ -27,110 +25,105 @@ export class DiceExpressionOutOfRangeError extends AppError {
 	}
 }
 
-const DICE_PATTERN = /^(\d+)?[dD](\d+)([+-]\d+)?$/;
-
-/**
- * 解析受限骰点表达式 `XdY±Z`（如 `1d100`、`3d6+2`）。
- * 只接受单个骰子项加可选修正值，不支持复杂表达式。
- */
-export function parseDiceExpression(input: string): DiceTerm {
-	const expression = input.trim();
-	if (expression.length === 0) {
-		throw new InvalidDiceExpressionError("Expression is empty");
-	}
+export function parseDiceExpression(input: string): DiceTerm[] {
+	const expression = input.normalize("NFKC").replaceAll("−", "-").trim();
 	if (expression.length > DICE_LIMITS.maxExpressionLength) {
-		throw new DiceExpressionOutOfRangeError(
-			`Expression length must be at most ${DICE_LIMITS.maxExpressionLength}`,
-		);
+		throw new DiceExpressionOutOfRangeError("Dice expression is too long");
 	}
 
-	const match = DICE_PATTERN.exec(expression);
-	if (!match) {
-		throw new InvalidDiceExpressionError(
-			`Unsupported dice expression: ${expression}`,
-		);
+	const parts = expression.split(/([+-])/);
+	const terms: DiceTerm[] = [];
+	let diceCount = 0;
+	let modifierBudget = 0;
+	for (let index = 0; index < parts.length; index += 2) {
+		const part = parts[index]?.trim() ?? "";
+		const sign = parts[index - 1] === "-" ? -1 : 1;
+		const dice = /^(\d*)[dD](\d+)$/.exec(part);
+		if (dice) {
+			const count = Number(dice[1] || 1);
+			const faces = Number(dice[2]);
+			diceCount += count;
+			if (
+				count < 1 ||
+				diceCount > DICE_LIMITS.maxCount ||
+				faces < 2 ||
+				faces > DICE_LIMITS.maxFaces
+			) {
+				throw new DiceExpressionOutOfRangeError(
+					"Dice count or number of faces is out of range",
+				);
+			}
+			terms.push({ count, faces, sign });
+		} else if (index > 0 && /^\d+$/.test(part)) {
+			const constant = Number(part);
+			modifierBudget += constant;
+			if (modifierBudget > DICE_LIMITS.maxModifier) {
+				throw new DiceExpressionOutOfRangeError(
+					"Dice modifier is out of range",
+				);
+			}
+			terms.push({ constant: constant * sign });
+		} else {
+			throw new InvalidDiceExpressionError();
+		}
 	}
-
-	const count = match[1] ? parseInt(match[1], 10) : 1;
-	const faces = parseInt(match[2]!, 10);
-	const modifier = match[3] ? parseInt(match[3], 10) : 0;
-
-	if (count < 1 || count > DICE_LIMITS.maxCount) {
-		throw new DiceExpressionOutOfRangeError(
-			`Dice count must be between 1 and ${DICE_LIMITS.maxCount}`,
-		);
-	}
-	if (faces < 2 || faces > DICE_LIMITS.maxFaces) {
-		throw new DiceExpressionOutOfRangeError(
-			`Dice faces must be between 2 and ${DICE_LIMITS.maxFaces}`,
-		);
-	}
-	if (Math.abs(modifier) > DICE_LIMITS.maxModifier) {
-		throw new DiceExpressionOutOfRangeError(
-			`Modifier must be within ±${DICE_LIMITS.maxModifier}`,
-		);
-	}
-
-	return { count, faces, modifier };
+	return terms;
 }
 
-export interface DiceRollOutcome {
-	rolls: number[];
-	modifier: number;
-	total: number;
-}
-
-export function rollDice(
-	term: DiceTerm,
-	random: RandomSource,
-): DiceRollOutcome {
-	const rolls: number[] = [];
-	let sum = 0;
-	for (let i = 0; i < term.count; i++) {
-		const value = random.randomInt(1, term.faces);
-		rolls.push(value);
-		sum += value;
+export function rollDice(terms: readonly DiceTerm[], random: RandomSource) {
+	const groups: DiceRollGroup[] = [];
+	let total = 0;
+	for (const term of terms) {
+		if ("constant" in term) {
+			total += term.constant;
+			continue;
+		}
+		const rolls = Array.from({ length: term.count }, () =>
+			random.randomInt(1, term.faces),
+		);
+		total += term.sign * rolls.reduce((sum, roll) => sum + roll, 0);
+		groups.push({ faces: term.faces, sign: term.sign, rolls });
 	}
-	return { rolls, modifier: term.modifier, total: sum + term.modifier };
+	return { groups, rolls: groups.flatMap((group) => group.rolls), total };
 }
 
-/** 规范化显示用表达式（如 "3d6+2"） */
-export function formatExpression(term: DiceTerm): string {
-	const modifier =
-		term.modifier > 0
-			? `+${term.modifier}`
-			: term.modifier < 0
-				? `${term.modifier}`
-				: "";
-	return `${term.count}d${term.faces}${modifier}`;
-}
-
-/** 掷骰明细（如 "3d6=[4,2,5]+2"） */
-export function formatRollDetail(
-	term: DiceTerm,
-	outcome: DiceRollOutcome,
+function formatTerms(
+	terms: readonly DiceTerm[],
+	groups?: readonly DiceRollGroup[],
 ): string {
-	const modifier =
-		outcome.modifier > 0
-			? `+${outcome.modifier}`
-			: outcome.modifier < 0
-				? `${outcome.modifier}`
-				: "";
-	return `${term.count}d${term.faces}=[${outcome.rolls.join(",")}]${modifier}`;
+	let groupIndex = 0;
+	return terms
+		.map((term, index) => {
+			if ("constant" in term)
+				return term.constant > 0
+					? `+${term.constant}`
+					: term.constant < 0
+						? String(term.constant)
+						: "";
+			const sign = term.sign < 0 ? "-" : index > 0 ? "+" : "";
+			const group = groups?.[groupIndex++];
+			const dice = `${sign}${term.count}d${term.faces}`;
+			return group ? `${dice}=[${group.rolls.join(",")}]` : dice;
+		})
+		.join("");
 }
 
-/**
- * 求值损失类表达式：支持固定整数（"0"、"3"）或骰点表达式（"1d6"、"2d6+1"）。
- * 用于 CoC SAN 损失等场景。
- */
+export function formatExpression(terms: readonly DiceTerm[]): string {
+	return formatTerms(terms);
+}
+
+export function formatRollDetail(
+	terms: readonly DiceTerm[],
+	outcome: ReturnType<typeof rollDice>,
+): string {
+	return formatTerms(terms, outcome.groups);
+}
+
 export function evaluateLossExpression(
 	expression: string,
 	random: RandomSource,
 ): number {
 	const trimmed = expression.trim();
-	if (/^\d+$/.test(trimmed)) {
-		return parseInt(trimmed, 10);
-	}
-	const term = parseDiceExpression(trimmed);
-	return rollDice(term, random).total;
+	if (/^\d+$/.test(trimmed)) return Number(trimmed);
+	return rollDice(parseDiceExpression(trimmed), random).total;
 }

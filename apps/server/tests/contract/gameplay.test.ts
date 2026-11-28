@@ -656,11 +656,100 @@ describe("Gameplay contract tests", () => {
 		await closeAll(gm2, pc1Again, pc2Again);
 	});
 
+	test("玩家可结算组合骰，且能响应只针对自己发出的理智检定", async () => {
+		await setSessionPhase(ctx, "free_discussion");
+		const { gm, pc1, pc2 } = await openAll();
+		random.push(4, 2);
+		sendCommand(pc1, "dice:roll", { expression: "1d6+1d2" }, "mixed");
+		const rolled = await gm.waitFor((m) => m.type === "dice:rolled");
+		expect(rolled.payload.result).toMatchObject({
+			total: 6,
+			detail: "1d6=[4]+1d2=[2]",
+			groups: [
+				{ faces: 6, sign: 1, rolls: [4] },
+				{ faces: 2, sign: 1, rolls: [2] },
+			],
+		});
+
+		sendCommand(
+			gm,
+			"check:request",
+			{
+				characterId: "char-pc1",
+				skillKey: "san",
+				sanLossExpression: "0/2",
+			},
+			"request-san",
+		);
+		const {
+			payload: { request },
+		} = await pc1.waitFor((m) => m.type === "check:requested");
+		expect(request.sanLossExpression).toBe("0/2");
+
+		sendCommand(
+			pc2,
+			"check:respond",
+			{ requestId: request.id },
+			"answer-other-san",
+		);
+		expect(
+			(await pc2.waitFor((m) => m.commandId === "answer-other-san")).type,
+		).toBe("command:rejected");
+
+		random.push(100);
+		sendCommand(pc1, "check:respond", { requestId: request.id }, "answer-san");
+		const resolved = await gm.waitFor(
+			(m) => m.type === "check:resolved" && m.payload.requestId === request.id,
+		);
+		expect(resolved.payload).toMatchObject({
+			skillKey: "san",
+			result: { success: false, loss: 2 },
+		});
+		const changed = await pc1.waitFor(
+			(m) => m.type === "state:changed" && m.eventId === resolved.eventId + 1,
+		);
+		expect(changed.payload.state.san).toBe(resolved.payload.result.sanAfter);
+
+		await closeAll(gm, pc1, pc2);
+	});
+
+	test("DiceScript executes full grammar, preserves actor variables, and sends typed results", async () => {
+		await setSessionPhase(ctx, "free_discussion");
+		const { gm, pc1, pc2 } = await openAll();
+		const roll = async (actor: typeof pc1, script: string, id: string) => {
+			const next = gm.messages.length;
+			sendCommand(actor, "dice:roll", { expression: script }, id);
+			return (
+				await gm.waitFor(
+					(m) => m.type === "dice:rolled" && gm.messages.indexOf(m) >= next,
+				)
+			).payload.result;
+		};
+		const script = "n = 9007199254740993; func plus(x) { return x+1 }; plus(n)";
+		expect(await roll(pc1, script, "ds-1")).toMatchObject({
+			total: null,
+			value: { kind: "integer", text: "9007199254740994" },
+		});
+		expect(await roll(pc1, "plus(n)-n", "ds-2")).toMatchObject({ total: 1 });
+		expect(await roll(pc2, "n", "ds-3")).toMatchObject({
+			total: null,
+			value: { text: "null" },
+		});
+		expect(await roll(pc1, "[1,2,3][1:]", "ds-4")).toMatchObject({
+			total: null,
+			value: { text: "[2, 3]" },
+		});
+		expect(await roll(pc1, "(3+2)d(1) + 0.5", "ds-5")).toMatchObject({
+			total: 5.5,
+		});
+		await closeAll(gm, pc1, pc2);
+	});
+
 	test("骰点越界返回 DICE_EXPRESSION_OUT_OF_RANGE，语法错误与 SAN 损失映射保持不变", async () => {
 		await setSessionPhase(ctx, "free_discussion");
 		const { gm, pc1, pc2 } = await openAll();
 
-		for (const expr of ["0d6", "51d6", "1d1001", "1d6+10001", "1".repeat(33)]) {
+		for (const expr of ["0d6", "40000d6", "while 1 { x = 2 }"]) {
 			const commandId = `oor-${expr.length}-${expr.slice(0, 6)}`;
 			sendCommand(pc1, "dice:roll", { expression: expr }, commandId);
 			const reply = await pc1.waitFor((m) => m.commandId === commandId);
@@ -668,7 +757,7 @@ describe("Gameplay contract tests", () => {
 			expect(reply.payload.code).toBe("DICE_EXPRESSION_OUT_OF_RANGE");
 		}
 
-		sendCommand(pc1, "dice:roll", { expression: "bad" }, "bad-syntax");
+		sendCommand(pc1, "dice:roll", { expression: "(" }, "bad-syntax");
 		const badReply = await pc1.waitFor((m) => m.commandId === "bad-syntax");
 		expect(badReply.type).toBe("command:rejected");
 		expect(badReply.payload.code).toBe("INVALID_DICE_EXPRESSION");

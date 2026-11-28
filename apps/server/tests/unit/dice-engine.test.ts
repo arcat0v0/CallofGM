@@ -36,61 +36,41 @@ class FakeRandomSource implements RandomSource {
 
 describe("DiceExpressionParser", () => {
 	test("解析合法表达式", () => {
-		expect(parseDiceExpression("1d100")).toEqual({
-			count: 1,
-			faces: 100,
-			modifier: 0,
+		const die = (count: number, faces: number, sign: 1 | -1 = 1) => ({
+			count,
+			faces,
+			sign,
 		});
-		expect(parseDiceExpression("3d6+2")).toEqual({
-			count: 3,
-			faces: 6,
-			modifier: 2,
-		});
-		expect(parseDiceExpression("2D10-3")).toEqual({
-			count: 2,
-			faces: 10,
-			modifier: -3,
-		});
-		expect(parseDiceExpression("d6")).toEqual({
-			count: 1,
-			faces: 6,
-			modifier: 0,
-		});
-		expect(parseDiceExpression(" 4d8 ")).toEqual({
-			count: 4,
-			faces: 8,
-			modifier: 0,
-		});
-		expect(parseDiceExpression("1d2")).toEqual({
-			count: 1,
-			faces: 2,
-			modifier: 0,
-		});
-		expect(
-			parseDiceExpression(
-				`${DICE_LIMITS.maxCount}d${DICE_LIMITS.maxFaces}+${DICE_LIMITS.maxModifier}`,
-			),
-		).toEqual({
-			count: DICE_LIMITS.maxCount,
-			faces: DICE_LIMITS.maxFaces,
-			modifier: DICE_LIMITS.maxModifier,
-		});
-		expect(
-			parseDiceExpression(
-				`${DICE_LIMITS.maxCount}d${DICE_LIMITS.maxFaces}-${DICE_LIMITS.maxModifier}`,
-			),
-		).toEqual({
-			count: DICE_LIMITS.maxCount,
-			faces: DICE_LIMITS.maxFaces,
-			modifier: -DICE_LIMITS.maxModifier,
-		});
+		expect(parseDiceExpression("1d100")).toEqual([die(1, 100)]);
+		expect(parseDiceExpression("3d6+2")).toEqual([die(3, 6), { constant: 2 }]);
+		expect(parseDiceExpression("2D10-3")).toEqual([
+			die(2, 10),
+			{ constant: -3 },
+		]);
+		expect(parseDiceExpression("d6")).toEqual([die(1, 6)]);
+		expect(parseDiceExpression(" 4d8 ")).toEqual([die(4, 8)]);
+		expect(parseDiceExpression("1d2")).toEqual([die(1, 2)]);
+		expect(parseDiceExpression("１ｄ６ ＋ １ｄ２ − １d4＋２")).toEqual([
+			die(1, 6),
+			die(1, 2),
+			die(1, 4, -1),
+			{ constant: 2 },
+		]);
+		const maxDie = die(DICE_LIMITS.maxCount, DICE_LIMITS.maxFaces);
+		for (const sign of [1, -1]) {
+			const modifier = sign * DICE_LIMITS.maxModifier;
+			expect(
+				parseDiceExpression(
+					`${maxDie.count}d${maxDie.faces}${sign > 0 ? "+" : ""}${modifier}`,
+				),
+			).toEqual([maxDie, { constant: modifier }]);
+		}
 		const maxLengthExpr = `1d6+${"0".repeat(DICE_LIMITS.maxExpressionLength - 8)}1000`;
 		expect(maxLengthExpr.length).toBe(DICE_LIMITS.maxExpressionLength);
-		expect(parseDiceExpression(maxLengthExpr)).toEqual({
-			count: 1,
-			faces: 6,
-			modifier: 1000,
-		});
+		expect(parseDiceExpression(maxLengthExpr)).toEqual([
+			die(1, 6),
+			{ constant: 1000 },
+		]);
 	});
 
 	test("拒绝非法表达式", () => {
@@ -100,7 +80,8 @@ describe("DiceExpressionParser", () => {
 			"abc",
 			"1d",
 			"d",
-			"1d6+2+3",
+			"1d6++3",
+			"1d6+2oops",
 			"1d6*2",
 			"1 d 6",
 			"-3d6",
@@ -114,6 +95,8 @@ describe("DiceExpressionParser", () => {
 	test("拒绝超限表达式", () => {
 		for (const expr of [
 			"0d6",
+			"30d6+21d2",
+			"1d6+9999-2",
 			"1d0",
 			"1d1",
 			`${DICE_LIMITS.maxCount + 1}d6`,
@@ -145,6 +128,21 @@ describe("DiceExpressionParser", () => {
 		expect(outcome.total).toBe(13);
 		expect(formatExpression(term)).toBe("3d6+2");
 		expect(formatRollDetail(term, outcome)).toBe("3d6=[4,2,5]+2");
+	});
+
+	test("不同面数的骰子按各自骰组结算", () => {
+		const terms = parseDiceExpression("1d6+1d2-1d4+2");
+		const result = rollDice(terms, new FakeRandomSource([5, 2, 3]));
+		expect(result).toEqual({
+			groups: [
+				{ faces: 6, sign: 1, rolls: [5] },
+				{ faces: 2, sign: 1, rolls: [2] },
+				{ faces: 4, sign: -1, rolls: [3] },
+			],
+			rolls: [5, 2, 3],
+			total: 6,
+		});
+		expect(formatRollDetail(terms, result)).toBe("1d6=[5]+1d2=[2]-1d4=[3]+2");
 	});
 
 	test("损失表达式：固定整数与骰点", () => {

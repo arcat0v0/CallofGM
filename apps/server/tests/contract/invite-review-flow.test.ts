@@ -1104,13 +1104,57 @@ describe("Invite, submit and review chain", () => {
 			token: otherPlToken,
 			body: JSON.stringify({ mode: "existing", characterId: charB.id }),
 		});
+		// A different invite to the same session still uses the first submission.
+		const secondInvite = await createInvite("session", sessionId);
+		const secondPath = `/api/v1/pl/invites/${encodeURIComponent(secondInvite.token!)}`;
+		const replacement = await createCharacterFor(plToken, "同一玩家的另一张卡");
+		const secondSubmission = await api(`${secondPath}/submissions`, {
+			method: "POST",
+			token: plToken,
+			body: JSON.stringify({ mode: "existing", characterId: replacement.id }),
+		});
+		expect(secondSubmission.status).toBe(409);
+		expect(await secondSubmission.json()).toMatchObject({
+			code: "SESSION_CHARACTER_ALREADY_SUBMITTED",
+		});
+		const secondInfo = await api(secondPath, { token: plToken });
+		expect(await secondInfo.json()).toMatchObject({
+			sessionSubmission: { characterId: charA.id, name: "PL-A人物" },
+			ownedCharacters: [{ id: charA.id }],
+		});
+		const pendingClaim = await api(`/api/v1/sessions/${sessionId}/my-claim`, {
+			token: plToken,
+		});
+		expect(
+			MyClaimResponse.parse(await pendingClaim.json()).canAutoClaimCharacterId,
+		).toBeNull();
+
 		const revA = ((await subA.json()) as { reviewId: string }).reviewId;
 		const revB = ((await subB.json()) as { reviewId: string }).reviewId;
-		await api(`/api/v1/gm/reviews/${revA}/decide`, {
-			method: "POST",
-			token: ctx.gmToken,
-			body: JSON.stringify({ approve: true }),
-		});
+		const approveA = () =>
+			api(`/api/v1/gm/reviews/${revA}/decide`, {
+				method: "POST",
+				token: ctx.gmToken,
+				body: JSON.stringify({ approve: true }),
+			});
+		const database = ctx.container.dbContext.sqlite;
+		database.exec(`
+			CREATE TRIGGER test_fail_session_snapshot
+			BEFORE INSERT ON session_characters
+			BEGIN SELECT RAISE(ABORT, 'test snapshot insert failed'); END;
+		`);
+		try {
+			expect((await approveA()).status).toBe(500);
+			const row = database
+				.query<{ status: string }, [string]>(
+					"SELECT status FROM character_reviews WHERE id = ?",
+				)
+				.get(revA);
+			expect(row?.status).toBe("pending");
+		} finally {
+			database.exec("DROP TRIGGER IF EXISTS test_fail_session_snapshot");
+		}
+		expect((await approveA()).status).toBe(200);
 		await api(`/api/v1/gm/reviews/${revB}/decide`, {
 			method: "POST",
 			token: ctx.gmToken,
@@ -1162,7 +1206,7 @@ describe("Invite, submit and review chain", () => {
 		);
 		expect(
 			aInfo.characters.find((c) => c.id === gmPrebuilt.id)?.claimable,
-		).toBe(true);
+		).toBe(false);
 
 		const bInfo = (await (
 			await api(`/api/v1/public/sessions/${sessionId}/join-info`, {
@@ -1179,7 +1223,7 @@ describe("Invite, submit and review chain", () => {
 		);
 		expect(
 			bInfo.characters.find((c) => c.id === gmPrebuilt.id)?.claimable,
-		).toBe(true);
+		).toBe(false);
 	});
 
 	test("过期已审核版本即使当前无任何有效审核也不能认领，且重提通过后恢复资格", async () => {

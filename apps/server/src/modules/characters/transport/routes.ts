@@ -219,16 +219,17 @@ export function createCharactersRoutes(container: Container) {
 		container.clock,
 	);
 	const listReviews = new ListReviewsUseCase(repo);
-	const decideReview = new DecideReviewUseCase(
-		repo,
-		container.idGenerator,
-		container.clock,
-	);
 	const addSessionCharacter = new AddSessionCharacterUseCase(
 		sessionsRepo,
 		container.ruleRegistry,
 		container.idGenerator,
 		container.clock,
+	);
+	const decideReview = new DecideReviewUseCase(
+		repo,
+		container.idGenerator,
+		container.clock,
+		(input) => addSessionCharacter.prepareSnapshot(input),
 	);
 	const editPermanentField = new GmEditPermanentFieldUseCase(
 		repo,
@@ -609,12 +610,10 @@ export function createCharactersRoutes(container: Container) {
 				reason: data.reason,
 			});
 			if (result.approved && result.scope === "session") {
-				for (const characterId of result.characterIds) {
-					await addSessionCharacter.execute({
-						sessionId: result.targetId,
-						characterId,
-					});
-				}
+				container.connectionRegistry.sendToSession(result.targetId, {
+					type: "session:refresh",
+					payload: {},
+				});
 			}
 			return result;
 		});

@@ -4,7 +4,7 @@ import { Logo } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
 import { t } from "@/i18n";
 import { logoutAccount } from "@/lib/identity";
-import { useIdentityStore } from "@/stores/identity-store";
+import { AccountProfile } from "./account-profile";
 
 export function PlayerNavigation({
 	onSubmitPage = false,
@@ -12,7 +12,6 @@ export function PlayerNavigation({
 	onSubmitPage?: boolean;
 }) {
 	const navigate = useNavigate();
-	const username = useIdentityStore((state) => state.account?.username ?? null);
 
 	async function logout() {
 		try {
@@ -61,11 +60,8 @@ export function PlayerNavigation({
 								<span className="truncate">{t("submit.backToWorkspace")}</span>
 							</Link>
 						</Button>
-					) : (
-						<span className="text-foreground-secondary hidden truncate text-body-small sm:block">
-							{username}
-						</span>
-					)}
+					) : null}
+					<AccountProfile iconOnly={onSubmitPage} />
 					<Button
 						type="button"
 						variant="ghost"

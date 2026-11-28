@@ -68,6 +68,16 @@ export class CharacterAlreadySubmittedError extends AppError {
 	}
 }
 
+export class SessionCharacterAlreadySubmittedError extends AppError {
+	constructor() {
+		super(
+			"SESSION_CHARACTER_ALREADY_SUBMITTED",
+			"This player already has a submitted character for this session",
+			409,
+		);
+	}
+}
+
 export class NoReviewedCharacterError extends AppError {
 	constructor(message = "No approved character to claim") {
 		super("NO_REVIEWED_CHARACTER", message, 404);

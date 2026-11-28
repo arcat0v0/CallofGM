@@ -4,6 +4,7 @@ import {
 	CreateCheckRequestCommand,
 	canPlayerInitiateDiceRoll,
 	type DiceSealedEvent,
+	type DiceRollResult,
 	EditCharacterStateCommand,
 	type LuckRecoveredEvent,
 	PerformCheckCommand,
@@ -41,6 +42,7 @@ import {
 	parseDiceExpression,
 	rollDice,
 } from "@/rules/dice-engine";
+import { evaluateDiceScript } from "@/platform/dice-script";
 import type { RuleRegistry } from "@/rules/registry";
 import {
 	type CheckInput,
@@ -344,8 +346,25 @@ function parseSanLossExpression(expression: string): {
 	return { successLoss: parts[0].trim(), failureLoss: parts[1].trim() };
 }
 
+function trySimpleRoll(expression: string, random: CommandHandlerContext["randomSource"]): DiceRollResult | null {
+	let terms: ReturnType<typeof parseDiceExpression>;
+	try {
+		terms = parseDiceExpression(expression);
+	} catch {
+		return null;
+	}
+	const outcome = rollDice(terms, random);
+	return {
+		expression: formatExpression(terms),
+		detail: formatRollDetail(terms, outcome),
+		...outcome,
+	};
+}
+
 export class RollDiceHandler implements CommandHandler {
 	readonly type = "dice:roll" as const;
+
+	constructor(private readonly repoFactory: (tx: DbClient) => GameplayRepository) {}
 
 	async execute(
 		ctx: CommandHandlerContext,
@@ -363,9 +382,28 @@ export class RollDiceHandler implements CommandHandler {
 		}
 		assertPlayerCanRoll(ctx);
 
-		const term = parseDiceExpression(input.expression);
-		const outcome = rollDice(term, ctx.randomSource);
 		const hidden = isGm && input.hidden === true;
+		const simpleRoll = trySimpleRoll(input.expression, ctx.randomSource);
+		const repo = this.repoFactory(ctx.tx);
+		const actorKey = ctx.actor.type === "user" ? `user:${ctx.actor.userId}` : `player:${ctx.actor.playerId}`;
+		const scope = simpleRoll ? null : await repo.readDiceScriptScope(ctx.sessionId, actorKey);
+		// Ordinary rolls use the injected RNG to retain their exact physical dice history.
+		const evaluation = await evaluateDiceScript(
+			simpleRoll?.expression ?? input.expression,
+			scope,
+			simpleRoll?.rolls.map((value) => value - 1),
+		);
+		const updateScope = !simpleRoll && evaluation.scope !== (scope ?? "{}")
+			? (tx: DbClient) => this.repoFactory(tx).writeDiceScriptScope(ctx.sessionId, actorKey, evaluation.scope)
+			: undefined;
+		const total = evaluation.value.number ?? null;
+		const result: DiceRollResult = simpleRoll && simpleRoll.total === total ? simpleRoll : {
+			expression: input.expression,
+			total,
+			value: evaluation.value,
+			detail: evaluation.detail,
+			rolls: [],
+		};
 
 		const event: ProducedEvent = {
 			type: "dice:rolled",
@@ -375,20 +413,15 @@ export class RollDiceHandler implements CommandHandler {
 				characterId: ctx.seat?.characterId ?? null,
 				characterName: null,
 				hidden,
-				result: {
-					expression: formatExpression(term),
-					detail: formatRollDetail(term, outcome),
-					total: outcome.total,
-					rolls: outcome.rolls,
-					comment: input.comment,
-				},
+				result: { ...result, comment: input.comment },
 			},
 			visibility: hidden ? { type: "gmOnly" } : { type: "public" },
 		};
 
 		return {
 			events: withSealedDiceEvent([event], "dice:rolled", hidden),
-			replyPayload: { rolled: true, total: outcome.total, hidden },
+			replyPayload: { rolled: true, total: result.total, value: result.value, hidden },
+			finalizeAfterStaged: updateScope,
 		};
 	}
 }
@@ -461,7 +494,31 @@ export class PerformCheckHandler implements CommandHandler {
 	}
 }
 
-/** GM 发起理智检定：立即判定、扣 SAN、广播。暗骰时结果与随之的状态变更都只发 GM。 */
+function resolveSanityCheck(
+	ctx: CommandHandlerContext,
+	loaded: LoadedCharacterContext,
+	expression: string,
+	applyLoss = true,
+) {
+	const sanRule = requireSanityCheckCapability(loaded.rule);
+	const characterId = loaded.character.id;
+	const { successLoss, failureLoss } = parseSanLossExpression(expression);
+	const result = sanRule.evaluateSanCheck(
+		{
+			characterId,
+			sanCurrent: sanRule.getSanCurrent(loaded.state),
+			successLoss,
+			failureLoss,
+		},
+		ctx.randomSource,
+	);
+	const mutations = applyLoss
+		? [{ characterId, ...sanRule.applySanLoss(loaded.state, result.loss) }]
+		: [];
+	return { result, mutations };
+}
+
+/** 理智检定由规则系统判定。只有主持人可设定理智损失。 */
 export class PerformSanCheckHandler implements CommandHandler {
 	readonly type = "check:san" as const;
 
@@ -474,38 +531,46 @@ export class PerformSanCheckHandler implements CommandHandler {
 		ctx: CommandHandlerContext,
 		payload: unknown,
 	): Promise<CommandHandlerResult> {
-		if (ctx.actor.type !== "user" || ctx.actor.role !== "gm") {
-			throw new ForbiddenError("Only the GM can perform SAN checks");
-		}
 		const parsed = PerformSanCheckCommand.safeParse(payload);
 		if (!parsed.success) {
 			throw validationFailed(parsed.error);
 		}
 		const input = parsed.data;
-		const { successLoss, failureLoss } = parseSanLossExpression(
-			input.sanLossExpression,
-		);
-		const hidden = input.hidden === true;
-
+		const isGm = ctx.actor.type === "user" && ctx.actor.role === "gm";
+		if (!isGm) {
+			if (
+				ctx.seat?.role !== "pc" ||
+				ctx.seat.characterId !== input.characterId ||
+				input.hidden ||
+				input.sanLossExpression !== "0/0"
+			) {
+				throw new ForbiddenError(
+					"Players may only roll SAN for their own character without applying loss",
+				);
+			}
+			assertPlayerCanRoll(ctx);
+		}
+		const hidden = isGm && input.hidden === true;
 		const repo = this.repoFactory(ctx.tx);
-		const { character, sessionCharacter, rule, state } =
-			await loadCharacterContext(
-				ctx,
-				repo,
-				input.characterId,
-				this.ruleRegistry,
-			);
-
-		const sanRule = requireSanityCheckCapability(rule);
-		const sanCurrent = sanRule.getSanCurrent(state);
-		const sanResult = sanRule.evaluateSanCheck(
-			{
-				characterId: input.characterId,
-				sanCurrent,
-				successLoss,
-				failureLoss,
-			},
-			ctx.randomSource,
+		const loaded = await loadCharacterContext(
+			ctx,
+			repo,
+			input.characterId,
+			this.ruleRegistry,
+		);
+		const { character, sessionCharacter, rule } = loaded;
+		const { result: sanResult, mutations } = resolveSanityCheck(
+			ctx,
+			loaded,
+			input.sanLossExpression,
+			isGm,
+		);
+		const runtime = buildRuleRuntime(
+			ctx,
+			repo,
+			this.ruleRegistry,
+			hidden,
+			isGm,
 		);
 
 		const events: ProducedEvent[] = withSealedDiceEvent(
@@ -527,18 +592,14 @@ export class PerformSanCheckHandler implements CommandHandler {
 			hidden,
 		);
 
-		const mutated = sanRule.applySanLoss(state, sanResult.loss);
 		events.push(
-			...(await persistStateAndBuildEvents(
+			...(await persistRuleMutations(
 				ctx,
 				repo,
-				input.characterId,
-				sessionCharacter.kind,
-				mutated.state,
-				mutated.hints,
 				rule,
+				runtime,
+				mutations,
 				hidden,
-				ctx.session.obSeePcState === 1,
 			)),
 		);
 
@@ -582,19 +643,27 @@ export class CreateCheckRequestHandler implements CommandHandler {
 				400,
 			);
 		}
-		const runtime = buildRuleRuntime(
-			ctx,
-			repo,
-			this.ruleRegistry,
-			input.hidden === true,
-			true,
-		);
-		const options = await rule.validateCheckOptions(
-			runtimeCharacter(loaded),
-			input.skillKey,
-			checkInput(input, payload),
-			runtime,
-		);
+		const sanLossExpression = input.sanLossExpression ?? null;
+		let options: unknown;
+		if (sanLossExpression !== null) {
+			requireSanityCheckCapability(rule);
+			parseSanLossExpression(sanLossExpression);
+		} else {
+			const runtime = buildRuleRuntime(
+				ctx,
+				repo,
+				this.ruleRegistry,
+				input.hidden === true,
+				true,
+			);
+			options = await rule.validateCheckOptions(
+				runtimeCharacter(loaded),
+				input.skillKey,
+				checkInput(input, payload),
+				runtime,
+			);
+		}
+		const skillKey = sanLossExpression === null ? input.skillKey : "san";
 
 		const now = ctx.clock.nowEpochMs();
 		const requestId = ctx.idGenerator.nextId();
@@ -602,12 +671,12 @@ export class CreateCheckRequestHandler implements CommandHandler {
 			id: requestId,
 			sessionId: ctx.sessionId,
 			characterId: input.characterId,
-			skillKey: input.skillKey,
+			skillKey,
 			difficulty: input.difficulty,
 			bonusDice: input.bonusDice,
 			penaltyDice: input.penaltyDice,
 			hidden: input.hidden === true ? 1 : 0,
-			sanLossExpression: null,
+			sanLossExpression,
 			optionsJson: options === undefined ? null : JSON.stringify(options),
 			status: "pending",
 			resolvedCheckResultJson: null,
@@ -618,12 +687,12 @@ export class CreateCheckRequestHandler implements CommandHandler {
 			id: requestId,
 			sessionId: ctx.sessionId,
 			characterId: input.characterId,
-			skillKey: input.skillKey,
+			skillKey,
 			difficulty: input.difficulty,
 			bonusDice: input.bonusDice,
 			penaltyDice: input.penaltyDice,
 			hidden: input.hidden === true,
-			sanLossExpression: null,
+			sanLossExpression,
 			...(options === undefined ? {} : { options }),
 			status: "pending",
 			createdAt: now,
@@ -675,7 +744,12 @@ export class RespondCheckRequestHandler implements CommandHandler {
 			);
 		}
 
-		const loaded = await loadCharacterContext(ctx, repo, request.characterId, this.ruleRegistry);
+		const loaded = await loadCharacterContext(
+			ctx,
+			repo,
+			request.characterId,
+			this.ruleRegistry,
+		);
 		const { sessionCharacter, rule } = loaded;
 		const hidden = request.hidden === 1;
 		const runtime = buildRuleRuntime(
@@ -688,14 +762,16 @@ export class RespondCheckRequestHandler implements CommandHandler {
 		const input = request.optionsJson
 			? { options: JSON.parse(request.optionsJson) }
 			: checkInput(request);
-		const { result: skillResult, mutations } = await rule.resolveCheck(
-			runtimeCharacter(loaded),
-			request.skillKey,
-			input,
-			runtime,
-		);
+		const { result, mutations } = request.sanLossExpression
+			? resolveSanityCheck(ctx, loaded, request.sanLossExpression)
+			: await rule.resolveCheck(
+					runtimeCharacter(loaded),
+					request.skillKey,
+					input,
+					runtime,
+				);
 
-		const resultJson = JSON.stringify(skillResult);
+		const resultJson = JSON.stringify(result);
 		const casOk = await repo.resolveCheckRequestIfPending(
 			request.id,
 			resultJson,
@@ -714,7 +790,7 @@ export class RespondCheckRequestHandler implements CommandHandler {
 						characterName: sessionCharacter.name,
 						skillKey: request.skillKey,
 						hidden,
-						result: skillResult,
+						result,
 					},
 					visibility: checkVisibilityScope(hidden, sessionCharacter.kind),
 				},
@@ -723,7 +799,16 @@ export class RespondCheckRequestHandler implements CommandHandler {
 			hidden,
 		);
 
-		events.push(...await persistRuleMutations(ctx, repo, rule, runtime, mutations, hidden));
+		events.push(
+			...(await persistRuleMutations(
+				ctx,
+				repo,
+				rule,
+				runtime,
+				mutations,
+				hidden,
+			)),
+		);
 
 		return {
 			events,
@@ -1053,7 +1138,7 @@ export function createGameplayCommandHandlers(
 	repoFactory: (tx: DbClient) => GameplayRepository,
 ): CommandHandler[] {
 	return [
-		new RollDiceHandler(),
+		new RollDiceHandler(repoFactory),
 		new PerformCheckHandler(ruleRegistry, repoFactory),
 		new PerformSanCheckHandler(ruleRegistry, repoFactory),
 		new CreateCheckRequestHandler(ruleRegistry, repoFactory),

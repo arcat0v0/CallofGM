@@ -1,8 +1,10 @@
+import { DICE_SCRIPT_MAX_LENGTH } from "@cogm/shared";
 import { Dices } from "lucide-react";
 import { useState } from "react";
 import { SegmentedControl } from "@/components/shared/segmented-control";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { t } from "@/i18n";
 import { sendSessionCommand } from "@/lib/session-socket";
 import { cn } from "@/lib/utils";
@@ -92,12 +94,25 @@ function DiceTray({
 					</div>
 					<div className="flex flex-col gap-1.5">
 						<FieldLabel>{t("dice.expression")}</FieldLabel>
-						<Input
+						<Textarea
 							value={expression}
 							aria-label={t("dice.expression")}
 							onChange={(event) => setExpression(event.target.value)}
+							onKeyDown={(event) => {
+								if (
+									event.key === "Enter" &&
+									(event.ctrlKey || event.metaKey) &&
+									expression.trim()
+								) {
+									event.preventDefault();
+									roll();
+								}
+							}}
+							rows={2}
+							maxLength={DICE_SCRIPT_MAX_LENGTH}
 							disabled={disabled}
-							className="h-9 text-label-medium"
+							className="min-h-14 max-h-44 overflow-y-auto font-mono text-label-medium"
+							spellCheck={false}
 						/>
 					</div>
 					<div className="flex flex-col gap-1.5">
@@ -112,23 +127,23 @@ function DiceTray({
 						/>
 					</div>
 					{gm ? (
-							<HiddenRollSwitch
-								checked={hidden}
-								disabled={disabled}
-								onCheckedChange={setHidden}
-							/>
-						) : null}
-						<Button
-							type="button"
-							variant="primary"
-							size="sm"
-							className="h-11 w-full"
+						<HiddenRollSwitch
+							checked={hidden}
 							disabled={disabled}
-							onClick={roll}
-						>
-							<Dices data-icon="inline-start" />
-							{t("dice.roll")}
-						</Button>
+							onCheckedChange={setHidden}
+						/>
+					) : null}
+					<Button
+						type="button"
+						variant="primary"
+						size="sm"
+						className="h-11 w-full"
+						disabled={disabled || !expression.trim()}
+						onClick={roll}
+					>
+						<Dices data-icon="inline-start" />
+						{t("dice.roll")}
+					</Button>
 				</div>
 			) : null}
 			<CheckTray

@@ -43,6 +43,7 @@ export class DrizzleVoiceSessionStore implements VoiceSessionStore {
 					voiceLimit: sessions.voiceLimit,
 				},
 				ownerName: owner.username,
+				ownerDisplayName: owner.displayName,
 				claim: {
 					id: sessionClaims.id,
 					userId: sessionClaims.userId,
@@ -52,6 +53,7 @@ export class DrizzleVoiceSessionStore implements VoiceSessionStore {
 				},
 				characterName: sessionCharacters.name,
 				username: users.username,
+				displayName: users.displayName,
 				userKickId: userKick.id,
 				playerKickId: playerKick.id,
 			})
@@ -97,6 +99,7 @@ export class DrizzleVoiceSessionStore implements VoiceSessionStore {
 			claim,
 			characterName,
 			username,
+			displayName,
 			userKickId,
 			playerKickId,
 		} of rows) {
@@ -104,13 +107,13 @@ export class DrizzleVoiceSessionStore implements VoiceSessionStore {
 			activeClaims.push({
 				...claim,
 				characterName,
-				username,
+				username: displayName ?? username,
 				kicked: userKickId !== null || playerKickId !== null,
 			});
 		}
 		return {
 			...first.session,
-			ownerName: first.ownerName,
+			ownerName: first.ownerDisplayName ?? first.ownerName,
 			claims: activeClaims,
 		};
 	}

@@ -202,6 +202,9 @@ fi
 COGM_COMMIT="$(run_as_repo_owner git -C "$APP_DIR" rev-parse HEAD 2>/dev/null || echo unknown)"
 COGM_BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 
+echo "==> 构建 DiceScript 解释器"
+run_as_repo_owner bash -c 'cd "$1" && PATH="/usr/local/bin:$PATH" "$2" run build:dicescript' _ "$APP_DIR" "$BUN_BIN"
+
 echo "==> 构建前端 (commit=${COGM_COMMIT})"
 run_as_repo_owner bash -c 'cd "$1" && COGM_COMMIT="$2" COGM_BUILD_TIME="$3" PATH="/usr/local/bin:$PATH" "$4" run build:client' _ "$APP_DIR" "$COGM_COMMIT" "$COGM_BUILD_TIME" "$BUN_BIN"
 

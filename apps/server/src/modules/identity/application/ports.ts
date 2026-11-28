@@ -3,6 +3,7 @@ import type { UserRole } from "../domain/actor";
 export interface UserRecord {
 	id: string;
 	username: string;
+	displayName?: string | null;
 	usernameNormalized: string;
 	passwordHash: string;
 	role: UserRole;
@@ -62,6 +63,7 @@ export interface IdentityRepository {
 		patch: Partial<
 			Pick<
 				UserRecord,
+				| "displayName"
 				| "username"
 				| "usernameNormalized"
 				| "passwordHash"

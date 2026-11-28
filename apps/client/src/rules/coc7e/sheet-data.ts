@@ -132,7 +132,7 @@ export function cocOverview(sheet: unknown, includeAge = false) {
 		detail.push({ label: t("characterCreation.era"), value: "现代" });
 	if (parsed.era === "1920s")
 		detail.push({ label: t("characterCreation.era"), value: "1920 年代" });
-	if (includeAge)
+	if (includeAge && parsed.age !== null)
 		detail.push({
 			label: t("characterCreation.age"),
 			value: `${parsed.age} 岁`,

@@ -70,9 +70,13 @@ export function applyCommandReply(
 			? message.commandId
 			: "";
 	if (message.type === "command:rejected") {
-		const errorMsg = errorCopy({
-			code: typeof payload.code === "string" ? payload.code : null,
-		});
+		const code = typeof payload.code === "string" ? payload.code : null;
+		const detail =
+			typeof payload.message === "string" ? payload.message.trim() : "";
+		const errorMsg =
+			code === "INVALID_DICE_EXPRESSION" && detail
+				? detail.slice(0, 320)
+				: errorCopy({ code });
 		showCommandError(errorMsg);
 		set((state) => ({
 			lastRejection: { commandId, message: errorMsg },

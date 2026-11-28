@@ -1,5 +1,6 @@
 import type { JoinInfoResponse, SessionStatus } from "@cogm/shared";
 import type { JoinSeatView } from "@cogm/theme-sdk";
+import { useIdentityStore } from "@/stores/identity-store";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Link2Off, LogIn, LogOut, RotateCw } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -75,7 +76,6 @@ function JoinPage() {
 	const [joining, setJoining] = useState(false);
 	const [loadError, setLoadError] = useState<string | null>(null);
 	const [loadErrorCode, setLoadErrorCode] = useState<string | null>(null);
-	const [requiresLogin, setRequiresLogin] = useState(false);
 	const [accountRole, setAccountRole] = useState<string | null>(null);
 	const [leavingGm, setLeavingGm] = useState(false);
 	const [reloadToken, setReloadToken] = useState(0);
@@ -92,13 +92,13 @@ function JoinPage() {
 				if (!cancelled) {
 					setAccountRole(account?.role ?? null);
 				}
-				const player = account?.role !== "pl" ? await ensurePlayer() : null;
+				const playerId = account ? null : useIdentityStore.getState().playerId;
 				if (cancelled) {
 					return;
 				}
 				const info = await fetchJoinInfo(
 					sessionId,
-					viewerCacheKey(account, player?.playerId ?? null),
+					viewerCacheKey(account, playerId),
 				);
 				if (cancelled) {
 					return;
@@ -130,8 +130,7 @@ function JoinPage() {
 				setModuleName(info.session.moduleName);
 				setSessionName(info.session.name);
 				setThemeId(info.session.themeId);
-				setRequiresLogin(info.requiresLogin);
-				if (info.session.status === "ended") {
+				if (info.session.status === "ended" || account?.role !== "pl") {
 					setSelectedId(OB_SEAT_ID);
 				} else {
 					const firstOpen = nextPcSeats.find((seat) => !seat.claimed);
@@ -156,9 +155,7 @@ function JoinPage() {
 	}, [navigate, sessionId, reloadToken]);
 
 	const isEnded = status === "ended";
-	const loginRequired =
-		loadErrorCode === "PLAYER_LOGIN_REQUIRED" ||
-		(requiresLogin && !isEnded && accountRole !== "pl");
+	const loginRequired = !isEnded && accountRole === null;
 
 	const cardSeats: JoinSeatView[] = pcSeats.map((seat) => ({
 		id: seat.id,
@@ -180,11 +177,12 @@ function JoinPage() {
 		(seat) => seat.id === selectedId && !seat.claimed,
 	);
 
-	const handleJoin = async () => {
+	const handleJoin = async (spectate = false) => {
 		if (joining) {
 			return;
 		}
 		if (
+			!spectate &&
 			!isEnded &&
 			selectedSeat?.kind === "character" &&
 			accountRole !== "pl"
@@ -196,11 +194,11 @@ function JoinPage() {
 		setJoining(true);
 		try {
 			const account = await fetchAccountMe();
-			if (account?.role !== "pl") {
+			if (!account) {
 				await ensurePlayer();
 			}
 			const claimPayload =
-				isEnded || selectedSeat?.kind === "spectator"
+				spectate || isEnded || selectedSeat?.kind === "spectator"
 					? { role: "ob" as const }
 					: { role: "pc" as const, characterId: selectedSeat?.id };
 			await api(`/sessions/${encodeURIComponent(sessionId)}/claim`, {
@@ -233,7 +231,6 @@ function JoinPage() {
 			if (account) {
 				await logoutAccount().catch(() => undefined);
 				setAccountRole(null);
-				await ensurePlayer();
 			}
 			setLoadError(null);
 			setLoadErrorCode(null);
@@ -258,10 +255,10 @@ function JoinPage() {
 	);
 
 	const notice =
-		loginRequired && !loadError ? (
+		!loading && loginRequired && !loadError ? (
 			<div className="bg-md-surface-container-low flex max-w-md flex-col items-center gap-2 rounded-2xl px-6 py-5 text-center">
 				<span className="text-body-medium text-foreground-secondary">
-					{t("join.loginRequired")}
+					{t("join.guestOptions")}
 				</span>
 			</div>
 		) : loadError ? (
@@ -280,6 +277,12 @@ function JoinPage() {
 					{t("join.seatsClosedDescription")}
 				</span>
 			</div>
+		) : !loading &&
+			accountRole === "pl" &&
+			!cardSeats.some((seat) => !seat.claimed) ? (
+			<p className="max-w-md text-center text-body-medium text-foreground-secondary">
+				{t("join.noAvailablePc")}
+			</p>
 		) : null;
 
 	const seatNodes = loading ? (
@@ -328,7 +331,7 @@ function JoinPage() {
 			</div>
 		) : null;
 
-	const action = loading ? null : loginRequired ? (
+	const action = loading ? null : loginRequired && !loadError ? (
 		<div className="animate-in fade-in slide-in-from-bottom-4 ease-expressive-default-spatial flex flex-wrap items-center justify-center gap-2 duration-500">
 			<Button asChild variant="primary" size="lg">
 				<Link to="/login" search={{ returnTo: `/join/${sessionId}` }}>
@@ -336,8 +339,14 @@ function JoinPage() {
 					{t("join.loginToClaim")}
 				</Link>
 			</Button>
-			<Button asChild variant="tertiary" size="lg">
-				<Link to="/">{t("play.returnEntry")}</Link>
+			<Button
+				type="button"
+				variant="tertiary"
+				size="lg"
+				disabled={joining}
+				onClick={() => void handleJoin(true)}
+			>
+				{t("join.enterAs", { name: obSeat.name })}
 			</Button>
 		</div>
 	) : loadError ? (
@@ -411,9 +420,9 @@ function JoinPage() {
 						joining,
 						selectedName: selectedSeat?.name ?? null,
 						ended: isEnded,
-						loadError: loginRequired ? t("join.loginRequired") : loadError,
+						loadError,
 					},
-					actions: { join: () => void handleJoin() },
+					actions: { join: () => void handleJoin(loginRequired) },
 				}}
 			/>
 			<VersionBadge className="fixed bottom-3 left-3 z-20" />

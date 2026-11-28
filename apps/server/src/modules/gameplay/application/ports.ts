@@ -38,6 +38,9 @@ export interface HistoryEventRecord {
 }
 
 export interface GameplayRepository {
+	readDiceScriptScope(sessionId: string, actorKey: string): Promise<string | null>;
+	writeDiceScriptScope(sessionId: string, actorKey: string, scopeJson: string): Promise<void>;
+
 	findCharacter(characterId: string): Promise<CharacterSummary | null>;
 	findSessionCharacter(
 		sessionId: string,

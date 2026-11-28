@@ -43,7 +43,9 @@ function PresenceList({
 					(item) => item.characterId === player.characterId,
 				);
 				const name =
-					character?.name ?? player.displayName ?? player.holderId.slice(0, 8);
+					player.displayName ??
+					character?.name ??
+					t(player.role === "ob" ? "common.spectator" : "common.player");
 				return (
 					<div
 						key={`${player.holderKind}:${player.holderId}`}
@@ -59,9 +61,14 @@ function PresenceList({
 								</AvatarFallback>
 							</Avatar>
 						) : null}
-						<span className="min-w-0 flex-1 truncate text-label-medium">
-							{name}
-						</span>
+						<div className="min-w-0 flex-1">
+							<p className="truncate text-label-medium">{name}</p>
+							{character && character.name !== name ? (
+								<p className="truncate text-label-small text-md-on-surface-variant">
+									{character.name}
+								</p>
+							) : null}
+						</div>
 						<Badge variant="soft" tone="accent" size="sm" className="shrink-0">
 							{player.role === "ob" ? t("common.ob") : t("common.pc")}
 						</Badge>

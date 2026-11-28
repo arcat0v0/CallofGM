@@ -2,6 +2,8 @@
 
 CoGM 使用人工维护的 semver、annotated tag 与 CHANGELOG，支持通过 `docker compose` 或直接通过 `systemd` 在部署机按指定 tag 的源码本地构建更新。仓库不发布镜像、不自动部署、不监听 tag 触发发布。
 
+systemd 源码部署的构建机需要 Go 1.25 或更新版本，部署脚本调用 `bun run build:dicescript` 构建解释器。Docker 镜像在独立构建阶段完成此步骤。
+
 ## 版本源与构建标识
 
 - 根 `package.json` 的 `version` 是唯一发版版本号，格式固定为 `MAJOR.MINOR.PATCH`。

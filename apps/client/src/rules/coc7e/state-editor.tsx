@@ -1,6 +1,7 @@
-import { Check, Sparkles } from "lucide-react";
+import { Check, Skull, Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { GmPanelShell } from "@/features/gm-console/gm-panel-fields";
@@ -40,6 +41,8 @@ export function CocStateEditor({ character, onClose }: RuleStateEditorProps) {
 	const [values, setValues] = useState<Record<string, string>>({});
 	const [delta, setDelta] = useState("1");
 	const [tag, setTag] = useState("");
+	const [deathConfirmation, setDeathConfirmation] = useState(false);
+	const dead = state?.statuses.includes("dead") === true;
 
 	useEffect(() => {
 		const next = parseCocState(character.state);
@@ -284,31 +287,81 @@ export function CocStateEditor({ character, onClose }: RuleStateEditorProps) {
 							{t("gm.workbench.statusFlags")}
 						</span>
 						<div className="flex flex-wrap gap-1.5">
-							{Object.entries(cocStatusLabels).map(([flag, label]) => {
-								const on = Boolean(
-									state?.statuses.some((item) => item === flag),
-								);
-								return (
-									<Button
-										key={flag}
-										type="button"
-										size="sm"
-										variant={on ? "dangerSoft" : "tertiary"}
-										className={cn(
-											"h-8 gap-1.5",
-											on
-												? "border-danger/30 border"
-												: "border-md-outline-variant/50 border",
-										)}
-										aria-pressed={on}
-										onClick={() => toggleStatus(flag, on)}
-									>
-										{on ? <Check className="size-3" /> : null}
-										{label}
-									</Button>
-								);
-							})}
+							{Object.entries(cocStatusLabels)
+								.filter(([flag]) => flag !== "dead")
+								.map(([flag, label]) => {
+									const on = Boolean(
+										state?.statuses.some((item) => item === flag),
+									);
+									return (
+										<Button
+											key={flag}
+											type="button"
+											size="sm"
+											variant={on ? "dangerSoft" : "tertiary"}
+											className={cn(
+												"h-8 gap-1.5",
+												on
+													? "border-danger/30 border"
+													: "border-md-outline-variant/50 border",
+											)}
+											aria-pressed={on}
+											onClick={() => toggleStatus(flag, on)}
+										>
+											{on ? <Check className="size-3" /> : null}
+											{label}
+										</Button>
+									);
+								})}
 						</div>
+					</div>
+
+					<div className="border-md-outline-variant/60 flex flex-wrap items-center justify-between gap-2 border-t pt-3">
+						<span
+							className={
+								dead
+									? "text-danger text-label-medium-emph"
+									: "text-md-on-surface-variant text-label-medium"
+							}
+						>
+							{dead
+								? t("gm.workbench.characterDead")
+								: t("gm.workbench.lifeStatus")}
+						</span>
+						<Button
+							type="button"
+							size="sm"
+							variant={dead ? "outline" : "dangerSoft"}
+							disabled={!state}
+							onClick={() => setDeathConfirmation(true)}
+						>
+							<Skull className="size-4" />
+							{t(dead ? "gm.workbench.restoreLife" : "gm.workbench.markDead")}
+						</Button>
+						<ConfirmDialog
+							open={deathConfirmation}
+							onOpenChange={setDeathConfirmation}
+							icon={Skull}
+							title={t(
+								dead
+									? "gm.workbench.restoreLifeTitle"
+									: "gm.workbench.markDeadTitle",
+								{ name: character.name },
+							)}
+							description={t(
+								dead
+									? "gm.workbench.restoreLifeDescription"
+									: "gm.workbench.markDeadDescription",
+							)}
+							confirmLabel={t(
+								dead ? "gm.workbench.restoreLife" : "gm.workbench.markDead",
+							)}
+							variant={dead ? "warning" : "danger"}
+							onConfirm={() => {
+								toggleStatus("dead", dead);
+								setDeathConfirmation(false);
+							}}
+						/>
 					</div>
 
 					<div className="flex flex-col gap-2">

@@ -47,7 +47,9 @@ function openCheck(options: { gm?: boolean; characterId?: string | null }) {
 	const view = render(
 		<DiceTray
 			gm={options.gm ?? false}
-			characterId={options.characterId === undefined ? "c1" : options.characterId}
+			characterId={
+				options.characterId === undefined ? "c1" : options.characterId
+			}
 		/>,
 	);
 	fireEvent.click(view.getByRole("radio", { name: "鉴定" }));
@@ -107,14 +109,18 @@ describe("CoC check tray", () => {
 
 	test("search finds any skill, picking a match returns to quick picks", () => {
 		const view = openCheck({});
-		const input = view.getByRole("combobox", { name: "搜索技能或属性" });
+		const input = view.getByRole("combobox", { name: "搜索技能" });
 		fireEvent.input(input, { target: { value: "驾驶" } });
 		const listbox = view.getByRole("listbox", { name: "技能搜索结果" });
 		const options = within(listbox).getAllByRole("option");
 		expect(options[0]?.getAttribute("aria-selected")).toBe("true");
-		expect(input.getAttribute("aria-activedescendant")).toBe(options[0]?.id ?? null);
+		expect(input.getAttribute("aria-activedescendant")).toBe(
+			options[0]?.id ?? null,
+		);
 		fireEvent.mouseEnter(options[1] as HTMLElement);
-		expect(input.getAttribute("aria-activedescendant")).toBe(options[1]?.id ?? null);
+		expect(input.getAttribute("aria-activedescendant")).toBe(
+			options[1]?.id ?? null,
+		);
 		fireEvent.click(options[0] as HTMLElement);
 		expect(view.queryByRole("listbox")).toBeNull();
 		expect(
@@ -123,9 +129,7 @@ describe("CoC check tray", () => {
 				.getAttribute("aria-pressed"),
 		).toBe("true");
 		fireEvent.input(input, { target: { value: "不存在的技能" } });
-		expect(view.getByRole("status").textContent).toContain(
-			"没有匹配的技能或属性",
-		);
+		expect(view.getByRole("status").textContent).toContain("没有匹配的技能");
 		fireEvent.click(view.getByRole("button", { name: "清除搜索" }));
 		expect(view.getByRole("group", { name: "常用技能" })).toBeTruthy();
 	});
@@ -137,10 +141,28 @@ describe("CoC check tray", () => {
 				.getAllByRole("button")
 				.map((button) => button.textContent);
 		const before = names();
-		const input = view.getByRole("combobox", { name: "搜索技能或属性" });
+		const input = view.getByRole("combobox", { name: "搜索技能" });
 		fireEvent.input(input, { target: { value: "汽车" } });
 		fireEvent.click(view.getAllByRole("option")[0] as HTMLElement);
 		expect(names()).toEqual([...before, "汽车驾驶40"]);
+	});
+
+	test("has direct attribute and SAN checks", () => {
+		const view = openCheck({});
+		fireEvent.click(view.getByRole("radio", { name: "属性" }));
+		fireEvent.click(view.getByRole("button", { name: "敏捷 70" }));
+		fireEvent.click(view.getByRole("button", { name: /^鉴定：敏捷/ }));
+		expect(sent.at(-1)).toMatchObject({
+			type: "check:perform",
+			payload: { skillKey: "dex" },
+		});
+
+		fireEvent.click(view.getByRole("radio", { name: "理智" }));
+		fireEvent.click(view.getByRole("button", { name: "理智检定" }));
+		expect(sent.at(-1)).toEqual({
+			type: "check:san",
+			payload: { characterId: "c1", sanLossExpression: "0/0" },
+		});
 	});
 
 	test("GM can pick the target and roll hidden from a labelled switch", () => {
@@ -163,9 +185,7 @@ describe("CoC check tray", () => {
 	test("explains why a check is unavailable without a character", () => {
 		usePlayStore.setState({ characters: [] } as never);
 		const view = openCheck({ gm: true, characterId: null });
-		expect(view.getByRole("status").textContent).toContain(
-			"没有可鉴定的角色",
-		);
+		expect(view.getByRole("status").textContent).toContain("没有可鉴定的角色");
 		expect(view.queryByRole("button", { name: /^鉴定/ })).toBeNull();
 	});
 });

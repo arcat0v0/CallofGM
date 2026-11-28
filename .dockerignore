@@ -8,3 +8,5 @@ data
 *.log
 .env*
 config/cogm.local.toml
+apps/server/native/dicescript/runner
+apps/server/native/dicescript/runner.exe

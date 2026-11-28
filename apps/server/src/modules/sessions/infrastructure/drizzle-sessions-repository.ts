@@ -13,6 +13,7 @@ import {
 } from "drizzle-orm";
 import type { DbClient } from "@/platform/db/client";
 import { loadHolderDisplayNames } from "@/platform/db/holder-display-names";
+import { findSessionSubmission } from "@/platform/db/session-submission";
 import {
 	characterReviews,
 	characters,
@@ -668,6 +669,10 @@ export class DrizzleSessionsRepository implements SessionsRepository {
 					eq(sessionCharacters.characterId, characterId),
 				),
 			);
+	}
+
+	async findSessionSubmission(sessionId: string, userId: string) {
+		return findSessionSubmission(this.db, sessionId, userId);
 	}
 
 	async findSessionReviewStates(

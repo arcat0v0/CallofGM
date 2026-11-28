@@ -1,4 +1,4 @@
-import type { SessionEvent } from "@cogm/shared";
+import { DiceRollResult, type SessionEvent } from "@cogm/shared";
 import { t } from "@/i18n";
 import { getRuleComponent } from "@/rules/registry";
 import {
@@ -30,7 +30,9 @@ export function diceAnimationFromMessage(
 		if (payload.hidden === true) return null;
 		const result = isRecord(payload.result) ? payload.result : null;
 		if (!result || typeof result.expression !== "string") return null;
-		const faces = parseDiceFaces(result.expression);
+		const parsed = DiceRollResult.safeParse(result);
+		const groups = parsed.success ? parsed.data.groups : undefined;
+		const faces = groups?.[0]?.faces ?? parseDiceFaces(result.expression);
 		const total =
 			typeof result.total === "number" && Number.isFinite(result.total)
 				? result.total
@@ -50,6 +52,7 @@ export function diceAnimationFromMessage(
 			faces,
 			total,
 			rolls,
+			...(groups && groups.length > 1 ? { groups } : {}),
 			label: t("dice.animationResult", { total }),
 			skin,
 		};

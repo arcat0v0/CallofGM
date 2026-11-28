@@ -134,6 +134,11 @@ function PlayerAccountsPage() {
 								<TableRow key={player.id}>
 									<TableCell className="text-label-large-emph">
 										{player.username}
+										{player.displayName ? (
+											<span className="block text-body-small text-md-on-surface-variant">
+												{player.displayName}
+											</span>
+										) : null}
 									</TableCell>
 									<TableCell>
 										{t(`gm.playerAccounts.source.${player.creationSource}`)}

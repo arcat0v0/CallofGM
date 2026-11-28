@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { LogOut, Menu } from "lucide-react";
 import { useState } from "react";
 import { Logo } from "@/components/brand/logo";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { AccountProfile } from "@/features/accounts/account-profile";
 import { Button } from "@/components/ui/button";
 import {
 	Sheet,
@@ -44,11 +44,7 @@ export function GmAdminNav({ items, onLogout }: GmAdminNavCtx) {
 					</span>
 				</Link>
 				<div className="flex-1" />
-				<Avatar size="sm" className="bg-md-primary-container">
-					<AvatarFallback className="text-md-on-primary-container text-label-medium-emph">
-						{t("common.gmShort")}
-					</AvatarFallback>
-				</Avatar>
+				<AccountProfile iconOnly />
 			</header>
 
 			<Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
@@ -101,7 +97,11 @@ export function GmAdminNav({ items, onLogout }: GmAdminNavCtx) {
 
 			{/* 桌面端左侧导航栏 */}
 			<nav className="hidden w-24 shrink-0 flex-col items-center overflow-y-auto pt-4 pb-9 md:flex">
-				<Link to="/gm" aria-label={t("app.gmBackstage")} className="mb-4 shrink-0">
+				<Link
+					to="/gm"
+					aria-label={t("app.gmBackstage")}
+					className="mb-4 shrink-0"
+				>
 					<Logo className="size-10" />
 				</Link>
 
@@ -143,11 +143,7 @@ export function GmAdminNav({ items, onLogout }: GmAdminNavCtx) {
 				<div className="min-h-4 flex-1" />
 
 				<div className="flex shrink-0 flex-col items-center gap-2.5 pt-2">
-					<Avatar size="md" className="bg-md-primary-container">
-						<AvatarFallback className="text-md-on-primary-container text-label-large-emph">
-							{t("common.gmShort")}
-						</AvatarFallback>
-					</Avatar>
+					<AccountProfile iconOnly />
 					<Button
 						variant="ghost"
 						size="icon-sm"

@@ -64,6 +64,7 @@ export class DrizzleIdentityRepository implements IdentityRepository {
 		patch: Partial<
 			Pick<
 				UserRecord,
+				| "displayName"
 				| "username"
 				| "usernameNormalized"
 				| "passwordHash"

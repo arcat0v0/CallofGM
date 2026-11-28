@@ -1,5 +1,6 @@
 import {
 	type ChatMessageDto,
+	DiceRollResult,
 	DiceSealedEvent,
 	type DiceSealedEvent as DiceSealedEventPayload,
 	type HistoryItem,
@@ -21,14 +22,22 @@ function diceRollView(result: Record<string, unknown>): ChatRollView {
 	const total =
 		typeof result.total === "number" && Number.isFinite(result.total)
 			? result.total
-			: 0;
+			: null;
 	const dice = Array.isArray(result.rolls)
 		? result.rolls.filter(
 				(value): value is number =>
 					typeof value === "number" && Number.isFinite(value),
 			)
 		: [];
-	const modifierMatch = /([+-]\d+)$/.exec(expression);
+	const parsed = DiceRollResult.safeParse(result);
+	const compound =
+		parsed.success &&
+		parsed.data.groups &&
+		(parsed.data.groups.length > 1 ||
+			(expression.match(/[+-]/g)?.length ?? 0) > 1);
+	const scriptValue = parsed.success ? parsed.data.value : undefined;
+	const modifierMatch =
+		compound || scriptValue ? null : /([+-]\d+)$/.exec(expression);
 	const modifier = modifierMatch
 		? Number.parseInt(modifierMatch[1] ?? "0", 10)
 		: undefined;
@@ -40,6 +49,10 @@ function diceRollView(result: Record<string, unknown>): ChatRollView {
 		expression,
 		total,
 		dice,
+		...(compound || scriptValue
+			? { detail: parsed.success ? parsed.data.detail : "" }
+			: {}),
+		...(scriptValue ? { resultText: scriptValue.text } : {}),
 		...(modifier !== undefined && Number.isFinite(modifier)
 			? { modifier }
 			: {}),
@@ -240,7 +253,8 @@ export function mapActivityEvent(
 			typeof result.expression === "string"
 				? result.expression
 				: t("message.diceFallback");
-		const total = result.total;
+		const total =
+			DiceRollResult.safeParse(result).data?.value?.text ?? result.total;
 		const detail = typeof result.detail === "string" ? result.detail : "";
 		const comment =
 			typeof result.comment === "string" ? ` · ${result.comment}` : "";

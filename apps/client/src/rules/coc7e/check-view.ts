@@ -14,6 +14,14 @@ import {
 } from "./sheet-data";
 
 export function formatCheckRequest(request: CheckRequestDto): string {
+	if (
+		request.sanLossExpression !== null &&
+		request.sanLossExpression !== undefined
+	) {
+		return request.hidden
+			? t("gm.workbench.sanCheck")
+			: t("check.sanRequest", { loss: request.sanLossExpression });
+	}
 	return `${coc7e.coc7eSkillLabel(request.skillKey)} · ${difficultyLabel(request.difficulty)}`;
 }
 

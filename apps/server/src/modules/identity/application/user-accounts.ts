@@ -178,6 +178,7 @@ export class CreateUserUseCase {
 		return {
 			id: this.idGenerator.nextId(),
 			username: input.username.trim(),
+			displayName: null,
 			usernameNormalized: normalized,
 			passwordHash,
 			role,

@@ -1,8 +1,10 @@
 export type ChatRollView = {
 	expression: string;
-	total: number;
+	total: number | null;
+	resultText?: string;
 	dice: number[];
 	modifier?: number;
+	detail?: string;
 	comment?: string;
 };
 

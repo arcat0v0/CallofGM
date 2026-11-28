@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
 	index,
 	integer,
+	primaryKey,
 	sqliteTable,
 	text,
 	uniqueIndex,
@@ -108,4 +109,15 @@ export const handoutReads = sqliteTable(
 			.on(table.grantId, table.userId)
 			.where(sql`${table.userId} is not null`),
 	],
+);
+
+
+export const diceScriptScopes = sqliteTable(
+	"dice_script_scopes",
+	{
+		sessionId: text("session_id").notNull().references(() => sessions.id, { onDelete: "cascade" }),
+		actorKey: text("actor_key").notNull(),
+		scopeJson: text("scope_json").notNull(),
+	},
+	(table) => [primaryKey({ columns: [table.sessionId, table.actorKey] })],
 );

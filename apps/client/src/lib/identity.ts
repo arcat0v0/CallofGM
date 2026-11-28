@@ -75,6 +75,7 @@ function acceptLogin(result: LoginResponse): LoginResponse {
 	useIdentityStore.getState().setAccount({
 		userId: result.userId,
 		username: result.username,
+		displayName: result.displayName,
 		role: result.role as AccountRole,
 	});
 	return result;
@@ -95,6 +96,7 @@ export async function fetchAccountMe(): Promise<AuthMeResponse | null> {
 		useIdentityStore.getState().setAccount({
 			userId: me.userId,
 			username: me.username,
+			displayName: me.displayName,
 			role: me.role as AccountRole,
 		});
 		return me;

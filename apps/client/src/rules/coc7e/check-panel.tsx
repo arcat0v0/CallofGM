@@ -14,9 +14,15 @@ import {
 import { t } from "@/i18n";
 import { sendSessionCommand } from "@/lib/session-socket";
 import type { RuleCheckPanelProps } from "../types";
-import { difficultyLabel, skillKeysFor, skillValue } from "./sheet-data";
+import {
+	cocAttributeKeys,
+	difficultyLabel,
+	parseCocState,
+	skillKeysFor,
+	skillValue,
+} from "./sheet-data";
 
-type CheckType = "skill" | "san";
+type CheckType = "skill" | "attribute" | "luck" | "san";
 type DiceMode = "none" | "bonus-1" | "bonus-2" | "penalty-1" | "penalty-2";
 
 function diceModeOf(bonusDice: number, penaltyDice: number): DiceMode {
@@ -45,18 +51,25 @@ export function CocCheckPanel({ characters, onClose }: RuleCheckPanelProps) {
 		characters.find((character) => character.kind === "pc") ??
 		characters[0] ??
 		null;
-	const skills = [
-		"luck",
-		...skillKeysFor(selected ?? undefined).filter((key) => key !== "luck"),
-	];
+	const skills =
+		type === "attribute"
+			? cocAttributeKeys.filter((key) => key !== "luck")
+			: type === "luck"
+				? ["luck"]
+				: skillKeysFor(selected ?? undefined).filter(
+						(key) => !cocAttributeKeys.includes(key),
+					);
 	const resolvedSkill = skills.includes(skillKey)
 		? skillKey
 		: (skills[0] ?? "");
 	const diceMode = diceModeOf(bonusDice, penaltyDice);
 	const ready = Boolean(selected);
 	const sanReady = sanLoss.trim().length > 0;
-	const targetValue =
-		selected && type === "skill" ? skillValue(selected, resolvedSkill) : null;
+	const targetValue = selected
+		? type === "san"
+			? parseCocState(selected.state)?.san
+			: skillValue(selected, resolvedSkill)
+		: null;
 	const summary = selected
 		? [
 				selected.name,
@@ -65,7 +78,7 @@ export function CocCheckPanel({ characters, onClose }: RuleCheckPanelProps) {
 					: resolvedSkill === "luck"
 						? t("gm.workbench.luckCheck")
 						: coc7e.coc7eSkillLabel(resolvedSkill),
-				...(type === "skill" ? [difficultyLabel(difficulty)] : []),
+				...(type !== "san" ? [difficultyLabel(difficulty)] : []),
 				...(hidden ? [t("gm.workbench.hiddenShort")] : []),
 			].join(" · ")
 		: t("gm.console.targetPlaceholder");
@@ -108,10 +121,10 @@ export function CocCheckPanel({ characters, onClose }: RuleCheckPanelProps) {
 		}
 		send("check:request", {
 			characterId: selected.characterId,
-			skillKey: resolvedSkill,
-			difficulty,
-			bonusDice,
-			penaltyDice,
+			skillKey: type === "san" ? "san" : resolvedSkill,
+			...(type === "san"
+				? { sanLossExpression: sanLoss }
+				: { difficulty, bonusDice, penaltyDice }),
 			hidden,
 		});
 	}
@@ -140,18 +153,14 @@ export function CocCheckPanel({ characters, onClose }: RuleCheckPanelProps) {
 						</div>
 						<div className="flex items-center justify-between gap-2">
 							<span className="text-md-on-surface-variant/80 min-w-0 flex-1 text-label-small">
-								{type === "skill" && selected?.kind === "npc"
+								{selected?.kind === "npc"
 									? t("gm.workbench.npcRequestUnavailable")
 									: ""}
 							</span>
 							<div className="flex shrink-0 items-center gap-2">
 								<Button
 									type="button"
-									variant={
-										type === "skill" && selected?.kind === "pc"
-											? "ghost"
-											: "primary"
-									}
+									variant={selected?.kind === "pc" ? "ghost" : "primary"}
 									size="sm"
 									className="h-12"
 									disabled={!ready || (type === "san" && !sanReady)}
@@ -164,13 +173,13 @@ export function CocCheckPanel({ characters, onClose }: RuleCheckPanelProps) {
 											? t("gm.workbench.performHidden")
 											: t("gm.workbench.performDirect")}
 								</Button>
-								{type === "skill" ? (
+								{selected?.kind === "pc" ? (
 									<Button
 										type="button"
 										variant="primary"
 										size="sm"
 										className="h-12 px-4"
-										disabled={!ready || selected?.kind !== "pc"}
+										disabled={type === "san" && !sanReady}
 										onClick={request}
 									>
 										<Send className="size-4" />
@@ -192,6 +201,10 @@ export function CocCheckPanel({ characters, onClose }: RuleCheckPanelProps) {
 						<SelectItem value="skill">
 							{t("gm.workbench.skillCheck")}
 						</SelectItem>
+						<SelectItem value="attribute">
+							{t("dice.attributeCheck")}
+						</SelectItem>
+						<SelectItem value="luck">{t("gm.workbench.luckCheck")}</SelectItem>
 						<SelectItem value="san">{t("gm.workbench.sanCheck")}</SelectItem>
 					</GmSelectField>
 					<GmSelectField
@@ -213,22 +226,24 @@ export function CocCheckPanel({ characters, onClose }: RuleCheckPanelProps) {
 					</GmSelectField>
 				</div>
 
-				{type === "skill" ? (
+				{type !== "san" ? (
 					<>
-						<GmSelectField
-							label={t("gm.workbench.skillOrAttribute")}
-							value={resolvedSkill}
-							onValueChange={setSkillKey}
-							disabled={!selected}
-						>
-							{skills.map((key) => (
-								<SelectItem key={key} value={key}>
-									{key === "luck"
-										? t("gm.workbench.luckCheck")
-										: coc7e.coc7eSkillLabel(key)}
-								</SelectItem>
-							))}
-						</GmSelectField>
+						{type !== "luck" ? (
+							<GmSelectField
+								label={t("gm.workbench.skillOrAttribute")}
+								value={resolvedSkill}
+								onValueChange={setSkillKey}
+								disabled={!selected}
+							>
+								{skills.map((key) => (
+									<SelectItem key={key} value={key}>
+										{key === "luck"
+											? t("gm.workbench.luckCheck")
+											: coc7e.coc7eSkillLabel(key)}
+									</SelectItem>
+								))}
+							</GmSelectField>
+						) : null}
 						<div className="flex items-stretch gap-2">
 							<GmSelectField
 								label={t("gm.workbench.difficulty")}

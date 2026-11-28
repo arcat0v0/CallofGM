@@ -124,24 +124,41 @@ function DiceTicket({
 					</span>
 				</div>
 				<div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
-					<span className="font-mono text-body-medium">{roll.expression}</span>
-					<span className="font-serif text-ticket-total leading-none tabular-nums">
-						{roll.total}
+					<span className="whitespace-pre-wrap break-all font-mono text-body-medium">
+						{roll.expression}
 					</span>
-					<span className="-rotate-3 border border-[var(--paper-line)] px-1.5 py-0.5 font-serif text-body-medium text-[var(--paper-ink-2)]">
-						{dieLabel}
+					<span
+						className={cn(
+							"break-all leading-none tabular-nums",
+							roll.total === null
+								? "font-mono text-body-medium"
+								: "font-serif text-ticket-total",
+						)}
+					>
+						{roll.resultText ?? roll.total}
 					</span>
-				</div>
-				<div className="flex flex-wrap items-center gap-1.5">
-					{chips.map((chip) => (
-						<span
-							key={chip.key}
-							className="border border-[var(--paper-line)] bg-[rgba(255,250,235,.32)] px-2 py-0.5 font-mono text-label-small text-[var(--paper-ink-2)]"
-						>
-							{chip.label}
+					{roll.resultText === undefined && !roll.detail ? (
+						<span className="-rotate-3 border border-[var(--paper-line)] px-1.5 py-0.5 font-serif text-body-medium text-[var(--paper-ink-2)]">
+							{dieLabel}
 						</span>
-					))}
+					) : null}
 				</div>
+				{roll.detail ? (
+					<p className="break-all font-mono text-label-small text-[var(--paper-ink-2)]">
+						{roll.detail}
+					</p>
+				) : roll.resultText === undefined ? (
+					<div className="flex flex-wrap items-center gap-1.5">
+						{chips.map((chip) => (
+							<span
+								key={chip.key}
+								className="border border-[var(--paper-line)] bg-[rgba(255,250,235,.32)] px-2 py-0.5 font-mono text-label-small text-[var(--paper-ink-2)]"
+							>
+								{chip.label}
+							</span>
+						))}
+					</div>
+				) : null}
 				{roll.comment ? (
 					<p className="break-words font-mono text-label-small text-[var(--paper-ink-2)]">
 						{roll.comment}

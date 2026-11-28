@@ -237,7 +237,22 @@ export class GetInviteInfoUseCase {
 			input.token,
 		);
 
-		const owned = await this.repo.listCharacters(input.userId, { limit: 100 });
+		const sessionSubmission =
+			invite.scope === "session"
+				? await this.repo.findSessionSubmission(invite.targetId, input.userId)
+				: null;
+		const boundCharacter = sessionSubmission
+			? await this.repo.findCharacterById(sessionSubmission.characterId)
+			: null;
+		const owned = sessionSubmission
+			? {
+					items:
+						boundCharacter?.deletedAt === null &&
+						boundCharacter.ownerId === input.userId
+							? [boundCharacter]
+							: [],
+				}
+			: await this.repo.listCharacters(input.userId, { limit: 100 });
 		const eligible = [];
 		for (const character of owned.items) {
 			if (character.ruleId !== ruleId || character.kind !== "pc") {
@@ -271,6 +286,7 @@ export class GetInviteInfoUseCase {
 			creationOptions: parseJsonOrNull(invite.creationOptionsJson),
 			creationRoll: roll ? toCreationRollDto(roll) : null,
 			ownedCharacters: eligible,
+			sessionSubmission,
 		};
 	}
 }
@@ -335,6 +351,10 @@ export class SubmitCharacterUseCase {
 		const now = this.clock.nowEpochMs();
 
 		let characterId: string;
+		let version: number;
+		let newCharacter: Parameters<
+			CharactersRepository["replacePendingReview"]
+		>[2];
 		if (input.mode === "existing") {
 			if (!input.characterId) {
 				throw new CharacterNotFoundError();
@@ -353,6 +373,7 @@ export class SubmitCharacterUseCase {
 				);
 			}
 			characterId = character.id;
+			version = character.sheetVersion;
 		} else {
 			const trimmedName = (input.name ?? "").trim();
 			const trimmedBackground = (input.background ?? "").trim();
@@ -368,49 +389,49 @@ export class SubmitCharacterUseCase {
 				input.sheetData ?? ruleSystem.createEmptySheet(),
 			);
 			const sheetJson = JSON.stringify(sheet);
+			let creationRollId: string | undefined;
 			if (invite.creationOptionsJson !== null) {
 				const roll = await this.repo.findCreationRoll(invite.id, input.userId);
 				if (!roll || roll.chosenIndex === null) {
 					throw new CreationRollRequiredError();
 				}
-				await this.repo.lockCreationRoll(roll.id, now);
+				creationRollId = roll.id;
 			}
 			characterId = this.idGenerator.nextId();
-			await this.repo.saveCharacter({
-				id: characterId,
-				ownerId: input.userId,
-				ownerKind: "pl",
-				name: trimmedName,
-				background: trimmedBackground,
-				kind: "pc",
-				ruleId: targetRuleId,
-				sheetJson,
-				sheetVersion: 1,
-				profileVersion: 1,
-				version: 1,
-				originType: null,
-				originRefId: null,
-				deletedAt: null,
-				createdAt: now,
-				updatedAt: now,
-			});
-			await this.repo.appendVersion({
-				id: this.idGenerator.nextId(),
-				characterId,
-				version: 1,
-				sheetVersion: 1,
-				name: trimmedName,
-				background: trimmedBackground,
-				sheetJson,
-				actorUserId: input.userId,
-				reason: "submitted",
-				createdAt: now,
-			});
-		}
-
-		const character = await this.repo.findCharacterById(characterId);
-		if (!character) {
-			throw new CharacterNotFoundError();
+			version = 1;
+			newCharacter = {
+				creationRollId,
+				character: {
+					id: characterId,
+					ownerId: input.userId,
+					ownerKind: "pl",
+					name: trimmedName,
+					background: trimmedBackground,
+					kind: "pc",
+					ruleId: targetRuleId,
+					sheetJson,
+					sheetVersion: 1,
+					profileVersion: 1,
+					version: 1,
+					originType: null,
+					originRefId: null,
+					deletedAt: null,
+					createdAt: now,
+					updatedAt: now,
+				},
+				version: {
+					id: this.idGenerator.nextId(),
+					characterId,
+					version: 1,
+					sheetVersion: 1,
+					name: trimmedName,
+					background: trimmedBackground,
+					sheetJson,
+					actorUserId: input.userId,
+					reason: "submitted",
+					createdAt: now,
+				},
+			};
 		}
 
 		const reviewId = this.idGenerator.nextId();
@@ -423,7 +444,7 @@ export class SubmitCharacterUseCase {
 				ownerId: invite.ownerId,
 				characterId,
 				submittedByUserId: input.userId,
-				submittedSheetVersion: character.sheetVersion,
+				submittedSheetVersion: version,
 				status: "pending",
 				decisionReason: null,
 				decidedByUserId: null,
@@ -432,6 +453,7 @@ export class SubmitCharacterUseCase {
 				createdAt: now,
 			},
 			now,
+			newCharacter,
 		);
 
 		return { reviewId, characterId };
@@ -549,6 +571,14 @@ export class DecideReviewUseCase {
 		private readonly repo: CharactersRepository,
 		private readonly idGenerator: IdGenerator,
 		private readonly clock: Clock,
+		private readonly prepareSessionSnapshot: (input: {
+			sessionId: string;
+			characterId: string;
+		}) => Promise<
+			NonNullable<
+				Parameters<CharactersRepository["decideReview"]>[0]["sessionSnapshot"]
+			>
+		>,
 	) {}
 
 	async execute(input: {
@@ -579,6 +609,21 @@ export class DecideReviewUseCase {
 			);
 		}
 
+		const sessionSnapshot =
+			input.approve && review.scope === "session"
+				? await this.prepareSessionSnapshot({
+						sessionId: review.targetId,
+						characterId: character.id,
+					})
+				: undefined;
+		if (
+			sessionSnapshot &&
+			sessionSnapshot.baseSheetVersion !== review.submittedSheetVersion
+		) {
+			throw new ReviewSheetVersionConflictError(
+				"Sheet has been modified since submission; re-submit the latest version",
+			);
+		}
 		const now = this.clock.nowEpochMs();
 		await this.repo.decideReview({
 			id: review.id,
@@ -586,6 +631,7 @@ export class DecideReviewUseCase {
 			decidedByUserId: input.ownerId,
 			decidedAt: now,
 			decisionReason: input.reason ?? null,
+			sessionSnapshot,
 		});
 
 		if (!input.approve) {

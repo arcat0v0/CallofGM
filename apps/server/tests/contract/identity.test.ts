@@ -64,6 +64,42 @@ describe("Identity and Auth contract tests", () => {
 		expect(cookie).toContain("gm_session=");
 	});
 
+	test("用户可设置和清除自己的显示名，登录名保持有效", async () => {
+		const login = await app.handle(
+			new Request("http://localhost/api/v1/auth/login", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ username: "gm", password: gmPassword }),
+			}),
+		);
+		const { sessionToken } = await login.json();
+		const headers = {
+			"Content-Type": "application/json",
+			Authorization: `Bearer ${sessionToken}`,
+		};
+		const update = (displayName: unknown) =>
+			app.handle(
+				new Request("http://localhost/api/v1/auth/profile", {
+					method: "PUT",
+					headers,
+					body: JSON.stringify({ displayName }),
+				}),
+			);
+		const me = () =>
+			app.handle(new Request("http://localhost/api/v1/auth/me", { headers }));
+		expect((await update("第一行\n第二行")).status).toBe(400);
+		expect((await update("  桌边主持人  ")).status).toBe(200);
+		expect(await (await me()).json()).toMatchObject({
+			username: "gm",
+			displayName: "桌边主持人",
+		});
+		expect((await update(null)).status).toBe(200);
+		expect(await (await me()).json()).toMatchObject({
+			username: "gm",
+			displayName: null,
+		});
+	});
+
 	test("GM Login - Wrong Password", async () => {
 		const response = await app.handle(
 			new Request("http://localhost/api/v1/auth/login", {

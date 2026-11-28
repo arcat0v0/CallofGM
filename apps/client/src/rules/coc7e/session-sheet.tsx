@@ -1,8 +1,8 @@
 import { coc7e } from "@cogm/shared";
-import { Search } from "lucide-react";
+import { Dices, Search } from "lucide-react";
 import { useMemo } from "react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import {
 	InputGroup,
 	InputGroupAddon,
@@ -135,7 +135,7 @@ export function CocSessionSheet({
 					<TabsTrigger value="records">{t("sheet.recordsTab")}</TabsTrigger>
 				</TabsList>
 				<TabsContent value="stats" className="flex flex-col gap-3">
-					<div className="grid grid-cols-1 gap-px overflow-hidden rounded-xl bg-md-surface-container-high sm:grid-cols-2 lg:grid-cols-3">
+					<div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl bg-md-surface-container-high sm:grid-cols-3">
 						{[
 							[t("sheet.maxHp"), derived.hp.max],
 							[t("sheet.maxMp"), derived.mp.max],
@@ -145,36 +145,30 @@ export function CocSessionSheet({
 							[t("sheet.damageBonus"), derived.damageBonus ?? "—"],
 							[t("sheet.build"), derived.build ?? "—"],
 							[t("sheet.majorWound"), derived.majorWound ?? "—"],
-							[t("sheet.luck"), derived.luck],
 						].map(([label, value]) => (
 							<div
 								key={String(label)}
-								className="flex flex-col gap-0.5 bg-md-surface-container px-3 py-2"
+								className="flex items-baseline justify-between gap-2 bg-md-surface-container px-3 py-2"
 							>
 								<span className="text-foreground-secondary text-label-small">
 									{label}
 								</span>
-								<span className="text-title-medium-emph text-foreground tabular-nums">
+								<span className="text-label-large-emph text-foreground tabular-nums">
 									{value}
 								</span>
 							</div>
 						))}
 					</div>
-					<div className="grid grid-cols-2 gap-1 sm:grid-cols-3">
+					<ul className="grid grid-cols-2 gap-x-4 sm:grid-cols-3">
 						{cocAttributeEntries(sheet).map(({ key, label, value }) => (
-							<Button
+							<CheckRow
 								key={key}
-								type="button"
-								variant="tertiary"
-								className="bg-md-surface-container h-auto justify-between px-3 py-2 text-body-medium"
-								disabled={!canPerform}
-								onClick={() => onPerform(key)}
-							>
-								<span>{label}</span>
-								<span className="tabular-nums">{value}</span>
-							</Button>
+								label={label}
+								value={value}
+								onPerform={canPerform ? () => onPerform(key) : undefined}
+							/>
 						))}
-					</div>
+					</ul>
 					<div className="flex items-center gap-2">
 						<InputGroup className="h-9">
 							<InputGroupAddon>
@@ -188,24 +182,28 @@ export function CocSessionSheet({
 							/>
 						</InputGroup>
 					</div>
-					<div className="flex max-h-80 flex-col gap-1 overflow-y-auto pr-1">
+					<ul className="grid grid-cols-1 gap-x-6 sm:grid-cols-2">
 						{visibleSkills.map((key) => {
 							const value = skillValue(target, key);
 							return (
-								<Button
+								<CheckRow
 									key={key}
-									type="button"
-									variant="ghost"
-									className="h-8 justify-between px-2 text-body-medium"
-									disabled={!canPerform || value === null}
-									onClick={() => onPerform(key)}
-								>
-									<span>{coc7e.coc7eSkillLabel(key)}</span>
-									<span className="tabular-nums">{value ?? "—"}</span>
-								</Button>
+									label={coc7e.coc7eSkillLabel(key)}
+									value={value}
+									onPerform={
+										canPerform && value !== null
+											? () => onPerform(key)
+											: undefined
+									}
+								/>
 							);
 						})}
-					</div>
+					</ul>
+					{visibleSkills.length === 0 ? (
+						<p className="text-label-medium text-md-on-surface-variant">
+							{t("sheet.noMatchingSkills")}
+						</p>
+					) : null}
 					{state && state.growthMarks.length > 0 ? (
 						<p className="text-foreground-tertiary text-label-small select-text">
 							{t("sheet.growthMarks", {
@@ -277,5 +275,48 @@ export function CocSessionSheet({
 				</TabsContent>
 			</Tabs>
 		</>
+	);
+}
+
+function CheckRow({
+	label,
+	value,
+	onPerform,
+}: {
+	label: string;
+	value: number | null;
+	onPerform?: () => void;
+}) {
+	const rowClass =
+		"flex min-h-8 w-full items-center gap-2 px-1 py-1.5 text-left text-body-medium";
+	const cells = (
+		<>
+			<span className="min-w-0 flex-1">{label}</span>
+			{onPerform ? (
+				<Dices
+					className="size-3.5 text-md-on-surface-variant"
+					aria-hidden="true"
+				/>
+			) : null}
+			<span className="min-w-7 text-right font-mono font-semibold tabular-nums">
+				{value ?? "—"}
+			</span>
+		</>
+	);
+	return (
+		<li className="min-w-0 border-b border-md-outline-variant/50">
+			{onPerform ? (
+				<button
+					type="button"
+					className={`${rowClass} rounded-sm hover:bg-md-surface-container-high focus-visible:outline-2 focus-visible:outline-md-primary`}
+					onClick={onPerform}
+					aria-label={t("dice.checkSkill", { skill: label }) + ` · ${value}`}
+				>
+					{cells}
+				</button>
+			) : (
+				<div className={rowClass}>{cells}</div>
+			)}
+		</li>
 	);
 }

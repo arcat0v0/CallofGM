@@ -23,6 +23,8 @@ import { sendSessionCommand } from "@/lib/session-socket";
 import { cn } from "@/lib/utils";
 import type { RuleDiceTrayProps } from "../types";
 import {
+	cocAttributeKeys,
+	parseCocState,
 	difficultyLabel,
 	difficultyThreshold,
 	skillKeysFor,
@@ -103,24 +105,34 @@ export function CocDiceTray({
 	const skills = useMemo(() => skillKeysFor(character), [character]);
 	const [skillKey, setSkillKey] = useState<string>(DEFAULT_SKILL);
 	const [query, setQuery] = useState("");
-	const [difficulty, setDifficulty] = useState<coc7e.CheckDifficulty>(
-		"regular",
+	const [mode, setMode] = useState<"skill" | "attribute" | "luck" | "san">(
+		"skill",
 	);
+	const san = mode === "san";
+	const [difficulty, setDifficulty] =
+		useState<coc7e.CheckDifficulty>("regular");
 	const [modifier, setModifier] = useState<Modifier>("0");
-	const value = skillValue(character, skillKey);
+	const actualSkill = mode === "luck" ? "luck" : skillKey;
+	const value = san
+		? (parseCocState(character?.state)?.san ?? null)
+		: skillValue(character, actualSkill);
 	const threshold =
 		value === null ? null : difficultyThreshold(value, difficulty);
 
 	useEffect(() => {
 		if (!skills.includes(skillKey)) {
 			setSkillKey(
-				skills.includes(DEFAULT_SKILL) ? DEFAULT_SKILL : (skills[0] ?? DEFAULT_SKILL),
+				skills.includes(DEFAULT_SKILL)
+					? DEFAULT_SKILL
+					: (skills[0] ?? DEFAULT_SKILL),
 			);
 		}
 	}, [skillKey, skills]);
 
 	const quickSkills = useMemo(() => {
-		const keys = QUICK_SKILLS.filter((key) => skills.includes(key)) as string[];
+		const keys = QUICK_SKILLS.filter(
+			(key) => skills.includes(key) && key !== "luck",
+		) as string[];
 		return keys.includes(skillKey) ? keys : [...keys, skillKey];
 	}, [skillKey, skills]);
 
@@ -132,10 +144,12 @@ export function CocDiceTray({
 		() =>
 			needle === ""
 				? []
-				: skills.filter((key) =>
-						[key, coc7e.coc7eSkillLabel(key)].some((text) =>
-							text.toLowerCase().includes(needle),
-						),
+				: skills.filter(
+						(key) =>
+							!cocAttributeKeys.includes(key) &&
+							[key, coc7e.coc7eSkillLabel(key)].some((text) =>
+								text.toLowerCase().includes(needle),
+							),
 					),
 		[needle, skills],
 	);
@@ -151,14 +165,20 @@ export function CocDiceTray({
 			return;
 		}
 		const amount = Number(modifier);
-		const sent = sendSessionCommand("check:perform", {
-			characterId: resolvedId,
-			skillKey,
-			difficulty,
-			bonusDice: Math.max(amount, 0),
-			penaltyDice: Math.max(-amount, 0),
-			...(gm && hidden ? { hidden: true } : {}),
-		});
+		const sent = san
+			? sendSessionCommand("check:san", {
+					characterId: resolvedId,
+					sanLossExpression: "0/0",
+					...(gm && hidden ? { hidden: true } : {}),
+				})
+			: sendSessionCommand("check:perform", {
+					characterId: resolvedId,
+					skillKey: actualSkill,
+					difficulty,
+					bonusDice: Math.max(amount, 0),
+					penaltyDice: Math.max(-amount, 0),
+					...(gm && hidden ? { hidden: true } : {}),
+				});
 		if (!sent) {
 			onError(t("chat.notConnected"));
 			return;
@@ -188,17 +208,21 @@ export function CocDiceTray({
 		);
 	}
 
-	const skillName = coc7e.coc7eSkillLabel(skillKey);
+	const skillName = san
+		? t("gm.workbench.sanCheck")
+		: coc7e.coc7eSkillLabel(actualSkill);
 	const modifierCount = Number(modifier);
-	const submitDetail = [
-		gm ? skillName : t("dice.checkSkill", { skill: skillName }),
-		threshold === null
-			? difficultyLabel(difficulty)
-			: `${difficultyLabel(difficulty)} ${threshold}`,
-		modifierCount === 0 ? null : modifierLabel(modifier).short,
-	]
-		.filter(Boolean)
-		.join(" · ");
+	const submitDetail = san
+		? skillName
+		: [
+				gm ? skillName : t("dice.checkSkill", { skill: skillName }),
+				threshold === null
+					? difficultyLabel(difficulty)
+					: `${difficultyLabel(difficulty)} ${threshold}`,
+				modifierCount === 0 ? null : modifierLabel(modifier).short,
+			]
+				.filter(Boolean)
+				.join(" · ");
 	const submitName = gm ? (character?.name ?? null) : null;
 	const submitLabel = [
 		gm && hidden ? t("dice.hidden") : null,
@@ -240,200 +264,249 @@ export function CocDiceTray({
 				</Field>
 			) : null}
 
-			<Field
-				label={t("dice.skill")}
-				aside={
-					searching ? (
-						<span className="text-md-on-surface-variant text-label-medium">
-							{t("dice.currentSkill", { skill: skillName })}
-							<span className="ml-1 font-mono tabular-nums">
-								{value ?? "—"}
-							</span>
-						</span>
-					) : null
-				}
-			>
-				<InputGroup className="h-10">
-					<InputGroupAddon>
-						<Search aria-hidden="true" />
-					</InputGroupAddon>
-					<InputGroupInput
-						type="search"
-						role="combobox"
-						aria-expanded={searching}
-						aria-controls={listId}
-						aria-autocomplete="list"
-						aria-activedescendant={
-							searching && results[activeIndex]
-								? `${listId}-${activeIndex}`
-								: undefined
-						}
-						value={query}
-						disabled={disabled}
-						aria-label={t("dice.skillSearch")}
-						placeholder={t("dice.skillSearchPlaceholder")}
-						className="text-label-large"
-						onInput={(event) => {
-							setQuery(event.currentTarget.value);
-							setActiveIndex(0);
-						}}
-						onKeyDown={(event) => {
-							if (!searching || event.nativeEvent.isComposing) return;
-							if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-								event.preventDefault();
-								if (results.length === 0) return;
-								const step = event.key === "ArrowDown" ? 1 : -1;
-								setActiveIndex(
-									(index) => (index + step + results.length) % results.length,
-								);
-							} else if (event.key === "Enter") {
-								event.preventDefault();
-								const key = results[activeIndex];
-								if (key) pickSkill(key);
-							} else if (event.key === "Escape") {
-								event.preventDefault();
-								event.stopPropagation();
-								setQuery("");
-							}
-						}}
-					/>
-				</InputGroup>
-				{!searching ? (
-					<div
-						role="group"
-						aria-label={t("dice.quickSkills")}
-						className="flex flex-wrap gap-1.5"
-					>
-						{quickSkills.map((key) => (
-							<QuickPickChip
-								key={key}
-								selected={key === skillKey}
-								disabled={disabled}
-								value={skillValue(character, key) ?? "—"}
-								onSelect={() => pickSkill(key)}
-							>
-								{coc7e.coc7eSkillLabel(key)}
-							</QuickPickChip>
-						))}
-					</div>
-				) : results.length === 0 ? (
-					<div
-						role="status"
-						className="bg-md-surface-container flex min-h-24 flex-col items-center justify-center gap-1 rounded-lg px-3 py-3 text-center"
-					>
-						<p className="text-md-on-surface-variant text-body-small">
-							{t("dice.skillNoMatch")}
-						</p>
-						<Button
-							type="button"
-							variant="text"
-							size="xs"
-							onClick={() => setQuery("")}
-						>
-							{t("dice.clearSkillSearch")}
-						</Button>
-					</div>
-				) : (
-					<ul
-						id={listId}
-						role="listbox"
-						aria-label={t("dice.skillResults")}
-						className="bg-md-surface-container flex max-h-44 min-h-24 flex-col overflow-y-auto overscroll-contain rounded-lg p-1 [scrollbar-width:thin]"
-					>
-						{results.map((key, index) => {
-							const selected = key === skillKey;
-							const highlighted = index === activeIndex;
-							return (
-								<li
+			<SegmentedControl<typeof mode>
+				aria-label={t("gm.workbench.checkType")}
+				value={mode}
+				onValueChange={(next) => {
+					setMode(next);
+					if (next === "attribute")
+						pickSkill(cocAttributeKeys[0] ?? DEFAULT_SKILL);
+					if (next === "skill") pickSkill(DEFAULT_SKILL);
+				}}
+				className="bg-md-surface-container w-full gap-1"
+				itemClassName="min-h-10 px-2"
+				options={[
+					{ value: "skill", label: t("dice.skill") },
+					{ value: "attribute", label: t("dice.attributes") },
+					{ value: "luck", label: t("dice.luck") },
+					{ value: "san", label: t("dice.sanity") },
+				]}
+			/>
+
+			{mode === "attribute" ? (
+				<Field label={t("dice.attributeCheck")}>
+					<div className="flex flex-wrap gap-1.5">
+						{cocAttributeKeys
+							.filter((key) => key !== "luck")
+							.map((key) => (
+								<QuickPickChip
 									key={key}
-									id={`${listId}-${index}`}
-									role="option"
-									aria-selected={highlighted}
-									className={cn(
-										"text-md-on-surface flex h-9 cursor-pointer items-center justify-between gap-3 rounded-md px-2.5 text-label-large",
-										highlighted
-											? "bg-md-on-surface/12"
-											: "hover:bg-md-on-surface/8",
-									)}
-									onMouseEnter={() => setActiveIndex(index)}
-									onMouseDown={(event) => event.preventDefault()}
-									onClick={() => pickSkill(key)}
+									selected={key === skillKey}
+									disabled={disabled}
+									value={skillValue(character, key) ?? "—"}
+									onSelect={() => pickSkill(key)}
 								>
-									<span className="flex min-w-0 items-center gap-2">
-										<Check
-											className={cn(
-												"text-accent size-4 shrink-0",
-												!selected && "invisible",
-											)}
-											aria-hidden="true"
-										/>
-										<span className="truncate">
-											{coc7e.coc7eSkillLabel(key)}
-										</span>
-									</span>
-									<span className="flex shrink-0 items-center gap-2">
-										{highlighted ? (
-											<kbd className="text-md-on-surface-variant border-md-outline-variant rounded border px-1 font-sans text-label-small">
-												Enter
-											</kbd>
-										) : null}
-										<span className="text-md-on-surface-variant font-mono tabular-nums">
-											{skillValue(character, key) ?? "—"}
-										</span>
-									</span>
-								</li>
-							);
-						})}
-					</ul>
-				)}
-			</Field>
+									{coc7e.coc7eSkillLabel(key)}
+								</QuickPickChip>
+							))}
+					</div>
+				</Field>
+			) : null}
 
-			<Field label={t("dice.difficulty")}>
-				<SegmentedControl<coc7e.CheckDifficulty>
-					aria-label={t("dice.difficultyAria")}
-					value={difficulty}
-					onValueChange={setDifficulty}
-					className="bg-md-surface-container w-full gap-1"
-					itemClassName="h-auto min-h-11 flex-col gap-0 px-2 py-1"
-					options={DIFFICULTIES.map((item) => ({
-						value: item,
-						disabled,
-						label: (
-							<>
-								<span className="text-label-medium">
-									{difficultyLabel(item)}
+			{mode === "skill" ? (
+				<Field
+					label={t("dice.skill")}
+					aside={
+						searching ? (
+							<span className="text-md-on-surface-variant text-label-medium">
+								{t("dice.currentSkill", { skill: skillName })}
+								<span className="ml-1 font-mono tabular-nums">
+									{value ?? "—"}
 								</span>
-								<span className="font-mono text-label-large tabular-nums">
-									{value === null ? "—" : difficultyThreshold(value, item)}
-								</span>
-							</>
-						),
-					}))}
-				/>
-			</Field>
+							</span>
+						) : null
+					}
+				>
+					<InputGroup className="h-10">
+						<InputGroupAddon>
+							<Search aria-hidden="true" />
+						</InputGroupAddon>
+						<InputGroupInput
+							type="search"
+							role="combobox"
+							aria-expanded={searching}
+							aria-controls={listId}
+							aria-autocomplete="list"
+							aria-activedescendant={
+								searching && results[activeIndex]
+									? `${listId}-${activeIndex}`
+									: undefined
+							}
+							value={query}
+							disabled={disabled}
+							aria-label={t("dice.skillSearch")}
+							placeholder={t("dice.skillSearchPlaceholder")}
+							className="text-label-large"
+							onInput={(event) => {
+								setQuery(event.currentTarget.value);
+								setActiveIndex(0);
+							}}
+							onKeyDown={(event) => {
+								if (!searching || event.nativeEvent.isComposing) return;
+								if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+									event.preventDefault();
+									if (results.length === 0) return;
+									const step = event.key === "ArrowDown" ? 1 : -1;
+									setActiveIndex(
+										(index) => (index + step + results.length) % results.length,
+									);
+								} else if (event.key === "Enter") {
+									event.preventDefault();
+									const key = results[activeIndex];
+									if (key) pickSkill(key);
+								} else if (event.key === "Escape") {
+									event.preventDefault();
+									event.stopPropagation();
+									setQuery("");
+								}
+							}}
+						/>
+					</InputGroup>
+					{!searching ? (
+						<div
+							role="group"
+							aria-label={t("dice.quickSkills")}
+							className="flex flex-wrap gap-1.5"
+						>
+							{quickSkills.map((key) => (
+								<QuickPickChip
+									key={key}
+									selected={key === skillKey}
+									disabled={disabled}
+									value={skillValue(character, key) ?? "—"}
+									onSelect={() => pickSkill(key)}
+								>
+									{coc7e.coc7eSkillLabel(key)}
+								</QuickPickChip>
+							))}
+						</div>
+					) : results.length === 0 ? (
+						<div
+							role="status"
+							className="bg-md-surface-container flex min-h-24 flex-col items-center justify-center gap-1 rounded-lg px-3 py-3 text-center"
+						>
+							<p className="text-md-on-surface-variant text-body-small">
+								{t("dice.skillNoMatch")}
+							</p>
+							<Button
+								type="button"
+								variant="text"
+								size="xs"
+								onClick={() => setQuery("")}
+							>
+								{t("dice.clearSkillSearch")}
+							</Button>
+						</div>
+					) : (
+						<ul
+							id={listId}
+							role="listbox"
+							aria-label={t("dice.skillResults")}
+							className="bg-md-surface-container flex max-h-44 min-h-24 flex-col overflow-y-auto overscroll-contain rounded-lg p-1 [scrollbar-width:thin]"
+						>
+							{results.map((key, index) => {
+								const selected = key === skillKey;
+								const highlighted = index === activeIndex;
+								return (
+									<li
+										key={key}
+										id={`${listId}-${index}`}
+										role="option"
+										aria-selected={highlighted}
+										className={cn(
+											"text-md-on-surface flex h-9 cursor-pointer items-center justify-between gap-3 rounded-md px-2.5 text-label-large",
+											highlighted
+												? "bg-md-on-surface/12"
+												: "hover:bg-md-on-surface/8",
+										)}
+										onMouseEnter={() => setActiveIndex(index)}
+										onMouseDown={(event) => event.preventDefault()}
+										onClick={() => pickSkill(key)}
+									>
+										<span className="flex min-w-0 items-center gap-2">
+											<Check
+												className={cn(
+													"text-accent size-4 shrink-0",
+													!selected && "invisible",
+												)}
+												aria-hidden="true"
+											/>
+											<span className="truncate">
+												{coc7e.coc7eSkillLabel(key)}
+											</span>
+										</span>
+										<span className="flex shrink-0 items-center gap-2">
+											{highlighted ? (
+												<kbd className="text-md-on-surface-variant border-md-outline-variant rounded border px-1 font-sans text-label-small">
+													Enter
+												</kbd>
+											) : null}
+											<span className="text-md-on-surface-variant font-mono tabular-nums">
+												{skillValue(character, key) ?? "—"}
+											</span>
+										</span>
+									</li>
+								);
+							})}
+						</ul>
+					)}
+				</Field>
+			) : null}
 
-			<Field label={t("dice.modifier")}>
-				<SegmentedControl<Modifier>
-					aria-label={t("dice.modifier")}
-					value={modifier}
-					onValueChange={setModifier}
-					className="bg-md-surface-container w-full gap-1"
-					itemClassName={cn("h-9 px-1 text-label-medium")}
-					options={MODIFIERS.map((item) => {
-						const label = modifierLabel(item);
-						return {
-							value: item,
-							disabled,
-							label: (
-								<>
-									<span aria-hidden="true">{label.short}</span>
-									<span className="sr-only">{label.full}</span>
-								</>
-							),
-						};
-					})}
-				/>
-			</Field>
+			{san ? (
+				<p className="text-md-on-surface-variant text-body-small">
+					{t("dice.sanNoLoss", { value: value ?? "—" })}
+				</p>
+			) : (
+				<>
+					<Field label={t("dice.difficulty")}>
+						<SegmentedControl<coc7e.CheckDifficulty>
+							aria-label={t("dice.difficultyAria")}
+							value={difficulty}
+							onValueChange={setDifficulty}
+							className="bg-md-surface-container w-full gap-1"
+							itemClassName="h-auto min-h-11 flex-col gap-0 px-2 py-1"
+							options={DIFFICULTIES.map((item) => ({
+								value: item,
+								disabled,
+								label: (
+									<>
+										<span className="text-label-medium">
+											{difficultyLabel(item)}
+										</span>
+										<span className="font-mono text-label-large tabular-nums">
+											{value === null ? "—" : difficultyThreshold(value, item)}
+										</span>
+									</>
+								),
+							}))}
+						/>
+					</Field>
+
+					<Field label={t("dice.modifier")}>
+						<SegmentedControl<Modifier>
+							aria-label={t("dice.modifier")}
+							value={modifier}
+							onValueChange={setModifier}
+							className="bg-md-surface-container w-full gap-1"
+							itemClassName={cn("h-9 px-1 text-label-medium")}
+							options={MODIFIERS.map((item) => {
+								const label = modifierLabel(item);
+								return {
+									value: item,
+									disabled,
+									label: (
+										<>
+											<span aria-hidden="true">{label.short}</span>
+											<span className="sr-only">{label.full}</span>
+										</>
+									),
+								};
+							})}
+						/>
+					</Field>
+				</>
+			)}
 
 			{gm ? (
 				<HiddenRollSwitch

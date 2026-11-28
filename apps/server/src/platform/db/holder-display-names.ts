@@ -15,10 +15,15 @@ export async function loadHolderDisplayNames(
 	const names = new Map<string, string>();
 	if (userIds.length > 0) {
 		const rows = await db
-			.select({ id: users.id, username: users.username })
+			.select({
+				id: users.id,
+				username: users.username,
+				displayName: users.displayName,
+			})
 			.from(users)
 			.where(inArray(users.id, userIds));
-		for (const row of rows) names.set(`user:${row.id}`, row.username);
+		for (const row of rows)
+			names.set(`user:${row.id}`, row.displayName ?? row.username);
 	}
 	if (playerIds.length > 0) {
 		const rows = await db
@@ -26,7 +31,7 @@ export async function loadHolderDisplayNames(
 			.from(anonymousPlayers)
 			.where(inArray(anonymousPlayers.id, playerIds));
 		for (const row of rows) {
-			names.set(`player:${row.id}`, `观战 ${row.id.slice(0, 8)}`);
+			names.set(`anonymous:${row.id}`, `观战 ${row.id.slice(0, 8)}`);
 		}
 	}
 	return names;

@@ -1,10 +1,10 @@
 import { z } from "zod";
-import { DiceRollResult } from "./dice";
+import { DICE_SCRIPT_MAX_LENGTH, DiceRollResult } from "./dice";
 
 // ---------- commands ----------
 
 export const RollDiceCommand = z.object({
-	expression: z.string().min(1).max(64),
+	expression: z.string().trim().min(1).max(DICE_SCRIPT_MAX_LENGTH),
 	comment: z.string().max(200).optional(),
 	hidden: z.boolean().optional(),
 });
@@ -28,6 +28,7 @@ export const CreateCheckRequestCommand = z.object({
 	difficulty: z.enum(["regular", "hard", "extreme"]).default("regular"),
 	bonusDice: z.number().int().min(0).max(2).default(0),
 	penaltyDice: z.number().int().min(0).max(2).default(0),
+	sanLossExpression: z.string().min(1).max(64).optional(),
 	hidden: z.boolean().optional(),
 	ruleId: z.string().min(1).max(32).optional(),
 	options: z.unknown().optional(),

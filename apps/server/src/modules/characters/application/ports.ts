@@ -23,6 +23,12 @@ export interface CharacterRecord {
 	updatedAt: number;
 }
 
+export interface NewSubmittedCharacter {
+	character: CharacterRecord;
+	version: CharacterVersionRecord;
+	creationRollId?: string;
+}
+
 export interface CharacterPortraitRecord {
 	id: string;
 	characterId: string;
@@ -405,15 +411,23 @@ export interface CharactersRepository {
 		decidedByUserId: string;
 		decidedAt: number;
 		decisionReason: string | null;
+		sessionSnapshot?: Parameters<
+			import("@/modules/sessions").SessionsRepository["saveSessionCharacterSnapshot"]
+		>[0];
 	}): Promise<void>;
 	findReviewForCharacter(
 		scope: string,
 		targetId: string,
 		characterId: string,
 	): Promise<CharacterReviewRecord | null>;
+	findSessionSubmission(
+		sessionId: string,
+		userId: string,
+	): Promise<{ characterId: string; name: string } | null>;
 	replacePendingReview(
 		review: NewCharacterReviewInput,
 		supersededAt: number,
+		newCharacter?: NewSubmittedCharacter,
 	): Promise<void>;
 
 	findUserDisplayName(userId: string): Promise<string | null>;

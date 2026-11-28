@@ -1,3 +1,10 @@
+FROM golang:1.25 AS dicescript
+WORKDIR /src
+COPY apps/server/native/dicescript/go.mod apps/server/native/dicescript/go.sum ./
+RUN go mod download
+COPY apps/server/native/dicescript/main.go ./
+RUN CGO_ENABLED=0 go build -mod=readonly -trimpath -ldflags="-s -w" -o /runner .
+
 FROM oven/bun:1.3.14 AS build
 ARG COGM_COMMIT=unknown
 ARG COGM_BUILD_TIME=
@@ -20,6 +27,7 @@ ENV NODE_ENV=production COGM_CONFIG=/app/config/cogm.docker.toml COGM_COMMIT=${C
 COPY --from=build /app/package.json /app/bun.lock ./
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/apps/server ./apps/server
+COPY --from=dicescript /runner ./apps/server/native/dicescript/runner
 COPY --from=build /app/apps/client/dist ./apps/client/dist
 COPY --from=build /app/packages/shared ./packages/shared
 COPY --from=build /app/config ./config

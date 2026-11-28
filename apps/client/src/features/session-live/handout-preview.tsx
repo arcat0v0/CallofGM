@@ -1,5 +1,6 @@
 import { ScrollText } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
+import { HandoutMarkdown } from "@/components/shared/handout-markdown";
 import { Badge } from "@/components/ui/badge";
 import { t } from "@/i18n";
 import { mediaUrl } from "@/lib/api";
@@ -8,12 +9,12 @@ import { cn } from "@/lib/utils";
 type HandoutPreviewVariant = "compact" | "detail";
 
 const IMAGE_CLASS: Record<HandoutPreviewVariant, string> = {
-	compact: "h-32 object-cover",
-	detail: "aspect-video object-contain",
+	compact: "max-h-48 object-contain",
+	detail: "max-h-[50dvh] object-contain",
 };
 
 const CONTENT_CLASS: Record<HandoutPreviewVariant, string> = {
-	compact: "max-h-36 overflow-y-auto text-body-medium",
+	compact: "text-body-medium",
 	detail: "text-body-large",
 };
 
@@ -54,6 +55,7 @@ function HandoutPreview({
 	className?: string;
 }) {
 	const image = mediaUrl(imageAssetId);
+	const [failedImage, setFailedImage] = useState<string | null>(null);
 
 	return (
 		<div
@@ -70,26 +72,40 @@ function HandoutPreview({
 			</div>
 			{image ? (
 				<div className="bg-md-surface-container-high relative w-full overflow-hidden rounded-xl">
-					<img
-						src={image}
-						alt={imageAlt ?? t("handout.imageAlt", { title })}
-						className={cn("w-full", IMAGE_CLASS[variant])}
-					/>
-					{imageActions ? (
-						<div className="absolute right-2 bottom-2 flex gap-2">
-							{imageActions}
-						</div>
-					) : null}
+					{failedImage === image ? (
+						<p
+							className="px-4 py-3 text-body-small text-md-on-surface-variant"
+							role="status"
+						>
+							{t("handout.imageUnavailable")}
+						</p>
+					) : (
+						<>
+							<img
+								src={image}
+								alt={imageAlt ?? t("handout.imageAlt", { title })}
+								className={cn("w-full", IMAGE_CLASS[variant])}
+								onError={() => setFailedImage(image)}
+							/>
+							<div className="flex justify-end gap-2 p-2">
+								{imageActions ?? (
+									<a
+										className="px-2 py-1 text-label-medium text-md-primary underline"
+										href={image}
+										target="_blank"
+										rel="noopener noreferrer"
+									>
+										{t("handout.zoom")}
+									</a>
+								)}
+							</div>
+						</>
+					)}
 				</div>
 			) : null}
-			<p
-				className={cn(
-					"text-md-on-surface-variant whitespace-pre-wrap select-text",
-					CONTENT_CLASS[variant],
-				)}
-			>
-				{content}
-			</p>
+			{content ? (
+				<HandoutMarkdown content={content} className={CONTENT_CLASS[variant]} />
+			) : null}
 		</div>
 	);
 }

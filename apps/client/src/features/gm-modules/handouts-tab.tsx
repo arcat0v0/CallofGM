@@ -36,10 +36,10 @@ import {
 	InputGroupInput,
 } from "@/components/ui/input-group";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import { t } from "@/i18n";
 import { api, mediaUrl } from "@/lib/api";
 import { errorText } from "@/lib/errors";
+import { HandoutEditor } from "./handout-editor";
 import { uploadMediaAsset } from "@/lib/media-upload";
 
 type HandoutEditorState =
@@ -389,13 +389,7 @@ export function ModuleHandoutsTab({
 							<Label htmlFor="handout-editor-content">
 								{t("gm.module.handoutContentLabel")}
 							</Label>
-							<Textarea
-								id="handout-editor-content"
-								value={content}
-								rows={5}
-								onChange={(event) => setContent(event.target.value)}
-								placeholder={t("gm.module.handoutContentPlaceholder")}
-							/>
+							<HandoutEditor value={content} onChange={setContent} />
 						</div>
 						<div className="flex flex-col gap-1.5">
 							<Label htmlFor="handout-editor-image">

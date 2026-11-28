@@ -47,7 +47,7 @@ describe("errorCopy", () => {
 			"请求的接口不存在",
 		);
 		expect(errorCopy({ code: "DICE_EXPRESSION_OUT_OF_RANGE" })).toBe(
-			"骰点超出限制：骰子 1–50 个、面数 2–1000、修正值 ±10000，表达式最多 32 个字符",
+			"骰式超出运算限制",
 		);
 		expect(errorCopy({ code: "STAGING_TARGET_MISMATCH", status: 409 })).toBe(
 			"该导入预览不属于当前人物，请重新选择文件",

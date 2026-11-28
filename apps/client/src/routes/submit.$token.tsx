@@ -174,15 +174,23 @@ function PlayerSubmission({ token }: { token: string }) {
 		void load();
 	}, [load]);
 
+	const bound = info?.sessionSubmission;
+	const selectedId = bound?.characterId ?? characterId;
+	const canSubmit =
+		info?.ownedCharacters.some(
+			(character) => character.id === selectedId && !character.alreadySubmitted,
+		) === true;
+	const submissionMode = bound ? "existing" : mode;
+
 	async function submit() {
-		if (pending) {
+		if (pending || !canSubmit) {
 			return;
 		}
 		setPending(true);
 		try {
 			await api(`/pl/invites/${encodeURIComponent(token)}/submissions`, {
 				method: "POST",
-				body: JSON.stringify({ mode: "existing", characterId }),
+				body: JSON.stringify({ mode: "existing", characterId: selectedId }),
 			});
 			setDone(true);
 		} catch (error) {
@@ -262,16 +270,32 @@ function PlayerSubmission({ token }: { token: string }) {
 			</div>
 
 			<div className="flex flex-col gap-5 rounded-2xl bg-md-surface-container-low p-5 md:p-6">
-				<SegmentedControl
-					value={mode}
-					onValueChange={setMode}
-					options={[
-						{ value: "new", label: t("submit.modeNew") },
-						{ value: "existing", label: t("submit.modeExisting") },
-					]}
-				/>
+				{bound ? (
+					<div className="flex flex-wrap items-center justify-between gap-3">
+						<div>
+							<p className="text-label-medium text-md-on-surface-variant">
+								{t("submit.boundCharacter")}
+							</p>
+							<p className="text-title-medium-emph">{bound.name}</p>
+						</div>
+						<Button asChild size="sm" variant="tonal">
+							<Link to="/join/$sessionId" params={{ sessionId: info.targetId }}>
+								{t("submit.openSession")}
+							</Link>
+						</Button>
+					</div>
+				) : (
+					<SegmentedControl
+						value={mode}
+						onValueChange={setMode}
+						options={[
+							{ value: "new", label: t("submit.modeNew") },
+							{ value: "existing", label: t("submit.modeExisting") },
+						]}
+					/>
+				)}
 
-				{mode === "new" ? (
+				{submissionMode === "new" ? (
 					<div className="flex flex-col gap-3">
 						<p className="text-foreground-secondary text-body-medium">
 							{t("submit.newCharacterHint")}
@@ -304,7 +328,7 @@ function PlayerSubmission({ token }: { token: string }) {
 								{t("submit.noExisting")}
 							</p>
 						) : (
-							<RadioGroup value={characterId} onValueChange={setCharacterId}>
+							<RadioGroup value={selectedId} onValueChange={setCharacterId}>
 								{candidates.map((item) => (
 									<label
 										key={item.id}
@@ -342,12 +366,12 @@ function PlayerSubmission({ token }: { token: string }) {
 					</div>
 				)}
 
-				{mode === "existing" ? (
+				{submissionMode === "existing" && (!bound || canSubmit) ? (
 					<Button
 						type="button"
 						variant="primary"
 						className="h-12 w-full"
-						disabled={pending || !characterId}
+						disabled={pending || !canSubmit}
 						onClick={() => void submit()}
 					>
 						{t("submit.submit")}

@@ -3,6 +3,7 @@ import type { DbClient } from "@/platform/db/client";
 import {
 	characters,
 	checkRequests,
+	diceScriptScopes,
 	sessionCharacters,
 	sessionHistoryEvents,
 	sessions,
@@ -11,6 +12,22 @@ import type { GameplayRepository } from "../application/ports";
 
 export class DrizzleGameplayRepository implements GameplayRepository {
 	constructor(private readonly db: DbClient) {}
+
+	async readDiceScriptScope(sessionId: string, actorKey: string) {
+		const row = await this.db.select({ scope: diceScriptScopes.scopeJson })
+			.from(diceScriptScopes)
+			.where(and(eq(diceScriptScopes.sessionId, sessionId), eq(diceScriptScopes.actorKey, actorKey)))
+			.get();
+		return row?.scope ?? null;
+	}
+
+	async writeDiceScriptScope(sessionId: string, actorKey: string, scopeJson: string) {
+		await this.db.insert(diceScriptScopes).values({ sessionId, actorKey, scopeJson })
+			.onConflictDoUpdate({
+				target: [diceScriptScopes.sessionId, diceScriptScopes.actorKey],
+				set: { scopeJson },
+			});
+	}
 
 	async findCharacter(characterId: string) {
 		const rows = await this.db

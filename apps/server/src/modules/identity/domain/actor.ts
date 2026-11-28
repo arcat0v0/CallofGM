@@ -7,6 +7,7 @@ export type ActorContext =
 			role: UserRole;
 			loginSessionId: string;
 			username: string;
+			displayName?: string | null;
 	  }
 	| { type: "player"; playerId: string };
 

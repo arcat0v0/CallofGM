@@ -22,10 +22,10 @@ function GmOnlinePopover() {
 		(player) => `${player.holderKind}:${player.holderId}` === banTargetKey,
 	);
 	const banName =
+		banTarget?.displayName ??
 		characters.find(
 			(character) => character.characterId === banTarget?.characterId,
 		)?.name ??
-		(banTarget ? banTarget.holderId.slice(0, 8) : null) ??
 		t("common.player");
 
 	return (
@@ -106,8 +106,7 @@ function GmOnlinePopover() {
 								</p>
 								<div className="flex max-h-32 flex-col gap-1 overflow-y-auto">
 									{kickedPlayers.map((kicked) => {
-										const name =
-											kicked.displayName ?? kicked.holderId.slice(0, 8);
+										const name = kicked.displayName ?? t("common.player");
 										return (
 											<div
 												key={`${kicked.holderKind}:${kicked.holderId}`}

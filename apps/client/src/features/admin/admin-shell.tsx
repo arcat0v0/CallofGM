@@ -2,13 +2,11 @@ import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { LogOut, Palette, Settings, Users } from "lucide-react";
 import type { ComponentType, ReactNode } from "react";
 import { Logo } from "@/components/brand/logo";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { AccountProfile } from "@/features/accounts/account-profile";
 import { Button } from "@/components/ui/button";
 import { t } from "@/i18n";
-import { initialsOf } from "@/lib/format";
 import { logoutAccount } from "@/lib/identity";
 import { cn } from "@/lib/utils";
-import { useIdentityStore } from "@/stores/identity-store";
 
 const ADMIN_NAV: {
 	key: string;
@@ -33,7 +31,6 @@ const ADMIN_NAV: {
 
 export function AdminShell({ children }: { children: ReactNode }) {
 	const navigate = useNavigate();
-	const username = useIdentityStore((state) => state.account?.username ?? null);
 	const pathname = useRouterState({
 		select: (state) => state.location.pathname,
 	});
@@ -86,11 +83,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
 				</div>
 				<div className="flex-1" />
 				<div className="flex flex-col items-center gap-3">
-					<Avatar size="md" className="bg-md-primary-container">
-						<AvatarFallback className="text-md-on-primary-container text-label-large-emph">
-							{username ? initialsOf(username) : t("role.admin").slice(0, 1)}
-						</AvatarFallback>
-					</Avatar>
+					<AccountProfile iconOnly />
 					<Button
 						type="button"
 						variant="ghost"
@@ -117,11 +110,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
 					</span>
 				</div>
 				<div className="ml-auto flex items-center gap-1">
-					<Avatar size="sm" className="bg-md-primary-container">
-						<AvatarFallback className="text-md-on-primary-container text-label-large-emph">
-							{username ? initialsOf(username) : t("role.admin").slice(0, 1)}
-						</AvatarFallback>
-					</Avatar>
+					<AccountProfile iconOnly />
 					<Button
 						type="button"
 						variant="ghost"

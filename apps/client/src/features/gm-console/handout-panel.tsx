@@ -169,47 +169,30 @@ function HandoutPanel({ onClose }: { onClose: () => void }) {
 			title={t("gm.workbench.handoutTitle")}
 			subtitle={t("gm.workbench.handoutSubtitle")}
 			onClose={onClose}
-			className="w-[min(760px,calc(100vw-24px))] md:w-[min(760px,calc(100vw-48px))]"
+			className="w-[min(940px,calc(100vw-24px))] md:w-[min(940px,calc(100vw-48px))]"
 			footer={
-				selected ? (
-					publicGrant ? (
-						<div className="flex flex-wrap items-center justify-between gap-3">
-							<span className="text-md-on-surface-variant flex min-w-0 items-center gap-2 text-label-medium">
-								<Eye className="text-md-primary size-4 shrink-0" />
-								<span className="truncate">
-									{t("gm.workbench.publicGrantedHint")}
-								</span>
-							</span>
-							<span className="text-md-on-surface-variant shrink-0 text-label-medium tabular-nums">
-								{t("gm.workbench.handoutReadCount", {
-									read: publicGrant.readCount,
-									total: publicGrant.audienceCount,
-								})}
-							</span>
-						</div>
-					) : (
-						<div className="flex flex-wrap items-center justify-between gap-3">
-							<span className="text-md-on-surface-variant flex min-w-0 items-center gap-2 text-label-medium">
-								{scope === "secret" ? (
-									<EyeOff className="size-4 shrink-0" />
-								) : (
-									<Eye className="size-4 shrink-0" />
-								)}
-								<span className="truncate">{footerHint}</span>
-							</span>
-							<Button
-								type="button"
-								variant="primary"
-								size="sm"
-								className="h-12 shrink-0 px-4"
-								disabled={!canSubmit}
-								onClick={submit}
-							>
-								<Send className="size-4" />
-								{buttonLabel}
-							</Button>
-						</div>
-					)
+				selected && !publicGrant ? (
+					<div className="flex flex-wrap items-center justify-between gap-3">
+						<span className="text-md-on-surface-variant flex min-w-0 items-center gap-2 text-label-medium">
+							{scope === "secret" ? (
+								<EyeOff className="size-4 shrink-0" />
+							) : (
+								<Eye className="size-4 shrink-0" />
+							)}
+							<span className="truncate">{footerHint}</span>
+						</span>
+						<Button
+							type="button"
+							variant="primary"
+							size="sm"
+							className="h-12 shrink-0 px-4"
+							disabled={!canSubmit}
+							onClick={submit}
+						>
+							<Send className="size-4" />
+							{buttonLabel}
+						</Button>
+					</div>
 				) : undefined
 			}
 		>
@@ -236,7 +219,7 @@ function HandoutPanel({ onClose }: { onClose: () => void }) {
 					) : null}
 				</div>
 			) : (
-				<div className="grid h-full min-h-0 grid-cols-1 gap-3 md:grid-cols-[236px_minmax(0,1fr)] md:gap-4">
+				<div className="grid h-full min-h-0 grid-cols-1 gap-3 md:grid-cols-[220px_minmax(0,1fr)] md:gap-4">
 					<div className="flex max-h-44 min-h-0 flex-col gap-2 md:max-h-none">
 						<InputGroup className="h-9 shrink-0">
 							<InputGroupAddon>
@@ -289,7 +272,7 @@ function HandoutPanel({ onClose }: { onClose: () => void }) {
 											)}
 										>
 											<span className="flex items-center gap-2">
-												<span className="min-w-0 flex-1 truncate text-label-large-emph">
+												<span className="min-w-0 flex-1 line-clamp-2 text-label-large-emph">
 													{handout.title}
 												</span>
 												{isPublic ? (
@@ -307,9 +290,6 @@ function HandoutPanel({ onClose }: { onClose: () => void }) {
 														{t("gm.workbench.handoutStatusNone")}
 													</Badge>
 												)}
-											</span>
-											<span className="line-clamp-2 text-label-small opacity-80">
-												{handout.content}
 											</span>
 											{handoutUnread > 0 ? (
 												<span className="text-warning text-label-small">
@@ -348,6 +328,7 @@ function HandoutPanel({ onClose }: { onClose: () => void }) {
 								content={selected.content}
 								imageAssetId={selected.imageAssetId}
 								imageAlt={selected.title}
+								variant="detail"
 							/>
 
 							<div className="flex flex-col gap-2">
@@ -485,7 +466,7 @@ function HandoutPanel({ onClose }: { onClose: () => void }) {
 														const claimLabel = claim
 															? (claim.displayName ??
 																t("gm.workbench.claimShort", {
-																	id: claim.holderId.slice(0, 8),
+																	id: claim.displayName ?? t("common.player"),
 																}))
 															: t("gm.workbench.unclaimed");
 														return (

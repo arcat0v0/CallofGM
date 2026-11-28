@@ -6,6 +6,7 @@ import {
 	LoginRequest,
 	SessionCloseCode,
 	UnbanFingerprintRequest,
+	UpdateProfileRequest,
 	UserDto,
 } from "@cogm/shared";
 import { Elysia } from "elysia";
@@ -123,6 +124,7 @@ export function createIdentityRoutes(container: Container) {
 					: { sessionToken: result.sessionToken }),
 				userId: result.user.id,
 				username: result.user.username,
+				displayName: result.user.displayName ?? null,
 				role: result.user.role,
 				expiresAt: result.expiresAt,
 			};
@@ -148,7 +150,29 @@ export function createIdentityRoutes(container: Container) {
 				type: "user" as const,
 				userId: actor.userId,
 				username: actor.username,
+				displayName: actor.displayName ?? null,
 				role: actor.role,
+			};
+		})
+		.put("/api/v1/auth/profile", async ({ actor, body, request }) => {
+			assertOrigin(request);
+			if (!actor || actor.type !== "user") {
+				throw new AuthRequiredError();
+			}
+			const parsed = UpdateProfileRequest.safeParse(body);
+			if (!parsed.success) {
+				throw validationFailed(parsed.error);
+			}
+			await repo.updateUser(actor.userId, {
+				displayName: parsed.data.displayName,
+				updatedAt: container.clock.nowEpochMs(),
+			});
+			return {
+				type: "user" as const,
+				userId: actor.userId,
+				username: actor.username,
+				role: actor.role,
+				displayName: parsed.data.displayName,
 			};
 		})
 		.get("/api/v1/gm/player-accounts", async ({ actor }) => {

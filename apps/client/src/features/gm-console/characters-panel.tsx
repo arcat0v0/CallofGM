@@ -118,7 +118,11 @@ function CharactersPanel({ onClose }: { onClose: () => void }) {
 				body: JSON.stringify({ userId, characterId }),
 			});
 			toast.success(
-				t("gm.workbench.claimAssigned", { id: userId.slice(0, 8) }),
+				t("gm.workbench.claimAssigned", {
+					id:
+						presence.find((player) => player.holderId === userId)
+							?.displayName ?? t("common.player"),
+				}),
 			);
 		} catch (error) {
 			toast.error(errorText(error, "gm.workbench.claimAssignFailed"));
@@ -283,6 +287,14 @@ function CharactersPanel({ onClose }: { onClose: () => void }) {
 											player.holderId === claim.holderId,
 									)
 								: false;
+							const claimName =
+								presence.find(
+									(player) =>
+										player.holderKind === claim?.holderKind &&
+										player.holderId === claim?.holderId,
+								)?.displayName ??
+								claim?.displayName ??
+								t("common.player");
 							return (
 								<div
 									key={character.characterId}
@@ -324,7 +336,7 @@ function CharactersPanel({ onClose }: { onClose: () => void }) {
 													>
 														{claim
 															? t("gm.workbench.claimShort", {
-																	id: claim.holderId.slice(0, 8),
+																	id: claimName,
 																})
 															: t("gm.workbench.unclaimed")}
 													</Badge>
@@ -372,7 +384,7 @@ function CharactersPanel({ onClose }: { onClose: () => void }) {
 															<span className="text-md-on-surface truncate text-label-large">
 																{claim
 																	? t("gm.workbench.claimedBy", {
-																			id: claim.holderId.slice(0, 8),
+																			id: claimName,
 																		})
 																	: t("gm.workbench.claimNone")}
 															</span>
@@ -437,7 +449,9 @@ function CharactersPanel({ onClose }: { onClose: () => void }) {
 																		>
 																			<span className="min-w-0 flex-1 truncate">
 																				{t("gm.workbench.playerShort", {
-																					id: player.holderId.slice(0, 8),
+																					id:
+																						player.displayName ??
+																						t("common.player"),
 																				})}
 																			</span>
 																			<span className="text-md-on-surface-variant max-w-24 truncate text-label-small">

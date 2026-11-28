@@ -287,6 +287,7 @@ export interface SessionsRepository {
 			baseProfileVersion?: number;
 		},
 	): Promise<void>;
+	findSessionSubmission(sessionId: string, userId: string): Promise<{ characterId: string; name: string } | null>;
 	findSessionReviewStates(
 		sessionId: string,
 		characterIds?: string[],

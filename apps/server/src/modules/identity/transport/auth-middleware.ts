@@ -86,6 +86,7 @@ export function createAuthPlugin(repo: IdentityRepository) {
 								role: user.role,
 								loginSessionId: session.id,
 								username: user.username,
+								displayName: user.displayName ?? null,
 							},
 						};
 					}

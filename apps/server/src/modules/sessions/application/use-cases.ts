@@ -78,6 +78,12 @@ export async function resolveSessionClaimableCharacterIds(
 	characterIds: string[],
 	viewerUserId: string | null,
 ): Promise<Set<string>> {
+	const binding = viewerUserId
+		? await repo.findSessionSubmission(sessionId, viewerUserId)
+		: null;
+	if (binding) {
+		characterIds = characterIds.filter((id) => id === binding.characterId);
+	}
 	if (characterIds.length === 0) {
 		return new Set();
 	}
@@ -118,14 +124,22 @@ export async function resolveAutomaticSessionCharacterId(
 		.map((entry) => entry.characterId);
 	if (openIds.length === 0) return null;
 
-	const reviews = await repo.findSessionReviewStates(sessionId, openIds);
-	const approvedIds = openIds.filter((id) =>
-		isSessionCharacterClaimable(reviews.get(id), undefined, userId),
-	);
-	if (approvedIds.length > 0) {
-		return approvedIds.length === 1 ? (approvedIds[0] ?? null) : null;
+	const binding = await repo.findSessionSubmission(sessionId, userId);
+	if (binding) {
+		if (!openIds.includes(binding.characterId)) return null;
+		const reviews = await repo.findSessionReviewStates(sessionId, [
+			binding.characterId,
+		]);
+		return isSessionCharacterClaimable(
+			reviews.get(binding.characterId),
+			undefined,
+			userId,
+		)
+			? binding.characterId
+			: null;
 	}
 
+	const reviews = await repo.findSessionReviewStates(sessionId, openIds);
 	const unreviewedIds = openIds.filter((id) => !reviews.has(id));
 	const owners = await repo.findCharacterOwners(unreviewedIds);
 	const ownedIds = unreviewedIds.filter((id) => {
@@ -287,6 +301,16 @@ export class AddSessionCharacterUseCase {
 	) {}
 
 	async execute(input: { sessionId: string; characterId: string }) {
+		const snapshot = await this.prepareSnapshot(input);
+		await this.repo.saveSessionCharacterSnapshot(snapshot);
+		return {
+			sessionId: snapshot.sessionId,
+			characterId: snapshot.characterId,
+			baseSheetVersion: snapshot.baseSheetVersion,
+		};
+	}
+
+	async prepareSnapshot(input: { sessionId: string; characterId: string }) {
 		const session = await this.repo.findSessionById(input.sessionId);
 		if (!session) {
 			throw new SessionNotFoundError();
@@ -315,7 +339,7 @@ export class AddSessionCharacterUseCase {
 		});
 		const now = this.clock.nowEpochMs();
 
-		await this.repo.saveSessionCharacterSnapshot({
+		return {
 			id: this.idGenerator.nextId(),
 			sessionId: session.id,
 			characterId: character.id,
@@ -329,12 +353,6 @@ export class AddSessionCharacterUseCase {
 			currentExpressionKey: null,
 			stateJson: JSON.stringify(initialState),
 			createdAt: now,
-		});
-
-		return {
-			sessionId: session.id,
-			characterId: character.id,
-			baseSheetVersion: character.sheetVersion,
 		};
 	}
 }

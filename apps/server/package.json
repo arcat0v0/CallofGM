@@ -4,7 +4,7 @@
   "type": "module",
   "version": "0.0.0",
   "scripts": {
-    "dev": "bun run --watch src/index.ts",
+    "dev": "bun run build:dicescript && bun run --watch src/index.ts",
     "start": "bun run src/index.ts",
     "typecheck": "tsc --noEmit",
     "check:boundaries": "bun run scripts/check-boundaries.ts",
@@ -12,8 +12,9 @@
     "db:migrate": "bun run src/platform/db/migrate-cli.ts",
     "setup:admin": "bun run scripts/setup-admin.ts",
     "db:check": "drizzle-kit check",
-    "test": "bun test",
-    "test:music:network": "bun test ./tests/network/music-official.network.ts"
+    "test": "bun run build:dicescript && bun test",
+    "test:music:network": "bun test ./tests/network/music-official.network.ts",
+    "build:dicescript": "bun run scripts/build-dicescript.ts"
   },
   "dependencies": {
     "@cogm/shared": "workspace:*",

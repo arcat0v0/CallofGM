@@ -276,6 +276,10 @@ export const CharacterInviteInfoResponse = z.object({
 	expiresAt: z.number().int(),
 	creationOptions: z.unknown().nullable().default(null),
 	creationRoll: CharacterCreationRollDto.nullable().default(null),
+	sessionSubmission: z
+		.object({ characterId: z.string(), name: z.string() })
+		.nullable()
+		.optional(),
 	ownedCharacters: z.array(
 		z.object({
 			id: z.string(),

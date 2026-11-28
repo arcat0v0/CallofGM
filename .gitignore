@@ -18,3 +18,7 @@ design/**/.critic/
 
 # DeepFilterNet3 wasm build output (rebuild: bun run native/deepfilter-wasm/build.ts)
 native/deepfilter-wasm/target/
+
+# Locally compiled DiceScript interpreter
+/apps/server/native/dicescript/runner
+/apps/server/native/dicescript/runner.exe

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { safeSingleLineText } from "./text-safety";
 
 export const UserRole = z.enum(["admin", "gm", "pl"]);
 export type UserRole = z.infer<typeof UserRole>;
@@ -16,6 +17,11 @@ export const UsernameSchema = z
 	.max(32)
 	.regex(/^[A-Za-z0-9_一-龥-]+$/, "username contains unsupported characters");
 
+export const UpdateProfileRequest = z.strictObject({
+	displayName: safeSingleLineText({ min: 1, max: 40 }).nullable(),
+});
+export type UpdateProfileRequest = z.infer<typeof UpdateProfileRequest>;
+
 export const PasswordSchema = z.string().min(8).max(128);
 
 export const LoginRequest = z.object({
@@ -27,6 +33,7 @@ export type LoginRequest = z.infer<typeof LoginRequest>;
 export const LoginResponse = z.object({
 	userId: z.string(),
 	username: z.string(),
+	displayName: z.string().nullable().optional(),
 	role: UserRole,
 	expiresAt: z.number().int(),
 });
@@ -36,6 +43,7 @@ export const AuthMeResponse = z.object({
 	type: z.literal("user"),
 	userId: z.string(),
 	username: z.string(),
+	displayName: z.string().nullable().optional(),
 	role: UserRole,
 });
 export type AuthMeResponse = z.infer<typeof AuthMeResponse>;
@@ -77,6 +85,7 @@ export type ResetUserPasswordRequest = z.infer<typeof ResetUserPasswordRequest>;
 export const UserDto = z.object({
 	id: z.string(),
 	username: z.string(),
+	displayName: z.string().nullable().optional(),
 	role: UserRole,
 	createdUnderGmId: z.string().nullable(),
 	creationSource: z.enum(["gm", "invite"]).nullable(),

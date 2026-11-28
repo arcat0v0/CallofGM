@@ -6,6 +6,7 @@ export type AccountRole = "admin" | "gm" | "pl";
 export type AccountIdentity = {
 	userId: string;
 	username: string;
+	displayName?: string | null;
 	role: AccountRole;
 };
 
