@@ -29,3 +29,27 @@ describe("holderColor", () => {
 		expect(colors.size).toBeGreaterThan(2);
 	});
 });
+
+describe("MapConfig.weather", () => {
+	test("旧配置与部分天气配置填入默认值", () => {
+		expect(MapConfig.parse({ grid: { size: 120 } }).weather).toEqual({
+			type: "none", intensity: 0.5, windDirection: 0, windSpeed: 0,
+		});
+		expect(MapConfig.parse({ weather: { type: "snow" } }).weather).toEqual({
+			type: "snow", intensity: 0.5, windDirection: 0, windSpeed: 0,
+		});
+	});
+
+	test("接受全部类型和边界，拒绝无效天气配置", () => {
+		for (const type of ["none", "rain", "snow", "fog", "leaves", "fireflies", "ash"]) {
+			const weather = { type, intensity: 1, windDirection: 360, windSpeed: 0.3 };
+			expect(MapConfig.parse(JSON.parse(JSON.stringify({ weather }))).weather).toEqual(weather);
+		}
+		for (const weather of [
+			{ type: "storm" }, { intensity: -0.1 }, { intensity: 1.01 },
+			{ windDirection: -1 }, { windDirection: 361 }, { windSpeed: 1.01 },
+		]) {
+			expect(MapConfig.safeParse({ weather }).success).toBe(false);
+		}
+	});
+});

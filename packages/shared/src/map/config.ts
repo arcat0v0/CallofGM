@@ -54,6 +54,17 @@ export const MapFogColors = z.object({
 	unexplored: HexColor.default("#000000"),
 });
 export type MapFogColors = z.infer<typeof MapFogColors>;
+export const MapWeatherType = z.enum([
+	"none", "rain", "snow", "fog", "leaves", "fireflies", "ash",
+]);
+export const MapWeatherConfig = z.object({
+	type: MapWeatherType.default("none"),
+	intensity: z.number().min(0).max(1).default(0.5),
+	/** 屏幕坐标，0° 向右，顺时针增加 */
+	windDirection: z.number().min(0).max(360).default(0),
+	windSpeed: z.number().min(0).max(1).default(0),
+});
+export type MapWeatherConfig = z.infer<typeof MapWeatherConfig>;
 
 /** 没有底图时的画布像素尺寸 */
 export const DEFAULT_MAP_CANVAS = { width: 4000, height: 3000 } as const;
@@ -89,6 +100,7 @@ export const MapConfig = z.object({
 	),
 	darkness: z.number().min(0).max(1).default(0),
 	fogColors: MapFogColors.prefault({}),
+	weather: MapWeatherConfig.default(() => MapWeatherConfig.parse({})),
 });
 export type MapConfig = z.infer<typeof MapConfig>;
 
