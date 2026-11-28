@@ -56,6 +56,7 @@ export interface LibraryNpcRecord {
 }
 
 export interface SessionCharacterRecord {
+	sheetJson: string;
 	characterId: string;
 	kind: string;
 	tokenInstance: boolean;

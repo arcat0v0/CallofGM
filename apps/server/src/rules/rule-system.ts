@@ -1,4 +1,4 @@
-import type { RuleSenses } from "@cogm/shared";
+import type { RuleSenses, TokenSight } from "@cogm/shared";
 import type {
 	MeasurementPolicy,
 	RegionTriggerAction,
@@ -155,6 +155,8 @@ export abstract class RuleSystem<TSheet, TSessionState> {
 		mutations: RuleMutation<TSessionState>[],
 		runtime: RuleRuntime<TSheet, TSessionState>,
 	): Promise<RuleActionResult<TSessionState>>;
+	/** Sheet-derived defaults used when a new token has no configured sight. */
+	defaultTokenSight?(sheet: TSheet, units: string): TokenSight | undefined;
 	abstract readonly id: string;
 	abstract readonly metadata: RuleMetadata;
 	abstract readonly characterSheetSchema: z.ZodType<TSheet>;

@@ -10,6 +10,7 @@ export const dnd5eMeasurementPolicy: MeasurementPolicy = {
 	defaultUnits: "ft",
 	defaultDistance: 5,
 	templateCoverage: "center",
+	// 2014 困难地形每移动 1 尺额外消耗 1 尺，对应区域默认倍率 2。
 	movementCost: ({ distance, terrainMultiplier }) =>
 		distance * terrainMultiplier,
 };

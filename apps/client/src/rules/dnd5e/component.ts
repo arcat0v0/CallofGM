@@ -63,6 +63,10 @@ const conditionWeight: Partial<
 
 export const dnd5eComponent: RuleComponent = {
 	shortName: "D&D 5e（2014）",
+	senses: dnd5e.senses,
+	get regionActions() {
+		return [{ id: "long-rest", label: t("dnd5e.actions.longRest") }];
+	},
 	metadata: {
 		id: "dnd5e",
 		name: "D&D 5e（2014）",

@@ -189,6 +189,9 @@ export class SceneDocService {
 			fields: {
 				name: source.name,
 				...(prototype ?? {}),
+				...this.sheetSightDefaults(
+					module.ruleId, source.sheetJson, source.prototypeTokenJson,
+				),
 				...fields,
 				characterId: source.id,
 				linked: false,
@@ -196,6 +199,23 @@ export class SceneDocService {
 			},
 			spawned: false,
 		};
+	}
+
+	private sheetSightDefaults(
+		ruleId: string,
+		sheetJson: string,
+		prototypeJson: string | null,
+	): Record<string, unknown> {
+		const registry = this.input.ruleRegistry;
+		if (!registry.has(ruleId)) return {};
+		const rule = registry.get(ruleId);
+		if (!rule.defaultTokenSight) return {};
+		const prototype = prototypeJson ? JSON.parse(prototypeJson) : null;
+		if (prototype && Object.hasOwn(prototype, "sight")) return {};
+		const sheet = rule.characterSheetSchema.safeParse(JSON.parse(sheetJson));
+		if (!sheet.success) return {};
+		const sight = rule.defaultTokenSight(sheet.data, this.input.mapConfig.grid.units);
+		return sight ? { sight } : {};
 	}
 
 	/** 为 token 套用原型、生成怪物/NPC 实例或校验关联人物 */
@@ -226,6 +246,9 @@ export class SceneDocService {
 				fields: {
 					name: source.name,
 					...(prototype ?? {}),
+					...this.sheetSightDefaults(
+						session.ruleId, source.sheetJson, source.prototypeTokenJson,
+					),
 					...fields,
 					characterId: instanceId,
 					linked: false,
@@ -249,6 +272,9 @@ export class SceneDocService {
 				fields: {
 					name: character.name,
 					...(prototype?.success ? { light: prototype.data.light, sight: prototype.data.sight, detectionModes: prototype.data.detectionModes } : {}),
+					...this.sheetSightDefaults(
+						session.ruleId, character.sheetJson, character.prototypeTokenJson,
+					),
 					...fields,
 					linked: true,
 				},

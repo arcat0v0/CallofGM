@@ -395,6 +395,7 @@ export class DrizzleMapsRepository implements MapsRepository {
 				characterId: sessionCharacters.characterId,
 				kind: sessionCharacters.kind,
 				tokenInstance: sessionCharacters.tokenInstance,
+				sheetJson: sessionCharacters.sheetJson,
 				name: sessionCharacters.name,
 				prototypeTokenJson: characters.prototypeTokenJson,
 			})

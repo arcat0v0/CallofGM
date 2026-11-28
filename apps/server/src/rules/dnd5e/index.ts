@@ -1,6 +1,7 @@
 import {
 	dnd5e,
 	type RuleActionCommand,
+	type RegionTriggerAction,
 	type TurnTrackerView,
 } from "@cogm/shared";
 import { AppError } from "@/platform/errors/app-error";
@@ -177,6 +178,8 @@ function checkMode(
 
 export class Dnd5eRuleSystem extends RuleSystem<Sheet, State> {
 	readonly id = "dnd5e";
+	readonly senses = dnd5e.senses;
+	readonly defaultTokenSight = dnd5e.defaultTokenSight;
 	readonly metadata = {
 		id: this.id,
 		name: "D&D 5e（2014）",
@@ -689,6 +692,37 @@ export class Dnd5eRuleSystem extends RuleSystem<Sheet, State> {
 				},
 			],
 		};
+	}
+
+	regionAction(
+		action: Extract<
+			RegionTriggerAction,
+			{ type: "ruleAction" | "damage" | "status" }
+		>,
+		characterId: string | undefined,
+	): RuleActionCommand | undefined {
+		if (!characterId) return undefined;
+		const command =
+			action.type === "damage"
+				? {
+						action: "damage",
+						characterId,
+						input: { amount: action.amount, type: action.damageType },
+					}
+				: action.type === "status"
+					? {
+							action: "condition",
+							characterId,
+							input: {
+								condition: action.statusId,
+								active: action.operation === "add",
+							},
+						}
+					: action.actionId === "long-rest"
+						? { action: "long-rest", characterId }
+						: undefined;
+		const parsed = dnd5e.Action.safeParse(command);
+		return parsed.success ? parsed.data : undefined;
 	}
 
 	async applyRuleAction(

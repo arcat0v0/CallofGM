@@ -311,3 +311,42 @@ test("a long rest reduces one exhaustion level and restores half of total Hit Di
 		hitDice: 2,
 	});
 });
+
+test("2014 region actions validate and dispatch through existing rules", async () => {
+	const { character, runtime } = combat(starter, []);
+	const damage = rule.regionAction(
+		{ type: "damage", amount: 4, damageType: "fire" },
+		character.id,
+	);
+	expect(damage).toMatchObject({
+		action: "damage",
+		input: { amount: 4, type: "fire" },
+	});
+	const damaged = await rule.applyRuleAction(damage!, runtime);
+	character.state = damaged.mutations![0]!.state;
+	expect(character.state.hp).toBe(character.state.maxHp - 4);
+	const status = rule.regionAction(
+		{ type: "status", statusId: "poisoned", operation: "add" },
+		character.id,
+	);
+	expect(
+		(await rule.applyRuleAction(status!, runtime)).mutations?.[0]?.state
+			.conditions,
+	).toContain("poisoned");
+	const rest = rule.regionAction(
+		{ type: "ruleAction", actionId: "long-rest", params: {} },
+		character.id,
+	);
+	expect(
+		(await rule.applyRuleAction(rest!, runtime)).mutations?.[0]?.state.hp,
+	).toBe(character.state.maxHp);
+	expect(
+		rule.regionAction(
+			{ type: "status", statusId: "unknown", operation: "add" },
+			character.id,
+		),
+	).toBeUndefined();
+	expect(
+		rule.regionAction({ type: "damage", amount: 4 }, undefined),
+	).toBeUndefined();
+});

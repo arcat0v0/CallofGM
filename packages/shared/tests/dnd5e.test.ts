@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { dnd5e, RuleId } from "../src";
+import { dnd5e, RegionData, regionMovementCost, RuleId } from "../src";
 
 test("exports the 2014 rule namespace, SRD content shapes, and measurement policy", () => {
 	expect(RuleId.parse("dnd5e")).toBe("dnd5e");
@@ -28,23 +28,32 @@ test("exports the 2014 rule namespace, SRD content shapes, and measurement polic
 	});
 });
 
-test("2014 senses carry token range, visibility and rendering requirements", () => {
-	expect(dnd5e.visionModes.darkvision).toEqual({
-		range: "token",
-		needsLight: false,
-		throughWalls: false,
-		seesInvisible: false,
-		renderFilter: "grayscale",
+test("2014 racial darkvision provides scene-unit sight defaults", () => {
+	const sheet = dnd5e.createBlankSheet();
+	expect(dnd5e.defaultTokenSight(sheet, "ft")).toBeUndefined();
+	const elf = { ...sheet, raceId: "high-elf" };
+	expect(dnd5e.defaultTokenSight(elf, "ft")).toMatchObject({
+		enabled: true,
+		range: 60,
+		visionMode: "darkvision",
 	});
-	expect(dnd5e.detectionModes.blindsight).toMatchObject({
-		seesInvisible: true,
-		throughWalls: false,
+	expect(dnd5e.defaultTokenSight(elf, "m")?.range).toBeCloseTo(18.288);
+});
+
+test("2014 difficult terrain costs one additional foot per foot in the region", () => {
+	const region = RegionData.parse({
+		shapes: [{ type: "rect", x: 5, y: 0, width: 10, height: 10 }],
+		behaviors: [{ type: "difficultTerrain", multiplier: 2 }],
 	});
-	expect(dnd5e.detectionModes.tremorsense).toMatchObject({
-		requiresSharedMedium: true,
-	});
-	expect(dnd5e.visionModes.truesight).toMatchObject({
-		seesInvisible: true,
-		needsLight: false,
-	});
+	expect(
+		regionMovementCost(
+			dnd5e.dnd5eMeasurementPolicy,
+			{
+				from: { x: 0, y: 5 },
+				to: { x: 20, y: 5 },
+				distance: 20,
+			},
+			[region, region],
+		),
+	).toBe(30);
 });
