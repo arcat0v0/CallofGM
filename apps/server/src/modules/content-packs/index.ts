@@ -1,5 +1,7 @@
 export {
 	type ContentImporter,
+	type ContentImportFile,
+	type ConvertedContentPack,
 	ContentImporterRegistry,
 	NativeCogmpackImporter,
 } from "./application/importers";

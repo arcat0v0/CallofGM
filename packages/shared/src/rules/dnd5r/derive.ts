@@ -66,6 +66,22 @@ const HALF_SLOTS = [
 	[4, 3, 3, 3, 2],
 ];
 
+export function spellSlotsForLevel(
+	casting: "full" | "half" | "pact" | "third" | "artificer" | undefined,
+	level: number,
+): readonly number[] {
+	if (casting === "full") return FULL_SLOTS[level - 1] ?? [];
+	if (casting === "half") return HALF_SLOTS[level - 1] ?? [];
+	if (casting === "third" && level >= 3) return FULL_SLOTS[Math.ceil(level / 3) - 1] ?? [];
+	if (casting === "artificer") return FULL_SLOTS[Math.ceil(level / 2) - 1] ?? [];
+	if (casting === "pact" && level >= 1) {
+		const slots = Array<number>(Math.min(5, Math.ceil(level / 2))).fill(0);
+		slots[slots.length - 1] = level === 1 ? 1 : level < 11 ? 2 : level < 17 ? 3 : 4;
+		return slots;
+	}
+	return [];
+}
+
 export const EXPERIENCE_THRESHOLDS = [
 	0, 300, 900, 2700, 6500, 14000, 23000, 34000, 48000, 64000, 85000, 100000,
 	120000, 140000, 165000, 195000, 225000, 265000, 305000, 355000,
@@ -222,16 +238,8 @@ export function deriveCharacter(sheet: CharacterSheet): DerivedCharacter {
 	const spellAttackBonus = spellcastingAbility
 		? abilityModifiers[spellcastingAbility] + proficiencyBonus
 		: null;
-	let spellSlots: readonly number[] = [];
 	const casting = creature ? undefined : cls?.casting;
-	if (casting === "full") spellSlots = FULL_SLOTS[level - 1]!;
-	else if (casting === "half") spellSlots = HALF_SLOTS[level - 1]!;
-	else if (casting === "pact") {
-		spellSlots = Array<number>(Math.min(5, Math.ceil(level / 2))).fill(0);
-		(spellSlots as number[])[spellSlots.length - 1] =
-			level === 1 ? 1 : level < 11 ? 2 : level < 17 ? 3 : 4;
-	}
-	spellSlots = sheet.spellSlotsOverride ?? spellSlots;
+	const spellSlots = sheet.spellSlotsOverride ?? spellSlotsForLevel(casting, level);
 	const monk = !creature && sheet.classId === "monk" && !armor && !sheet.shield;
 	const martialArtsDie = level < 5 ? 6 : level < 11 ? 8 : level < 17 ? 10 : 12;
 	const attacks: DerivedAttack[] = creature
