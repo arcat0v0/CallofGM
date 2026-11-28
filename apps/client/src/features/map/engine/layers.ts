@@ -2,7 +2,7 @@
  * 图层栈与图层渲染器注册表。
  *
  * 图层自下而上固定为：background → grid → tilesBelow → drawings → templates → tokens
- * → tilesOverhead → fog → notes → controls。后续任务（token、标尺、模板、绘图、贴图、
+ * → tilesOverhead → lighting → weather → vision → fog → notes → controls。后续任务（token、标尺、模板、绘图、贴图、
  * 笔记、迷雾、ping 与光标）各自实现 `MapLayerRenderer` 并经 `engine.registerRenderer`
  * 挂到对应图层，不改动引擎本体。
  *
@@ -25,6 +25,7 @@ export const MAP_LAYER_ORDER = [
 	"tokens",
 	"tilesOverhead",
 	"lighting",
+	"weather",
 	"vision",
 	"fog",
 	"notes",

@@ -21,6 +21,7 @@ import type {
 	SceneDocStore,
 	SceneDocStoreChange,
 } from "../store/scene-doc-store";
+import { WeatherRenderer } from "../weather/weather-renderer";
 import { MapColorResolver } from "./colors";
 import { DisposableBag, TypedEmitter } from "./emitter";
 import { PressGesture } from "./gesture";
@@ -149,6 +150,7 @@ function coreRenderers(): MapLayerRendererRegistration[] {
 			layer: "tilesOverhead",
 			create: () => new MediaLayerRenderer("foreground"),
 		},
+		{ id: "core:weather", layer: "weather", create: () => new WeatherRenderer() },
 	];
 }
 
