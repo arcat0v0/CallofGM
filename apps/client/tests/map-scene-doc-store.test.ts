@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
 	defaultMapConfig,
+	emptySceneDocs,
 	type MapTempClientMessage,
 	type SceneActor,
 	type SceneDoc,
@@ -269,12 +270,8 @@ function snapshot(over: Partial<SessionSnapshotPayload> = {}): SessionSnapshotPa
 		sceneDocs: {
 			sceneId: SCENE,
 			docs: {
+				...emptySceneDocs(),
 				tokens: [token("a", 1), token("b", 2)],
-				tiles: [],
-				drawings: [],
-				templates: [],
-				notes: [],
-				fogReveals: [],
 			},
 		},
 		characters: [
@@ -316,6 +313,17 @@ function event(type: string, payload: unknown, eventId: number) {
 describe("play store map slice", () => {
 	beforeEach(() => usePlayStore.getState().reset());
 	afterEach(() => usePlayStore.getState().reset());
+
+	test("exploration reset is a repeatable scene-scoped invalidation signal", () => {
+		const message = { protocolVersion: 1 as const, type: "fog-exploration:reset", payload: { sceneId: SCENE } };
+		usePlayStore.getState().applyMessage(message);
+		const first = usePlayStore.getState().fogExplorationReset;
+		expect(first).toEqual({ sceneId: SCENE });
+		usePlayStore.getState().applyMessage(message);
+		expect(usePlayStore.getState().fogExplorationReset).not.toBe(first);
+		usePlayStore.getState().applyMessage({ ...message, payload: {} });
+		expect(usePlayStore.getState().fogExplorationReset).toEqual(first);
+	});
 
 	test("snapshot hydrates the map scene and docs", () => {
 		usePlayStore.getState().applySnapshot(snapshot(), 5);
@@ -556,6 +564,24 @@ describe("SessionSceneDocStore", () => {
 		store.dispose();
 	});
 
+	test("door controls send a scene-scoped command and surface locked replies", async () => {
+		const { deps, commands } = fakeDeps();
+		const { waitForMapCommand } = await import("../src/stores/play/slices/map-slice");
+		const store = new SessionSceneDocStore(usePlayStore, { ...deps, waitForCommand: waitForMapCommand });
+		const attempt = store.toggleDoor("mystery-door");
+		expect(commands[0]).toMatchObject({
+			type: "door:toggle",
+			payload: { sceneId: SCENE, wallId: "mystery-door", action: "toggle" },
+		});
+		settleMapCommand("cmd-1", { ok: false, code: "DOOR_LOCKED", message: "locked" });
+		await expect(attempt).rejects.toMatchObject({ code: "DOOR_LOCKED" });
+		const unlock = store.toggleDoor("mystery-door", "unlock");
+		expect(commands[1]?.payload.action).toBe("unlock");
+		settleMapCommand("cmd-2", { ok: true, payload: { ds: "closed" } });
+		await expect(unlock).resolves.toBeUndefined();
+		store.dispose();
+	});
+
 	test("a rejected command rejects the promise", async () => {
 		const { deps, waiters } = fakeDeps();
 		const store = new SessionSceneDocStore(usePlayStore, deps);
@@ -682,7 +708,7 @@ describe("ModuleSceneDocStore", () => {
 			if (method === "GET") {
 				return {
 					sceneId: "ms-1",
-					docs: { tokens: [token("seed", 1)], tiles: [], drawings: [], templates: [], notes: [], fogReveals: [] },
+					docs: { ...emptySceneDocs(), tokens: [token("seed", 1)] },
 				} as T;
 			}
 			if (method === "POST") {

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { emptySceneDocs } from "@cogm/shared";
 import {
 	docAudience,
 	type HandoutAudiences,
@@ -175,11 +176,7 @@ describe("笔记事件按受众拆分", () => {
 
 	test("快照：共享的玩家快照不含受限笔记，受限笔记按受众补发", () => {
 		const docs = {
-			tokens: [],
-			tiles: [],
-			drawings: [],
-			templates: [],
-			fogReveals: [],
+			...emptySceneDocs(),
 			notes: [
 				note("open"),
 				note("secret", { handoutId: "h-secret" }),

@@ -1,10 +1,14 @@
+import { useSyncExternalStore } from "react";
+import {
+	Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue,
+} from "@/components/ui/select";
 import { t, useI18nVersion } from "@/i18n";
 import { MapQualityControl } from "../map-quality-control";
 import type { MapSession } from "../map-session";
 import { TokenPlacementPanel } from "../placement/token-placement-panel";
 import { PanelShell } from "../scene-tools/panel-parts";
 import type { PingStyle } from "../store/map-state";
-import { useObservable } from "../scene-tools/use-observable";
+import { useCollectionVersion, useObservable } from "../scene-tools/use-observable";
 import { cn } from "@/lib/utils";
 
 const PING_STYLES: readonly PingStyle[] = ["ping", "alert", "pull"];
@@ -60,8 +64,14 @@ export function PingPanel({
 }
 
 /** 本机显示设置：地图画质分档（自动 / 低 / 中 / 高） */
-export function ViewPanel({ onClose }: { onClose?: () => void }) {
+export function ViewPanel({ session, onClose }: { session: MapSession; onClose?: () => void }) {
 	useI18nVersion();
+	useCollectionVersion(session, "tokens");
+	const { engine, store } = session;
+	const perspective = useSyncExternalStore(
+		(listener) => engine.events.on("vision-perspective", listener),
+		() => engine.getVisionPerspective(),
+	);
 	return (
 		<PanelShell
 			title={t("map.view.title")}
@@ -69,6 +79,22 @@ export function ViewPanel({ onClose }: { onClose?: () => void }) {
 			onClose={onClose}
 		>
 			<MapQualityControl />
+			{store.permissions.isGm && engine.config.tokenVision ? (
+				<Select value={perspective ? `token:${perspective}` : "all"}
+					onValueChange={(value) => engine.setVisionPerspective(value === "all" ? null : value.slice(6))}>
+					<SelectTrigger aria-label={t("map.vision.perspective")}><SelectValue /></SelectTrigger>
+					<SelectContent data-scheme-island="dark">
+						<SelectGroup>
+							<SelectItem value="all">{t("map.vision.omniscient")}</SelectItem>
+							{store.getDocs("tokens").map((token) => (
+								<SelectItem key={token.id} value={`token:${token.id}`}>
+									{token.name || t("map.vision.unnamed")}
+								</SelectItem>
+							))}
+						</SelectGroup>
+					</SelectContent>
+				</Select>
+			) : null}
 			<p className="text-md-on-surface-variant text-label-small">
 				{t("map.quality.description")}
 			</p>

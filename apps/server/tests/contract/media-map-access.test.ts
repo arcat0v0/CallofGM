@@ -57,9 +57,13 @@ describe("Media access for battle-map assets", () => {
 		width: number,
 		height: number,
 	): Promise<string> {
+		return uploadBlob(purpose, new Blob([await makePng(width, height)]), "a.png");
+	}
+
+	async function uploadBlob(purpose: string, file: Blob, filename: string): Promise<string> {
 		ctx.container.httpLimits.reset();
 		const form = new FormData();
-		form.append("file", new Blob([await makePng(width, height)]), "a.png");
+		form.append("file", file, filename);
 		form.append("purpose", purpose);
 		const res = await ctx.app.handle(
 			new Request("http://localhost/api/v1/media/upload", {
@@ -99,7 +103,7 @@ describe("Media access for battle-map assets", () => {
 
 	async function createDocs(
 		sceneId: string,
-		collection: "tokens" | "tiles",
+		collection: "tokens" | "tiles" | "ambientSounds",
 		docs: Record<string, unknown>[],
 	): Promise<string[]> {
 		const reply = await command("scene-doc:create", {
@@ -339,6 +343,26 @@ describe("Media access for battle-map assets", () => {
 
 	test("member reads the current map foreground", async () => {
 		await expectReadableByMembers(assets.fg!);
+	});
+
+	test("ambient audio access follows the current map and document visibility", async () => {
+		const wav = new Uint8Array(16);
+		wav.set(new TextEncoder().encode("RIFF"));
+		wav.set(new TextEncoder().encode("WAVEfmt "), 8);
+		const assetId = await uploadBlob("audio", new Blob([wav]), "rain.wav");
+		const [soundId] = await createDocs(instanceA, "ambientSounds", [
+			{ x: 5, y: 5, radius: 10, assetId, hidden: true },
+		]);
+		await expectHiddenFromMembers(assetId);
+		await command("scene-doc:update", {
+			sceneId: instanceA, collection: "ambientSounds", docs: [{ id: soundId, hidden: false }],
+		});
+		await expectReadableByMembers(assetId);
+		await command("scene-doc:delete", {
+			sceneId: instanceA, collection: "ambientSounds", docs: [{ id: soundId }],
+		});
+		await createDocs(instanceB, "ambientSounds", [{ x: 5, y: 5, radius: 10, assetId }]);
+		await expectHiddenFromMembers(assetId);
 	});
 
 	test("member reads a visible token image and a visible tile image", async () => {

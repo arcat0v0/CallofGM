@@ -29,6 +29,7 @@ import {
 	handouts,
 	sceneTemplates,
 	sceneTokens,
+	sceneWalls,
 	scenes,
 	sessionCharacters,
 	sessionHistoryEvents,
@@ -254,7 +255,7 @@ async function restoredRuleStateJson(
 }
 
 /**
- * 回滚 token 位置与状态、测量模板（tiles / drawings / notes / fogReveals 与地图配置不回滚）。
+ * 回滚 token 位置与状态、测量模板和现存门的状态。
  * 旧检查点没有地图部分时保持现状。检查点之后才创建的实例视为空场景。
  * 之后重新核对怪物/NPC 实例：仍被 token 引用的恢复，否则移除。
  */
@@ -268,9 +269,29 @@ async function restoreMapState(
 		return;
 	}
 	const sceneRows = await tx
-		.select({ id: sessionScenes.id })
+		.select({ id: sessionScenes.id, deletedAt: sessionScenes.deletedAt })
 		.from(sessionScenes)
 		.where(eq(sessionScenes.sessionId, sessionId));
+	const activeSceneIds = sceneRows
+		.filter((scene) => scene.deletedAt === null)
+		.map((scene) => scene.id);
+	for (const { id, ds } of snapshot.doorStates ?? []) {
+		await tx
+			.update(sceneWalls)
+			.set({
+				dataJson: sql`json_set(${sceneWalls.dataJson}, '$.ds', ${ds})`,
+				updatedAt: now,
+			})
+			.where(
+				and(
+					eq(sceneWalls.id, id),
+					inArray(sceneWalls.sessionSceneId, activeSceneIds),
+					isNull(sceneWalls.deletedAt),
+					sql`json_extract(${sceneWalls.dataJson}, '$.door') IN ('door', 'secret')`,
+					sql`json_extract(${sceneWalls.dataJson}, '$.ds') IS NOT ${ds}`,
+				),
+			);
+	}
 	const collections = [
 		["tokens", sceneTokens] as const,
 		["templates", sceneTemplates] as const,

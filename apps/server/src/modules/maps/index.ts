@@ -25,3 +25,4 @@ export {
 } from "./infrastructure/drizzle-maps-repository";
 export { loadSceneDocsSnapshot } from "./infrastructure/scene-docs-loader";
 export { createMapRoutes } from "./transport/routes";
+export { triggerRegionsOnTurn } from "./application/region-triggers";

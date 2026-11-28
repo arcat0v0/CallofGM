@@ -144,11 +144,23 @@ function MapCanvas({
 					{ createTokenFeature },
 					{ createMeasureFeature },
 					{ createSceneToolsFeature },
+					{ visionRenderer },
+					{ lightingRenderer },
+					{ editingRenderer },
+					{ ambientRenderer },
+					{ editingTools },
+					{ RegionTool },
 				] = await Promise.all([
 					import("./engine/map-engine"),
 					import("./tokens"),
 					import("./measure"),
 					import("./scene-tools"),
+					import("./vision/vision-renderer"),
+					import("./lighting/light-renderer"),
+					import("./edit/edit-renderer"),
+					import("./ambient/ambient-renderer"),
+					import("./edit/edit-tool"),
+					import("./regions/region-tool"),
 				]);
 				if (controller.signal.aborted) {
 					return;
@@ -183,12 +195,26 @@ function MapCanvas({
 						tokens.renderer,
 						...measure.renderers,
 						...sceneTools.renderers,
+						visionRenderer(env.exploration, () => getRuleComponent(env.host.getRuleId())?.senses, env.characters ? {
+							read: (token) => {
+								const character = token.characterId ? env.characters?.get(token.characterId) : undefined;
+								const rule = character && getRuleComponent(character.ruleId);
+								if (!rule?.senses?.invisibleStatuses?.length || character?.state == null) return [];
+								return rule.statusEffects?.activeIds(character.state) ?? [];
+							},
+							subscribe: (listener) => env.characters!.subscribe(listener),
+						} : undefined),
+						lightingRenderer,
+						editingRenderer,
+						ambientRenderer,
 						...(env.extensions?.renderers ?? []),
 					],
 					tools: [
 						tokens.tool,
 						...measure.tools,
 						...sceneTools.tools,
+						...editingTools,
+						{ mode: "region", create: (context) => new RegionTool(context) },
 						...(env.extensions?.tools ?? []),
 					],
 				});

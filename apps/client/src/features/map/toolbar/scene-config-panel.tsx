@@ -17,7 +17,7 @@ import { TokenNumberField } from "../hud/token-number-field";
 import type { MapSession } from "../map-session";
 import { ColorField } from "../scene-tools/color-field";
 import { resolvedToHex } from "../scene-tools/color-utils";
-import { PanelShell, SliderRow } from "../scene-tools/panel-parts";
+import { PanelShell, SliderRow, ToggleRow } from "../scene-tools/panel-parts";
 import { useCollectionVersion } from "../scene-tools/use-observable";
 import { saveSessionMapConfig } from "../store/map-config-actions";
 import {
@@ -48,21 +48,14 @@ export function SceneConfigPanel({
 	useCollectionVersion(session);
 	const unitsId = useId();
 	const config = session.store.getMapConfig();
-	const profiles = getRuleComponent(session.host.getRuleId())?.measurementPolicy
-		?.rangeProfiles;
-
-	const save = useCallback(
-		async (next: MapConfig) => {
-			try {
-				await (saveConfig
-					? saveConfig(next)
-					: saveSessionMapConfig(session, next));
-			} catch (error) {
-				toast.error(errorText(error, "map.scene.saveFailed"));
-			}
-		},
-		[session, saveConfig],
-	);
+	const profiles = getRuleComponent(session.host.getRuleId())?.measurementPolicy?.rangeProfiles;
+	const save = useCallback(async (next: MapConfig) => {
+		try {
+			await (saveConfig ? saveConfig(next) : saveSessionMapConfig(session, next));
+		} catch (error) {
+			toast.error(errorText(error, "map.scene.saveFailed"));
+		}
+	}, [session, saveConfig]);
 
 	const commit = useCallback(
 		async (patch: GridPatch) => {
@@ -222,6 +215,11 @@ export function SceneConfigPanel({
 				format={(value) => `${Math.round(value * 100)}%`}
 				onValueChange={setAlpha}
 			/>
+			<ToggleRow label={t("map.vision.enabled")} checked={config.tokenVision}
+				onCheckedChange={(tokenVision) => void save({ ...config, tokenVision })} />
+			<ToggleRow label={t("map.vision.exploration")} checked={config.fogExploration}
+				disabled={!config.tokenVision}
+				onCheckedChange={(fogExploration) => void save({ ...config, fogExploration })} />
 			<p className="text-md-on-surface-variant text-label-small">
 				{t(
 					session.host.kind === "module" ? "map.scene.hintModule" : "map.scene.hint",

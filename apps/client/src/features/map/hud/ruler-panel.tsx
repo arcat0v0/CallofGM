@@ -7,6 +7,7 @@ import { createMeasureContext } from "../measure/measure-context";
 import { rulerLabels, totalLabelText } from "../measure/ruler-labels";
 import { isCompactCanvas } from "../measure/panel-layout";
 import { useCanvasSize, useRulerSnapshot } from "../measure/use-measure";
+import { useCollectionVersion } from "../scene-tools/use-observable";
 import { MeasurePanel } from "./measure-panel";
 
 /**
@@ -15,6 +16,7 @@ import { MeasurePanel } from "./measure-panel";
  */
 export function RulerPanel({ session }: { session: MapSession }) {
 	const { ruler, getPolicy } = session.measure;
+	const version = useCollectionVersion(session, "regions");
 	const snapshot = useRulerSnapshot(ruler);
 	const isGm = session.store.permissions.isGm;
 	// 画布窄 / 矮（手机）：面板压成「读数标题 + 按钮」两行，不显示键盘快捷键说明
@@ -23,10 +25,10 @@ export function RulerPanel({ session }: { session: MapSession }) {
 	const labels = useMemo(
 		() =>
 			rulerLabels(
-				createMeasureContext(session.engine.config, getPolicy()),
+				createMeasureContext(session.engine.config, getPolicy(), session.store.getDocs("regions")),
 				snapshot.path,
 			),
-		[session, getPolicy, snapshot.path],
+		[session, getPolicy, snapshot.path, version],
 	);
 	const active = snapshot.phase !== "idle";
 	const waypoints = snapshot.state.waypoints;

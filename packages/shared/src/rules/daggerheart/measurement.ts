@@ -23,6 +23,7 @@ export const daggerheartMeasurementPolicy: MeasurementPolicy = {
 	defaultUnits: "ft",
 	defaultDistance: 5,
 	templateCoverage: "center",
+	movementCost: ({ distance, terrainMultiplier }) => distance * terrainMultiplier,
 	rangeProfiles: RANGE_PROFILES,
 	rangeBand(distance, scene) {
 		const band =

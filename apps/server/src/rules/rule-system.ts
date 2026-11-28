@@ -1,5 +1,7 @@
+import type { RuleSenses } from "@cogm/shared";
 import type {
 	MeasurementPolicy,
+	RegionTriggerAction,
 	RuleActionCommand,
 	RuleMetadata,
 	TurnTrackerView,
@@ -140,6 +142,7 @@ export function unsupportedRuleAction(): never {
 }
 
 export abstract class RuleSystem<TSheet, TSessionState> {
+	readonly senses?: RuleSenses;
 	abstract readonly id: string;
 	abstract readonly metadata: RuleMetadata;
 	abstract readonly characterSheetSchema: z.ZodType<TSheet>;
@@ -179,6 +182,11 @@ export abstract class RuleSystem<TSheet, TSessionState> {
 		state: unknown,
 		viewer: { isGm: boolean; characterIds: readonly string[] },
 	): unknown;
+	/** 将区域行为映射为本规则支持的动作。 */
+	regionAction?(
+		action: Extract<RegionTriggerAction, { type: "ruleAction" | "damage" | "status" }>,
+		characterId: string | undefined,
+	): RuleActionCommand | undefined;
 	/**
 	 * 把规则运行态（`sessions.rule_state_json`）投影为通用回合视图。
 	 * 对 GM 返回完整视图（含被隐藏的参战者，带 hidden 标记）；对其他人必须在服务端滤掉隐藏者。

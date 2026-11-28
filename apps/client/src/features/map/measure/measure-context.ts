@@ -5,6 +5,7 @@
 import {
 	type DiagonalRule,
 	type MapConfig,
+	type RegionData,
 	type MapGrid,
 	type MeasurementPolicy,
 	NEUTRAL_MEASUREMENT_POLICY,
@@ -13,6 +14,7 @@ import { gridFromConfig } from "../engine/renderers/grid-lines";
 
 export interface MeasureContext {
 	grid: MapGrid;
+	regions?: readonly RegionData[];
 	policy: MeasurementPolicy;
 	/** 实际使用的对角线规则：场景改选且规则允许则取场景值，否则取规则推荐值 */
 	diagonals: DiagonalRule;
@@ -34,11 +36,13 @@ export function resolveDiagonals(
 export function createMeasureContext(
 	config: MapConfig,
 	policy: MeasurementPolicy | null,
+	regions?: readonly RegionData[],
 ): MeasureContext {
 	const effective = policy ?? NEUTRAL_MEASUREMENT_POLICY;
 	return {
 		grid: gridFromConfig(config.grid),
 		policy: effective,
+		regions,
 		diagonals: resolveDiagonals(config, effective),
 		units: config.grid.units || effective.defaultUnits,
 		rangeProfile: config.measurement.rangeProfile,

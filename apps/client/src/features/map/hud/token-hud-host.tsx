@@ -23,6 +23,7 @@ import {
 	useMapSession,
 	useTokenDocsVersion,
 } from "../map-session";
+import { TokenSensesDialog } from "../edit/token-senses-dialog";
 import { useToolMode } from "../scene-tools/use-observable";
 import { TokenHud } from "./token-hud";
 import { TokenRingMenu, type RingAction, type RingItem } from "./token-ring-menu";
@@ -56,6 +57,7 @@ export function TokenHudHost() {
 
 	const [ring, setRing] = useState<{ tokenId: string; x: number; y: number } | null>(null);
 	const [sheetFor, setSheetFor] = useState<string | null>(null);
+	const [sensesFor, setSensesFor] = useState<string | null>(null);
 	const [stateFor, setStateFor] = useState<string | null>(null);
 	const [deleteIds, setDeleteIds] = useState<readonly string[] | null>(null);
 	const [statusFor, setStatusFor] = useState<string | null>(null);
@@ -105,6 +107,7 @@ export function TokenHudHost() {
 	}
 
 	const sheetCharacter = characters.find((entry) => entry.characterId === stateFor);
+	const sensesToken = sensesFor ? session.store.getDoc("tokens", sensesFor) : undefined;
 	const showHud = !coarsePointer && tokens.length > 0 && view !== null;
 	const ringToken = ring ? tokens.find((token) => token.id === ring.tokenId) : undefined;
 
@@ -118,6 +121,7 @@ export function TokenHudHost() {
 					targets={targets}
 					onOpenSheet={setSheetFor}
 					onEditState={setStateFor}
+					onEditSenses={setSensesFor}
 					onDelete={setDeleteIds}
 					onClose={() => session.engine.setSelection([])}
 				/>
@@ -132,11 +136,13 @@ export function TokenHudHost() {
 					onClose={() => setRing(null)}
 					onOpenSheet={setSheetFor}
 					onEditState={setStateFor}
+					onEditSenses={setSensesFor}
 					onStatus={setStatusFor}
 					onDelete={setDeleteIds}
 				/>
 			) : null}
 
+			{sensesToken ? <TokenSensesDialog key={sensesToken.id} token={sensesToken} session={session} onClose={() => setSensesFor(null)} /> : null}
 			<CharacterSheetPanel
 				open={sheetFor !== null}
 				onOpenChange={(open) => {
@@ -192,6 +198,7 @@ function RingHost({
 	onClose,
 	onOpenSheet,
 	onEditState,
+	onEditSenses,
 	onStatus,
 	onDelete,
 }: {
@@ -203,6 +210,7 @@ function RingHost({
 	onClose: () => void;
 	onOpenSheet: (characterId: string) => void;
 	onEditState: (characterId: string) => void;
+	onEditSenses: (tokenId: string) => void;
 	onStatus: (tokenId: string) => void;
 	onDelete: (ids: readonly string[]) => void;
 }) {
@@ -223,6 +231,7 @@ function RingHost({
 	if (character?.sheet != null) {
 		items.push({ action: "sheet", label: t("map.hud.openSheet") });
 	}
+	if (permissions.isGm) items.push({ action: "senses", label: "视野与光照" });
 	if (permissions.canDelete("tokens", token)) {
 		items.push({ action: "delete", label: t("map.hud.delete"), danger: true });
 	}
@@ -246,6 +255,9 @@ function RingHost({
 				break;
 			case "sheet":
 				if (character) onOpenSheet(character.characterId);
+				break;
+			case "senses":
+				onEditSenses(token.id);
 				break;
 			case "delete":
 				onDelete([token.id]);

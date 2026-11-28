@@ -1,5 +1,6 @@
 import {
 	daggerheart,
+	type RegionTriggerAction,
 	type RuleActionCommand,
 	type TurnTrackerView,
 } from "@cogm/shared";
@@ -83,6 +84,7 @@ import { validateCharacterAdvancement } from "./character-advancement";
 import { validateGuidedCreation, type FindCatalogEntry } from "./character-creation";
 
 export class DaggerheartRuleSystem extends RuleSystem<Sheet, State> {
+	readonly senses = daggerheart.senses;
 	readonly id = daggerheart.metadata.id;
 	readonly metadata = { ...daggerheart.metadata, apiVersion: RULE_API_VERSION };
 	readonly characterSheetSchema = daggerheart.CharacterSheet;
@@ -141,6 +143,16 @@ export class DaggerheartRuleSystem extends RuleSystem<Sheet, State> {
 			runtime,
 			reserved,
 		);
+	}
+
+	regionAction(action: Extract<RegionTriggerAction, { type: "ruleAction" | "damage" | "status" }>, characterId: string | undefined): RuleActionCommand | undefined {
+		if (!characterId) return undefined;
+		const parsed = daggerheart.ResourceAction.safeParse(action.type === "damage"
+			? { action: "apply-damage", input: { amount: Math.floor(action.amount), type: action.damageType ?? "physical" } }
+			: action.type === "status"
+				? { action: "condition", input: { kind: "standard", condition: action.statusId, active: action.operation === "add" } }
+				: action.actionId === "mark-stress" ? { action: "mark-stress", input: { amount: 1 } } : undefined);
+		return parsed.success ? { ...parsed.data, characterId } : undefined;
 	}
 
 	async applyRuleAction(

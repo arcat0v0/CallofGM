@@ -12,7 +12,7 @@
  * 权限只做客户端门控（`token-permissions`），最终裁决在服务端；服务端拒绝时位置回弹并报 `command-error`。
  * 本文件不依赖 Pixi 运行时，引擎与存储经窄接口注入，便于单测。
  */
-import type { MapGrid, MapPoint } from "@cogm/shared";
+import { tokenCenter, type MapGrid, type MapPoint } from "@cogm/shared";
 import type { MapEngine } from "../engine/map-engine";
 import type { MapTool, MapPointerEvent } from "../engine/tools";
 import { gridFromConfig } from "../engine/renderers/grid-lines";
@@ -60,7 +60,7 @@ export type SelectToolEngine = Pick<
 	| "getHover"
 	| "setHover"
 	| "reportCommandError"
-> & { events: Pick<MapEngine["events"], "emit"> };
+> & { events: Pick<MapEngine["events"], "emit">; canSeeWorld?: MapEngine["canSeeWorld"]; isTokenConcealed?: MapEngine["isTokenConcealed"] };
 
 export type SelectToolStore = Pick<
 	SceneDocStore,
@@ -171,7 +171,11 @@ export class SelectTool implements MapTool {
 	}
 
 	private tokens(): readonly TokenDoc[] {
-		return this.deps.store.getDocs("tokens");
+		const tokens = this.deps.store.getDocs("tokens");
+		const { engine } = this.deps;
+		return engine.canSeeWorld
+			? tokens.filter((token) => !engine.isTokenConcealed?.(token.id) && engine.canSeeWorld!(tokenCenter(token, engine.config.grid.size)))
+			: tokens;
 	}
 
 	private origin(token: TokenDoc, grid: MapGrid): DragOrigin {

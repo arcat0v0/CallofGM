@@ -3,7 +3,7 @@
  * token 文档的 `x/y` 是未旋转包围盒的左上角（场景像素），`width/height` 以格数计，
  * 旋转绕包围盒中心。
  */
-import type { MapPoint, SceneDoc } from "@cogm/shared";
+import { tokenCenter, type MapPoint, type SceneDoc } from "@cogm/shared";
 import type { Rect } from "../engine/view";
 
 export type TokenDoc = SceneDoc<"tokens">;
@@ -19,10 +19,7 @@ export function tokenPixelSize(token: Placed, gridSize: number): PixelSize {
 	return { width: token.width * gridSize, height: token.height * gridSize };
 }
 
-export function tokenCenter(token: Placed, gridSize: number): MapPoint {
-	const size = tokenPixelSize(token, gridSize);
-	return { x: token.x + size.width / 2, y: token.y + size.height / 2 };
-}
+export { tokenCenter };
 
 export function topLeftFromCenter(center: MapPoint, size: PixelSize): MapPoint {
 	return { x: center.x - size.width / 2, y: center.y - size.height / 2 };

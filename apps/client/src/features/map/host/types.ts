@@ -18,6 +18,7 @@ import type { MapToolRegistration } from "../engine/tools";
 import type { SceneToolsDeps } from "../scene-tools";
 import type { SceneDocStore } from "../store/scene-doc-store";
 import type { TokenCharacterSource } from "../tokens/character-source";
+import type { ExplorationBinding } from "../vision/exploration-sync";
 
 /** 可订阅的只读列表（`useSyncExternalStore` 友好：`get()` 在内容不变时返回同一个引用） */
 export interface ExternalList<T> {
@@ -79,6 +80,7 @@ export interface MapEnvironment {
 	/** token 渲染器读取人物状态；没有团内人物为 null */
 	characters: TokenCharacterSource | null;
 	sceneTools: SceneToolsDeps;
+	exploration?: ExplorationBinding;
 	extensions?: MapEngineExtensions;
 }
 

@@ -2,6 +2,7 @@ import {
 	BookOpen,
 	Crosshair,
 	HeartPulse,
+	Lamp,
 	RotateCw,
 	Sparkles,
 	Trash2,
@@ -19,7 +20,8 @@ export type RingAction =
 	| "hp"
 	| "rotate"
 	| "delete"
-	| "sheet";
+	| "sheet"
+	| "senses";
 
 export interface RingItem {
 	action: RingAction;
@@ -35,6 +37,7 @@ const ICONS = {
 	rotate: RotateCw,
 	delete: Trash2,
 	sheet: BookOpen,
+	senses: Lamp,
 } as const;
 
 const RING_RADIUS = 76;

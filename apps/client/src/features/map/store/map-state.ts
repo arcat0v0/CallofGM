@@ -6,6 +6,7 @@
  * 所有函数都是不可变更新：没有变化时返回原对象，便于订阅方按引用判断是否需要重算。
  */
 import {
+	emptySceneDocs,
 	MAX_SCENE_DOCS_PER_COMMAND,
 	MapConfig,
 	type MapPoint,
@@ -34,14 +35,7 @@ export interface MapSceneInfo {
 }
 
 export function emptyDocsByCollection(): SceneDocsByCollection {
-	return {
-		tokens: [],
-		tiles: [],
-		drawings: [],
-		templates: [],
-		notes: [],
-		fogReveals: [],
-	};
+	return emptySceneDocs();
 }
 
 // ---------- 临时通道状态 ----------

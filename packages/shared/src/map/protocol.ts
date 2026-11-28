@@ -26,6 +26,13 @@ export const SceneMapUpdatedEvent = z.object({
 });
 export type SceneMapUpdatedEvent = z.infer<typeof SceneMapUpdatedEvent>;
 
+export const DoorToggleCommand = z.object({
+	sceneId: z.string().min(1).max(64),
+	wallId: z.string().min(1).max(64),
+	action: z.enum(["toggle", "lock", "unlock"]).default("toggle"),
+});
+export type DoorToggleCommand = z.infer<typeof DoorToggleCommand>;
+
 // ---------- 临时通道（不分配 eventId、不进日志、不补发） ----------
 
 export const MAP_TEMP_MESSAGE_TYPES = [
@@ -102,3 +109,17 @@ export function holderColor(holderKey: string): string {
 /** 拖动预览最高频率 */
 export const MAP_DRAG_PREVIEW_HZ = 15;
 export const MAP_CURSOR_HZ = 10;
+
+/** 仅 GM 可见，回滚后已归档记录不再占用一次性触发器。 */
+export const RegionTriggeredEvent = z.object({
+	key: z.string(),
+	sceneId: z.string(),
+	regionId: z.string(),
+	tokenId: z.string(),
+	event: z.enum(["enter", "leave", "turnStart", "turnEnd"]),
+	action: z.enum(["ruleAction", "damage", "status", "teleport", "switchScene", "showNote"]),
+});
+export type RegionTriggeredEvent = z.infer<typeof RegionTriggeredEvent>;
+
+export const RegionSceneRequestedEvent = z.object({ sceneId: z.string(), name: z.string() });
+export type RegionSceneRequestedEvent = z.infer<typeof RegionSceneRequestedEvent>;

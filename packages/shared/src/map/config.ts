@@ -43,10 +43,22 @@ export const MapFogConfig = z.object({
 });
 export type MapFogConfig = z.infer<typeof MapFogConfig>;
 
+export const MapGlobalLight = z.object({
+	enabled: z.boolean().default(false),
+	threshold: z.number().min(0).max(1).default(1),
+});
+export type MapGlobalLight = z.infer<typeof MapGlobalLight>;
+
+export const MapFogColors = z.object({
+	explored: HexColor.default("#1c1b1f"),
+	unexplored: HexColor.default("#000000"),
+});
+export type MapFogColors = z.infer<typeof MapFogColors>;
+
 /** 没有底图时的画布像素尺寸 */
 export const DEFAULT_MAP_CANVAS = { width: 4000, height: 3000 } as const;
 
-/** 地图配置（`scenes.map_json` 与 `session_scenes.map_json`）。P4 字段预留为可选。 */
+/** 地图配置（`scenes.map_json` 与 `session_scenes.map_json`）。 */
 export const MapConfig = z.object({
 	grid: MapGridConfig.default(() => MapGridConfig.parse({})),
 	background: MapMediaLayer.nullable().default(null),
@@ -68,10 +80,15 @@ export const MapConfig = z.object({
 	}).default({}),
 	/** 手动迷雾开关；旧配置没有该字段时视为关闭 */
 	fog: MapFogConfig.default(() => MapFogConfig.parse({})),
-	// P4 预留
-	tokenVision: z.boolean().optional(),
-	fogExploration: z.boolean().optional(),
-	globalLight: z.boolean().optional(),
+	tokenVision: z.boolean().default(false),
+	fogExploration: z.boolean().default(false),
+	/** P2 预留的布尔值仍作为全局光照开关读取。 */
+	globalLight: z.preprocess(
+		(value) => typeof value === "boolean" ? { enabled: value } : value,
+		MapGlobalLight.prefault({}),
+	),
+	darkness: z.number().min(0).max(1).default(0),
+	fogColors: MapFogColors.prefault({}),
 });
 export type MapConfig = z.infer<typeof MapConfig>;
 

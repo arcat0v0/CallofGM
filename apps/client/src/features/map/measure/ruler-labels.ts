@@ -2,7 +2,7 @@
  * 标尺标签（纯函数）：距离的显示格式与各段 / 总距离标签。
  * 距离折算与档位文案全部来自网格的 `measurePath` 与规则的 `MeasurementPolicy`。
  */
-import type { MapPoint, MeasureResult } from "@cogm/shared";
+import { regionMovementCost, type MapPoint, type MeasureResult } from "@cogm/shared";
 import { t } from "@/i18n";
 import type { MeasureContext } from "./measure-context";
 
@@ -50,12 +50,20 @@ export function rulerLabels(
 	path: readonly MapPoint[],
 ): RulerLabels {
 	const points = dedupePath(path);
-	const result = ctx.grid.measurePath(points, ctx.policy, ctx.diagonals);
+	const measured = ctx.grid.measurePath(points, ctx.policy, ctx.diagonals);
+	let total = 0;
+	const result = ctx.regions?.length && ctx.policy.movementCost ? {
+		segments: measured.segments.map((segment) => {
+			const distance = regionMovementCost(ctx.policy, segment, ctx.regions!);
+			return { ...segment, distance, cumulativeDistance: total += distance };
+		}),
+		get total() { return total; },
+	} : measured;
 	if (result.segments.length === 0) {
 		return { result, segments: [], total: null };
 	}
 	const last = points[points.length - 1] as MapPoint;
-	const band = ctx.policy.rangeBand?.(result.total, {
+	const band = ctx.policy.rangeBand?.(measured.total, {
 		gridDistance: ctx.grid.distance,
 		rangeProfile: ctx.rangeProfile,
 	});

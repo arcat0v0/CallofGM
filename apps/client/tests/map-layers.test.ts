@@ -39,6 +39,8 @@ describe("map layer stack", () => {
 			"templates",
 			"tokens",
 			"tilesOverhead",
+			"lighting",
+			"vision",
 			"fog",
 			"notes",
 			"controls",
@@ -96,7 +98,7 @@ describe("map tool registry and switcher", () => {
 		};
 	}
 
-	test("modes cover the seven interaction modes", () => {
+	test("modes cover the shared interaction tools", () => {
 		expect([...MAP_TOOL_MODES]).toEqual([
 			"select",
 			"ruler",
@@ -105,6 +107,10 @@ describe("map tool registry and switcher", () => {
 			"tile",
 			"note",
 			"fog",
+			"wall",
+			"light",
+			"sound",
+			"region",
 		]);
 	});
 

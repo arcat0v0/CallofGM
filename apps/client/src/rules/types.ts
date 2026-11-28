@@ -1,3 +1,4 @@
+import type { RuleSenses } from "@cogm/shared";
 import type {
 	CharacterCreationRollDto,
 	CharacterHistoryResponse,
@@ -232,10 +233,12 @@ export type RuleEventInput = {
 };
 
 export type RuleComponent = {
+	senses?: RuleSenses;
 	parseDiceCommand?: (text: string) =>
 		| { kind: "check"; skillKey: string; options: unknown }
 		| { kind: "action"; action: string; input: unknown }
 		| null;
+	regionActions?: readonly { id: string; label: string }[];
 	metadata: RuleMetadata;
 	/** 界面用短名（如 “CoC 7e”），用于规则切换等紧凑位置 */
 	shortName: string;

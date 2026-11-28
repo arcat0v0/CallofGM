@@ -1,3 +1,4 @@
+import { FogExplorationResetMessage } from "@cogm/shared";
 import {
 	applyMapConfigUpdated,
 	applyMapTempMessage,
@@ -12,10 +13,13 @@ import {
 import type { PlaySet, PlaySliceCreator, PlayState } from "../types";
 
 /**
- * 地图场景切片：当前地图实例与配置、六个文档集合、临时通道状态（光标/ping/标尺/拖动预览）。
+ * 地图场景切片：当前地图实例与配置、场景文档、临时通道状态（光标/ping/标尺/拖动预览）。
  * 全部 reducer 在 `features/map/store/map-state.ts`，这里只负责把结果合进 play store。
  */
-export type MapSliceData = MapSceneState;
+export type MapSliceData = MapSceneState & {
+	/** 探索视野缓存的失效通知，每次通知都会更新引用。 */
+	fogExplorationReset: FogExplorationResetMessage | null;
+};
 
 export type MapSliceActions = {
 	/** 清理过期的临时状态（光标、ping、标尺、拖动预览） */
@@ -24,7 +28,10 @@ export type MapSliceActions = {
 
 export type MapSlice = MapSliceData & MapSliceActions;
 
-export const mapDefaults: MapSliceData = emptyMapSceneState();
+export const mapDefaults: MapSliceData = {
+	...emptyMapSceneState(),
+	fogExplorationReset: null,
+};
 
 export const createMapSlice: PlaySliceCreator<MapSlice> = (set) => ({
 	...mapDefaults,
@@ -90,6 +97,11 @@ export function applyMapTemp(set: PlaySet, payload: unknown): void {
 	set((state) =>
 		toPatch(state, applyMapTempMessage(state, payload, Date.now())),
 	);
+}
+
+export function applyFogExplorationReset(set: PlaySet, payload: unknown): void {
+	const parsed = FogExplorationResetMessage.safeParse(payload);
+	if (parsed.success) set({ fogExplorationReset: parsed.data });
 }
 
 // ---------- 命令回执等待 ----------

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CharacterStatusFlag } from "./state";
 
 /**
  * CoC 7e 专属规则动作（经通用 `rule:action` 指令提交，由 Coc7eRuleSystem.applyRuleAction 处理）。
@@ -24,6 +25,8 @@ export type SpendLuckActionInput = z.infer<typeof SpendLuckActionInput>;
 const encounterCharacters = z.array(characterId).min(1).max(100);
 
 export const Coc7eRuleAction = z.discriminatedUnion("action", [
+	z.object({ action: z.literal("region-damage"), characterId, input: z.object({ amount: z.number().int().min(0).max(99) }) }),
+	z.object({ action: z.literal("region-status"), characterId, input: z.object({ status: CharacterStatusFlag, active: z.boolean() }) }),
 	z.object({
 		action: z.literal("san-check"),
 		characterId,

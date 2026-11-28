@@ -60,6 +60,7 @@ export interface SessionCharacterRecord {
 	kind: string;
 	tokenInstance: boolean;
 	name: string;
+	prototypeTokenJson: string | null;
 }
 
 export interface TokenInstanceInput {
@@ -74,6 +75,7 @@ export interface TokenInstanceInput {
 
 /** 绑定到命令事务的地图仓储 */
 export interface MapsRepository {
+	hasRegionTrigger(sessionId: string, key: string): Promise<boolean>;
 	findModuleScene(sceneId: string): Promise<ModuleSceneRecord | null>;
 	findSessionScene(
 		sessionId: string,

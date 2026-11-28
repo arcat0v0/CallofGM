@@ -6,12 +6,14 @@ import {
 	sceneTiles,
 	sceneTokens,
 	sceneTemplates,
+	sceneWalls,
 	scenes,
 	sessionCharacters,
 	sessionMessages,
 	sessionRuntimeCheckpoints,
 } from "@/platform/db/schema";
 import {
+	gmUserIdRef,
 	setSessionPhase,
 	setupTestApp,
 	type TestContext,
@@ -39,7 +41,7 @@ describe("Map history and rewind", () => {
 	): Promise<CommandReply> =>
 		ctx.container.sessionCommandExecutor.execute(
 			ctx.sessionId,
-			GM,
+			{ ...GM, userId: gmUserIdRef(ctx.container.db) },
 			{
 				protocolVersion: 1,
 				commandId: `cmd-${crypto.randomUUID()}`,
@@ -259,5 +261,67 @@ describe("Map history and rewind", () => {
 		expect(tokens.find((t) => t.id === ids[0])!.x).toBe(50);
 		expect(tokens.find((t) => t.id === ids[1])!.x).toBe(150);
 		expect(tokens.filter((t) => t.name?.startsWith("杂兵"))).toHaveLength(60);
+	});
+
+	test("rewind restores a region teleport while retaining the region document", async () => {
+		const create = async (collection: string, docs: Record<string, unknown>[]) =>
+			accepted(await execute("scene-doc:create", { sceneId: sessionSceneId, collection, docs })).ids as string[];
+		const [token] = await create("tokens", [{ x: 100, y: 700 }]);
+		const [region] = await create("regions", [{
+			shapes: [{ type: "rect", x: 250, y: 700, width: 200, height: 200 }],
+			behaviors: [{ type: "trigger", events: ["enter"], action: { type: "teleport", x: 600, y: 750 } }],
+		}]);
+		const anchorId = accepted(await execute("chat:send", { channel: "ooc", content: "region anchor" })).messageId;
+		const [anchor] = await ctx.container.db.select({ eventId: sessionMessages.eventId }).from(sessionMessages)
+			.where(eq(sessionMessages.id, String(anchorId)));
+		accepted(await execute("scene-doc:update", { sceneId: sessionSceneId, collection: "tokens", docs: [{ id: token, x: 270 }] }));
+		expect((await liveTokens()).find(({ id }) => id === token)?.x).toBe(550);
+		accepted(await execute("history:rewind", { anchorEventId: anchor!.eventId }));
+		expect((await liveTokens()).find(({ id }) => id === token)?.x).toBe(100);
+		const repo = ctx.container.mapsRepoFactory(ctx.container.db);
+		expect(await repo.findDocs({ kind: "session", id: sessionSceneId }, "regions", [region!])).toHaveLength(1);
+		await execute("scene-doc:delete", { sceneId: sessionSceneId, collection: "regions", docs: [{ id: region }] });
+		await execute("scene-doc:delete", { sceneId: sessionSceneId, collection: "tokens", docs: [{ id: token }] });
+	});
+
+	test("回滚和撤销回滚只恢复门状态，其余 P4 文档和墙体编辑保留", async () => {
+		const add = async (collection: string, docs: Record<string, unknown>[]) =>
+			accepted(await execute("scene-doc:create", { sceneId: sessionSceneId, collection, docs })).ids as string[];
+		const [doorId, deletedDoorId] = await add("walls", [
+			{ c: [30, 0, 30, 60], door: "door", ds: "closed" },
+			{ c: [50, 0, 50, 60], door: "secret", ds: "locked" },
+		]);
+		const anchorId = accepted(await execute("chat:send", { channel: "ooc", content: "门状态锚点" })).messageId;
+		const [anchor] = await ctx.container.db
+			.select({ eventId: sessionMessages.eventId })
+			.from(sessionMessages)
+			.where(eq(sessionMessages.id, String(anchorId)));
+		const updatedCoords = [40, 0, 40, 60];
+		accepted(await execute("scene-doc:update", {
+			sceneId: sessionSceneId, collection: "walls", docs: [{ id: doorId, c: updatedCoords }],
+		}));
+		accepted(await execute("door:toggle", { sceneId: sessionSceneId, wallId: doorId }));
+		accepted(await execute("scene-doc:delete", {
+			sceneId: sessionSceneId, collection: "walls", docs: [{ id: deletedDoorId }],
+		}));
+		const [newDoorId] = await add("walls", [{ c: [70, 0, 70, 60], door: "door", ds: "open" }]);
+		const [lightId] = await add("lights", [{ x: 1, y: 2, bright: 20 }]);
+		const [regionId] = await add("regions", [{ shapes: [{ type: "rect", x: 1, y: 2, width: 3, height: 4 }] }]);
+		const [soundId] = await add("ambientSounds", [{ x: 12, y: 30, radius: 15, assetId: "rain" }]);
+
+		const rewind = accepted(await execute("history:rewind", { anchorEventId: anchor!.eventId }));
+		const repo = ctx.container.mapsRepoFactory(ctx.container.db);
+		const load = () => repo.listAllDocs({ kind: "session", id: sessionSceneId });
+		const restored = await load();
+		expect(restored.walls.map((doc) => doc.id)).toEqual([doorId!, newDoorId!]);
+		expect(restored.walls[0]!.data).toMatchObject({ ds: "closed", c: updatedCoords });
+		expect(restored.walls[1]!.data.ds).toBe("open");
+		expect(restored.lights.map((doc) => doc.id)).toEqual([lightId!]);
+		expect(restored.regions.map((doc) => doc.id)).toEqual([regionId!]);
+		expect(restored.ambientSounds.map((doc) => doc.id)).toEqual([soundId!]);
+		const [deleted] = await ctx.container.db.select().from(sceneWalls).where(eq(sceneWalls.id, deletedDoorId!));
+		expect(deleted?.deletedAt).not.toBeNull();
+		accepted(await execute("history:undo-rewind", { rewindId: rewind.rewindId }));
+		expect((await load()).walls[0]!.data).toMatchObject({ ds: "open", c: updatedCoords });
 	});
 });

@@ -174,6 +174,10 @@ export class TileLayerRenderer extends DocLayerRenderer<"tiles", TileView> {
 			}),
 		);
 		bag.add(this.deps.settings.subscribe(() => this.retargetAll(false)));
+		bag.add(engine.events.on("vision", () => {
+			this.recomputeOwned();
+			this.retargetAll(false);
+		}));
 		bag.add(
 			this.deps.overrides.subscribe((id) => {
 				const view = this.views.get(id);
@@ -197,19 +201,22 @@ export class TileLayerRenderer extends DocLayerRenderer<"tiles", TileView> {
 	}
 
 	private roofContext(): RoofContext {
+		const { engine, store } = this.ctx;
 		return {
-			isGm: this.ctx.store.permissions.isGm,
+			isGm: store.permissions.isGm && (!engine.config.tokenVision || engine.getVisionPerspective() === null),
 			gmView: this.deps.settings.roofView,
 			ownedCenters: this.ownedCenters,
+			isVisible: (point) => engine.canSeeWorld(point),
 		};
 	}
 
 	private recomputeOwned(): void {
-		const { store } = this.ctx;
+		const { engine, store } = this.ctx;
 		const permissions = store.permissions;
+		const viewAs = engine.config.tokenVision && permissions.isGm ? engine.getVisionPerspective() : null;
 		this.ownedCenters = ownedTokenCenters(
 			store.getDocs("tokens"),
-			(token) => permissions.ownsToken(token as SceneDoc<"tokens">),
+			(token) => viewAs ? token.id === viewAs : permissions.ownsToken(token as SceneDoc<"tokens">),
 			this.gridSize,
 		);
 	}

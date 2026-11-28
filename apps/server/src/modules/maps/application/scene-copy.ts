@@ -1,7 +1,7 @@
-import { SCENE_DOC_COLLECTIONS, type SceneDocCollection } from "@cogm/shared";
+import { RegionData, SCENE_DOC_COLLECTIONS } from "@cogm/shared";
 import { ZodError } from "zod";
 import { TokenSpawnInvalidError } from "../domain/errors";
-import type { MapsRepository, ModuleSceneRecord, SessionSceneRecord, StoredSceneDoc } from "./ports";
+import type { ModuleSceneRecord, SessionSceneRecord, StoredSceneDoc } from "./ports";
 import { parseMapConfig } from "./scene-doc-service";
 import {
 	spawnTokenInstance,
@@ -41,47 +41,49 @@ export async function instantiateModuleMap(
 		kind: "module",
 		id: moduleScene.id,
 	});
-	const tokenIdMap = new Map<string, string>();
+	const tokenIds = new Map<string, string>();
+	const noteIds = new Map<string, string>();
+	const regionIds = new Map(templateDocs.regions.map(({ id }) => [id, ids.nextId()]));
 	let charactersChanged = false;
 	for (const collection of SCENE_DOC_COLLECTIONS) {
 		const cloned: StoredSceneDoc[] = [];
 		for (const doc of templateDocs[collection]) {
-			const id = ids.nextId();
-			tokenIdMap.set(doc.id, id);
+			const id = collection === "regions" ? regionIds.get(doc.id)! : ids.nextId();
 			let data = { ...doc.data };
 			if (collection === "tokens") {
+				tokenIds.set(doc.id, id);
 				const resolved = await resolveTokenCharacter(deps, session, data);
 				data = resolved.data;
 				charactersChanged ||= resolved.spawned;
+			} else if (collection === "templates") {
+				const origin = data.originTokenId;
+				data.originTokenId =
+					typeof origin === "string" ? (tokenIds.get(origin) ?? null) : null;
+			} else if (collection === "notes") {
+				noteIds.set(doc.id, id);
+			} else if (collection === "regions") {
+				const region = RegionData.safeParse(data);
+				if (region.success) {
+					data.behaviors = region.data.behaviors.map((behavior) => {
+						if (behavior.type !== "trigger") return behavior;
+						const { action } = behavior;
+						if (action.type === "showNote") {
+							const noteId = noteIds.get(action.noteId);
+							if (noteId) return { ...behavior, action: { ...action, noteId } };
+						}
+						if (action.type === "teleport" && action.regionId) {
+							const regionId = regionIds.get(action.regionId);
+							if (regionId) return { ...behavior, action: { ...action, regionId } };
+						}
+						return behavior;
+					});
+				}
 			}
 			cloned.push({ ...doc, id, createdAt: now, updatedAt: now, data });
 		}
-		await copyDocs(repo, scene.id, collection, cloned, tokenIdMap);
+		await repo.insertDocs({ kind: "session", id: scene.id }, collection, cloned);
 	}
 	return { scene, charactersChanged };
-}
-
-async function copyDocs(
-	repo: MapsRepository,
-	sceneId: string,
-	collection: SceneDocCollection,
-	docs: StoredSceneDoc[],
-	tokenIdMap: ReadonlyMap<string, string>,
-): Promise<void> {
-	const remapped =
-		collection === "templates"
-			? docs.map((doc) => ({
-					...doc,
-					data: {
-						...doc.data,
-						originTokenId:
-							typeof doc.data.originTokenId === "string"
-								? (tokenIdMap.get(doc.data.originTokenId) ?? null)
-								: null,
-					},
-				}))
-			: docs;
-	await repo.insertDocs({ kind: "session", id: sceneId }, collection, remapped);
 }
 
 /**

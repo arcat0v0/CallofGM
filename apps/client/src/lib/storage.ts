@@ -61,11 +61,11 @@ export function writeRotateSuggestionDismissed(): void {
 	localStorage.setItem(ROTATE_SUGGESTION_KEY, "1");
 }
 
-export function readLocalVolume(): number {
+export function readLocalVolume(key = LOCAL_VOLUME_KEY): number {
 	if (typeof localStorage === "undefined") {
 		return LOCAL_VOLUME_DEFAULT;
 	}
-	const raw = localStorage.getItem(LOCAL_VOLUME_KEY);
+	const raw = localStorage.getItem(key);
 	if (raw === null || raw.trim() === "") {
 		return LOCAL_VOLUME_DEFAULT;
 	}
@@ -75,11 +75,11 @@ export function readLocalVolume(): number {
 		: LOCAL_VOLUME_DEFAULT;
 }
 
-export function writeLocalVolume(value: number): void {
+export function writeLocalVolume(value: number, key = LOCAL_VOLUME_KEY): void {
 	if (typeof localStorage === "undefined") {
 		return;
 	}
-	localStorage.setItem(LOCAL_VOLUME_KEY, String(normalizeLocalVolume(value)));
+	localStorage.setItem(key, String(normalizeLocalVolume(value)));
 }
 
 export function readLocalMuted(): boolean {

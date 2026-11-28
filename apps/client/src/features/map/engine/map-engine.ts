@@ -4,6 +4,7 @@ import {
 	type MapPoint,
 	mapCanvasRect,
 	mapSceneSize,
+	tokenCenter,
 } from "@cogm/shared";
 import {
 	Application,
@@ -14,6 +15,8 @@ import {
 	type WebGLRenderer,
 } from "pixi.js";
 import { Viewport } from "pixi-viewport";
+import { visionContains, type VisionSource } from "../vision/vision-model";
+import { LightFieldCache, type LightField } from "../lighting/light-model";
 import type {
 	SceneDocStore,
 	SceneDocStoreChange,
@@ -62,6 +65,8 @@ export type BackgroundStatus = "idle" | "loading" | "ready" | "error";
 
 /** 引擎 → React 的单向事件 */
 export interface MapEngineEvents {
+	"vision-perspective": { tokenId: string | null };
+	vision: undefined;
 	ready: undefined;
 	error: { error: Error; fatal: boolean };
 	/** 视图变化（平移 / 缩放 / 尺寸），按帧合并 */
@@ -191,6 +196,9 @@ export class MapEngine {
 	private desiredTool: MapToolMode = "select";
 	private readonly hiddenLayerIds = new Set<MapLayerId>();
 	private selection: readonly string[] = [];
+	private visionPerspective: string | null = null;
+	private visionSources: readonly VisionSource[] | null = null;
+	private readonly lighting = new LightFieldCache();
 	private targetIds: readonly string[] = [];
 	private hoverId: string | null = null;
 	private capturedPointer: number | null = null;
@@ -491,6 +499,63 @@ export class MapEngine {
 	/** 场景矩形（不含留白）的像素尺寸 */
 	get sceneSize(): { width: number; height: number } {
 		return this.sceneDims;
+	}
+
+	getVisionPerspective(): string | null {
+		return this.visionPerspective;
+	}
+
+	setVisionPerspective(tokenId: string | null): void {
+		if (tokenId !== null && !this.store.permissions.isGm) return;
+		if (this.visionPerspective === tokenId) return;
+		this.visionPerspective = tokenId;
+		this.events.emit("vision-perspective", { tokenId });
+	}
+
+	private concealedTokens = new Set<string>();
+
+	setConcealedTokens(next: Set<string>): void {
+		if (next.size === this.concealedTokens.size && [...next].every((id) => this.concealedTokens.has(id))) return;
+		this.concealedTokens = next;
+		this.setVisibleVision(this.visionSources);
+	}
+
+	isTokenConcealed(id: string): boolean {
+		return this.visionSources !== null && this.concealedTokens.has(id);
+	}
+
+	setVisibleVision(sources: readonly VisionSource[] | null): void {
+		this.visionSources = sources;
+		const visible = (id: string, preserveOwned = false) => {
+			const token = this.store.getDoc("tokens", id);
+			return token !== undefined && token !== null && (
+				(preserveOwned && this.store.permissions.ownsToken(token)) ||
+				(!this.isTokenConcealed(id) && this.canSeeWorld(tokenCenter(token, this.currentConfig.grid.size)))
+			);
+		};
+		if (sources !== null) {
+			this.setSelection(this.selection.filter((id) => visible(id, true)));
+			this.setTargets(this.targetIds.filter((id) => visible(id)));
+			if (this.hoverId !== null && !visible(this.hoverId)) this.setHover(null);
+		}
+		this.events.emit("vision", undefined);
+	}
+
+	getVisibleVision(): readonly VisionSource[] | null {
+		return this.visionSources;
+	}
+
+	getLightField(): LightField {
+		return this.lighting.get(
+			this.currentConfig,
+			this.store.getDocs("walls"),
+			this.store.getDocs("lights"),
+			this.store.getDocs("tokens"),
+		);
+	}
+
+	canSeeWorld(point: MapPoint): boolean {
+		return this.visionSources === null || visionContains(this.visionSources, point, this.getLightField());
 	}
 
 	/** 含留白的画布矩形（场景坐标） */
@@ -840,6 +905,7 @@ export class MapEngine {
 		// 任何数据变化都可能改变画面；渲染器在各自的订阅里同步更新显示对象，下一帧统一绘出
 		this.scheduler.invalidate();
 		if (change.type === "reset") {
+			this.setVisionPerspective(null);
 			this.setSelection([]);
 			this.setTargets([]);
 			this.setHover(null);

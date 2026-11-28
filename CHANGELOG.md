@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - 新增匕首之心（`daggerheart`）规则。支持引导建卡与升级、希望与恐惧双骰、资源轨、聚光灯、倒计时、休息、敌人和地图距离档位。管理员可从锁定版本安装双语 SRD，或上传对应 ZIP。授权与安装覆盖报告显示于内容包详情。
 
+- 战斗地图（P4）：新增墙体与门、服务端移动碰撞、动态光照、规则感知、按账号保存的探索迷雾、区域触发器和位置环境音。桌面和手机共用编辑工具，模组支持预置。门的开关随历史回溯，探索由 GM 独立重置。迁移 `0019_p4_scene_docs` 与 `0020_p4_fog_exploration`。
 - 战斗地图（P2）：场景新增「地图」类型（方格、四种六角、无网格；图片或视频底图），模组内准备地图模板、开团首次使用时复制为团内实例；token（PC 关联人物、NPC/怪物每只独立实例、资源条与状态图标由规则提供）、选择/框选/拖动（他人可见虚影）、Token HUD 与手机长按环形菜单；中途点标尺与圆/锥/线/矩形测量模板（覆盖高亮、自动选目标，距离按规则测量策略）；绘图、贴图（屋顶淡出）、笔记（按情报发放可见）、手动迷雾、ping（GM 可拉视角）与共享光标；地图模式布局（侧栏 / 手机底部面板）、浮动对话框、立绘开关、战斗顺序与 token 联动。协议新增 `scene-map:create|update`、`scene-doc:create|update|delete` 与临时通道 `map:cursor|ping|ruler|drag-preview`；token 与测量模板随溯洄恢复。迁移 `0018_p2_map_core`。
 - 素材链路：`MediaPurpose` 新增 `map`（200MB，可传 webm/mp4）、`token`、`tile`；上传位图后由 sharp 生成缩略图、2048 预览与 4096 瓦片（`GET /api/v1/media/:id/meta`、`?variant=thumb|preview`、`/tiles/:col/:row`），视频读取尺寸；玩家可读当前地图实例引用的素材（隐藏文档与模组模板不授权）。
 - 团设置新增「允许玩家绘图」「共享光标」「地图模式下显示立绘」。

@@ -24,6 +24,18 @@ export class SceneDocOutOfBoundsError extends AppError {
 	}
 }
 
+export class TokenMovementBlockedError extends AppError {
+	constructor() {
+		super("TOKEN_MOVEMENT_BLOCKED", "A wall blocks this movement", 400);
+	}
+}
+
+export class DoorLockedError extends AppError {
+	constructor() {
+		super("DOOR_LOCKED", "This door is locked", 403);
+	}
+}
+
 export class SceneDocInvalidError extends AppError {
 	constructor(message: string) {
 		super("VALIDATION_FAILED", message, 400);

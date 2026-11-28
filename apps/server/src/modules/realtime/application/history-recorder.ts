@@ -10,6 +10,8 @@ import type { StagedEvents } from "../session-event-bus";
 import { captureRuntimeSnapshot, compactSnapshotMaps } from "./runtime-snapshot";
 
 const TIMELINE_EVENT_TYPES = new Set([
+	"region:triggered",
+	"region:scene-requested",
 	"dice:rolled",
 	"check:resolved",
 	"check:amended",
@@ -25,6 +27,7 @@ const TIMELINE_EVENT_TYPES = new Set([
 ]);
 
 const RUNTIME_EVENT_TYPES = new Set([
+	"region:triggered",
 	"check:requested",
 	"check:resolved",
 	"check:amended",
@@ -36,7 +39,7 @@ const RUNTIME_EVENT_TYPES = new Set([
 	"expression:changed",
 	"handout:granted",
 	"session:rewound",
-	// 地图：token 位置与状态、测量模板随回滚（文档集合的过滤在 captureRuntimeSnapshot 内）
+	// 地图：token 位置与状态、测量模板、门状态随回滚
 	"scene-doc:created",
 	"scene-doc:updated",
 	"scene-doc:deleted",

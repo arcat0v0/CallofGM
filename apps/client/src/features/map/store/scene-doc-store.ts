@@ -115,6 +115,7 @@ export interface SceneDocStore {
 		patches: readonly SceneDocPatch<C>[],
 	): Promise<void>;
 	remove(collection: SceneDocCollection, ids: readonly string[]): Promise<void>;
+	toggleDoor?(wallId: string, action?: "toggle" | "lock" | "unlock"): Promise<void>;
 	readonly permissions: SceneDocPermissions;
 	/** 无实时通道的实现（模组编辑器）为 null */
 	readonly temp: SceneTempChannel | null;

@@ -37,6 +37,10 @@ describe("工具栏按权限给出工具与入口", () => {
 			"tile",
 			"note",
 			"fog",
+			"wall",
+			"light",
+			"sound",
+			"region",
 		]);
 		expect(toolbar.panels).toEqual(["layers", "scene", "place", "ping", "view"]);
 	});

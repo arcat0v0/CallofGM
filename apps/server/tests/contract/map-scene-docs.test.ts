@@ -6,6 +6,7 @@ import {
 	scenes,
 	sessionCharacters,
 	sessionScenes,
+	sessionHistoryEvents,
 	sessions,
 } from "@/platform/db/schema";
 import {
@@ -140,6 +141,92 @@ describe("Map scene documents", () => {
 		await closeAll(gm, pc1, pc2, ob);
 	});
 
+	test("committed PC paths trigger hidden regions in order once and record the result", async () => {
+		const { gm, pc1, pc2, ob } = await openAll();
+		try {
+			const sceneId = (await command(gm, "scene:switch", { sceneId: "scene-map" })).payload.sessionSceneId;
+			const created = await command(gm, "scene-doc:create", { sceneId, collection: "regions", docs: [{
+				hidden: true,
+				shapes: [{ type: "rect", x: 250, y: 1050, width: 100, height: 100 }],
+				behaviors: [{ type: "trigger", events: ["enter"], once: true, playersOnly: true,
+					action: { type: "teleport", x: 900, y: 1100 } }],
+			}] });
+			const regionId = created.payload.ids[0];
+			const tokens = await command(gm, "scene-doc:create", { sceneId, collection: "tokens", docs: [
+				{ x: 100, y: 1050 },
+				{ x: 100, y: 1050, characterId: "char-pc1" },
+			] });
+			const [npcId, pcId] = tokens.payload.ids;
+			const move = (ws: TestWebSocket, id: string, x: number) =>
+				command(ws, "scene-doc:update", { sceneId, collection: "tokens", docs: [{ id, x }] });
+			expect((await move(gm, npcId, 250)).type).toBe("command:accepted");
+			expect((await move(pc1, pcId, 250)).type).toBe("command:accepted");
+			const triggered = await gm.waitFor((event) => event.type === "region:triggered" && event.payload.regionId === regionId);
+			expect(triggered.payload).toMatchObject({ event: "enter", tokenId: pcId, action: "teleport" });
+			const lastX = async () => {
+				const [doc] = await ctx.container.mapsRepoFactory(ctx.container.db).findDocs({ kind: "session", id: sceneId }, "tokens", [pcId]);
+				return doc?.data.x;
+			};
+			expect(await lastX()).toBe(850);
+			await move(pc1, pcId, 100);
+			await move(pc1, pcId, 250);
+			expect(await lastX()).toBe(250);
+			const logged = await ctx.container.db.select().from(sessionHistoryEvents)
+				.where(and(eq(sessionHistoryEvents.sessionId, ctx.sessionId), eq(sessionHistoryEvents.type, "region:triggered")));
+			expect(logged.filter((entry) => JSON.parse(entry.payloadJson).regionId === regionId)).toHaveLength(1);
+			await command(gm, "scene-doc:delete", { sceneId, collection: "regions", docs: [{ id: regionId }] });
+			await command(gm, "scene-doc:delete", { sceneId, collection: "tokens", docs: [{ id: npcId }, { id: pcId }] });
+		} finally {
+			await closeAll(gm, pc1, pc2, ob);
+		}
+	});
+
+	test("turn start runs rule mutations and turn end reveals notes and requests scene confirmation", async () => {
+		const { gm, pc1, pc2, ob } = await openAll();
+		try {
+			const sceneId = (await command(gm, "scene:switch", { sceneId: "scene-map" })).payload.sessionSceneId;
+			const create = async (collection: string, doc: unknown) => {
+				const reply = await command(gm, "scene-doc:create", { sceneId, collection, docs: [doc] });
+				expect(reply.type).toBe("command:accepted");
+				return reply.payload.ids[0] as string;
+			};
+			const noteId = await create("notes", { x: 210, y: 1150, label: "A hidden clue", hidden: true });
+			const tokenId = await create("tokens", { x: 150, y: 1100, characterId: "char-pc1" });
+			const trigger = (event: string, action: unknown) => ({ type: "trigger", events: [event], action });
+			const regionId = await create("regions", { shapes: [{ type: "rect", x: 180, y: 1100, width: 80, height: 100 }],
+				behaviors: [
+					trigger("turnStart", { type: "damage", amount: 1 }),
+					trigger("turnStart", { type: "status", statusId: "major_wound" }),
+					trigger("turnStart", { type: "ruleAction", actionId: "recover-luck" }),
+					trigger("turnEnd", { type: "showNote", noteId }),
+					trigger("turnEnd", { type: "switchScene", sceneId: "scene-stage" }),
+				],
+			});
+			const started = await command(gm, "rule:action", { action: "encounter-start", input: { characterIds: ["char-pc1"] } });
+			expect(started.type).toBe("command:accepted");
+			for (const action of ["damage", "status", "ruleAction"]) {
+				await gm.waitFor((msg) => msg.type === "region:triggered" && msg.payload.regionId === regionId && msg.payload.action === action);
+			}
+			const ended = await command(gm, "rule:action", { action: "encounter-end" });
+			expect(ended.type).toBe("command:accepted");
+			expect((await gm.waitFor((msg) => msg.type === "region:scene-requested")).payload.sceneId).toBe("scene-stage");
+			const note = await pc1.waitFor((msg) => msg.type === "scene-doc:created" && msg.payload.collection === "notes" && msg.payload.docs.some((doc: { id: string }) => doc.id === noteId));
+			expect(note.payload.docs[0].hidden).toBe(false);
+			await command(gm, "scene-doc:update", { sceneId, collection: "regions", docs: [{
+				id: regionId, behaviors: [trigger("leave", { type: "switchScene", sceneId: "scene-stage", confirm: false })],
+			}] });
+			const move = await command(pc1, "scene-doc:update", { sceneId, collection: "tokens", docs: [{ id: tokenId, x: 330 }] });
+			expect(move.type).toBe("command:accepted");
+			await pc1.waitFor((msg) => msg.type === "scene:changed" && msg.payload.sceneId === "scene-stage");
+			await command(gm, "scene:switch", { sceneId: "scene-map" });
+			for (const [collection, id] of [["regions", regionId], ["tokens", tokenId], ["notes", noteId]]) {
+				await command(gm, "scene-doc:delete", { sceneId, collection, docs: [{ id }] });
+			}
+		} finally {
+			await closeAll(gm, pc1, pc2, ob);
+		}
+	});
+
 	test("舞台场景切换仍然可用", async () => {
 		const { gm, pc1, pc2, ob } = await openAll();
 		const reply = await command(gm, "scene:switch", { sceneId: "scene-stage" });
@@ -150,6 +237,121 @@ describe("Map scene documents", () => {
 		expect(changed.payload.kind).toBe("stage");
 		expect(changed.payload.map).toBeNull();
 		await command(gm, "scene:switch", { sceneId: "scene-map" });
+		await closeAll(gm, pc1, pc2, ob);
+	});
+
+	test("新集合只允许 GM 修改，秘密门与隐藏光源和环境音在实时事件和快照中受保护", async () => {
+		const { gm, pc1, pc2, ob } = await openAll();
+		const sceneId = (await command(gm, "scene:switch", { sceneId: "scene-map" })).payload.sessionSceneId;
+		const initial = await pc1.waitFor((m) => m.type === "scene-doc:snapshot");
+		const additions = {
+			walls: { c: [100, 0, 100, 500], door: "secret", ds: "locked" },
+			lights: { x: 100, y: 200, bright: 20, hidden: true },
+			regions: { shapes: [{ type: "rect", x: 1, y: 2, width: 3, height: 4 }] },
+			ambientSounds: { x: 10, y: 20, radius: 15, assetId: "rain", hidden: true },
+		};
+		const ids: Record<string, string> = {};
+		for (const [collection, doc] of Object.entries(additions)) {
+			const create = (ws: TestWebSocket) =>
+				command(ws, "scene-doc:create", { sceneId, collection, docs: [doc] });
+			expect((await create(pc1)).payload.code).toBe("SCENE_DOC_FORBIDDEN");
+			const added = await create(gm);
+			expect(added.type).toBe("command:accepted");
+			ids[collection] = added.payload.ids[0];
+			for (const type of ["scene-doc:update", "scene-doc:delete"]) {
+				expect((await command(pc1, type, {
+					sceneId, collection, docs: [{ id: ids[collection] }],
+				})).payload.code).toBe("SCENE_DOC_FORBIDDEN");
+			}
+		}
+		const isWallEvent = (m: any) => m.payload?.collection === "walls";
+		const created = (ws: TestWebSocket) =>
+			ws.waitFor((m) => m.type === "scene-doc:created" && isWallEvent(m));
+		expect((await created(gm)).payload.docs[0]).toMatchObject({ door: "secret", ds: "locked" });
+		expect((await created(pc1)).payload.docs[0]).toMatchObject({ door: "none", ds: "closed", move: "normal" });
+		expect((await command(gm, "scene-doc:update", {
+			sceneId, collection: "walls", docs: [{ id: ids.walls, ds: "open" }],
+		})).type).toBe("command:accepted");
+		const updated = await pc1.waitFor((m) => m.type === "scene-doc:updated" && isWallEvent(m));
+		expect(updated.payload.docs[0]).toMatchObject({
+			door: "none", ds: "closed", move: "none", sight: "none", light: "none", sound: "none",
+		});
+
+		await command(gm, "scene:switch", { sceneId: "scene-map" });
+		const switched = (await pc1.waitFor(
+			(m) => m.type === "scene-doc:snapshot" && m.eventId > initial.eventId,
+		)).payload.docs;
+		expect(switched.walls[0]).toMatchObject({ door: "none", ds: "closed", move: "none" });
+		expect(switched.lights).toEqual([]);
+		expect(switched.ambientSounds).toEqual([]);
+
+		const fresh = await connectWs(wsUrl(), ctx.playerTokens.get("pc1")!);
+		const reconnected = (await fresh.waitFor((m) => m.type === "snapshot")).payload.sceneDocs.docs;
+		expect(reconnected.walls).toEqual(switched.walls);
+		expect(reconnected.lights).toEqual([]);
+		expect(reconnected.ambientSounds).toEqual([]);
+		const replay = await connectWs(`${wsUrl()}?lastEventId=${initial.eventId}`, ctx.playerTokens.get("pc1")!);
+		const replayed = await replay.waitFor((m) => m.type === "scene-doc:snapshot" && m.replayed);
+		expect(replayed.payload.docs.walls).toEqual(switched.walls);
+		expect(replay.messages.some((m) => m.type === "scene-doc:created" && isWallEvent(m) && m.replayed)).toBe(true);
+		for (const ws of [pc1, pc2, ob, replay]) {
+			const sceneEvents = ws.messages.filter((m) => m.type?.startsWith("scene-doc:"));
+			expect(sceneEvents.some((m) => JSON.stringify(m.payload).includes(ids.lights!))).toBe(false);
+			expect(sceneEvents.some((m) => JSON.stringify(m.payload).includes(ids.ambientSounds!))).toBe(false);
+			expect(sceneEvents.some((m) => JSON.stringify(m.payload).includes('"secret"'))).toBe(false);
+		}
+		await closeAll(replay, fresh, gm, pc1, pc2, ob);
+	});
+
+	test("玩家提交的整批移动都按 token 中心校验，门状态由服务端裁决", async () => {
+		const { gm, pc1, pc2, ob } = await openAll();
+		const sceneId = (await command(gm, "scene-map:create", { name: "门碰撞" })).payload.sessionSceneId;
+		const create = (collection: string, docs: Record<string, unknown>[]) =>
+			command(gm, "scene-doc:create", { sceneId, collection, docs });
+		const [blocked, free] = (await create("tokens", [
+			{ x: 50, y: 100, characterId: "char-pc1" },
+			{ x: 50, y: 350, characterId: "char-pc1" },
+		])).payload.ids as [string, string];
+		const [door, secret, oneWay] = (await create("walls", [
+			{ c: [200, 140, 200, 160], door: "door" },
+			{ c: [300, 0, 300, 100], door: "secret" },
+			{ c: [200, 390, 200, 410], direction: "left" },
+		])).payload.ids as [string, string, string];
+		const move = (ws: TestWebSocket, docs: Record<string, unknown>[]) =>
+			command(ws, "scene-doc:update", { sceneId, collection: "tokens", docs });
+		const toggle = (ws: TestWebSocket, wallId: string, action?: string) =>
+			command(ws, "door:toggle", { sceneId, wallId, action });
+
+		const rejected = await move(pc1, [{ id: free, x: 250 }, { id: blocked, x: 250 }]);
+		expect(rejected.payload.code).toBe("TOKEN_MOVEMENT_BLOCKED");
+		expect(JSON.stringify(rejected.payload)).not.toContain(door);
+		const read = () => ctx.container.mapsRepoFactory(ctx.container.db)
+			.listDocs({ kind: "session", id: sceneId }, "tokens");
+		expect((await read()).map((doc) => doc.data.x)).toEqual([50, 50]);
+		expect((await move(gm, [{ id: blocked, x: 250 }])).type).toBe("command:accepted");
+		expect((await move(gm, [{ id: blocked, x: 50 }])).type).toBe("command:accepted");
+
+		expect((await move(pc1, [{ id: free, x: 250 }])).type).toBe("command:accepted");
+		expect((await move(pc1, [{ id: free, x: 50 }])).payload.code).toBe("TOKEN_MOVEMENT_BLOCKED");
+		expect(await toggle(pc1, oneWay)).toMatchObject({ payload: { code: "SCENE_DOC_NOT_FOUND" } });
+		expect((await toggle(pc1, door)).payload.ds).toBe("open");
+		const event = await pc1.waitFor((m) => m.type === "scene-doc:updated" && m.payload.docs?.[0]?.id === door);
+		expect(event.payload.docs[0].ds).toBe("open");
+		expect((await move(pc1, [{ id: blocked, x: 250 }])).type).toBe("command:accepted");
+		expect((await toggle(pc1, door)).payload.ds).toBe("closed");
+		expect((await toggle(gm, door, "lock")).payload.ds).toBe("locked");
+		expect((await move(pc1, [{ id: blocked, x: 50 }])).payload.code).toBe("TOKEN_MOVEMENT_BLOCKED");
+		expect((await toggle(pc1, door)).payload.code).toBe("DOOR_LOCKED");
+		expect((await toggle(pc1, door, "unlock")).payload.code).toBe("SCENE_DOC_FORBIDDEN");
+		expect((await toggle(gm, door, "unlock")).payload.ds).toBe("closed");
+		expect((await toggle(ob, door)).payload.code).toBe("SCENE_DOC_FORBIDDEN");
+
+		const missing = await toggle(pc1, "missing");
+		expect(missing.payload.code).toBe("SCENE_DOC_NOT_FOUND");
+		expect((await toggle(pc1, secret)).payload).toEqual(missing.payload);
+		expect((await toggle(gm, secret)).payload.ds).toBe("open");
+		await command(gm, "scene:switch", { sceneId: "scene-map" });
+		expect((await toggle(pc1, door)).payload.code).toBe("SCENE_DOC_FORBIDDEN");
 		await closeAll(gm, pc1, pc2, ob);
 	});
 
@@ -443,6 +645,7 @@ describe("Map scene documents", () => {
 						disposition: "hostile",
 						displayName: "always",
 						bars: ["hp"],
+						light: { bright: 5, dim: 15, color: "#ffc36a", animation: { type: "torch" } },
 					},
 				}),
 			}),
@@ -469,6 +672,7 @@ describe("Map scene documents", () => {
 			disposition: "hostile",
 			displayName: "always",
 			bars: ["hp"],
+			light: { bright: 5, dim: 15, color: "#ffc36a", animation: { type: "torch" } },
 			name: "首领",
 		});
 		const library = await ctx.app.handle(

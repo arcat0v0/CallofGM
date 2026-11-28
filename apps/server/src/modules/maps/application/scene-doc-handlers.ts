@@ -1,9 +1,12 @@
 import {
+	DoorToggleCommand, regionMovementTransitions, TokenData, tokenCenter,
 	SceneDocCreateCommand,
 	SceneDocDeleteCommand,
 	SceneDocUpdateCommand,
 	type SceneActor,
 	type SceneDocCollection,
+	WallData,
+	type WallDoorState,
 } from "@cogm/shared";
 import type {
 	CommandHandler,
@@ -13,9 +16,15 @@ import type {
 } from "@/modules/realtime";
 import { AppError } from "@/platform/errors/app-error";
 import type { RuleRegistry } from "@/rules/registry";
-import { MapSceneNotFoundError, SceneDocForbiddenError } from "../domain/errors";
+import {
+	DoorLockedError,
+	MapSceneNotFoundError,
+	SceneDocForbiddenError,
+	SceneDocNotFoundError,
+} from "../domain/errors";
 import { type HandoutAudiences, NO_HANDOUT_AUDIENCES } from "./note-audience";
 import type { MapsRepositoryFactory } from "./ports";
+import { RegionTriggers, storedRegion, type RegionCommands } from "./region-triggers";
 import { SceneDocService, parseMapConfig } from "./scene-doc-service";
 import {
 	buildCreatedEvents,
@@ -49,6 +58,7 @@ export class SceneDocHandler implements CommandHandler {
 		private readonly mode: DocMode,
 		private readonly repoFactory: MapsRepositoryFactory,
 		private readonly ruleRegistry: RuleRegistry,
+		private readonly commands?: RegionCommands,
 	) {
 		this.type = `scene-doc:${mode}`;
 	}
@@ -91,7 +101,7 @@ export class SceneDocHandler implements CommandHandler {
 			collection === "notes"
 				? await repo.listHandoutAudiences(ctx.sessionId)
 				: NO_HANDOUT_AUDIENCES;
-		return this.run(service, scene.id, collection, docs, audiences);
+		return this.run(service, scene.id, collection, docs, audiences, ctx, repo, parseMapConfig(scene.mapJson).grid.size);
 	}
 
 	private async run(
@@ -100,6 +110,9 @@ export class SceneDocHandler implements CommandHandler {
 		collection: SceneDocCollection,
 		docs: Record<string, unknown>[],
 		audiences: HandoutAudiences,
+		ctx: CommandHandlerContext,
+		repo: ReturnType<MapsRepositoryFactory>,
+		gridSize: number,
 	): Promise<CommandHandlerResult> {
 		let events: ProducedEvent[];
 		let charactersChanged = false;
@@ -113,6 +126,20 @@ export class SceneDocHandler implements CommandHandler {
 			const changes = await service.update(collection, docs);
 			events = buildUpdatedEvents(sceneId, collection, changes, audiences);
 			ids = changes.map((change) => change.after.id);
+			if (collection === "tokens" && ctx.session.currentSessionSceneId === sceneId) {
+				const moved = changes.filter(({ before, after }) => before.data.x !== after.data.x || before.data.y !== after.data.y);
+				if (moved.length) {
+					const regions = (await repo.listDocs({ kind: "session", id: sceneId }, "regions")).map(storedRegion);
+					const triggers = new RegionTriggers(ctx, repo, sceneId, gridSize, regions, this.commands);
+					for (const movement of moved) {
+						const from = tokenCenter(TokenData.parse(movement.before.data), gridSize);
+						const token = TokenData.parse(movement.after.data);
+						for (const hit of regionMovementTransitions(regions, from, tokenCenter(token, gridSize), token.elevation)) {
+							events.push(...await triggers.fire(hit.region, hit.type, movement));
+						}
+					}
+				}
+			}
 		} else {
 			const result = await service.delete(collection, docs);
 			events = buildDeletedEvents(sceneId, collection, result.removed);
@@ -129,13 +156,76 @@ export class SceneDocHandler implements CommandHandler {
 	}
 }
 
+class DoorToggleHandler implements CommandHandler {
+	readonly type = "door:toggle";
+	readonly allowedStatuses = ["preparing", "active"] as const;
+	readonly skipHistoryCheckpoint = true;
+
+	constructor(private readonly repoFactory: MapsRepositoryFactory) {}
+
+	async execute(ctx: CommandHandlerContext, payload: unknown): Promise<CommandHandlerResult> {
+		const parsed = DoorToggleCommand.safeParse(payload);
+		if (!parsed.success) {
+			throw new AppError("VALIDATION_FAILED", parsed.error.message, 400);
+		}
+		const { sceneId, wallId, action } = parsed.data;
+		const actor = sceneActorOf(ctx);
+		const canToggle = actor.isGm
+			? actor.userId === ctx.session.ownerId
+			: actor.seatRole === "pc" && ctx.session.currentSessionSceneId === sceneId;
+		if (!canToggle) {
+			throw new SceneDocForbiddenError();
+		}
+		const repo = this.repoFactory(ctx.tx);
+		if (!(await repo.findSessionScene(ctx.sessionId, sceneId))) {
+			throw new MapSceneNotFoundError();
+		}
+		const ref = { kind: "session", id: sceneId } as const;
+		const [before] = await repo.findDocs(ref, "walls", [wallId]);
+		if (!before) throw new SceneDocNotFoundError();
+		const wall = WallData.parse(before.data);
+		if (wall.door === "none" || (!actor.isGm && (before.hidden || wall.door !== "door"))) {
+			throw new SceneDocNotFoundError();
+		}
+		if (!actor.isGm && action !== "toggle") throw new SceneDocForbiddenError();
+		if (!actor.isGm && wall.ds === "locked") throw new DoorLockedError();
+
+		let ds: WallDoorState = wall.ds;
+		switch (action) {
+			case "lock":
+				ds = "locked";
+				break;
+			case "unlock":
+				if (ds === "locked") ds = "closed";
+				break;
+			case "toggle":
+				ds = ds === "open" ? "closed" : "open";
+				break;
+		}
+		const replyPayload = { wallId, ds };
+		if (ds === wall.ds) return { replyPayload };
+		const after = {
+			...before,
+			data: { ...before.data, ds },
+			updatedAt: ctx.clock.nowEpochMs(),
+		};
+		await repo.updateDocs(ref, "walls", [after]);
+		return {
+			events: buildUpdatedEvents(sceneId, "walls", [{ before, after }]),
+			replyPayload,
+		};
+	}
+}
+
 export function createMapCommandHandlers(
 	repoFactory: MapsRepositoryFactory,
 	ruleRegistry: RuleRegistry,
+	commands?: RegionCommands,
 ): CommandHandler[] {
 	return [
 		new SceneDocHandler("create", repoFactory, ruleRegistry),
-		new SceneDocHandler("update", repoFactory, ruleRegistry),
+		new SceneDocHandler("update", repoFactory, ruleRegistry, commands),
 		new SceneDocHandler("delete", repoFactory, ruleRegistry),
+		new DoorToggleHandler(repoFactory),
 	];
 }
