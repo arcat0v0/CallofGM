@@ -1,4 +1,8 @@
-import { ContentPackManifest } from "@cogm/shared";
+import {
+	contentOverlaySupportsVersion,
+	contentOverlayTarget,
+	ContentPackManifest,
+} from "@cogm/shared";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { DbClient } from "@/platform/db/client";
 import { contentEntries, contentPacks } from "@/platform/db/schema";
@@ -33,6 +37,8 @@ function ftsPhrase(q: string): string {
 function escapeLike(q: string): string {
 	return q.replace(/[\\%_]/g, (char) => `\\${char}`);
 }
+
+const overlayTargetSql = sql`coalesce(json_extract(o.manifest_json, '$.targetPackId'), json_extract(o.manifest_json, '$.overlayOf'))`;
 
 export class DrizzleContentPackRepository implements ContentPackRepository {
 	constructor(private readonly db: DbClient) {}
@@ -114,10 +120,15 @@ export class DrizzleContentPackRepository implements ContentPackRepository {
 		await db.delete(contentPacks).where(eq(contentPacks.id, id));
 	}
 
-	async setEnabled(id: string, enabled: boolean): Promise<boolean> {
+	async setEnabled(id: string, enabled: boolean, priority?: number): Promise<boolean> {
 		const updated = await this.db
 			.update(contentPacks)
-			.set({ enabled: enabled ? 1 : 0 })
+			.set({
+				enabled: enabled ? 1 : 0,
+				...(priority === undefined ? {} : {
+					manifestJson: sql`json_set(${contentPacks.manifestJson}, '$.priority', ${priority})`,
+				}),
+			})
 			.where(eq(contentPacks.id, id))
 			.returning({ id: contentPacks.id });
 		return updated.length > 0;
@@ -135,6 +146,31 @@ export class DrizzleContentPackRepository implements ContentPackRepository {
 		});
 	}
 
+	private async activeOverlays(ruleId?: string, language?: string) {
+		const rows = await this.db.all<{
+			id: string;
+			installed_at: number;
+			manifest_json: string;
+			base_version: string;
+		}>(sql`
+			SELECT o.id, o.installed_at, o.manifest_json,
+				json_extract(b.manifest_json, '$.version') AS base_version
+			FROM content_packs o
+			JOIN content_packs b ON b.id = ${overlayTargetSql}
+			WHERE o.enabled = 1 AND b.enabled = 1 AND o.rule_id = b.rule_id
+				AND json_extract(o.manifest_json, '$.kind') = 'language-overlay'
+				AND json_extract(b.manifest_json, '$.kind') = 'content'
+				${ruleId ? sql`AND o.rule_id = ${ruleId}` : sql``}
+				${language ? sql`AND lower(json_extract(o.manifest_json, '$.language')) = ${language.toLowerCase()}` : sql``}
+		`);
+		return rows.flatMap((row) => {
+			const manifest = ContentPackManifest.parse(JSON.parse(row.manifest_json));
+			const basePackId = contentOverlayTarget(manifest);
+			if (!basePackId || !contentOverlaySupportsVersion(manifest, row.base_version)) return [];
+			return [{ id: row.id, installedAt: row.installed_at, manifest, basePackId }];
+		});
+	}
+
 	async searchEntries(query: ContentEntryQuery): Promise<ContentEntryRow[]> {
 		const conditions = [
 			sql`p.enabled = 1`,
@@ -143,17 +179,31 @@ export class DrizzleContentPackRepository implements ContentPackRepository {
 		];
 		if (query.type) conditions.push(sql`e.type = ${query.type}`);
 		const q = query.q?.trim();
+		let matches = sql``;
 		if (q) {
-			if ([...q].length >= 3) {
-				conditions.push(
-					sql`(e.pack_id, e.entry_id) IN (SELECT pack_id, entry_id FROM content_entries_fts WHERE content_entries_fts MATCH ${ftsPhrase(q)})`,
-				);
-			} else {
-				const like = `%${escapeLike(q)}%`;
-				conditions.push(
-					sql`(e.name LIKE ${like} ESCAPE '\\' OR coalesce(e.name_alt, '') LIKE ${like} ESCAPE '\\' OR e.tags_json LIKE ${like} ESCAPE '\\')`,
-				);
-			}
+			const overlays = await this.activeOverlays(query.ruleId);
+			const targetByOverlay = JSON.stringify(
+				Object.fromEntries(overlays.map(({ id, basePackId }) => [id, basePackId])),
+			);
+			const like = `%${escapeLike(q)}%`;
+			const filter = [...q].length >= 3
+				? sql`content_entries_fts MATCH ${ftsPhrase(q)}`
+				: sql`name LIKE ${like} ESCAPE '\\' OR name_alt LIKE ${like} ESCAPE '\\' OR tags LIKE ${like} ESCAPE '\\'`;
+			matches = sql`
+				WITH hits AS (
+					SELECT pack_id, entry_id FROM content_entries_fts WHERE ${filter}
+				), matching_entries AS (
+					SELECT hit.pack_id, hit.entry_id, src.type
+					FROM hits hit
+					JOIN content_entries src USING (pack_id, entry_id)
+					UNION ALL
+					SELECT targets.value, hit.entry_id, src.type
+					FROM hits hit
+					JOIN json_each(${targetByOverlay}) targets ON targets.key = hit.pack_id
+					JOIN content_entries src ON src.pack_id = hit.pack_id AND src.entry_id = hit.entry_id
+				)
+			`;
+			conditions.push(sql`(e.pack_id, e.entry_id, e.type) IN (SELECT * FROM matching_entries)`);
 		}
 		if (query.after) {
 			const [name, packId, entryId] = query.after;
@@ -171,6 +221,7 @@ export class DrizzleContentPackRepository implements ContentPackRepository {
 			data_json: string;
 			img_asset_key: string | null;
 		}>(sql`
+			${matches}
 			SELECT e.pack_id, e.entry_id, e.type, e.name, e.name_alt, e.tags_json, e.data_json, e.img_asset_key
 			FROM content_entries e
 			JOIN content_packs p ON p.id = e.pack_id
@@ -221,30 +272,16 @@ export class DrizzleContentPackRepository implements ContentPackRepository {
 		keys: ReadonlyArray<{ type: string; entryId: string }>,
 	): Promise<
 		Array<{
-			overlay: ContentPackRow;
+			overlay: Pick<ContentPackRow, "id" | "manifest" | "installedAt">;
 			basePackId: string;
 			entry: ContentEntryRow;
 		}>
 	> {
 		if (basePackIds.length === 0 || keys.length === 0) return [];
-		const overlayRecords = await this.db
-			.select()
-			.from(contentPacks)
-			.where(
-				and(
-					eq(contentPacks.enabled, 1),
-					sql`json_extract(${contentPacks.manifestJson}, '$.kind') = 'language-overlay'`,
-					sql`json_extract(${contentPacks.manifestJson}, '$.language') = ${language}`,
-					sql`json_extract(${contentPacks.manifestJson}, '$.overlayOf') IN (${sql.join(
-						basePackIds.map((id) => sql`${id}`),
-						sql`, `,
-					)})`,
-				),
-			);
-		if (overlayRecords.length === 0) return [];
-		const overlays = await Promise.all(
-			overlayRecords.map((record) => this.toPackRow(record)),
-		);
+		const targets = new Set(basePackIds);
+		const overlays = (await this.activeOverlays(undefined, language))
+			.filter(({ basePackId }) => targets.has(basePackId));
+		if (overlays.length === 0) return [];
 		const entryIds = [...new Set(keys.map((key) => key.entryId))];
 		const rows = await this.db
 			.select()
@@ -261,9 +298,8 @@ export class DrizzleContentPackRepository implements ContentPackRepository {
 		const byId = new Map(overlays.map((pack) => [pack.id, pack]));
 		return rows.flatMap((row) => {
 			const overlay = byId.get(row.packId);
-			const basePackId = overlay?.manifest.overlayOf;
-			return overlay && basePackId
-				? [{ overlay, basePackId, entry: toEntryRow(row) }]
+			return overlay
+				? [{ overlay, basePackId: overlay.basePackId, entry: toEntryRow(row) }]
 				: [];
 		});
 	}

@@ -40,7 +40,7 @@ export interface ContentPackRepository {
 		pack: Omit<ContentPackRow, "entryCount">,
 		entries: ContentEntryRow[],
 	): Promise<void>;
-	setEnabled(id: string, enabled: boolean): Promise<boolean>;
+	setEnabled(id: string, enabled: boolean, priority?: number): Promise<boolean>;
 	deletePack(id: string): Promise<boolean>;
 	/** 在已启用的内容包中检索（kind=content）；q 为空时按类型列出 */
 	searchEntries(query: ContentEntryQuery): Promise<ContentEntryRow[]>;
@@ -52,7 +52,11 @@ export interface ContentPackRepository {
 		language: string,
 		keys: ReadonlyArray<{ type: string; entryId: string }>,
 	): Promise<
-		Array<{ overlay: ContentPackRow; basePackId: string; entry: ContentEntryRow }>
+		Array<{
+			overlay: Pick<ContentPackRow, "id" | "manifest" | "installedAt">;
+			basePackId: string;
+			entry: ContentEntryRow;
+		}>
 	>;
 }
 

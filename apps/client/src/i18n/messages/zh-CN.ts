@@ -1,4 +1,6 @@
 export const zhCN: Record<string, string> = {
+	"contentPacks.priority": "覆盖优先级",
+	"contentPacks.installDndChm": "安装 D&D 塞壬舵中文覆盖",
 	"contentPacks.installDaggerheart": "安装匕首之心 SRD 内容包",
 	"contentPacks.srd": "系统参考文档",
 	"contentPacks.conversionDetails": "转换覆盖率与署名",
@@ -385,6 +387,7 @@ export const zhCN: Record<string, string> = {
 	"contentLibrary.allTypes": "全部类型",
 	"contentLibrary.results": "资料列表",
 	"contentLibrary.loadMore": "加载更多",
+	"contentLibrary.showOriginal": "显示原文",
 	"contentLibrary.emptyTitle": "没有资料",
 	"contentLibrary.emptyDescription": "管理员安装内容包后，这里会出现对应规则的资料。",
 	"contentLibrary.emptySearch": "没有找到匹配的条目。",

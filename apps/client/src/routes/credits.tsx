@@ -66,9 +66,18 @@ function PackCredit({ pack }: { pack: ContentAttributionDto }) {
 				) : (
 					pack.license.name
 				)}
-				{pack.source
-					? ` · ${pack.source.name}${pack.source.revision ? ` @ ${pack.source.revision}` : ""}`
-					: ""}
+				{pack.source ? (
+					<>
+						{" · "}
+						{pack.source.url && /^https?:\/\//i.test(pack.source.url) ? (
+							<a href={pack.source.url} target="_blank" rel="noreferrer"
+								className="text-foreground-link underline-offset-2 hover:underline">
+								{pack.source.name}
+							</a>
+						) : pack.source.name}
+						{pack.source.revision ? " @ " + pack.source.revision : ""}
+					</>
+				) : null}
 				{pack.license.srdUrl && (
 					<>
 						{" "}

@@ -1,3 +1,4 @@
+import { catalogNameAlt } from "./content-catalog";
 import { DndGuidedCreation } from "./guided-creation";
 import { DndGuidedLevel } from "./guided-level";
 import { loadDndCatalog, useDndCatalog } from "./content-catalog";
@@ -348,11 +349,13 @@ function DndEditor({
 	const weaponItems = Object.entries(catalog.weapons).map(([id, weapon]) => ({
 		id,
 		name: weapon.name,
+		alias: catalogNameAlt(catalog, "weaponIds", id),
 		meta: weaponDetails(weapon),
 	}));
 	const spellItems = Object.entries(catalog.spells).map(([id, spell]) => ({
 		id,
 		name: spell.name,
+		alias: catalogNameAlt(catalog, "spellIds", id),
 		meta: spellDetails(spell) ?? "",
 	}));
 
@@ -565,7 +568,7 @@ function DndEditor({
 											skills: background.skills
 												.map(skillLabel)
 												.join(t("common.listSeparator")),
-											feat: background.feat,
+											feat: background.featName ?? background.feat,
 											tool: backgroundTools ?? "",
 										})
 									: undefined
@@ -790,7 +793,7 @@ function DndEditor({
 						label={t("dnd5r.proficiencies.feats")}
 						description={
 							background
-								? t("dnd5r.proficiencies.originFeat", { feat: background.feat })
+								? t("dnd5r.proficiencies.originFeat", { feat: background.featName ?? background.feat })
 								: undefined
 						}
 						values={sheet.feats}

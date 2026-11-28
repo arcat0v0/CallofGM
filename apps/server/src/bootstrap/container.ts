@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { FiveEBitsDnd5eImporter, FoundryDnd5eImporter } from "@/rules/dnd5e/content-import";
 import { FiveEBitsDnd5rImporter, FoundryDnd5rImporter } from "@/rules/dnd5r/content-import";
@@ -112,6 +113,7 @@ import { HttpLimits } from "@/platform/security/http-limits";
 import { SecretBox } from "@/platform/security/secret-box";
 import { Coc7eRuleSystem } from "@/rules/coc7e";
 import { Dnd5rRuleSystem } from "@/rules/dnd5r";
+import { Dnd5rChmImporter } from "@/rules/dnd5r/content-import/chm";
 import { DaggerheartRuleSystem } from "@/rules/daggerheart";
 import { DaggerheartSrdImporter } from "@/rules/daggerheart/importers";
 import { Dnd5eRuleSystem } from "@/rules/dnd5e";
@@ -160,6 +162,12 @@ export class Container {
 	readonly bundledContentPacks: ReadonlyMap<string, string> = new Map([
 		["dnd5r-srd", fileURLToPath(new URL("../../content/dnd5r-srd/", import.meta.url))],
 		["dnd5e-srd", fileURLToPath(new URL("../../content/dnd5e-srd/", import.meta.url))],
+		...["dnd5r-srd-zh-llm", "dnd5e-srd-zh-llm"].flatMap((id) => {
+			const directory = new URL("../../content/" + id + "/", import.meta.url);
+			return existsSync(new URL("manifest.json", directory))
+				? [[id, fileURLToPath(directory)] as const]
+				: [];
+		}),
 	]);
 	readonly themeMetadataRepo: ThemeMetadataRepository;
 
@@ -218,6 +226,7 @@ export class Container {
 		this.contentImporters.register(new DaggerheartSrdImporter());
 		this.contentImporters.register(new FoundryDnd5eImporter());
 		this.contentImporters.register(new FiveEBitsDnd5eImporter());
+		this.contentImporters.register(new Dnd5rChmImporter(() => readBundledContentPack(this.bundledContentPacks.get("dnd5r-srd")!)));
 		this.contentImporters.register(new FoundryDnd5rImporter());
 		this.contentImporters.register(new FiveEBitsDnd5rImporter());
 		this.themeMetadataRepo = new DrizzleThemeMetadataRepository(this.db);

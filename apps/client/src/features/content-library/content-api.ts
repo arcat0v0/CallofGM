@@ -36,10 +36,11 @@ export async function installRemoteContentPack(id: string): Promise<ContentPackI
 export async function setContentPackEnabled(
 	id: string,
 	enabled: boolean,
+	priority?: number,
 ): Promise<ContentPackDto> {
 	return api<ContentPackDto>(`/admin/content-packs/${encodeURIComponent(id)}`, {
 		method: "PATCH",
-		body: JSON.stringify({ enabled }),
+		body: JSON.stringify({ enabled, priority }),
 	});
 }
 
@@ -54,6 +55,7 @@ export async function searchContentEntries(input: {
 	type?: string | undefined;
 	q?: string | undefined;
 	lang?: string | undefined;
+	original?: boolean | undefined;
 	cursor?: string | null | undefined;
 	limit?: number | undefined;
 }): Promise<ContentEntryListResponse> {
@@ -61,6 +63,7 @@ export async function searchContentEntries(input: {
 	if (input.type) params.set("type", input.type);
 	if (input.q?.trim()) params.set("q", input.q.trim());
 	if (input.lang) params.set("lang", input.lang);
+	if (input.original) params.set("original", "true");
 	if (input.cursor) params.set("cursor", input.cursor);
 	if (input.limit) params.set("limit", String(input.limit));
 	return api<ContentEntryListResponse>(`/content/entries?${params}`);

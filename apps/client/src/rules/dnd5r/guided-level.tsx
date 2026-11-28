@@ -33,7 +33,7 @@ export function DndGuidedLevel({ sheet, catalog, onAction }: {
 	};
 	const info = draft && dnd5r.levelOptions(sheet, draft.class, catalog);
 	const selectedFeat = draft?.advancement?.type === "feat" ? dnd5r.catalogRow(catalog, draft.advancement.feat) : undefined;
-	const featAbilities = dnd5r.featAbilityIncreases(dnd5r.FeatEntryData.safeParse(selectedFeat?.data).data?.body);
+	const featAbilities = dnd5r.featAbilityIncreases(dnd5r.FeatEntryData.safeParse(selectedFeat?.originalData ?? selectedFeat?.data).data?.body);
 	const gain = info?.data?.levels.find(({ level }) => level === info.level)?.features ?? [];
 	const subclassRef = draft?.subclass ?? info?.existing?.subclass;
 	const subclass = dnd5r.SubclassEntryData.safeParse(dnd5r.catalogRow(catalog, subclassRef)?.data).data;

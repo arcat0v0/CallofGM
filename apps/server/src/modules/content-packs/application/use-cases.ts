@@ -1,5 +1,7 @@
 import {
 	ContentEntry,
+	contentOverlaySupportsVersion,
+	contentOverlayTarget,
 	type ContentEntryFailure,
 	ContentOverlayEntry,
 	ContentPackDto,
@@ -18,6 +20,7 @@ import {
 	ContentPackVersionConflictError,
 } from "../domain/errors";
 import type { ConvertedContentPack } from "./converted-pack";
+import { applyOverlayData } from "./overlay-data";
 import type {
 	ContentAssetStore,
 	ContentEntryRow,
@@ -37,7 +40,10 @@ export function toContentPackDto(row: ContentPackRow): ContentPackDto {
 		version: manifest.version,
 		description: manifest.description ?? null,
 		kind: manifest.kind,
-		overlayOf: manifest.overlayOf ?? null,
+		overlayOf: contentOverlayTarget(manifest) ?? null,
+		targetPackId: contentOverlayTarget(manifest) ?? null,
+		targetVersionRange: manifest.targetVersionRange ?? null,
+		priority: manifest.kind === "language-overlay" ? manifest.priority ?? 0 : null,
 		language: manifest.language,
 		license: manifest.license,
 		source: manifest.source ?? null,
@@ -76,8 +82,8 @@ function invalid(
 }
 
 /**
- * 安装内容包：导入器给出的清单、条目与资源统一在此校验（整包校验，任何一条失败都拒绝，
- * 不做部分安装），通过后写库、落盘资源。同 id 只能以更高 semver 升级，升级保留启用状态。
+ * 安装内容包：格式校验失败时整包拒绝，无法应用的语言补丁列入警告。
+ * 同 id 只能以更高 semver 升级，升级保留启用状态。
  */
 export class InstallContentPackUseCase {
 	constructor(
@@ -108,7 +114,8 @@ export class InstallContentPackUseCase {
 		if (!this.rules.has(manifest.ruleId)) {
 			throw invalid(`未知的规则：${manifest.ruleId}`);
 		}
-		const schemas = this.rules.get(manifest.ruleId).contentEntrySchemas;
+		const rule = this.rules.get(manifest.ruleId);
+		const schemas = rule.contentEntrySchemas;
 		if (!schemas) throw new ContentPackRuleUnsupportedError();
 		if (manifest.kind === "content") {
 			const unknownTypes = manifest.entryTypes.filter(
@@ -124,6 +131,9 @@ export class InstallContentPackUseCase {
 			if (existing.ruleId !== manifest.ruleId) {
 				throw new ContentPackVersionConflictError("同 id 内容包的规则不一致");
 			}
+			if (existing.manifest.kind !== manifest.kind) {
+				throw new ContentPackVersionConflictError("同 id 内容包的类型不一致");
+			}
 			if (
 				Bun.semver.order(manifest.version, existing.manifest.version) <= 0
 			) {
@@ -132,16 +142,17 @@ export class InstallContentPackUseCase {
 		}
 
 		const warnings: string[] = [...(converted.warnings ?? [])];
-		const base =
-			manifest.kind === "language-overlay" && manifest.overlayOf
-				? await this.repo.findPack(manifest.overlayOf)
-				: null;
+		const targetPackId = contentOverlayTarget(manifest);
+		const base = targetPackId ? await this.repo.findPack(targetPackId) : null;
 		if (manifest.kind === "language-overlay") {
 			if (!base || base.manifest.kind !== "content") {
-				throw invalid(`语言覆盖包的底包未安装：${manifest.overlayOf}`);
+				throw invalid(`语言覆盖包的底包未安装：${targetPackId}`);
 			}
 			if (base.ruleId !== manifest.ruleId) {
 				throw invalid("语言覆盖包与底包的规则不一致");
+			}
+			if (!contentOverlaySupportsVersion(manifest, base.manifest.version)) {
+				throw invalid(`底包版本 ${base.manifest.version} 不满足 ${manifest.targetVersionRange}`);
 			}
 		}
 
@@ -219,16 +230,29 @@ export class InstallContentPackUseCase {
 					data: data.data,
 					imgAssetKey: full.img ?? null,
 				});
-			} else {
+			} else if (base) {
 				const overlay = entry as ContentOverlayEntry;
+				const target = await this.repo.findEntry(base.id, overlay.id);
+				if (!target || target.type !== overlay.type) {
+					warnings.push(`${source}：${overlay.id} 在底包中找不到对应条目或类型不一致，已忽略`);
+					continue;
+				}
+				const { accepted } = applyOverlayData(
+					target.data,
+					overlay.data,
+					rule.contentTranslatablePaths?.[overlay.type] ?? [],
+					schemas[overlay.type],
+					(path) => warnings.push(`${source}：${overlay.id} 的 data.${path} 不可翻译或文本无效，已忽略`),
+				);
+				if (!overlay.name && !overlay.nameAlt && Object.keys(accepted).length === 0) continue;
 				rows.push({
 					packId: manifest.id,
 					entryId: overlay.id,
 					type: overlay.type,
-					name: overlay.name,
-					nameAlt: null,
+					name: overlay.name ?? "",
+					nameAlt: overlay.nameAlt ?? null,
 					tags: [],
-					data: overlay.data ?? {},
+					data: accepted,
 					imgAssetKey: null,
 				});
 			}
@@ -242,18 +266,7 @@ export class InstallContentPackUseCase {
 			});
 			throw invalid(`内容包有 ${failures.length} 处未通过校验，已整包拒绝`, failures);
 		}
-		if (rows.length === 0) throw invalid("内容包不含任何条目");
-
-		if (manifest.kind === "language-overlay" && base) {
-			let missing = 0;
-			for (const row of rows) {
-				const target = await this.repo.findEntry(base.id, row.entryId);
-				if (!target || target.type !== row.type) missing += 1;
-			}
-			if (missing > 0) {
-				warnings.push(`有 ${missing} 条覆盖条目在底包中找不到对应条目，读取时不会生效`);
-			}
-		}
+		if (converted.entries.length === 0) throw invalid("内容包不含任何条目");
 		const unusedAssets = [...converted.assets.keys()].filter(
 			(key) => !usedAssets.has(key),
 		);
@@ -320,8 +333,10 @@ export class ListContentPacksUseCase {
 export class SetContentPackEnabledUseCase {
 	constructor(private readonly repo: ContentPackRepository) {}
 
-	async execute(id: string, enabled: boolean): Promise<ContentPackDto> {
-		if (!(await this.repo.setEnabled(id, enabled)))
+	async execute(id: string, enabled: boolean, priority?: number): Promise<ContentPackDto> {
+		if (priority !== undefined && (await this.repo.findPack(id))?.manifest.kind === "content")
+			throw invalid("只有语言覆盖包可以调整优先级");
+		if (!(await this.repo.setEnabled(id, enabled, priority)))
 			throw new ContentPackNotFoundError();
 		const pack = await this.repo.findPack(id);
 		if (!pack) throw new ContentPackNotFoundError();
@@ -340,7 +355,7 @@ export class DeleteContentPackUseCase {
 		const pack = await this.repo.findPack(id);
 		if (!pack) throw new ContentPackNotFoundError();
 		const overlays = (await this.repo.listPacks()).filter(
-			(other) => other.manifest.overlayOf === id,
+			(other) => contentOverlayTarget(other.manifest) === id,
 		);
 		if (overlays.length > 0) {
 			throw new ContentPackInUseError("仍有语言覆盖包依赖此内容包，请先删除它们", {

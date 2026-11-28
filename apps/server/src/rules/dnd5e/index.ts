@@ -221,6 +221,7 @@ export class Dnd5eRuleSystem extends RuleSystem<Sheet, State> {
 	readonly characterSheetSchema = dnd5e.CharacterSheet;
 	readonly sessionStateSchema = dnd5e.SessionState;
 	readonly contentEntrySchemas = dnd5e.contentEntrySchemas;
+	readonly contentTranslatablePaths = dnd5e.contentTranslatablePaths;
 	readonly measurement = dnd5e.dnd5eMeasurementPolicy;
 	readonly publicStateFields = dnd5e.SESSION_PUBLIC_FIELDS;
 

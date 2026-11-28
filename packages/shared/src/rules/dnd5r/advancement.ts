@@ -48,7 +48,7 @@ export function spellChoices(
 		return spell && available && spell.level <= rank ? [{ row, rank: spell.level }] : [];
 	}) : [];
 	return { cantrips, prepared, spells, masteries: options?.weaponMasteries ?? 0,
-		spellbook: row?.name === "Wizard" ? 6 + (level - 1) * 2 : 0,
+		spellbook: (row?.originalName ?? row?.name) === "Wizard" ? 6 + (level - 1) * 2 : 0,
 	};
 }
 
@@ -79,7 +79,7 @@ export function masteryChoices(catalog: DndCatalog, cls: Ref) {
 		const weapon = row.data as { category?: string; mastery?: string; rarity?: string };
 		if (weapon.rarity) return false;
 		return weapon.mastery && training.some((group) => group === weapon.category
-			|| group === (weapon.category === "simple" ? "sim" : "mar") || group.endsWith(":" + row.name.toLowerCase().replace(/[^a-z]/g, "")));
+			|| group === (weapon.category === "simple" ? "sim" : "mar") || group.endsWith(":" + (row.originalName ?? row.name).toLowerCase().replace(/[^a-z]/g, "")));
 	});
 }
 
@@ -104,7 +104,8 @@ export function toolChoicesValid(refs: Ref[], options: ReturnType<typeof toolCho
 export function buildGuidedSheet(plan: CreationPlan, catalog: DndCatalog): CharacterSheet {
 	const cls = ClassEntryData.safeParse(lookup(catalog, plan.class, "class")?.data).data;
 	const bg = BackgroundEntryData.safeParse(lookup(catalog, plan.background, "background")?.data).data;
-	const species = SpeciesEntryData.safeParse(lookup(catalog, plan.species, "species")?.data).data;
+	const speciesRow = lookup(catalog, plan.species, "species");
+	const species = SpeciesEntryData.safeParse(speciesRow?.originalData ?? speciesRow?.data).data;
 	if (!cls || !bg || !species) throw new Error("Class, background or species unavailable");
 	if (!species.sizes.includes(plan.size)) throw new Error("Invalid species size");
 	const lineage = species.lineages?.find(({ name }) => name === plan.lineage);
@@ -159,7 +160,8 @@ export function buildGuidedSheet(plan: CreationPlan, catalog: DndCatalog): Chara
 		for (const { item, quantity } of allItems) {
 			const row = catalogRow(catalog, { ...item, packId: item.packId ?? packId });
 			if (!row) throw new Error("Starting equipment is unavailable");
-			inventory.set(row.name, (inventory.get(row.name) ?? 0) + quantity);
+			const itemName = row.originalName ?? row.name;
+			inventory.set(itemName, (inventory.get(itemName) ?? 0) + quantity);
 			if (row.type === "weapon") weaponIds.add(entryKey(row));
 			if (row.type === "equipment") {
 				const category = (row.data as { category?: string }).category;
@@ -177,7 +179,7 @@ export function buildGuidedSheet(plan: CreationPlan, catalog: DndCatalog): Chara
 		speciesId: entryKey(plan.species), backgroundId: entryKey(plan.background),
 		armorId, shield, weaponIds: [...weaponIds], spellIds: plan.spells.map(entryKey),
 		skills: [...plan.skills, ...(plan.bonusSkill ? [plan.bonusSkill] : [])], languages: ["Common", ...plan.languages],
-		feats: [...new Set([feat?.name, speciesFeat?.name].filter(Boolean))],
+		feats: [...new Set([feat?.originalName ?? feat?.name, speciesFeat?.originalName ?? speciesFeat?.name].filter(Boolean))],
 		resistances: lineage?.resistance ? [lineage.resistance] : [], inventory: [...inventory].map(([name, quantity]) => ({ name, quantity })),
 		gold: equipment.reduce((sum, { gold }) => sum + gold, 0),
 		creationPlan: plan,
@@ -197,8 +199,8 @@ export function levelOptions(sheet: CharacterSheet, choice: Ref, catalog: DndCat
 	});
 	const epic = level === 19;
 	const asi = [4, 8, 12, 16].includes(level)
-		|| (lookup(catalog, choice, "class")?.name === "Fighter" && [6, 14].includes(level))
-		|| (lookup(catalog, choice, "class")?.name === "Rogue" && level === 10);
+		|| ((lookup(catalog, choice, "class")?.originalName ?? lookup(catalog, choice, "class")?.name) === "Fighter" && [6, 14].includes(level))
+		|| ((lookup(catalog, choice, "class")?.originalName ?? lookup(catalog, choice, "class")?.name) === "Rogue" && level === 10);
 	return { current, existing, data, level, subclasses, epic, asi };
 }
 
@@ -210,9 +212,9 @@ export function featAbilityIncreases(body?: string) {
 }
 
 export function eligibleFeat(row: ReturnType<typeof catalogRow> extends infer R ? NonNullable<R> : never, level: number, sheet: CharacterSheet, epic: boolean) {
-	const feat = row.type === "feat" && FeatEntryData.safeParse(row.data).data;
+	const feat = row.type === "feat" && FeatEntryData.safeParse(row.originalData ?? row.data).data;
 	if (!feat || (feat.minLevel ?? 1) > level || (feat.category !== "general" && !(epic && feat.category === "epicBoon"))) return false;
-	if (!feat.repeatable && sheet.feats.includes(row.name)) return false;
+	if (!feat.repeatable && sheet.feats.includes(row.originalName ?? row.name)) return false;
 	const clauses = feat.prerequisite?.split(/[,;]/) ?? [];
 	for (const part of clauses) {
 		const threshold = /\b(\d+)\+/.exec(part);
@@ -258,12 +260,12 @@ export function advanceLevel(sheet: CharacterSheet, choice: LevelChoice, catalog
 		if (selection.type === "feat") {
 			const row = catalogRow(catalog, selection.feat);
 			if (!row || !eligibleFeat(row, sheet.level + 1, sheet, epic)) throw new Error("Feat prerequisites are not met");
-			const feat = FeatEntryData.parse(row.data);
+			const feat = FeatEntryData.parse(row.originalData ?? row.data);
 			const keys = featAbilityIncreases(feat.body);
 			const selected = Object.entries(increases);
 			if (selected.length !== Number(keys.length > 0) || selected.some(([key, value]) => !keys.includes(key as keyof AbilityScores) || value !== 1))
 				throw new Error("Choose the feat's ability increase");
-			feats.push(row.name);
+			feats.push(row.originalName ?? row.name);
 		}
 		for (const key of ABILITIES) if (increases[key]) {
 			if (abilities[key] + increases[key] > (epic ? 30 : 20)) throw new Error("Ability score increase exceeds its cap");

@@ -1,4 +1,4 @@
-import type { ContentEntryDto } from "@cogm/shared";
+import type { ContentAttributionDto, ContentEntryDto } from "@cogm/shared";
 import { BookOpen } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -22,7 +22,8 @@ import {
 	SheetHeader,
 	SheetTitle,
 } from "@/components/ui/sheet";
-import { getActiveLocale, t } from "@/i18n";
+import { ContentLanguageToggle, useContentOriginal } from "@/features/preferences/content-language";
+import { getActiveLocale, t, useI18nVersion } from "@/i18n";
 import { errorText } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 import { getRuleComponent } from "@/rules/registry";
@@ -44,30 +45,23 @@ function useDebounced<T>(value: T, delayMs: number): T {
 	return debounced;
 }
 
-/** 该规则已启用内容包提供的条目类型（来自公开署名接口） */
-function useEntryTypes(ruleId: string): string[] {
-	const [types, setTypes] = useState<string[]>([]);
+function useContentAttributions(): ContentAttributionDto[] {
+	const [packs, setPacks] = useState<ContentAttributionDto[]>([]);
 	useEffect(() => {
 		let cancelled = false;
 		void fetchContentAttributions()
-			.then((packs) => {
+			.then((items) => {
 				if (cancelled) return;
-				const found = new Set<string>();
-				for (const pack of packs) {
-					if (pack.ruleId === ruleId && pack.kind === "content") {
-						for (const type of pack.entryTypes) found.add(type);
-					}
-				}
-				setTypes([...found].sort());
+				setPacks(items);
 			})
 			.catch(() => {
-				if (!cancelled) setTypes([]);
+				if (!cancelled) setPacks([]);
 			});
 		return () => {
 			cancelled = true;
 		};
-	}, [ruleId]);
-	return types;
+	}, []);
+	return packs;
 }
 
 function EntryDetail({
@@ -134,7 +128,9 @@ function ContentLibrary({
 	ruleId: string;
 	className?: string;
 }) {
+	useI18nVersion();
 	const [query, setQuery] = useState("");
+	const original = useContentOriginal();
 	const [type, setType] = useState(ALL_TYPES);
 	const [items, setItems] = useState<ContentEntryDto[]>([]);
 	const [nextCursor, setNextCursor] = useState<string | null>(null);
@@ -142,8 +138,17 @@ function ContentLibrary({
 	const [failed, setFailed] = useState<string | null>(null);
 	const [selected, setSelected] = useState<ContentEntryDto | null>(null);
 	const q = useDebounced(query, 250);
-	const types = useEntryTypes(ruleId);
+	const packs = useContentAttributions();
+	const types = useMemo(() => [
+		...new Set(packs
+			.filter((pack) => pack.ruleId === ruleId && pack.kind === "content")
+			.flatMap((pack) => pack.entryTypes)),
+	].sort(), [packs, ruleId]);
 	const lang = getActiveLocale();
+	const hasOverlay = packs.some((pack) =>
+		pack.ruleId === ruleId && pack.kind === "language-overlay" &&
+		pack.language.toLowerCase() === lang.toLowerCase(),
+	);
 	const typeFilter = type === ALL_TYPES ? undefined : type;
 
 	useEffect(() => {
@@ -155,6 +160,7 @@ function ContentLibrary({
 			type: typeFilter,
 			q,
 			lang,
+			original,
 			limit: PAGE_SIZE,
 		})
 			.then((page) => {
@@ -171,7 +177,7 @@ function ContentLibrary({
 		return () => {
 			cancelled = true;
 		};
-	}, [ruleId, typeFilter, q, lang]);
+	}, [ruleId, typeFilter, q, lang, original]);
 
 	const loadMore = useCallback(async () => {
 		if (!nextCursor) return;
@@ -182,6 +188,7 @@ function ContentLibrary({
 				type: typeFilter,
 				q,
 				lang,
+				original,
 				cursor: nextCursor,
 				limit: PAGE_SIZE,
 			});
@@ -192,7 +199,7 @@ function ContentLibrary({
 		} finally {
 			setLoading(false);
 		}
-	}, [ruleId, typeFilter, q, lang, nextCursor]);
+	}, [ruleId, typeFilter, q, lang, nextCursor, original]);
 
 	const typeOptions = useMemo(
 		() => [
@@ -234,6 +241,7 @@ function ContentLibrary({
 						</SelectContent>
 					</Select>
 				) : null}
+				{hasOverlay ? <ContentLanguageToggle disabled={loading} /> : null}
 			</div>
 
 			{failed ? (

@@ -1,6 +1,7 @@
 import {
 	ContentAttributionsResponse,
 	ContentEntryDto,
+	ContentEntryReadQuery,
 	ContentEntryListQuery,
 	ContentEntryListResponse,
 	ContentPackDto,
@@ -89,11 +90,24 @@ export function createContentPackRoutes(container: Container) {
 		contentPackRepo,
 		contentAssetStore,
 	);
-	const searchEntries = new SearchContentEntriesUseCase(contentPackRepo);
-	const readPackEntries = new ReadContentPackEntriesUseCase(contentPackRepo);
-	const getEntry = new GetContentEntryUseCase(contentPackRepo);
+	const searchEntries = new SearchContentEntriesUseCase(
+		contentPackRepo,
+		container.ruleRegistry,
+	);
+	const getEntry = new GetContentEntryUseCase(
+		contentPackRepo,
+		container.ruleRegistry,
+	);
+	const readPackEntries = new ReadContentPackEntriesUseCase(contentPackRepo, container.ruleRegistry);
 	const listAttributions = new ListContentAttributionsUseCase(contentPackRepo);
 	const allowedOrigins = container.config.corsOrigins;
+	// 安装与删除同时修改文件和数据库，依赖检查也须在同一个写入队列中执行。
+	let writes = Promise.resolve();
+	function write<T>(run: () => Promise<T>): Promise<T> {
+		const result = writes.then(run);
+		writes = result.then(() => {}, () => {});
+		return result;
+	}
 
 	const requireAdmin = (
 		actor: { type: string; role?: string; userId?: string } | null,
@@ -124,18 +138,21 @@ export function createContentPackRoutes(container: Container) {
 				await searchEntries.execute(parsed.data),
 			);
 		})
-		.get("/api/v1/content/packs/:packId/entries", async ({ actor, params }) => {
+		.get("/api/v1/content/packs/:packId/entries", async ({ actor, params, query }) => {
 			requireLogin(actor);
 			if (!container.requiredContentPacks.has(params.packId)) throw new ContentPackNotFoundError();
-			return ContentEntryListResponse.parse(await readPackEntries.execute(params.packId));
+			const parsed = ContentEntryReadQuery.safeParse(query);
+			if (!parsed.success) throw validationFailed(parsed.error);
+			return ContentEntryListResponse.parse(await readPackEntries.execute(params.packId, parsed.data));
 		})
 		.get(
 			"/api/v1/content/entries/:packId/:entryId",
 			async ({ actor, params, query }) => {
 				requireLogin(actor);
-				const lang = typeof query.lang === "string" ? query.lang : undefined;
+				const parsed = ContentEntryReadQuery.safeParse(query);
+				if (!parsed.success) throw validationFailed(parsed.error);
 				return ContentEntryDto.parse(
-					await getEntry.execute(params.packId, params.entryId, lang),
+					await getEntry.execute(params.packId, params.entryId, parsed.data),
 				);
 			},
 		)
@@ -185,7 +202,7 @@ export function createContentPackRoutes(container: Container) {
 			if (!directory) throw new ContentPackNotFoundError();
 			if (container.requiredContentPacks.has(params.id)) throw new ContentPackVersionConflictError("Required pack is installed at startup");
 			const converted = await readBundledContentPack(directory);
-			return ContentPackInstallResponse.parse(await installPack.execute({ converted, installedBy: admin.userId }));
+			return ContentPackInstallResponse.parse(await write(() => installPack.execute({ converted, installedBy: admin.userId })));
 		})
 		.post(
 			"/api/v1/admin/content-packs",
@@ -214,10 +231,10 @@ export function createContentPackRoutes(container: Container) {
 				if (manifest.success && container.requiredContentPacks.has(manifest.data.id))
 					throw new ContentPackVersionConflictError("Required pack is installed at startup");
 				return ContentPackInstallResponse.parse(
-					await installPack.execute({
+					await write(() => installPack.execute({
 						converted,
 						installedBy: admin.userId,
-					}),
+					})),
 				);
 			},
 			{ body: t.Object({ file: t.Optional(t.File()), files: t.Optional(t.Files({ maxItems: 5000 })) }) },
@@ -246,7 +263,7 @@ export function createContentPackRoutes(container: Container) {
 					{ name: `${importer.id}.zip`, data },
 				]);
 				return ContentPackInstallResponse.parse(
-					await installPack.execute({ converted, installedBy: admin.userId }),
+					await write(() => installPack.execute({ converted, installedBy: admin.userId })),
 				);
 			},
 		)
@@ -264,7 +281,7 @@ export function createContentPackRoutes(container: Container) {
 				if (!parsed.data.enabled && container.requiredContentPacks.has(params.id))
 					throw new ContentPackVersionConflictError("Required pack must stay enabled");
 				return ContentPackDto.parse(
-					await setEnabled.execute(params.id, parsed.data.enabled),
+					await write(() => setEnabled.execute(params.id, parsed.data.enabled, parsed.data.priority)),
 				);
 			},
 		)
@@ -278,7 +295,7 @@ export function createContentPackRoutes(container: Container) {
 					container.config.trustProxy,
 				);
 				if (container.requiredContentPacks.has(params.id)) throw new ContentPackVersionConflictError("Required pack must stay installed");
-				await deletePack.execute(params.id);
+				await write(() => deletePack.execute(params.id));
 				return { success: true };
 			},
 		);

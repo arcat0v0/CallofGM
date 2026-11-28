@@ -3,29 +3,18 @@ import {
 	type ContentEntryDto,
 	type ContentEntryListQuery,
 	type ContentEntryListResponse,
+	type ContentEntryReadQuery,
 } from "@cogm/shared";
+import type { RuleRegistry } from "@/rules/registry";
 import {
 	ContentEntryNotFoundError,
 } from "../domain/errors";
+import { applyOverlayData } from "./overlay-data";
 import type {
 	ContentEntryRow,
 	ContentPackRepository,
 	ContentPackRow,
 } from "./ports";
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-	return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-/** 深度合并：对象逐键合并，数组与标量由覆盖包整体替换 */
-export function mergeOverlayData(base: unknown, overlay: unknown): unknown {
-	if (!isPlainObject(base) || !isPlainObject(overlay)) return overlay;
-	const merged: Record<string, unknown> = { ...base };
-	for (const [key, value] of Object.entries(overlay)) {
-		merged[key] = key in base ? mergeOverlayData(base[key], value) : value;
-	}
-	return merged;
-}
 
 function encodeCursor(row: ContentEntryRow): string {
 	return Buffer.from(
@@ -72,7 +61,10 @@ function assetUrl(packId: string, key: string | null): string | null {
 class EntryReader {
 	private readonly packs = new Map<string, ContentPackRow | null>();
 
-	constructor(private readonly repo: ContentPackRepository) {}
+	constructor(
+		private readonly repo: ContentPackRepository,
+		private readonly rules: RuleRegistry,
+	) {}
 
 	async pack(id: string): Promise<ContentPackRow | null> {
 		if (!this.packs.has(id)) this.packs.set(id, await this.repo.findPack(id));
@@ -90,11 +82,16 @@ class EntryReader {
 					rows.map((row) => ({ type: row.type, entryId: row.entryId })),
 				)
 			: [];
-		overlays.sort((a, b) => a.overlay.installedAt - b.overlay.installedAt);
+		overlays.sort(({ overlay: a }, { overlay: b }) =>
+			(a.manifest.priority ?? 0) - (b.manifest.priority ?? 0) ||
+			a.installedAt - b.installedAt ||
+			a.id.localeCompare(b.id),
+		);
 		const dtos: ContentEntryDto[] = [];
 		for (const row of rows) {
 			const pack = await this.pack(row.packId);
-			if (!pack) continue;
+			if (!pack?.enabled || pack.manifest.kind !== "content") continue;
+			const rule = this.rules.has(pack.ruleId) ? this.rules.get(pack.ruleId) : undefined;
 			let name = row.name;
 			let nameAlt = row.nameAlt;
 			let data = row.data;
@@ -106,10 +103,19 @@ class EntryReader {
 					entry.type !== row.type
 				)
 					continue;
-				nameAlt = nameAlt ?? row.name;
-				name = entry.name;
-				data = mergeOverlayData(data, entry.data);
-				shown = overlay.manifest.language;
+				const merged = applyOverlayData(
+					data,
+					entry.data,
+					rule?.contentTranslatablePaths?.[row.type] ?? [],
+					rule?.contentEntrySchemas?.[row.type],
+				);
+				data = merged.data;
+				if (entry.name) {
+					nameAlt = row.name;
+					name = entry.name;
+				}
+				if (entry.name || Object.keys(merged.accepted).length > 0)
+					shown = overlay.manifest.language;
 			}
 			dtos.push({
 				packId: row.packId,
@@ -129,7 +135,10 @@ class EntryReader {
 }
 
 export class SearchContentEntriesUseCase {
-	constructor(private readonly repo: ContentPackRepository) {}
+	constructor(
+		private readonly repo: ContentPackRepository,
+		private readonly rules: RuleRegistry,
+	) {}
 
 	async execute(query: ContentEntryListQuery): Promise<ContentEntryListResponse> {
 		const rows = await this.repo.searchEntries({
@@ -140,7 +149,8 @@ export class SearchContentEntriesUseCase {
 			after: decodeCursor(query.cursor),
 		});
 		const page = rows.slice(0, query.limit);
-		const items = await new EntryReader(this.repo).read(page, query.lang);
+		const items = await new EntryReader(this.repo, this.rules)
+			.read(page, query.original ? undefined : query.lang);
 		const last = page[page.length - 1];
 		return {
 			items,
@@ -150,32 +160,36 @@ export class SearchContentEntriesUseCase {
 }
 
 export class ReadContentPackEntriesUseCase {
-	constructor(private readonly repo: ContentPackRepository) {}
+	constructor(private readonly repo: ContentPackRepository, private readonly rules: RuleRegistry) {}
 
-	async execute(packId: string): Promise<ContentEntryListResponse> {
+	async execute(packId: string, query: ContentEntryReadQuery = {}): Promise<ContentEntryListResponse> {
 		const pack = await this.repo.findPack(packId);
 		if (!pack?.enabled || pack.manifest.kind !== "content") throw new ContentEntryNotFoundError();
 		return {
-			items: await new EntryReader(this.repo).read(await this.repo.listPackEntries(packId), undefined),
+			items: await new EntryReader(this.repo, this.rules).read(await this.repo.listPackEntries(packId), query.original ? undefined : query.lang),
 			nextCursor: null,
 		};
 	}
 }
 
 export class GetContentEntryUseCase {
-	constructor(private readonly repo: ContentPackRepository) {}
+	constructor(
+		private readonly repo: ContentPackRepository,
+		private readonly rules: RuleRegistry,
+	) {}
 
 	async execute(
 		packId: string,
 		entryId: string,
-		language?: string,
+		query: ContentEntryReadQuery = {},
 	): Promise<ContentEntryDto> {
 		const pack = await this.repo.findPack(packId);
 		const row = await this.repo.findEntry(packId, entryId);
 		// 停用的包与语言覆盖包的条目对玩家不可见（覆盖内容只经底包条目合并呈现）
 		if (!pack || !row || !pack.enabled || pack.manifest.kind !== "content")
 			throw new ContentEntryNotFoundError();
-		const [dto] = await new EntryReader(this.repo).read([row], language);
+		const [dto] = await new EntryReader(this.repo, this.rules)
+			.read([row], query.original ? undefined : query.lang);
 		if (!dto) throw new ContentEntryNotFoundError();
 		return dto;
 	}

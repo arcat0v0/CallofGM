@@ -1,3 +1,4 @@
+import { Input } from "@/components/ui/input";
 import {
 	ContentPackFailureReport,
 	type BundledContentPack,
@@ -91,27 +92,14 @@ function AdminContentPacksPage() {
 		}
 	}
 
-	async function handleToggle(pack: ContentPackDto, enabled: boolean) {
+	async function handleToggle(pack: ContentPackDto, enabled: boolean, priority?: number) {
 		try {
-			const updated = await setContentPackEnabled(pack.id, enabled);
+			const updated = await setContentPackEnabled(pack.id, enabled, priority);
 			setPacks((current) =>
 				current.map((item) => (item.id === updated.id ? updated : item)),
 			);
 		} catch (error) {
 			toast.error(errorText(error, "contentPacks.toggleFailed"));
-		}
-	}
-
-	async function installDaggerheart() {
-		setUploading(true);
-		try {
-			const result = await installRemoteContentPack("daggerheart-srd");
-			setReport({ kind: "installed", report: result.report });
-			await reload();
-		} catch (error) {
-			toast.error(errorText(error, "contentPacks.installFailed"));
-		} finally {
-			setUploading(false);
 		}
 	}
 
@@ -171,12 +159,20 @@ function AdminContentPacksPage() {
 									{t("contentPacks.installBundled", { name: pack.name })}
 								</Button>
 							))}
+							<Button
+								type="button"
+								variant="outline"
+								disabled={uploading || packs.some(({ id }) => id === "dnd5r-srd-chm")}
+								onClick={() => void install(() => installRemoteContentPack("dnd5r-srd-chm"))}
+							>
+								{t("contentPacks.installDndChm")}
+							</Button>
 							{uploadButton}
 							<Button
 								type="button"
 								variant="outline"
 								disabled={uploading}
-								onClick={() => void installDaggerheart()}
+								onClick={() => void install(() => installRemoteContentPack("daggerheart-srd"))}
 							>
 								{t("contentPacks.installDaggerheart")}
 							</Button>
@@ -202,9 +198,9 @@ function AdminContentPacksPage() {
 							{packs.map((pack) => (
 								<article
 									key={pack.id}
-									className="border-separator-secondary/60 flex flex-wrap items-start gap-4 border-b p-4 last:border-b-0 sm:flex-nowrap"
+									className="border-separator-secondary/60 flex flex-col items-start gap-4 border-b p-4 last:border-b-0 sm:flex-row"
 								>
-									<div className="flex min-w-0 flex-1 flex-col gap-1">
+									<div className="flex w-full min-w-0 flex-1 flex-col gap-1">
 										<div className="flex flex-wrap items-center gap-2">
 											<h2 className="text-foreground truncate font-sans text-title-medium-emph">
 												{pack.name}
@@ -298,6 +294,18 @@ function AdminContentPacksPage() {
 										)}
 									</div>
 									<div className="flex shrink-0 items-center gap-3">
+										{pack.kind === "language-overlay" ? (
+											<form onSubmit={(event) => {
+												event.preventDefault();
+												const input = event.currentTarget.elements.namedItem("priority") as HTMLInputElement;
+												void handleToggle(pack, pack.enabled, input.valueAsNumber);
+											}} className="flex items-center gap-1">
+												<Input key={pack.priority} type="number" name="priority" required min={-10000} max={10000}
+													defaultValue={pack.priority ?? 0} className="w-20"
+													aria-label={t("contentPacks.priority")} />
+												<Button type="submit" size="sm" variant="outline">{t("common.save")}</Button>
+											</form>
+										) : null}
 										<Switch
 											checked={pack.enabled}
 										disabled={pack.required}

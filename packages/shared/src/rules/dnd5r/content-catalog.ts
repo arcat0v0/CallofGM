@@ -10,6 +10,9 @@ import { AttackDamage, type AbilityScores } from "./sheet";
 
 export type CatalogRow = {
 	name: string;
+	nameAlt?: string | null;
+	originalName?: string;
+	originalData?: unknown;
 	type: string;
 	data: unknown;
 	packId: string;
@@ -19,6 +22,7 @@ export type CatalogRow = {
 type ArmorCategory = "light" | "medium" | "heavy";
 export type WeaponEntry = {
 	name: string;
+	originalName?: string;
 	category: "simple" | "martial" | "natural" | "improvised";
 	kind: "melee" | "ranged";
 	damage: AttackDamage;
@@ -67,7 +71,12 @@ const slug = (name: string) =>
 const modifier = (score: number) => Math.floor((score - 10) / 2);
 const dict = <T>() => Object.create(null) as Record<string, T>;
 
-export function createCatalog(rows: readonly CatalogRow[]) {
+export function createCatalog(input: readonly CatalogRow[], originalRows: readonly CatalogRow[] = input) {
+	const originals = new Map(originalRows.map((row) => [key(row), row]));
+	const rows = input === originalRows ? input : input.map((row) => {
+		const original = originals.get(key(row));
+		return original ? { ...row, originalName: original.name, originalData: original.data } : row;
+	});
 	const classes = dict<{
 		name: string;
 		hitDie: 6 | 8 | 10 | 12;
@@ -85,6 +94,7 @@ export function createCatalog(rows: readonly CatalogRow[]) {
 		abilities: Ability[];
 		skills: Skill[];
 		feat: string;
+		featName?: string;
 		tool: string;
 	}>();
 	const species = dict<{
@@ -136,11 +146,13 @@ export function createCatalog(rows: readonly CatalogRow[]) {
 	}>();
 	const feats: {
 		name: string;
+		originalName?: string;
+		nameAlt?: string | null;
 		category: string;
 		level: number;
 		prerequisite?: string;
 	}[] = [];
-	const gear: { name: string; weight?: number; priceGp?: number }[] = [];
+	const gear: { name: string; originalName?: string; nameAlt?: string | null; weight?: number; priceGp?: number }[] = [];
 	const byRef = new Map(rows.map((row) => [key(row), row]));
 	const nameOf = (
 		row: CatalogRow,
@@ -164,6 +176,7 @@ export function createCatalog(rows: readonly CatalogRow[]) {
 	}
 	for (const row of rows) {
 		const name = row.name;
+		const originalName = row.originalName ?? name;
 		switch (row.type) {
 			case "class": {
 				const parsed = contentEntrySchemas.class.safeParse(row.data);
@@ -189,7 +202,8 @@ export function createCatalog(rows: readonly CatalogRow[]) {
 					name,
 					abilities: data.abilities,
 					skills: data.proficiencies.skills ?? [],
-					feat: nameOf(row, data.feat) ?? "",
+					feat: data.feat ? originals.get((data.feat.packId ?? row.packId) + "/" + data.feat.entryId)?.name ?? "" : "",
+					featName: nameOf(row, data.feat),
 					tool: data.proficiencies.tools?.join(", ") ?? "",
 				};
 				break;
@@ -217,7 +231,7 @@ export function createCatalog(rows: readonly CatalogRow[]) {
 				const fixed = fixedDamage(attack?.damage?.[0]);
 				if (fixed)
 					weapons[id("weaponIds", row)] = {
-						name,
+						name, originalName,
 						category: data.category,
 						kind: data.attackType,
 						...fixed,
@@ -238,7 +252,7 @@ export function createCatalog(rows: readonly CatalogRow[]) {
 					level,
 					school,
 					classes: (classes ?? []).flatMap((ref) => {
-						const className = nameOf(row, ref);
+						const className = originals.get((ref.packId ?? row.packId) + "/" + ref.entryId)?.name;
 						return className ? [slug(className)] : [];
 					}),
 				};
@@ -263,7 +277,7 @@ export function createCatalog(rows: readonly CatalogRow[]) {
 						dexterityCap: data.dexterityCap,
 					};
 				}
-				gear.push({ name, weight: data.weightLb, priceGp: data.priceGp });
+				gear.push({ name, originalName, nameAlt: row.nameAlt, weight: data.weightLb, priceGp: data.priceGp });
 				break;
 			}
 			case "container":
@@ -273,7 +287,7 @@ export function createCatalog(rows: readonly CatalogRow[]) {
 				const parsed = contentEntrySchemas[row.type].safeParse(row.data);
 				if (parsed.success)
 					gear.push({
-						name,
+						name, originalName, nameAlt: row.nameAlt,
 						weight: parsed.data.weightLb,
 						priceGp: parsed.data.priceGp,
 					});
@@ -284,7 +298,7 @@ export function createCatalog(rows: readonly CatalogRow[]) {
 				if (parsed.success) {
 					const data = parsed.data;
 					feats.push({
-						name,
+						name, originalName, nameAlt: row.nameAlt,
 						category: data.category,
 						level: data.minLevel ?? 1,
 						prerequisite: data.prerequisite,
@@ -321,13 +335,15 @@ export function createCatalog(rows: readonly CatalogRow[]) {
 			data.vulnerabilities
 				?.filter((entry) => !entry.condition)
 				.flatMap((entry) => entry.types) ?? [];
+		const original = originals.get(key(row));
+		const originalActions = original && original !== row ? contentEntrySchemas.monster.safeParse(original.data).data?.actions : undefined;
 		const attacks = (data.actions ?? []).flatMap((action) => {
 			const attack = action.activities?.find(
 				(value) => value.type === "attack",
 			);
 			const fixed = fixedDamage(attack?.damage?.[0]);
 			if (!attack || !fixed || !abilities) return [];
-			const id = slug(action.name);
+			const id = slug(originalActions?.find((candidate) => candidate.id === action.id)?.name ?? action.name);
 			const weapon = weapons[id];
 			const ability =
 				attack.attack.ability ??
