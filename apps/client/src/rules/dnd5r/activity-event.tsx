@@ -2,9 +2,11 @@ import { dnd5r } from "@cogm/shared";
 import { Button } from "@/components/ui/button";
 import { t } from "@/i18n";
 import type { RuleEventCardProps } from "../types";
+import { sendDndAction } from "./runtime-actions";
 
 export function DndActivityEvent({
 	event,
+	isGm,
 	results,
 	pendingIds,
 	respond,
@@ -62,6 +64,29 @@ export function DndActivityEvent({
 					))}
 				</ul>
 			)}
+			{isGm && (card.targets ?? []).map(({ id, name }) => {
+				const attack = card.attacks.find(({ characterId }) => characterId === id);
+				const parts = card.rolls.flatMap((roll) => {
+					if (roll.total < 1 || roll.type === "utility" || !!roll.critical !== !!attack?.critical) return [];
+					const type = dnd5r.DamageType.safeParse(roll.type).data;
+					return [{ amount: Math.min(9999, roll.total), type }];
+				});
+				if (!parts.length) return null;
+				return (
+					<div key={id} className="flex flex-wrap items-center gap-1">
+						<span>{name}</span>
+						{dnd5r.DamageApplication.options.map((mode) => (
+							<Button key={mode} type="button" size="sm" variant="outline"
+								onClick={() => sendDndAction({
+									action: "apply-damage", characterId: id,
+									input: { mode, parts, critical: attack?.critical },
+								})}>
+								{t("dnd5r.applyDamage." + mode)}
+							</Button>
+						))}
+					</div>
+				);
+			})}
 			{card.requests.length > 0 && (
 				<ul>
 					{card.requests.map((request) => {

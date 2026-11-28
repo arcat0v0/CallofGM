@@ -461,7 +461,7 @@ export function foundryEntry(
 			},
 		};
 	const spell = kind === "spell";
-	const converted = activities(system, spell);
+	const converted = activities(system, spell, kind === "weapon");
 	const active = effects(
 		doc.effects,
 		record(system.duration).concentration === true,
@@ -632,6 +632,7 @@ export function foundryEntry(
 				(Object.hasOwn(categories, code) ? categories[code] : "other");
 			return draft(kind, {
 				...base,
+				uses: item.uses,
 				category,
 				prerequisite: plain(system.requirements),
 				minLevel: positive(record(system.prerequisites).level),

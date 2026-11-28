@@ -30,6 +30,7 @@ export const CreatureSize = z.enum([
 export const Recharge = z.discriminatedUnion("type", [
 	z.strictObject({
 		type: z.enum(["shortRest", "longRest", "dawn", "dusk", "day"]),
+		formula: Formula.optional(),
 	}),
 	z.strictObject({
 		type: z.literal("roll"),
@@ -39,6 +40,7 @@ export const Recharge = z.discriminatedUnion("type", [
 export const Uses = z.strictObject({
 	max: z.union([PositiveInt, Formula]),
 	recharge: Recharge.optional(),
+	additionalRecharge: z.array(Recharge).max(10).optional(),
 });
 
 export function hasUniqueIds(items: readonly { id: string }[]): boolean {

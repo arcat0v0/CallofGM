@@ -19,13 +19,13 @@ const make = (
 
 test("effects run custom, multiply, add, downgrade, upgrade, override and respect priority", () => {
 	const changes = [
-		{ key: "speed", mode: "override", value: 22, priority: 1 },
+		{ key: "speed", mode: "override", value: 22, priority: 51 },
 		{ key: "speed", mode: "upgrade", value: 14 },
 		{ key: "speed", mode: "downgrade", value: 12 },
 		{ key: "speed", mode: "add", value: 6 },
 		{ key: "speed", mode: "multiply", value: 2 },
 		{ key: "speed", mode: "custom", value: 4 },
-		{ key: "speed", mode: "override", value: 18, priority: 0 },
+		{ key: "speed", mode: "override", value: 18, priority: 50 },
 	] satisfies dnd5r.EffectChange[];
 	const expected = [4, 8, 14, 12, 14, 18, 22];
 	const stages = [5, 4, 3, 2, 1, 6, 0];

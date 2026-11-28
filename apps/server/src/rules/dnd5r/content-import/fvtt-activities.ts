@@ -139,7 +139,6 @@ export function uses(value: unknown) {
 	const row = record(value);
 	const max = positive(row.max) ?? text(row.max);
 	if (!max) return undefined;
-	const recovery = record(array(row.recovery)[0]);
 	const periods: Row = {
 		sr: "shortRest",
 		lr: "longRest",
@@ -147,15 +146,17 @@ export function uses(value: unknown) {
 		dusk: "dusk",
 		day: "day",
 	};
-	const period = text(recovery.period);
-	const minimum = integer(recovery.formula);
-	const recharge =
-		period === "recharge" && minimum && minimum >= 2 && minimum <= 6
-			? { type: "roll", minimum }
-			: period && Object.hasOwn(periods, period)
-				? { type: periods[period] }
-				: undefined;
-	return { max, recharge };
+	const [recharge, ...additionalRecharge] = array(row.recovery).flatMap<Row>((value) => {
+		const recovery = record(value);
+		const period = text(recovery.period);
+		const minimum = integer(recovery.formula);
+		if (period === "recharge" && minimum && minimum >= 2 && minimum <= 6)
+			return [{ type: "roll", minimum }];
+		if (period && Object.hasOwn(periods, period))
+			return [{ type: periods[period], formula: recovery.type === "formula" ? text(recovery.formula) : undefined }];
+		return [];
+	});
+	return { max, recharge, additionalRecharge: additionalRecharge.length ? additionalRecharge : undefined };
 }
 
 function dice(row: Row) {
@@ -205,7 +206,15 @@ function damage(value: unknown, base: unknown, spell: boolean) {
 	});
 }
 
-function consumption(value: unknown, spell: boolean) {
+const ammunitionEntries: Record<string, string> = {
+	arrow: "phbamoArrows0000",
+	crossbowBolt: "phbamoBolts00000",
+	slingBullet: "phbamoBulletsSli",
+	firearmBullet: "phbamoBulletsFir",
+	blowgunNeedle: "phbamoNeedles000",
+};
+
+function consumption(value: unknown, spell: boolean, ammoEntry?: string) {
 	const row = record(value);
 	const result: unknown[] = [];
 	if (spell && row.spellSlot !== false)
@@ -217,7 +226,7 @@ function consumption(value: unknown, spell: boolean) {
 		if (item.type === "attribute" && text(item.target))
 			result.push({ type: "resource", resourceId: item.target, amount });
 		if (item.type === "ammo")
-			result.push({ type: "ammo", item: uuidRef(item.target), amount });
+			result.push({ type: "ammo", item: uuidRef(item.target) ?? (ammoEntry ? { entryId: ammoEntry } : undefined), amount });
 		if (item.type === "spellSlots") result.push({ type: "spellSlot", amount });
 		if (item.type === "activityUses" || item.type === "itemUses")
 			result.push({
@@ -227,10 +236,12 @@ function consumption(value: unknown, spell: boolean) {
 				amount,
 			});
 	}
+	if (ammoEntry && !array(row.targets).some((target) => record(target).type === "ammo"))
+		result.push({ type: "ammo", item: { entryId: ammoEntry }, amount: 1 });
 	return result.length ? result : undefined;
 }
 
-export function activities(system: Row, spell = false) {
+export function activities(system: Row, spell = false, inferAmmunition = false) {
 	const activities: dnd5r.Activity[] = [];
 	const notes: string[] = [];
 	for (const [key, raw] of Object.entries(record(system.activities))) {
@@ -266,6 +277,10 @@ export function activities(system: Row, spell = false) {
 				: weaponType?.endsWith("M") || weaponType === "natural"
 					? "melee"
 					: undefined);
+		const ammunitionType = text(record(system.ammunition).type);
+		const ammunitionEntry = inferAmmunition && type === "attack" && ammunitionType && Object.hasOwn(ammunitionEntries, ammunitionType)
+			? ammunitionEntries[ammunitionType]
+			: undefined;
 		const heal = record(row.healing);
 		const abilityList = (value: unknown) =>
 			typeof value === "string" ? [value] : strings(value);
@@ -326,6 +341,7 @@ export function activities(system: Row, spell = false) {
 			consumption: consumption(
 				row.consumption,
 				spell && number(system.level) !== 0,
+				ammunitionEntry,
 			),
 			uses: uses(row.uses),
 			effectIds: array(row.effects).flatMap(

@@ -139,8 +139,31 @@ export type EncounterState = z.infer<typeof EncounterState>;
 
 const initiativeValue = z.number().int().min(-30).max(100);
 
+export const ItemRechargePeriod = z.enum(["dawn", "dusk", "day", "roll"]);
+export type ItemRechargePeriod = z.infer<typeof ItemRechargePeriod>;
+export const DamageApplication = z.enum(["full", "half", "double", "heal", "temp-hp"]);
 const amount = z.number().int().min(1).max(9999);
 export const Action = z.discriminatedUnion("action", [
+	z.strictObject({
+		action: z.literal("apply-damage"), characterId,
+		input: z.strictObject({
+			mode: DamageApplication,
+			parts: z.array(z.strictObject({ amount, type: DamageType.optional() })).min(1).max(40),
+			critical: z.boolean().optional(),
+		}),
+	}),
+	z.strictObject({
+		action: z.literal("item-recharge"), characterId,
+		input: z.strictObject({ period: ItemRechargePeriod }),
+	}),
+	z.strictObject({
+		action: z.literal("party-rest"),
+		input: z.strictObject({ type: z.enum(["short", "long"]) }),
+	}),
+	z.strictObject({
+		action: z.literal("rest-confirm"), characterId,
+		input: z.strictObject({ hitDice: z.number().int().min(0).max(20) }),
+	}),
 	z.strictObject({
 		action: z.literal("damage"),
 		characterId,
@@ -183,6 +206,7 @@ export const Action = z.discriminatedUnion("action", [
 			source: z.strictObject({ packId: z.string().min(1).max(64), entryId: characterId }),
 			activityId: z.string().min(1).max(512), targetIds: z.array(characterId).max(100).default([]),
 			slotLevel: z.number().int().min(1).max(9).optional(), templateId: characterId.optional(),
+			overrideCosts: z.boolean().optional(),
 		}),
 	}),
 	z.strictObject({

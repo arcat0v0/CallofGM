@@ -277,7 +277,7 @@ export function DndSessionSheet({
 					</div>
 				</TabsContent>
 				<TabsContent value="actions" className="flex flex-col gap-4">
-					<DndActivityPanel sheet={sheet} catalog={catalog} context={{ target, characters: characters ?? [target], canPerform }} />
+					<DndActivityPanel sheet={sheet} catalog={catalog} context={{ target, characters: characters ?? [target], canPerform, isGm }} />
 					{state && canPerform ? (
 						<DndStateActions character={target} state={state} gm={isGm} />
 					) : (
@@ -332,7 +332,7 @@ export function DndSessionSheet({
 							{t("dnd5r.tabs.equipment")}
 						</h3>
 						<div className="grid gap-2 sm:grid-cols-2">
-							{namedRecordRows(sheet.inventory).map(({ item, key }) => (
+							{namedRecordRows(dnd5r.remainingInventory(sheet, catalog, state?.ammoSpent)).map(({ item, key }) => (
 								<div
 									key={key}
 									className="rounded-xl bg-md-surface-container p-3"

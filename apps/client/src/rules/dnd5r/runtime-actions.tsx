@@ -1,6 +1,6 @@
 import type { SnapshotCharacter } from "@cogm/shared";
 import { dnd5r } from "@cogm/shared";
-import { HeartPulse, Moon, Play, SkipForward, Square, Sun } from "lucide-react";
+import { Moon, Play, SkipForward, Square, Sun } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -102,53 +102,16 @@ export function DndStateActions({
 							</Select>
 						</Field>
 						<div className="flex flex-wrap items-end gap-2">
-							{gm ? (
-								<Button
-									type="button"
-									variant="dangerSoft"
+							{dnd5r.DamageApplication.options.map((mode) => (
+								<Button key={mode} type="button" variant={mode === "full" ? "dangerSoft" : "outline"}
 									disabled={!validAmount}
-									onClick={() =>
-										sendDndAction({
-											action: "damage",
-											characterId: character.characterId,
-											input: { amount: numericAmount, type: damageType },
-										})
-									}
-								>
-									{t("dnd5r.actions.damage")}
+									onClick={() => sendDndAction({
+										action: "apply-damage", characterId: character.characterId,
+										input: { mode, parts: [{ amount: numericAmount, type: damageType }] },
+									})}>
+									{t("dnd5r.applyDamage." + mode)}
 								</Button>
-							) : null}
-							{gm ? (
-								<Button
-									type="button"
-									variant="tertiary"
-									disabled={!validAmount}
-									onClick={() =>
-										sendDndAction({
-											action: "heal",
-											characterId: character.characterId,
-											input: { amount: numericAmount },
-										})
-									}
-								>
-									<HeartPulse data-icon="inline-start" />
-									{t("dnd5r.actions.heal")}
-								</Button>
-							) : null}
-							<Button
-								type="button"
-								variant="outline"
-								disabled={!validAmount}
-								onClick={() =>
-									sendDndAction({
-										action: "temp-hp",
-										characterId: character.characterId,
-										input: { amount: numericAmount },
-									})
-								}
-							>
-								{t("dnd5r.actions.tempHp")}
-							</Button>
+							))}
 						</div>
 					</div>
 					<div className="flex flex-wrap items-end gap-2 rounded-xl bg-md-surface-container p-3">
@@ -216,6 +179,38 @@ export function DndStateActions({
 					</div>
 				</>
 			) : null}
+			{gm && <div className="flex flex-wrap gap-2">
+				{(["short", "long"] as const).map((type) => (
+					<Button key={type} type="button" variant="outline"
+						onClick={() => sendDndAction({ action: "party-rest", input: { type } })}>
+						{t("dnd5r.partyRest." + type)}
+					</Button>
+				))}
+			</div>}
+			{gm && state.itemUses && <Field>
+				<FieldLabel>{t("dnd5r.itemRecharge.title")}</FieldLabel>
+				<div className="flex flex-wrap gap-2">
+					{dnd5r.ItemRechargePeriod.options.map((period) => (
+						<Button key={period} type="button" variant="outline"
+							onClick={() => sendDndAction({
+								action: "item-recharge", characterId: character.characterId, input: { period },
+							})}>
+							{t("dnd5r.itemRecharge." + period)}
+						</Button>
+					))}
+				</div>
+			</Field>}
+			{state.pendingRest && <Field>
+				<FieldLabel htmlFor="pending-rest-dice">{t("dnd5r.actions.hitDice")}</FieldLabel>
+				<Input id="pending-rest-dice" type="number" min={0} max={state.hitDice}
+					value={hitDice} onChange={(event) => setHitDice(event.target.value)} />
+				<Button type="button" disabled={!validHitDice || numericHitDice > state.hitDice}
+					onClick={() => sendDndAction({
+						action: "rest-confirm", characterId: character.characterId, input: { hitDice: numericHitDice },
+					})}>
+					{t("dnd5r.partyRest.confirm")}
+				</Button>
+			</Field>}
 			{state.maxSpellSlots.length > 0 ? (
 				<Field>
 					<FieldLabel>{t("dnd5r.actions.spellSlots")}</FieldLabel>

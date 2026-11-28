@@ -61,53 +61,120 @@ export function rollActivityFormula(
 	return { dice, total };
 }
 
-function checkConsumption(
+type Uses = NonNullable<dnd5r.ActivityChoice["activity"]["uses"]>;
+
+function usesFor(row: dnd5r.CatalogRow): Uses | undefined {
+	return (row.data as { uses?: Uses }).uses;
+}
+
+function actorVariables(actor: Character, profile: dnd5r.DerivedCharacter) {
+	return {
+		"@prof": profile.proficiencyBonus,
+		["@classes." + actor.sheet.classId + ".levels"]: actor.sheet.level,
+		...Object.fromEntries(Object.entries(profile.abilityModifiers)
+			.map(([ability, mod]) => ["@abilities." + ability + ".mod", mod])),
+	};
+}
+
+function capacity(uses: Uses, actor: Character, catalog: dnd5r.DndCatalog) {
+	if (typeof uses.max === "number") return uses.max;
+	const profile = dnd5r.deriveCharacter(actor.sheet, catalog, actor.state);
+	const formula = integerFormula(uses.max, actorVariables(actor, profile));
+	const limit = /^(max|min)\((-?\d{1,4}),(-?\d{1,4})\)$/.exec(formula);
+	if (limit) {
+		const calculate = limit[1] === "max" ? Math.max : Math.min;
+		return Math.max(0, calculate(Number(limit[2]), Number(limit[3])));
+	}
+	if (!/^-?\d{1,4}(?:[+-]\d{1,4})*$/.test(formula))
+		invalid("Item use capacity requires manual resolution");
+	return Math.max(0, (formula.match(/[+-]?\d+/g) ?? []).reduce((sum, term) => sum + Number(term), 0));
+}
+
+export function spendActivityCosts(
 	choice: dnd5r.ActivityChoice,
 	actor: Character,
 	catalog: dnd5r.DndCatalog,
 	slotLevel: number,
-) {
-	const spent = new Map<string, number>();
-	for (const cost of choice.activity.consumption ?? []) {
-		const local = choice.row.entryId;
-		const ref = "item" in cost ? cost.item : undefined;
-		const source =
-			ref &&
-			catalog.entries.get(
-				(ref.packId ?? choice.row.packId) + "/" + ref.entryId,
-			);
-		const usesKey =
-			cost.type === "uses" && cost.pool === "activity"
-				? choice.id
-				: (ref?.entryId ?? local);
-		const [key, available] =
-			cost.type === "spellSlot"
-				? [
-						"slot:" +
-							(choice.spellLevel ? slotLevel : (cost.level ?? slotLevel)),
-						actor.state.spellSlots[
-							(choice.spellLevel ? slotLevel : (cost.level ?? slotLevel)) - 1
-						] ?? 0,
-					]
-				: cost.type === "ammo"
-					? [
-							"ammo:" + (source?.name ?? ""),
-							source
-								? actor.sheet.inventory
-										.filter(({ name }) => name === source.name)
-										.reduce((total, item) => total + item.quantity, 0)
-								: 0,
-						]
-					: cost.type === "resource"
-						? [
-								cost.resourceId,
-								actor.state.resources[cost.resourceId]?.current ?? 0,
-							]
-						: [usesKey, actor.state.resources[usesKey]?.current ?? 0];
-		const needed = (spent.get(key) ?? 0) + cost.amount;
-		if (needed > available) invalid("Activity has insufficient " + cost.type);
-		spent.set(key, needed);
+	override: boolean,
+): State {
+	const costs = choice.activity.consumption;
+	if (override || !costs?.length) return actor.state;
+	const next = { ...actor.state, spellSlots: actor.state.spellSlots.slice(), resources: { ...actor.state.resources } };
+	function spend(current: number, cost: NonNullable<typeof costs>[number]) {
+		if (current < cost.amount) invalid("Activity has insufficient " + cost.type);
+		return current - cost.amount;
 	}
+	for (const cost of costs) {
+		if (cost.type === "spellSlot") {
+			const index = (choice.spellLevel ? slotLevel : (cost.level ?? slotLevel)) - 1;
+			next.spellSlots[index] = spend(next.spellSlots[index] ?? 0, cost);
+		} else if (cost.type === "resource") {
+			const resource = Object.hasOwn(next.resources, cost.resourceId) ? next.resources[cost.resourceId] : undefined;
+			if (!resource) invalid("Activity resource is unavailable");
+			next.resources[cost.resourceId] = { ...resource, current: spend(resource.current, cost) };
+		} else {
+			const ref = cost.item;
+			const row = ref ? catalog.entries.get((ref.packId ?? choice.row.packId) + "/" + ref.entryId) : choice.row;
+			if (!row || (cost.type === "ammo" && !ref)) invalid("Activity item is unavailable");
+			const itemKey = row.packId + "/" + row.entryId;
+			if (cost.type === "ammo") {
+				const quantity = dnd5r.remainingInventory(actor.sheet, catalog, next.ammoSpent)
+					.filter(({ name }) => name === row.name).reduce((sum, item) => sum + item.quantity, 0);
+				const spent = next.ammoSpent?.[itemKey] ?? 0;
+				spend(quantity, cost);
+				next.ammoSpent = { ...next.ammoSpent, [itemKey]: spent + cost.amount };
+			} else {
+				const resourceKey = row.name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+				const resource = row.type === "feat" && cost.pool === "item" && Object.hasOwn(next.resources, resourceKey)
+					? next.resources[resourceKey]
+					: undefined;
+				if (resource) {
+					next.resources[resourceKey] = { ...resource, current: spend(resource.current, cost) };
+					continue;
+				}
+				const activityPool = cost.pool === "activity";
+				const key = activityPool ? itemKey + "/" + choice.id : itemKey;
+				const uses = activityPool ? choice.activity.uses : usesFor(row);
+				if (!uses) invalid("Activity uses pool is unavailable");
+				const current = next.itemUses?.[key] ?? capacity(uses, actor, catalog);
+				next.itemUses = { ...next.itemUses, [key]: spend(current, cost) };
+			}
+		}
+	}
+	return next;
+}
+
+export function recoverItemUses(
+	actor: Character,
+	catalog: dnd5r.DndCatalog,
+	random: RandomSource,
+	period: "shortRest" | "longRest" | dnd5r.ItemRechargePeriod,
+) {
+	if (!actor.state.itemUses) return undefined;
+	const definitions = new Map<string, Uses>();
+	for (const row of catalog.entries.values()) {
+		const uses = usesFor(row);
+		if (uses) definitions.set(row.packId + "/" + row.entryId, uses);
+	}
+	for (const { row, id, activity } of dnd5r.sheetActivities(actor.sheet, catalog)) {
+		if (activity.uses) definitions.set(row.packId + "/" + row.entryId + "/" + id, activity.uses);
+	}
+	return Object.fromEntries(Object.entries(actor.state.itemUses).map(([key, current]) => {
+		const uses = definitions.get(key);
+		if (!uses) return [key, current];
+		const periods = [uses.recharge, ...uses.additionalRecharge ?? []];
+		const recharge = periods.find((rule) => rule?.type === period)
+			?? (period === "longRest" ? periods.find((rule) => rule?.type === "shortRest") : undefined);
+		if (!recharge) return [key, current];
+		const max = capacity(uses, actor, catalog);
+		if (current >= max) return [key, max];
+		if (recharge.type === "roll")
+			return [key, random.randomInt(1, 6) >= recharge.minimum ? max : current];
+		const recovered = recharge.formula
+			? rollActivityFormula(recharge.formula, random, actorVariables(actor, dnd5r.deriveCharacter(actor.sheet, catalog, actor.state))).total
+			: max;
+		return [key, Math.min(max, current + Math.max(0, recovered))];
+	}));
 }
 
 export async function executeActivity(
@@ -141,17 +208,20 @@ export async function executeActivity(
 	)
 		invalid("The character cannot act");
 	const baseLevel = choice.spellLevel ?? 0;
-	const slotLevel = action.input.slotLevel ?? baseLevel;
+	const usesSlot = activity.consumption?.some(({ type }) => type === "spellSlot");
+	const pactLevel = profile.pactMagic && baseLevel && usesSlot
+		? actor.state.maxSpellSlots.findIndex((max) => max > 0) + 1
+		: 0;
+	const slotLevel = action.input.slotLevel ?? Math.max(pactLevel, baseLevel);
 	if (slotLevel < baseLevel || (action.input.slotLevel && !baseLevel))
 		invalid("Invalid slot level");
-	if (
-		slotLevel > baseLevel &&
-		!activity.consumption?.some(({ type }) => type === "spellSlot")
-	)
+	if (slotLevel > baseLevel && !usesSlot)
 		invalid("Upcasting requires a spell slot");
 	if (baseLevel && !profile.armorTrained)
 		invalid("Spellcasting requires armor training");
-	checkConsumption(choice, actor, catalog, slotLevel);
+	if (action.input.overrideCosts && !runtime.isGm)
+		throw new AppError("FORBIDDEN", "Only the GM may override activity costs", 403);
+	const spent = spendActivityCosts(choice, actor, catalog, slotLevel, !!action.input.overrideCosts);
 	const expected = dnd5r.activityTemplate(activity);
 	const scoped = await runtime.mapTargets?.({ templateId, expected });
 	if (templateId && (!expected || !scoped))
@@ -195,6 +265,7 @@ export async function executeActivity(
 		targets.push(target);
 	}
 	const card: dnd5r.ActivityCard = {
+		targets: targets.map(({ id, name }) => ({ id, name })),
 		actor: actor.name,
 		entry: choice.row.name,
 		activity: activity.name ?? activity.type,
@@ -329,8 +400,8 @@ export async function executeActivity(
 		damageAbility ??
 		(choice.spellLevel !== undefined ? profile.spellcastingAbility : null);
 	const variables = {
+		...actorVariables(actor, profile),
 		"@mod": formulaAbility ? profile.abilityModifiers[formulaAbility] : 0,
-		"@prof": profile.proficiencyBonus,
 		"@item.level": slotLevel,
 	};
 	for (const part of damage) {
@@ -392,6 +463,7 @@ export async function executeActivity(
 		});
 	return {
 		checkRequests: notifications,
+		mutations: spent === actor.state ? undefined : [{ characterId: actor.id, state: spent, hints: [] }],
 		events: [
 			{
 				kind: "rule",

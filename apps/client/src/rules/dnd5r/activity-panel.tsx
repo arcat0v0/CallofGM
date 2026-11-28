@@ -20,7 +20,7 @@ import type { RuleSessionSheetProps } from "../types";
 type Context = Pick<
 	RuleSessionSheetProps,
 	"target" | "characters" | "canPerform"
->;
+> & Partial<Pick<RuleSessionSheetProps, "isGm">>;
 
 export function activityCost(choice: dnd5r.ActivityChoice, slot?: number) {
 	const args = (choice.activity.consumption ?? []).map((cost) => {
@@ -56,6 +56,7 @@ export function DndActivityPanel({
 	const [selected, select] = useState<dnd5r.ActivityChoice>();
 	const [manual, setManual] = useState<string[] | undefined>();
 	const [slot, setSlot] = useState<number>();
+	const [overrideCosts, setOverrideCosts] = useState(false);
 	const [busy, setBusy] = useState(false);
 	const map = useActiveMapSession();
 	const tokens = useEngineTargets(map);
@@ -82,6 +83,7 @@ export function DndActivityPanel({
 
 	function open(choice: dnd5r.ActivityChoice) {
 		setManual(undefined);
+		setOverrideCosts(false);
 		const level = choice.spellLevel ?? 0;
 		setSlot(
 			level > 0
@@ -142,6 +144,7 @@ export function DndActivityPanel({
 					targetIds: templateId ? [] : targets,
 					slotLevel: slot,
 					templateId: templateId ?? undefined,
+					overrideCosts: overrideCosts || undefined,
 				},
 			});
 			if (!sent) toast.error(t("chat.notConnected"));
@@ -239,13 +242,19 @@ export function DndActivityPanel({
 						{context && map && template ? (
 							<p>{t("dnd5r.activity.templateCenter")}</p>
 						) : null}
+						{context?.isGm && selected?.activity.consumption?.length ? (
+							<label className="flex items-center gap-2">
+								<input type="checkbox" checked={overrideCosts} onChange={(event) => setOverrideCosts(event.target.checked)} />
+								{t("dnd5r.activity.overrideCosts")}
+							</label>
+						) : null}
 						{context?.canPerform ? (
 							<Button
 								type="button"
 								disabled={
 									busy ||
 									(needsTarget && !targets.length) ||
-									(requiresSlot && !slots.length)
+									(requiresSlot && !slots.length && !overrideCosts)
 								}
 								onClick={() => void use()}
 							>

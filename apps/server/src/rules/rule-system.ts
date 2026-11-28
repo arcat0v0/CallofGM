@@ -91,6 +91,7 @@ export interface RuleRuntime<TSheet, TState> {
 
 export interface RuleMutation<TState> extends StateMutationResult<TState> {
 	characterId: string;
+	damageTaken?: number;
 }
 
 export interface RuleCheckResult<TState> {

@@ -22,6 +22,9 @@ export const SessionState = z.object({
 	maxHitDice: z.number().int().min(0).max(20),
 	spellSlots: slots,
 	maxSpellSlots: slots,
+	pendingRest: z.literal("short").optional(),
+	ammoSpent: z.record(z.string().max(500), z.number().int().nonnegative()).optional(),
+	itemUses: z.record(z.string().max(800), z.number().int().nonnegative()).optional(),
 	resources: z.record(
 		catalogId,
 		z.object({

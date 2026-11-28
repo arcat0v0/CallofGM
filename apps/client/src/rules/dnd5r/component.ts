@@ -230,6 +230,15 @@ export const dnd5rComponent: RuleComponent = {
 			return card ? { speaker: card.actor, body: card.entry + " · " + card.activity,
 				groupedRequestIds: card.requests.map(({ id }) => id) } : null;
 		}
+		if (payload && typeof payload === "object") {
+			const { name, total, type, healing } = payload as Record<string, unknown>;
+			if (kind === "damage-applied" && typeof name === "string" && typeof total === "number")
+				return { speaker: name, body: t("dnd5r.applyDamage.record", { total }) };
+			if (kind === "party-rest" && (type === "short" || type === "long"))
+				return { speaker: "", body: t("dnd5r.partyRest." + type) };
+			if (kind === "rest-resolved" && typeof name === "string" && typeof healing === "number")
+				return { speaker: name, body: t("dnd5r.partyRest.record", { healing }) };
+		}
 		if (!["effect-applied", "effect-removed", "effect-expired"].includes(kind) || !payload || typeof payload !== "object") return null;
 		const content = payload as { name?: unknown; effects?: unknown };
 		if (typeof content.name !== "string" || !Array.isArray(content.effects)) return null;

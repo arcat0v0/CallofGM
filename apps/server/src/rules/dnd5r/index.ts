@@ -1,4 +1,4 @@
-import { executeActivity } from "./activities";
+import { executeActivity, recoverItemUses } from "./activities";
 import {
 	dnd5r,
 	type RegionTriggerAction,
@@ -62,6 +62,13 @@ function cleanDeathState(state: State, hp: number): State {
 	};
 }
 
+function typedDamage(profile: Derived, amount: number, type?: dnd5r.DamageType) {
+	if (!type) return amount;
+	if (profile.immunities.includes(type)) return 0;
+	if (profile.resistances.includes(type)) amount = Math.floor(amount / 2);
+	return profile.vulnerabilities.includes(type) ? amount * 2 : amount;
+}
+
 function damageCharacter(
 	catalog: dnd5r.DndCatalog,
 	character: Character,
@@ -71,12 +78,8 @@ function damageCharacter(
 ): State {
 	const { state, sheet } = character;
 	if (state.deathSaves.dead || amount === 0) return state;
-	if (type) {
-		const profile = dnd5r.deriveCharacter(sheet, catalog, state);
-		if (profile.immunities.includes(type)) return state;
-		if (profile.resistances.includes(type)) amount = Math.floor(amount / 2);
-		if (profile.vulnerabilities.includes(type)) amount *= 2;
-	}
+	if (type) amount = typedDamage(dnd5r.deriveCharacter(sheet, catalog, state), amount, type);
+	if (!amount) return state;
 	const harm = Math.max(0, amount - state.tempHp);
 	const tempHp = Math.max(0, state.tempHp - amount);
 	if (harm === 0 || state.hp > harm)
@@ -651,6 +654,24 @@ export class Dnd5rRuleSystem extends RuleSystem<Sheet, State> {
 			const result = await this.applyEncounterAction(action, runtime);
 			return this.expireEncounterEffects(runtime, action.action, result);
 		}
+		if (action.action === "party-rest") {
+			if (!runtime.isGm) throw new AppError("FORBIDDEN", "Only the GM can initiate a party rest", 403);
+			const result: RuleActionResult<State> = { mutations: [], events: [{
+				kind: "rule", ruleKind: "party-rest", payload: { type: action.input.type },
+			}] };
+			for (const id of await runtime.listCharacterIds?.() ?? []) {
+				const member = await runtime.findCharacter(id);
+				if (!member || member.kind !== "pc" || !member.state.hp || member.state.deathSaves.dead) continue;
+				if (action.input.type === "short") {
+					result.mutations!.push({ characterId: id, state: { ...member.state, pendingRest: "short" }, hints: [] });
+				} else {
+					const update = await this.applyRuleAction({ action: "long-rest", characterId: id }, runtime);
+					result.mutations!.push(...update.mutations ?? []);
+					result.events!.push(...update.events ?? []);
+				}
+			}
+			return result;
+		}
 		if (!("characterId" in action)) unsupportedRuleAction();
 		const character = await runtime.findCharacter(action.characterId);
 		if (!character) ruleError("Character is unavailable in this session");
@@ -659,6 +680,10 @@ export class Dnd5rRuleSystem extends RuleSystem<Sheet, State> {
 			const profile = this.deriveCharacter(character.sheet, state);
 			return executeActivity(action, character, runtime, this.catalog,
 				(target, ability) => checkMode(character, "attack:activity", "normal", profile, ability, target));
+		}
+		if (action.action === "rest-confirm") {
+			if (state.pendingRest !== "short") ruleError("No short rest is pending");
+			return this.applyRuleAction({ action: "short-rest", characterId: character.id, input: action.input }, { ...runtime, isGm: true });
 		}
 		if (
 			!runtime.isGm &&
@@ -693,15 +718,31 @@ export class Dnd5rRuleSystem extends RuleSystem<Sheet, State> {
 			return this.updateEffects(character, state, [...effects, instance], "effect-applied");
 		}
 		let next: State;
+		let outcome: Record<string, unknown> | undefined;
+		let damageTaken = 0;
 		switch (action.action) {
+			case "apply-damage": {
+				const { mode, parts, critical } = action.input;
+				const profile = this.deriveCharacter(character.sheet, state);
+				const subtotals = new Map<dnd5r.DamageType | undefined, number>();
+				for (const { amount, type } of parts) subtotals.set(type, (subtotals.get(type) ?? 0) + amount);
+				const total = [...subtotals].reduce((sum, [type, base]) => {
+					if (mode === "heal" || mode === "temp-hp") return sum + base;
+					const amount = mode === "half" ? Math.floor(base / 2) : mode === "double" ? base * 2 : base;
+					return sum + typedDamage(profile, amount, type);
+				}, 0);
+				if (mode === "heal") next = cleanDeathState(state, Math.min(state.maxHp, state.hp + total));
+				else if (mode === "temp-hp") next = { ...state, tempHp: Math.min(9999, Math.max(state.tempHp, total)) };
+				else {
+					damageTaken = total;
+					next = damageCharacter(this.catalog, character, total, undefined, critical);
+				}
+				outcome = { mode, total, hp: next.hp, tempHp: next.tempHp };
+				break;
+			}
 			case "damage":
-				next = damageCharacter(
-					this.catalog,
-					character,
-					action.input.amount,
-					action.input.type,
-					action.input.critical,
-				);
+				damageTaken = typedDamage(this.deriveCharacter(character.sheet, state), action.input.amount, action.input.type);
+				next = damageCharacter(this.catalog, character, damageTaken, undefined, action.input.critical);
 				break;
 			case "heal":
 				next = cleanDeathState(
@@ -790,6 +831,11 @@ export class Dnd5rRuleSystem extends RuleSystem<Sheet, State> {
 				};
 				break;
 			}
+			case "item-recharge":
+				next = state.itemUses ? {
+					...state, itemUses: recoverItemUses(character, this.catalog, runtime.random, action.input.period),
+				} : state;
+				break;
 			case "short-rest":
 			case "long-rest": {
 				if (state.hp === 0) ruleError("Rest requires at least 1 HP");
@@ -799,13 +845,9 @@ export class Dnd5rRuleSystem extends RuleSystem<Sheet, State> {
 				if (dice > state.hitDice)
 					ruleError("There are not enough unspent Hit Point Dice");
 				const profile = this.deriveCharacter(character.sheet, character.state);
-				let healing = 0;
-				for (let i = 0; i < dice; i++)
-					healing += Math.max(
-						0,
-						runtime.random.randomInt(1, profile.hitDie) +
-							profile.abilityModifiers.con,
-					);
+				const rolls = Array.from({ length: dice }, () => runtime.random.randomInt(1, profile.hitDie));
+				const healing = rolls.reduce((sum, value) => sum + Math.max(0, value + profile.abilityModifiers.con), 0);
+				outcome = { type: long ? "long" : "short", rolls, healing };
 				const resources = Object.fromEntries(
 					Object.entries(state.resources).map(([id, resource]) => {
 						let current = resource.current;
@@ -831,7 +873,9 @@ export class Dnd5rRuleSystem extends RuleSystem<Sheet, State> {
 					...state,
 					hp: long ? state.maxHp : Math.min(state.maxHp, state.hp + healing),
 					tempHp: long ? 0 : state.tempHp,
-					hitDice: long ? state.maxHitDice : state.hitDice - dice,
+					hitDice: long ? Math.min(state.maxHitDice, state.hitDice + Math.max(1, Math.floor(state.maxHitDice / 2))) : state.hitDice - dice,
+					...(state.pendingRest ? { pendingRest: undefined } : {}),
+					...(state.itemUses ? { itemUses: recoverItemUses(character, this.catalog, runtime.random, long ? "longRest" : "shortRest") } : {}),
 					spellSlots:
 						long || profile.pactMagic
 							? state.maxSpellSlots.slice()
@@ -850,16 +894,27 @@ export class Dnd5rRuleSystem extends RuleSystem<Sheet, State> {
 		const now = runtime.now ?? Date.now();
 		let effects = next.effects ?? [];
 		if (action.action === "long-rest") {
-			effects = effects.flatMap((effect) => effect.id !== "condition-exhaustion"
-				? [effect] : next.exhaustion > 0 ? [{ ...effect, conditionLevel: next.exhaustion }] : []);
+			effects = effects.flatMap((effect) => {
+				if (!effect.statuses?.includes("exhaustion")) return [effect];
+				const level = effect.id === "condition-exhaustion" ? next.exhaustion : (effect.conditionLevel ?? 1) - 1;
+				if (level > 0) return [{ ...effect, conditionLevel: level }];
+				const statuses = effect.statuses.filter((condition) => condition !== "exhaustion");
+				return statuses.length || effect.changes.length ? [{ ...effect, statuses, conditionLevel: undefined }] : [];
+			});
 		}
 		if (action.action === "short-rest" || action.action === "long-rest") {
 			effects = effects.filter((effect) => !dnd5r.effectExpired(effect, character.id, { now, special: "shortRest" })
 				&& (action.action !== "long-rest" || !dnd5r.effectExpired(effect, character.id, { now, special: "longRest" })));
 		}
 		effects = effects.filter((effect) => !dnd5r.effectExpired(effect, character.id, { now }));
-		return this.updateEffects(character, next, effects,
+		const update = this.updateEffects(character, next, effects,
 			action.action === "condition" ? (action.input.active ? "effect-applied" : "effect-removed") : "effect-expired");
+		if (damageTaken && update.mutations?.[0]) update.mutations[0].damageTaken = damageTaken;
+		if (outcome) update.events?.push({
+			kind: "rule", ruleKind: action.action === "apply-damage" ? "damage-applied" : "rest-resolved",
+			characterId: character.id, payload: { name: character.name, ...outcome },
+		});
+		return update;
 	}
 
 	private updateEffects(character: Character, state: State, effects: dnd5r.RuntimeEffect[], kind: string): RuleActionResult<State> {

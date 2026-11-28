@@ -235,6 +235,7 @@ export type RuleEventInput = {
 
 export type RuleEventCardProps = {
 	event: RuleEventInput;
+	isGm?: boolean;
 	results: ReadonlyMap<string, string>;
 	pendingIds: ReadonlySet<string>;
 	respond: (requestId: string) => void;

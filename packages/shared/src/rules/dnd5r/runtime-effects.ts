@@ -48,8 +48,8 @@ export function effectValues(effects: readonly RuntimeEffect[] = []) {
 		.flatMap(({ changes }) => changes)
 		.sort(
 			(a, b) =>
-				EFFECT_MODES.indexOf(a.mode) - EFFECT_MODES.indexOf(b.mode) ||
-				(a.priority ?? 0) - (b.priority ?? 0),
+				(a.priority ?? EFFECT_MODES.indexOf(a.mode) * 10) -
+				(b.priority ?? EFFECT_MODES.indexOf(b.mode) * 10),
 		);
 	for (const change of changes) {
 		const existing = byKey.get(change.key);
@@ -62,6 +62,7 @@ export function effectValues(effects: readonly RuntimeEffect[] = []) {
 			for (const change of byKey.get(key) ?? []) {
 				if (typeof change.value !== "number") continue;
 				switch (change.mode) {
+					// Custom hooks are represented by literal assignment on supported keys.
 					case "custom":
 					case "override":
 						value = change.value;

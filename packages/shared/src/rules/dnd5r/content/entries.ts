@@ -130,6 +130,7 @@ export const BackgroundEntryData = MechanicalEntry.extend({
 export type BackgroundEntryData = z.infer<typeof BackgroundEntryData>;
 
 export const FeatEntryData = MechanicalEntry.extend({
+	uses: Uses.optional(),
 	category: z.enum([
 		"origin",
 		"general",

@@ -9,6 +9,7 @@ import { DamageType } from "./gameplay";
 
 export const ActivityCard = z.object({
 	actor: z.string(),
+	targets: z.array(z.object({ id: z.string(), name: z.string() })).optional(),
 	entry: z.string(),
 	activity: z.string(),
 	type: z.enum(["attack", "damage", "heal", "save", "check", "utility"]),
@@ -167,6 +168,24 @@ export function sheetActivities(sheet: CharacterSheet, catalog: DndCatalog) {
 		}
 	}
 	return [...rows.values()].flatMap(expand);
+}
+
+export function remainingInventory(
+	sheet: CharacterSheet,
+	catalog: DndCatalog,
+	ammoSpent: Readonly<Record<string, number>> = {},
+) {
+	const spentByName = new Map<string, number>();
+	for (const [key, spent] of Object.entries(ammoSpent)) {
+		const row = catalog.entries.get(key);
+		if (row) spentByName.set(row.name, (spentByName.get(row.name) ?? 0) + spent);
+	}
+	return sheet.inventory.map((item) => {
+		const spent = spentByName.get(item.name) ?? 0;
+		if (!spent) return item;
+		spentByName.set(item.name, Math.max(0, spent - item.quantity));
+		return { ...item, quantity: Math.max(0, item.quantity - spent) };
+	});
 }
 
 export function activityTemplate(activity: ActivityData) {

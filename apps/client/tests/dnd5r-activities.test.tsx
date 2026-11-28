@@ -164,3 +164,37 @@ test("one activity card collects each target's result and rolls only a pending r
 	fireEvent.click(view.getByRole("button", { name: "掷骰" }));
 	expect(sent).toEqual([["check:respond", { requestId: "b" }]]);
 });
+
+test("damage cards let the GM apply each target's critical damage band", () => {
+	const view = render(
+		<DndActivityEvent
+			isGm
+			results={new Map()}
+			pendingIds={new Set()}
+			respond={() => undefined}
+			event={{
+				kind: "activity-used",
+				payload: {
+					actor: "Caster",
+					entry: "Frost Burst",
+					type: "attack",
+					activity: "attack",
+					targets: [{ id: "target", name: "Target" }],
+					attacks: [{ characterId: "target", name: "Target", rolls: [20], total: 23, hit: true, critical: true }],
+					rolls: [
+						{ type: "cold", dice: [5], total: 5, critical: false },
+						{ type: "cold", dice: [5, 3], total: 8, critical: true },
+					],
+					requests: [],
+				},
+			}}
+		/>,
+	);
+	fireEvent.click(view.getByRole("button", { name: "半额伤害" }));
+	expect(sent).toEqual([[
+		"rule:action", {
+			action: "apply-damage", characterId: "target",
+			input: { mode: "half", parts: [{ type: "cold", amount: 8 }], critical: true },
+		},
+	]]);
+});
