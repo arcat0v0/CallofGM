@@ -290,3 +290,132 @@ r1/r2/gate/final 四轮中位数都是 6（桌面最后一轮升到 7/7/7）。�
 玩家舞台和 GM 控制台接入共用立绘层。没有立绘的机位仅在编辑画布显示紧凑姓名牌，编排名单附「无立绘」。纯净预览使用与玩家一致的渲染条件。舞台对话和发言聚焦共用最近一次已呈现发言，送审和拒绝状态在聊天中呈现。
 
 用独立的 CoGM 测试团在正式页面路由走过场景切换、发言送审、GM 放行和混合编排放映。素材为自带的「雨夜船屋」。桌面 1440 × 900 和竖屏 390 × 844 的实拍见 `design/shots/stage-without-portraits/live-*`。玩家路由 Lighthouse Accessibility 100。对照评审认为新版的开放舞台更清晰保留了场景纵深，两张评审截图使用不同背景。
+
+---
+
+# Design record: CoGM — 导演工作台自由浮动窗口（/gm/session/$sessionId）
+
+Status: shipped
+Next step: 后续微调可走 spot 模式快检
+Last updated: 2026-11-28
+Reviewers: own subagents (define_subagent / invoke_subagent) · critic Gemini 4 Neon XHigh (inherit) · brief writer Gemini 4 Neon XHigh (inherit) · spot check flash · why: 当前可用最强视觉模型用于打分评审与参考简报，flash 用于低成本双图快检 · changes: none
+Screenshots: /usr/bin/chromium (Chromium 158, headless CDP via Bun, DPR 1, dark color scheme)
+Media: image-generator subagent available（本任务以既有舞台与 HUD 浮窗为主，按需使用）
+
+## Brief
+Product and audience: CoGM（主持人的呼唤）网页跑团工具；导演工作台 `/gm/session/$sessionId` 桌面端全部浮动窗口（团内阶段、待呈现、角色状态、BGM 迷你条、桌边对话，以及工具面板）支持随意拖动、收起成小圆按钮、一键恢复默认。
+Surfaces: `/gm/session/$sessionId`（`apps/client/src/themes/default/slots/gm-console-layout.tsx`、`apps/client/src/features/gm-console/*`）；移动端（`< lg`）保持原有响应式分栏不破坏。
+Emotional target: 克制精密的片场导播台——画面绝对主角，浮窗与圆钮安静退居边缘、像专业仪器。
+Taste anchors: 保留现有 CoGM 暗色 MD3 Expressive 气韵并升级质感（深炭玻璃 + 精致圆钮 + 修复裁切）。
+Risk dial: 3（稳健大胆 · 完整流程：先出方向与交互原型评审，再移植进代码库）
+Constraints: 必须移植回现有 React 19 + TanStack Router + Tailwind v4 + shadcn/ui 代码库；颜色/圆角/动效 token 仅来自 `apps/client/src/styles/theme.css`（MD3 Expressive 深色方案）；文案全量走 `apps/client/src/i18n/messages/zh-CN.ts`；遵守 `packages/theme-sdk` 插槽契约（不破坏主题覆盖边界）与服务端权威原则。
+
+## Reference brief
+Inspiration set: `design/references/gm-console-current.png`（现状导演工作台实拍，用于保留 CoGM 暗色 MD3 剧场身份而非复制其裁切与拥挤缺陷）
+Brief: `design/briefs/gm-floating-windows.md`
+Source: current page · palette: code (`apps/client/src/styles/theme.css`) · model: Gemini 4 Neon XHigh (inherit) · date: 2026-11-26 · hash: `e22f735275f1`
+Kept elements (confirmed by the owner):
+- 全屏 16:9 插画舞台 + 底部居中视觉小说对话框作为视觉主角
+- CoGM 暗色橄榄炭墨 MD3 Expressive 色板与圆角/胶囊语言（`#12140e`/`#1a1c16`/`#b4d087`）
+- 顶部居中 6 项精简工具坞（场景 / 人物 / 情报 / 鉴定 / 声音 / 语音）
+- 左上角返回键、团名/模组名、「导演工作台」副题与低调版本入口
+- 桌面端全部浮窗（阶段、待呈现、角色状态、BGM、桌边对话、工具面板）均支持自由拖动、收成小圆钮与一键恢复默认
+
+## Seeds
+| Random string (recorded here only) | Direction | Observed clue and the design decision it inspired |
+|-----------------------------------|-----------|--------------------------------------------------|
+| `hqRAFe7Q7cj4bKHKzDIlmABwoDEyTp6WVizYoCFRA3jMA1BizBV4PnBuPetQGtQyidk7ziTBcEdUuFOhG47mqGqrMFln9lRz` | 1. 游标卡尺与轨道珠 | 镜像字符对包裹单枚圆形字母（`7Q7`、`QGtQ`、`mqGqr`）→ 左右隐形卡尺停靠轨道 + 带微量外环刻度的 44px 圆形游标珠，拖离成自由窗、靠边回吸附 |
+| `gxRyG8ijhg8Fv9FXBQUmPGibG2mTLEeM7h2dhYJZkJtUzpZFsbRdqiDdB1Cw6wUkUTsVSrCCZA3ux0KogWRkooYUUkRQioU0` | 2. 镜头光圈与折叠环 | 密实前半段骤然收束为尾部成串空心圆环字形（`oo`、`UU`、`io`、`U0`）→ 摄影监视器微压顶带原地收缩为双层细环圆形光圈钮，状态直接映射到外环弧/脉冲点 |
+| `OX8owdNfP7TkiELbVNbnwQZ3ZbFrGyQXQnUhix5217No8bJ73h0nBlxtT3Gg5SoBFENelFEXTBcgfsczCRXcNj6Qh1MK292t` | 3. 准星磁吸与图钉簇 | 开篇 `OX8`（圆-叉-双环）+ 倒计数字 `5217`/`3h0` + 块状大写 `FENelFEXTB` → 拖拽亮起取景十字准星，收起为可自由拖拽并可相互吸附成簇的圆形磁性图钉 |
+
+## Directions considered
+| # | Name | One line | Source | Built? | Median score | Status | Why (the user's words) |
+|---|------|----------|--------|--------|--------------|--------|------------------------|
+| 1 | 游标卡尺与轨道珠（Detent Rail & Orbital Beads） | 隐形左右卡尺轨道、拖离自由悬浮、靠边轻吸附，收起为带外环状态刻度的 44px 圆形游标珠 | seed 1 | no | | exploring | |
+| 2 | 镜头光圈与折叠环（Aperture Rings） | 电影监视器极简顶带原地折叠为双层细环圆形光圈钮，阶段/队列/BGM/危急状态嵌于外环 | seed 2 | no | | exploring | |
+| 3 | 准星磁吸与图钉簇（Reticle Pins & Cluster） | 拖动浮现取景准星，收起为可随处钉住、彼此靠近可吸附成串的圆形磁性图钉 | seed 3 | no | | exploring | |
+| 4 | 片场监看仪（Broadcast Monitor Pods） | 统一 36px 精简仪表头 + 1px 雾面炭玻边框，收起为原地 44px 深炭圆钮（圆钮也可拖），顶栏低调复位键 | anchor | merged into PoC A | 6 (桌面 7) | shortlisted | 用户勾选 |
+| 5 | 隐形幕边泊位（Stage-Edge Dock Orbs） | 展开窗全屏自由拖拽置顶，点收起即以弹簧收拢到最近左/右幕边排成一列圆钮，舞台绝不残留杂物 | anchor | merged into PoC B | 6 (桌面 7) | shortlisted | 作为 PoC B 泊位机制 |
+| 6 | 焦距景深浮岛（Focal Depth Layers） | 当前操作窗提亮置顶、收起圆钮静默降透明度退入幕边（悬停回满），兼顾纯净看台与随时唤醒 | anchor | no | | parked | 未选 |
+| 7 | 表盘式可缩放浮窗（Precision Instrument Tiles） | 在自由拖拽、原地圆钮与一键复位之上增加底角轻拽调高/调宽并持久化，高信息窗按需拉伸 | anchor | merged into PoC A | 6 (桌面 7) | shortlisted | 融入 PoC A 底角缩放 |
+| 8 | 导演场记板胶囊（Director's Slate & Orbs） | 统一等宽状态灯与无衬线场记窗头，圆钮带呼吸状态点（待审琥珀/危急绯红/BGM 微波），顶栏一键复位 | anchor | no | | parked | 未选 |
+| 9 | 全员默认皆圆钮（All-Orbs Zero-Chrome Stage） | 进场默认纯 16:9 剧场与五枚边缘圆钮，按需点开拖放，一键复位直回极简纯净看台 | terrible | PoC B | 6 (5-6-6, 桌面 6/7/7) | shortlisted | 用户勾选 |
+| 10 | 重力磁铁台桌（Magnetic Orbital Halo） | 收起圆钮沿舞台四角弧轨分布、拖入中央画框会被柔和排斥回安全带，绝对守护 16:9 舞台 | terrible | no | | parked | 未选 |
+| 11 | 可折叠抽屉条（Accordion Origami Strip） | 左侧四窗压进单根可拖动垂直脊柱，一键像折扇般整根收成单枚总控圆钮 | terrible | no | | parked | 未选 |
+| 12 | 幕边光圈仪（Aperture Pods × Stage-Edge Orbs） | 展开是精密深炭 MD3 浮窗（36px 顶带、1px 细边、柔渐变内滚、靠边磁吸），收起为带实时状态环的 44px 圆形光圈钮（原地或随手拖泊边缘），顶栏一键复位/全收 | collision | PoC A | 6 (6-6-6, 桌面 7/7/7) | shortlisted | 用户勾选 |
+| 13 | 游标浮窗台（Detent Rail × Precision Instrument Tiles） | 默认严丝合缝双侧卡尺列阵（零裁切、五窗齐入镜），随时拖离自由摆台、底角调高、收起为带刻度环游标圆钮，拖回屏边自动归轨、一键归零 | collision | merged into PoC A | 6 (6-6-6, 桌面 7/7/7) | shortlisted | 用户勾选 |
+| 14 | 导演场记簇（Reticle Pins × Director's Slate） | 拖动现极淡取景对齐线，收起为可拖动的圆形场记图钉且多钮靠近自动并排成微停靠条，悬停即显实时摘要，顶栏一键复原 | collision | no | | parked | 未选 |
+
+User shortlist (2026-11-26): `#12`, `#13`, `#4`, `#9` → 拆为两套对比交互原型：**PoC A（游标光圈监看台，`#12+#13+#4+#7`）** 与 **PoC B（极简圆钮剧场台，`#9+#5+#12`）**。
+User choice (2026-11-26，本地交互体验后拍板): **选 B（极简圆钮剧场台）**，且单个窗口收起采用 **A2：原地收成可自由拖动的圆钮（一键「全收 / 恢复默认」时自动整齐排回左右边缘）**。PoC A 记为 `parked`（桌面 7/7/7，其无外侧双轨、不挤占中央舞台与底角缩放机制被吸收进定案版 B）。
+
+## Chosen direction
+
+# Direction: 极简圆钮剧场台（Stage-First Aperture Orbs）
+Concept: 进场默认 100% 剧场主义——全屏 16:9 插画舞台与底部居中视觉小说对话框占据绝对视觉中心，五个常驻导播仪（团内阶段、待呈现、角色状态、背景音乐、桌边对话）化作左右边缘的 44px 深炭磨砂圆形光圈钮静候；点击任意圆钮即贴着外缘（不留外侧冗余双轨）顺滑展开为可自由拖动、可底角缩放、点击置顶的 MD3 Expressive 雾面炭玻浮窗，单窗点收起即在原位折回可自由拖动的圆钮，工具坞打开的 6 类工具窗同样可拖可收，顶栏一键「全展/全收」与「恢复默认」随时切换或归零。
+Emotional target: 克制精密的片场导播台——画面绝对主角，浮窗与圆钮安静退居边缘、像专业仪器。
+Taste anchors honored: 保留 CoGM 暗色橄榄炭墨 MD3 Expressive 气韵、深炭磨砂玻璃、极简默认纯舞台（用户选 B）、原地收成可自由拖动圆钮（用户选 A2） | Avoids: 常驻外侧双轨把窗口往中间挤、展开大面积空白的黑柱、高亮度米色检定卡、亮青色偏色进度条、与`进行中`抢绿的复位键、未完工移动端。
+Risk level: 3–4
+
+Palette: 全站 `apps/client/src/styles/theme.css` 权威暗色 token：`#0d0f09` 幕边暗角、`#12140e` 画布、`#1a1c16` 74% alpha + 24px blur 磨砂炭玻浮窗、`#1e2019`/`#292b23`/`#33362e` 色调层级、`#45483d` 1px 细边、`#e2e3d8`/`#c5c8b9` 文字、`#b4d087` + `#374d13`（≤5%，仅用于进行中、激活工具、焦点、主说话人与 BGM 细弧）、`#8ed88b` 实时点、`#f0c11c` 待审警告、`#ffb4a6`/`#900d00` 危急/死亡态、暖赭石 `#c9ad6a` 用于 SAN 细条。
+Type: 系统 sans 工具标题与列表 + 系统 serif 仅用于舞台对话框说话人名牌 + 系统 mono `tabular-nums` 用于 HP/SAN/时间戳/版本号；顶栏团名 20px、舞台对白 17px、浮窗顶带 12px 精简克制。
+Layout logic: 顶栏单行三区（左上返回+团名/导演工作台/低调等宽版本号；中 6 项工具坞；右 进行中 + 舞台 + 在线 + 全展/恢复默认 + 更多）；默认态左右 20px 外缘静置 4+1 枚 44px 独立圆形光圈钮（无冗余单钮外框）；窗口展开时直接占据外缘 20px 坐标（绝不与空轨并排挤占舞台），对话窗高度收敛在底部对话框安全带之上使中央舞台宽始终 ≥54% 且对话框宽度纹丝不动。
+Motion motif: MD3 standard spatial spring 用于窗口展开/归位与边沿吸附（`cubic-bezier(0.27,1.06,0.18,1)`, 350–420ms），expressive fast spatial 用于圆钮按压与形态呼应；完整遵循 `prefers-reduced-motion`。
+Imagery and texture: 真实 CoGM 场景插画（`scene-library-night.jpg` 等）与微弱顶部 1px 内高光毛玻璃，零发光 blob 或廉价渐变。
+Sound: none（BGM 迷你条与圆钮旋转细弧可视化现有 Howler 音频状态）。
+Signature moves (visible in the first screenshot):
+1. 纯舞台默认构图：全屏 16:9 剧场与底部视觉小说对话框作为绝对主角，左右 20px 边沿仅悬停 4+1 枚带双层细环与微遥测（BGM 旋转细弧、角色危急角标、实时绿点）的 44px 深炭圆形光圈钮。
+2. 零浪费外缘展开与原地可拖圆钮：点击圆钮即在外缘 20px 展开真正半透磨砂浮窗（36px 拖拽顶带 + 匹配图标 + 缩放底角），可全屏自由拖拽置顶、原地收回可拖圆钮，绝不留冗余空轨挤占舞台。
+3. 顶栏克制脏态复位：实心萌黄绿只留给`进行中`与激活工具，`恢复默认`在默认态静默降权、布局变动后以描边与微点亮起提示一键归零。
+Never: 1) 常驻外侧双轨在展开时把舞台挤窄于 50%；2) 高亮度米色/白色卡片或偏色亮青条破坏暗橄榄色系；3) 移动端删掉返回键/6 工具/对话流留下大片黑洞。
+
+Aesthetic statement (given to every critic): "A restrained, precision dark-obsidian theatrical director's console in Material Design 3 Expressive: the full-bleed 16:9 illustrated stage is the sacred hero, surrounded by 44px telemetry circular orbs by default that expand cleanly at the outer perimeter into freely draggable, individually collapsible smoked-glass instrument windows with one-click layout reset."
+
+## PoC 对比评审（critic Gemini 4 Neon XHigh ×3 / 方案，参考简报 hash `e22f735275f1`）
+| 方案 | 原型路径 | 中位数（分布） | 规则通过 | 意图吻合 | 结论 | 核心发现 |
+|---|---|---|---|---|---|---|
+| PoC A 游标光圈监看台 | `design/explorations/gm-floating-a-caliper-pods/index.html` | **6 (6-6-6)** · 桌面 **7/7/7** · 移动 4/5/5 | 4/5, 4/5, 3/5 | strong ×3 | POLISH ×3 | 桌面全展开保留 ~57% 中央舞台、收起原地变 44px 圆形光圈钮（且圆钮可自由拖）、全收模式被三位一致盛赞；待修：移动端简化过头、`角色状态`底部露第 7 行半影、SAN 蓝青色偏离色板、顶栏`恢复默认`绿底与`进行中`抢色、`←`与左首圆钮间距偏近、次级小字对比度偏低 |
+| PoC B 极简圆钮剧场台 | `design/explorations/gm-floating-b-stage-orbs/index.html` | **6 (5-6-6)** · 桌面 **6/7/7** · 移动 4/5/5 | 4/5, 3/5, 2/5 | partial ×2, strong ×1 | RETHINK: structure / POLISH ×2 | 纯舞台默认态（~90% 画面）惊艳，但常驻外侧圆钮轨在窗口展开时双向各吃 80px、把中央舞台挤到 48.5%，右单钮套双圆冗余，展开后的对话窗上部大片留空 |
+
+## Baseline
+| Surface | Baseline (median) | Spread | Rules passed | Brief hash | Critic model | Date | Set by (round) |
+|---------|-------------------|--------|--------------|------------|--------------|------|----------------|
+| /gm/session/$sessionId (pre-redesign) | 5 | 5-5-5 | n/a | none (pre-brief) | Gemini 4 Neon XHigh (inherit) | 2026-11-26 | r0 |
+| /gm/session/$sessionId (shipped live app) | **7** | **7-7-7** (desktop 7/7/7, mobile 6/6/6) | 3/5, 4/5, 3/5 (Rule 1–3 100%) | `e22f735275f1` | Gemini 4 Neon XHigh (inherit) | 2026-11-27 | live-gate-2 |
+
+## Critic rounds
+| Round | Date | Screenshots | Median (spread) | Rules passed | Verdict | Top gaps | What changed after |
+|-------|------|-------------|-----------------|--------------|---------|----------|--------------------|
+| r0 | 2026-11-26 | design/shots/floating-windows/r0-desktop-top.png | 5 (5-5) | n/a | RETHINK: structure / POLISH / POLISH | 1) 左右侧栏裁切严重（`角色状态`底部腰斩`御剑镜`且 BGM 卡被挤出视口，`桌边对话`硬切米色检定卡）；2) 左侧`团内阶段`与空`待呈现`占大块死空间且挡住左立绘；3) 透底偏泥泞暗褐、缺少 1px 清晰边缘与层级区分；4) 底部对话框偏左且多枚药丸+笑脸配恐惧违和；5) `桌边对话`系统记录压过角色对话；6) 角色列表同质化、已死亡角色用心跳图标 | 完成 Step 1 访谈与参考简报（hash `e22f735275f1`），进入方向初筛 |
+| r1 | 2026-11-26 | design/shots/floating-windows/r1-* | **7 (6-7)** · 桌面 7/7/7 | 4/5, 3/5, 4/5 | POLISH ×3 | 1) `背景音乐`因未设 z-index 被底角暗角压黑；2) `桌边对话`顶部露半截裁切消息；3) `角色状态` HP/SAN 与双条未按双列对齐、底部`滚轮查看全部`撞右下缩放角；4) 左列全展在 BGM 上方留 58px 断档、左圆钮展开前后垂直跳变；5) 右顶栏 5 颗药丸偏挤、2×2 场景窗遮中上舞台；6) 移动端底部安全区偏紧且用户明确反馈「更喜欢 PoC B 的 5 枚独立双环圆钮」 | **用户审美冲突裁决**：恢复并锁定 PoC B 独立 44px 双环圆形光圈钮 + 旋转 BGM 细弧；修 z-index 压暗、`桌边对话` 32px 柔渐隐无裁切、`角色状态`真双列对齐去提示字、左列严格 12px 等距、顶栏合胶囊、左圆钮固定锚点 `y=96`、场景窗改单行 4 联胶片条、移动端完善安全区与 5 圆钮真切换 |
+| r2 | 2026-11-26 | design/shots/floating-windows/r2-* | **7 (7-7)** · 桌面 7/7/7 | 3/5, 4/5, 3/5 | POLISH ×3 | 1) `角色状态`底部第 6 行在 `open`/`expanded` 被腰斩、`1 危急`撞右下缩放角；2) 场景胶片条底部留白失衡；3) 右顶栏脏态圆点略拥挤；4) `桌边对话`顶部消息微裁、下拉箭头与 `实时` 标签冗余；5) 移动端 5 枚无文字圆钮辨识成本偏高、顶部暗角偏重 | `角色状态`改 62px 精确整行高计算（零腰斩）、`1 危急`移入顶带；场景窗改自适应对称 12px 内距与右上`放映中`；合并右顶栏为 3 组干净控件；`桌边对话`底部锚定零裁切、统一线框箭头；移动端保留 5 枚独立双环圆钮并补 10.5px 精简标签与完整底圆角 |
+| r3 | 2026-11-26 | design/shots/floating-windows/r3-* | **7 (7-7)** · 桌面 8/7/7 | **5/5, 5/5, 4/5** | POLISH ×3 | 1) `角色状态`声明 8 人但隐式截断无滚边提示；2) `desktop-open` 中 BGM 圆钮上移打破固定槽位；3) `恢复默认`在未改动默认态应降权置灰；4) `由美`危急卡 `HP/SAN` 微字对比度偏低、`4 在线`在深绿底偏暗、顶栏高度略有差、左列全展窗间距约 10px 偏紧；5) `桌边对话`单行状态记录贴近时间戳、叙述/骰点共竖线；6) 移动端底栏安全区偏紧（注：工具窗保留`−`收成圆钮属用户明确需求，优先于评审建议） | 按停止规则（连续两轮中位数无整分跃升，规则通过率已达 5/5·5/5·4/5）结束原型迭代，进入 Deliver 阶段统一做减法去 AI 味、补齐滚动渐隐/固定圆钮槽位/对比度/安全区、补齐空/加载/错误/结团应用态并执行 Lighthouse 审计与原型终检 |
+| gate (prototype) | 2026-11-26 | design/shots/floating-windows/gate-* + state-* | **7 (7-7)** · 桌面 **8/7/8** · 移动 7/8/7 | **5/5, 5/5, 5/5** | POLISH ×3 | 1) 移植进真实代码时不加“滚轮查看”教学文案、用自然滚动+柔和底部渐隐；2) 默认态置灰的`恢复默认`保持可读对比度（≥0.62 不透明度）；3) `团内阶段`去内部套框、空`待呈现`更紧凑、`桌边对话`默认更高；4) 移动端保持清晰 16:9 舞台留白（工具窗保留`−`收起成圆钮按用户硬性需求执行） | 原型终检 15/15 规则全过、桌面中位 8/10、Lighthouse Accessibility **100/100**（Best Practices 96，见 `design/audits/gm-floating-windows/lighthouse.report.html`），吸收全部终检微调后正式移植进 CoGM React 代码库 |
+| gate-1 (live app) | 2026-11-26 | design/shots/floating-windows/live-* | 5 (5-6-5) · 桌面 6/6/6 · 移动 5/5/5 | 0/5, 2/5, 1/5 | POLISH ×2 / RETHINK ×1 | 1) `角色状态`次条错取 `MP` 导致 `SAN 50/99` 显示满格；2) 空`背景音乐`卡仍渲染 ~160px 空进度条与冗余副题；3) `场景`工具窗 `584px` 居中遮挡油灯主角、选中项满底实心绿且第 4 项硬切；4) 桌面舞台外边距过大导致顶栏下方 65px 黑空带、左列窗距略不均；5) 移动端聊天首条消息被顶栏硬切；6) 现有共享组件（米色羊皮纸 `PaperSheet` 检定卡与 `CanonicalStageFrame` 16:9 盒式画布）属全站既有设计 | 按真实页面首轮终检集中修复 1–5 项：按摘要规则无关匹配 HP/SAN 双微条、补齐列表底部渐隐、空 BGM 改单行紧凑「未选择曲目 + 选曲」、场景工具改暗卡描边 + 底部渐隐 + 避让缩放角、收紧桌面舞台外边距至 `32px/24px`、加深聊天顶部 `32px` 渐隐遮罩、去掉`恢复默认`嵌套内胶囊、对话框 `NPC` 标签改中性灰 |
+| gate-2 (live app) | 2026-11-27 | design/shots/floating-windows/live-* | **7 (7-7-7)** · 桌面 **7/7/7** · 移动 6/6/6 | 3/5, 4/5, 3/5（Rule 1–3 全过，**INTENT MATCH: strong ×3**） | POLISH ×3 | 1) `desktop-tool.png` 中 `场景` 工具窗固定 `x=80` 遮挡已展开的 `角色状态` 且底部留白偏多；2) `桌边对话` 默认底边略低于 16:9 舞台底线；3) 移动端共享 `PaperSheet` 检定卡与全站顶栏胶囊密度属既有框架约束 | **交付前最后一轮精准收口**：紧凑工具窗改为碰撞感知定位（有左翼展开窗时自动 `x = leftMaxRight + 12px`、缩宽至 `352×424px` 贴紧内容，零重叠且不挡中央油灯主角），`桌边对话`底边对齐 `y=840` 舞台底线；实机复拍零控制台错误，同步补齐单测断言 |
+| spot (before vs after) | 2026-11-27 | `r0-desktop-top.png` vs `live-desktop-{top,expanded}.png` | **B 强优（strong）** | — | — | `flash` 盲评确认新版在舞台视野、深炭玻璃层级、危急与 HP/SAN 双条信息密度及零腰斩纵向预算上全面胜出 | 封版交付 |
+
+## Lighthouse Audits
+| Surface | Date | Performance | Accessibility | Best Practices | Report |
+|---------|------|-------------|---------------|----------------|--------|
+| Prototype (`gm-floating-winner/?state=open`) | 2026-11-26 | 75 | **100** | 96 | `design/audits/gm-floating-windows/lighthouse.report.html` |
+
+## Remaining gaps (not fixed, with reason)
+- 聊天流内的米色羊皮纸检定卡（`apps/client/src/features/chat/paper-sheet.tsx`）与 16:9 盒式等比舞台（`CanonicalStageFrame`）为 CoGM 玩家端与导演台共用的既有设计，保持不动以避免破坏玩家视角与既有单测契约。
+- 顶栏右侧「舞台」「在线人数」等既有控件与移动端三页签/底部 6 图标工具坞为原有架构，本轮聚焦桌面自由浮窗与圆钮体验，未变更其产品结构。
+
+## Handoff
+- **Tokens & Styles**:
+  - `apps/client/src/styles/theme.css`：在 `@theme` 新增 GM 自由浮窗与双环圆钮语义 token（`--color-gm-glass` 72%、`--color-gm-glass-active` 82%、`--color-gm-glass-border`、`--color-gm-orb-bg`、`--color-gm-orb-border`、`--color-gm-bar-secondary`、`--shadow-gm-window*`、`--shadow-gm-orb*`、`--duration-gm-orb-spin`）。
+  - `apps/client/src/styles/expressive.css`：新增 `[data-slot="gm-floating-window"]`、`[data-slot="gm-floating-orb"]`（含 `::before` 3px 双层内环、hover 放大与柔光边）、`[data-slot="gm-orb-spin-arc"]`、`[data-slot="gm-orb-dot"]`、`[data-slot="gm-snap-guide"]`、`[data-slot="gm-chat-scroll-mask"]`、`[data-slot="gm-scroll-fade-bottom"]` 及 `prefers-reduced-motion` 适配。
+  - `apps/client/src/i18n/messages/zh-CN.ts`：新增浮窗、圆钮、一键全展/全收/恢复默认及紧凑 BGM 选曲文案键。
+- **Core Implementation**:
+  - `apps/client/src/features/gm-console/gm-floating-layout.tsx`（新增）：Scheme B 几何与状态引擎（默认 4+1 外缘圆钮、碰撞感知工具窗定位、18px 边缘卡尺磁吸、左列无重叠重排、`localStorage` `cogm:gm-floating-layout:v1` 持久化、`z-[25] isolate` 独立门户层）。
+  - `apps/client/src/features/gm-console/gm-floating-window.tsx`（新增）：`<GmFloatingWindow>`（拖拽顶带、底角缩放、原地收成可拖圆钮、键盘回车/空格展开、悬停摘要、非桌面自动内联回退）、`<GmFloatingSnapGuides>`、`<GmLayoutControls>`、`GmFloatingToolSlotProvider`。
+  - `apps/client/src/features/gm-console/{gm-console-view,gm-top-bar,gm-online-popover,gm-session-status-control,stage-studio,gm-panel,gm-panel-stage,gm-state,gm-chat-panel,gm-tool-dock,gm-panel-fields,gm-state-editor,scene-panel}.tsx`、`apps/client/src/features/session-stage/dialogue-box.tsx`、`apps/client/src/themes/default/slots/gm-console-layout.tsx`：全量接入 5 常驻浮窗 + 6 类工具浮窗，保留 `@cogm/theme-sdk` 插槽契约、规则系统抽象与移动端响应布局。
+- **Verification**:
+  - `apps/client/tests/gm-floating-windows.test.tsx`（新增）：几何计算、边缘磁吸、碰撞避让、`localStorage` 跨视口持久化、桌面拖拽/原地圆钮/圆钮拖动/工具圆钮/一键全展与恢复默认、移动端内联回退全覆盖。
+  - 全仓校验：`bun run typecheck`（5 包全过）、`bun run check:boundaries`（Server + Client 全过）、`bun run test`（1,267 项全过，0 失败）、`bun run build:client` 通过。
+  - 真实运行页面实拍：`design/shots/floating-windows/live-{desktop-top,desktop-open,desktop-tool,desktop-expanded,mobile-top}.png`（控制台 0 报错）；交互定案原型留存于 `design/explorations/gm-floating-winner/index.html`；规范同步至 `docs/DESIGN.md`。
+
+

@@ -1,5 +1,6 @@
 import { cn } from "@/lib/utils";
 import { usePlayStore } from "@/stores/play-store";
+import { useOptionalGmFloating } from "./gm-floating-layout";
 import {
 	AudioMiniCard,
 	CharacterStateCard,
@@ -11,6 +12,20 @@ import { useGmTool } from "./gm-tool-context";
 function GmPanel({ className }: { className?: string }) {
 	const ended = usePlayStore((state) => state.status === "ended");
 	const { activeTool } = useGmTool();
+	const floating = useOptionalGmFloating();
+	const desktopFloating = Boolean(floating?.isDesktop && floating.portalHost);
+
+	if (desktopFloating) {
+		return (
+			<>
+				<PhaseCard />
+				<QueueCard />
+				<CharacterStateCard />
+				{activeTool !== "audio" ? <AudioMiniCard /> : null}
+			</>
+		);
+	}
+
 	return (
 		<div
 			className={cn(

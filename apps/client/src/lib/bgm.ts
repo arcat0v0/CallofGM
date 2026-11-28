@@ -6,6 +6,13 @@ import { mediaUrl } from "./api";
 import { effectiveVolume } from "./local-volume";
 import { sendSessionCommand } from "./session-socket";
 
+type ActiveBgm = {
+	howl: Howl;
+	assetKey: string;
+	soundId?: number;
+	startPending: boolean;
+};
+
 function audioFormat(mimeType?: string): string {
 	const formats: Record<string, string> = {
 		"audio/mpeg": "mp3",
@@ -46,8 +53,7 @@ export function useBgmPlayback(
 		onPlaybackStatus?: (status: "idle" | "loading" | "ready" | "error") => void;
 	},
 ): void {
-	const howlRef = useRef<Howl | null>(null);
-	const assetRef = useRef<string | null>(null);
+	const bgmRef = useRef<ActiveBgm | null>(null);
 	const seRef = useRef<{ howl: Howl; broadcastVolume: number } | null>(null);
 	const muted = options?.muted ?? false;
 	const localVolume = options?.localVolume ?? 100;
@@ -103,9 +109,8 @@ export function useBgmPlayback(
 		if (!connected && endedRef.current) endedRef.current.reportedVersion = null;
 		const src = playbackUrl ?? "";
 		if (!src || !bgm) {
-			howlRef.current?.unload();
-			howlRef.current = null;
-			assetRef.current = null;
+			bgmRef.current?.howl.unload();
+			bgmRef.current = null;
 			endedRef.current = null;
 			onPlaybackStatus?.("idle");
 			return;
@@ -115,9 +120,15 @@ export function useBgmPlayback(
 		const signature = `${bgm.trackId}:${bgm.startedAtMs}:${bgm.seekOffsetMs}`;
 		if (endedRef.current?.signature !== signature || bgm.mode === "single")
 			endedRef.current = null;
-		if (assetRef.current !== assetKey) {
-			howlRef.current?.unload();
+		if (bgmRef.current?.assetKey !== assetKey) {
+			bgmRef.current?.howl.unload();
 			onPlaybackStatus?.("loading");
+			const reportPlaybackError = () => {
+				const active = bgmRef.current;
+				if (active?.howl !== created) return;
+				active.startPending = false;
+				onPlaybackStatus?.("error");
+			};
 			const created = new Howl({
 				src: [src],
 				format: [audioFormat(bgm.audioMimeType)],
@@ -126,26 +137,29 @@ export function useBgmPlayback(
 				loop: bgm.mode === "single",
 				volume: 0,
 				onload: () => {
-					if (howlRef.current !== created) return;
+					const active = bgmRef.current;
+					if (active?.howl !== created) return;
 					if (!playbackRef.current.bgm?.playing) {
-						created.pause();
+						created.pause(active.soundId);
 					}
 					onPlaybackStatus?.("ready");
 				},
 				onplay: () => {
-					if (howlRef.current !== created) return;
+					const active = bgmRef.current;
+					if (active?.howl !== created) return;
+					active.startPending = false;
 					if (!playbackRef.current.bgm?.playing) {
-						created.pause();
+						created.pause(active.soundId);
 						return;
 					}
 					onPlaybackStatus?.("ready");
 				},
-				onloaderror: () => onPlaybackStatus?.("error"),
-				onplayerror: () => onPlaybackStatus?.("error"),
+				onloaderror: reportPlaybackError,
+				onplayerror: reportPlaybackError,
 				onend: () => {
 					const latest = playbackRef.current.bgm;
 					if (
-						howlRef.current !== created ||
+						bgmRef.current?.howl !== created ||
 						!latest?.playing ||
 						latest.mode === "single"
 					)
@@ -156,14 +170,14 @@ export function useBgmPlayback(
 					reportEnd();
 				},
 			});
-			howlRef.current = created;
-			assetRef.current = assetKey;
+			bgmRef.current = { howl: created, assetKey, startPending: false };
 		}
 
-		const howl = howlRef.current;
-		if (!howl) {
+		const active = bgmRef.current;
+		if (!active) {
 			return;
 		}
+		const { howl, soundId } = active;
 
 		howl.loop(bgm.mode === "single");
 		const targetVolume = effectiveVolume({
@@ -190,31 +204,40 @@ export function useBgmPlayback(
 			endedRef.current ??= { signature, reportedVersion: null };
 		}
 		if (bgm.playing && endedRef.current?.signature === signature) {
-			howl.pause();
+			active.startPending = false;
+			howl.pause(soundId);
 			reportEnd();
 			return;
 		}
 		const seekSec = position / 1000;
 		const currentSeek =
-			typeof howl.seek() === "number" ? Number(howl.seek()) : 0;
+			soundId === undefined ? howl.seek() : howl.seek(soundId);
+		const wasPlaying = howl.playing(soundId);
 		if (!bgm.playing) {
-			// Pause before seeking: Howler's html5 seek() pauses synchronously and
-			// reschedules play() on a macrotask if playing() was true when called.
-			howl.pause();
-			if (Math.abs(currentSeek - seekSec) > 0.75) {
-				howl.seek(seekSec);
-			}
-			return;
+			// Pause first so Howler does not resume from this seek.
+			active.startPending = false;
+			howl.pause(soundId);
 		}
-		if (Math.abs(currentSeek - seekSec) > 0.75) {
-			howl.seek(seekSec);
+		if (
+			Math.abs((typeof currentSeek === "number" ? currentSeek : 0) - seekSec) >
+			0.75
+		) {
+			if (soundId === undefined) howl.seek(seekSec);
+			else howl.seek(seekSec, soundId);
 		}
-		if (!howl.playing()) {
-			try {
-				howl.play();
-			} catch {
-				onPlaybackStatus?.("error");
-			}
+		// HTML5 seek pauses a running sound temporarily and resumes it itself.
+		if (!bgm.playing || wasPlaying || active.startPending) return;
+
+		active.startPending = true;
+		try {
+			// Keep the same sound even when Howler is waiting on HTML5 media.
+			const id = soundId === undefined ? howl.play() : howl.play(soundId);
+			if (typeof id !== "number")
+				throw new Error("Howler did not start a sound");
+			active.soundId = id;
+		} catch {
+			active.startPending = false;
+			onPlaybackStatus?.("error");
 		}
 	}, [
 		bgm,
@@ -275,8 +298,8 @@ export function useBgmPlayback(
 
 	useEffect(() => {
 		return () => {
-			howlRef.current?.unload();
-			howlRef.current = null;
+			bgmRef.current?.howl.unload();
+			bgmRef.current = null;
 			seRef.current?.howl.unload();
 			seRef.current = null;
 		};

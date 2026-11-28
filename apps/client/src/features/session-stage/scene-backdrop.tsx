@@ -9,11 +9,13 @@ export function SceneBackdrop({
 	alt,
 	className,
 	imageClassName,
+	hideEmptyState = false,
 }: {
 	src?: string;
 	alt: string;
 	className?: string;
 	imageClassName?: string;
+	hideEmptyState?: boolean;
 }) {
 	const [front, setFront] = useState(src);
 	const [back, setBack] = useState<string | undefined>(undefined);
@@ -50,12 +52,12 @@ export function SceneBackdrop({
 				className,
 			)}
 		>
-			{!front ? (
+			{!front && !hideEmptyState ? (
 				<EmptyState
 					icon={Clapperboard}
 					title={t("play.sceneEmpty")}
 					description={t("play.sceneEmptyDescription")}
-					className="pointer-events-none absolute inset-0 rounded-none bg-transparent pr-[var(--play-chat-inset,0px)] pl-[var(--play-stage-left-inset,0px)]"
+					className="pointer-events-none absolute inset-0 rounded-none bg-transparent"
 				/>
 			) : null}
 			{back ? (
@@ -78,6 +80,42 @@ export function SceneBackdrop({
 						imageClassName,
 					)}
 				/>
+			) : null}
+		</div>
+	);
+}
+
+/**
+ * Full-bleed blurred & dimmed ambient extension of the current scene background.
+ * Fills the viewport behind glass sidebars and outside the contained 16:9 stage frame.
+ */
+export function SceneAmbientBackdrop({
+	src,
+	className,
+}: {
+	src?: string;
+	className?: string;
+}) {
+	return (
+		<div
+			aria-hidden="true"
+			data-ambient-backdrop=""
+			className={cn(
+				"bg-md-surface-container-lowest pointer-events-none absolute inset-0 overflow-hidden",
+				className,
+			)}
+		>
+			{src ? (
+				<>
+					<SceneBackdrop
+						src={src}
+						alt=""
+						hideEmptyState
+						className="bg-transparent"
+						imageClassName="scale-110 blur-2xl saturate-110"
+					/>
+					<div className="bg-md-surface-container-lowest/62 absolute inset-0" />
+				</>
 			) : null}
 		</div>
 	);

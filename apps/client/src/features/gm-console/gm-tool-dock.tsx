@@ -18,28 +18,83 @@ import { usePlayStore } from "@/stores/play-store";
 import { AudioPanel } from "./audio-panel";
 import { CharactersPanel } from "./characters-panel";
 import { CheckPanel } from "./check-panel";
+import { useOptionalGmFloating } from "./gm-floating-layout";
+import {
+	GmFloatingToolSlotProvider,
+	GmFloatingWindow,
+} from "./gm-floating-window";
 import { GmPanelShell, gmWidePanelClass } from "./gm-panel-fields";
 import { type GmTool, useGmTool } from "./gm-tool-context";
 import { HandoutPanel } from "./handout-panel";
 import { ScenePanel } from "./scene-panel";
 
-const TOOLS: Array<{ id: GmTool; labelKey: string; icon: LucideIcon }> = [
-	{ id: "scene", labelKey: "gm.workbench.toolScene", icon: ImageIcon },
-	{ id: "characters", labelKey: "gm.workbench.toolCharacters", icon: Users },
-	{ id: "handouts", labelKey: "gm.workbench.toolHandouts", icon: ScrollText },
-	{ id: "check", labelKey: "gm.workbench.toolCheck", icon: Dices },
-	{ id: "audio", labelKey: "gm.workbench.toolAudio", icon: Music2 },
-	{ id: "voice", labelKey: "voice.title", icon: Headphones },
+const TOOLS: Array<{
+	id: GmTool;
+	labelKey: string;
+	titleKey: string;
+	icon: LucideIcon;
+	wide?: boolean;
+}> = [
+	{
+		id: "scene",
+		labelKey: "gm.workbench.toolScene",
+		titleKey: "gm.workbench.sceneTitle",
+		icon: ImageIcon,
+	},
+	{
+		id: "characters",
+		labelKey: "gm.workbench.toolCharacters",
+		titleKey: "gm.workbench.charactersTitle",
+		icon: Users,
+		wide: true,
+	},
+	{
+		id: "handouts",
+		labelKey: "gm.workbench.toolHandouts",
+		titleKey: "gm.workbench.handoutTitle",
+		icon: ScrollText,
+		wide: true,
+	},
+	{
+		id: "check",
+		labelKey: "gm.workbench.toolCheck",
+		titleKey: "gm.workbench.checkTitle",
+		icon: Dices,
+	},
+	{
+		id: "audio",
+		labelKey: "gm.workbench.toolAudio",
+		titleKey: "gm.workbench.audioTitle",
+		icon: Music2,
+		wide: true,
+	},
+	{
+		id: "voice",
+		labelKey: "voice.title",
+		titleKey: "voice.title",
+		icon: Headphones,
+		wide: true,
+	},
 ];
 
 function GmToolDock({ voice }: { voice: VoiceController }) {
 	const { activeTool, closeTool, toggleTool } = useGmTool();
+	const floating = useOptionalGmFloating();
 	const ended = usePlayStore((state) => state.status === "ended");
 	const voiceSnapshot = useSyncExternalStore(
 		voice.subscribe,
 		voice.getSnapshot,
 	);
 	const voiceJoined = voiceSnapshot.member !== null;
+	const activeMeta = TOOLS.find((item) => item.id === activeTool) ?? null;
+	const desktopFloating = Boolean(floating?.isDesktop && floating.portalHost);
+
+	useEffect(() => {
+		if (!activeMeta || !floating?.isDesktop) {
+			return;
+		}
+		floating.prepareToolWindow(Boolean(activeMeta.wide));
+	}, [activeMeta, floating?.isDesktop, floating?.prepareToolWindow]);
 
 	useEffect(() => {
 		if (!activeTool) {
@@ -84,11 +139,11 @@ function GmToolDock({ voice }: { voice: VoiceController }) {
 
 	return (
 		<>
-			{activeTool && typeof document !== "undefined"
+			{activeTool && !desktopFloating && typeof document !== "undefined"
 				? createPortal(
 						<div
 							aria-hidden
-							className="bg-md-scrim/25 animate-in fade-in fixed inset-0 z-[35] duration-200"
+							className="bg-md-scrim/25 animate-in fade-in fixed inset-0 z-[35] duration-200 lg:hidden"
 							onClick={closeTool}
 						/>,
 						document.body,
@@ -97,7 +152,7 @@ function GmToolDock({ voice }: { voice: VoiceController }) {
 			<div className="relative z-30 max-w-full">
 				<ToolDock
 					label={t("gm.workbench.tools")}
-					className="shadow-overlay max-w-full overflow-x-auto p-1.5 [scrollbar-width:none]"
+					className="shadow-overlay max-w-full gap-0.5 overflow-x-auto p-1 [scrollbar-width:none]"
 				>
 					{TOOLS.map((tool) => {
 						const active =
@@ -111,16 +166,34 @@ function GmToolDock({ voice }: { voice: VoiceController }) {
 								active={active}
 								disabled={ended}
 								wideOnlyLabel
-								className="min-[1440px]:gap-1.5 min-[1440px]:px-2.5"
+								className="min-[1440px]:gap-1 min-[1440px]:px-2"
 								onClick={() => toggleTool(tool.id)}
 							/>
 						);
 					})}
 				</ToolDock>
 				{panel ? (
-					<div className="fixed inset-x-3 top-16 z-40 flex justify-center lg:absolute lg:inset-x-auto lg:top-[calc(100%_+_12px)] lg:left-1/2 lg:z-30 lg:-translate-x-1/2">
-						{panel}
-					</div>
+					desktopFloating && activeMeta ? (
+						<GmFloatingWindow
+							id="tool"
+							tier="tool"
+							title={t(activeMeta.titleKey)}
+							icon={activeMeta.icon}
+							orbDot="live"
+							orbTooltipSub={t("gm.workbench.floating.toolSub")}
+							resizable
+							onClose={closeTool}
+							bodyClassName="p-4"
+						>
+							<GmFloatingToolSlotProvider value>
+								{panel}
+							</GmFloatingToolSlotProvider>
+						</GmFloatingWindow>
+					) : (
+						<div className="fixed inset-x-3 top-16 z-40 flex justify-center lg:absolute lg:inset-x-auto lg:top-[calc(100%_+_12px)] lg:left-1/2 lg:z-30 lg:-translate-x-1/2">
+							{panel}
+						</div>
+					)
 				) : null}
 			</div>
 			<VoiceSpeakerOverlay

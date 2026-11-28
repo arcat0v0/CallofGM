@@ -43,9 +43,7 @@ export function PlayLayout({ viewport, nodes, view, actions }: PlayLayoutCtx) {
 		return (
 			<div className="bg-md-surface-container-lowest relative flex h-full w-full flex-col gap-2 overflow-hidden p-2">
 				{nodes.connection}
-				<div className="relative h-[clamp(160px,40dvh,410px)] w-full shrink-0 overflow-hidden rounded-xl">
-					{nodes.stage}
-				</div>
+				<div className="relative w-full shrink-0">{nodes.stage}</div>
 				<div className="stage-glass shadow-overlay relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl">
 					{nodes.chat}
 					<div className="flex shrink-0 justify-center px-2.5 pb-1">
@@ -92,16 +90,21 @@ export function PlayLayout({ viewport, nodes, view, actions }: PlayLayoutCtx) {
 		);
 	}
 
-	const chatInset = chatOpen ? "calc(clamp(344px, 26vw, 400px) + 2rem)" : "0px";
+	const chatInset = chatOpen ? "calc(clamp(344px, 26vw, 400px) + 1rem)" : "0px";
 	return (
 		<div
 			className="bg-background relative h-full w-full overflow-hidden"
-			style={{ "--play-chat-inset": chatInset } as CSSProperties}
+			style={
+				{
+					"--play-chat-inset": chatInset,
+					"--stage-inset-top": "3.75rem",
+				} as CSSProperties
+			}
 		>
 			{nodes.connection}
 			<div className="absolute inset-0">{nodes.stage}</div>
-			<div className="pointer-events-none absolute inset-y-0 left-0 right-[var(--play-chat-inset,0px)] z-30 transition-[right] duration-500 ease-expressive-default-spatial">
-				<div className="pointer-events-auto absolute top-4 left-1/2 -translate-x-1/2">
+			<div className="pointer-events-none absolute inset-x-0 top-0 right-[var(--play-chat-inset,0px)] z-30 h-15 transition-[right] duration-500 ease-expressive-default-spatial">
+				<div className="pointer-events-auto absolute top-3 left-1/2 -translate-x-1/2">
 					{nodes.dock}
 				</div>
 			</div>
@@ -116,7 +119,7 @@ export function PlayLayout({ viewport, nodes, view, actions }: PlayLayoutCtx) {
 				</div>
 			) : (
 				<ExpandChatButton
-					className="top-4 right-4"
+					className="top-3 right-4"
 					onExpand={() => setChatOpen(true)}
 				/>
 			)}

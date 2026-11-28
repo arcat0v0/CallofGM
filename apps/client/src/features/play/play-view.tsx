@@ -239,13 +239,6 @@ function PlaySession({ sessionId }: { sessionId: string }) {
 		<PortraitLayer
 			compact={viewport !== "desktop"}
 			showNameplate={display.characterStatus}
-			className={
-				viewport === "portrait"
-					? "top-[64px] bottom-2"
-					: viewport === "landscape"
-						? "top-[44px] bottom-[88px]"
-						: undefined
-			}
 		/>
 	);
 	const audio = display.audio ? <SceneAudioControl variant={viewport} /> : null;

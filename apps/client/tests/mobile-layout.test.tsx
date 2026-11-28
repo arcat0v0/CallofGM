@@ -7,6 +7,7 @@ import { usePlayStore } from "../src/stores/play-store";
 import { GmConsoleLayout } from "../src/themes/default/slots/gm-console-layout";
 import { GmConsoleStage } from "../src/themes/default/slots/gm-console-stage";
 import { PlayLayout } from "../src/themes/default/slots/play-layout";
+import { PlayStage } from "../src/themes/default/slots/play-stage";
 
 beforeEach(() => {
 	usePlayStore.getState().reset();
@@ -54,7 +55,35 @@ describe("mobile layout adaptations", () => {
 		);
 	});
 
-	test("player portrait stage shrinks safely for soft keyboards", () => {
+	test("player portrait stage locks 16:9 canvas safely and places dialogue below it", () => {
+		const stage = render(
+			<PlayStage
+				viewport="portrait"
+				view={{
+					sceneName: "密室",
+					sceneBgUrl: null,
+					status: "active",
+					phase: "free_discussion",
+					hasDialogue: true,
+				}}
+				nodes={{
+					sceneInfo: <div data-testid="scene-info">密室</div>,
+					portrait: <div data-testid="portrait" />,
+					dialogue: <div data-testid="dialogue">台词</div>,
+					audio: <div data-testid="audio" />,
+				}}
+			/>,
+		);
+		const canonical = stage.container.querySelector<HTMLElement>(
+			'[data-canonical-stage][data-canonical-mode="aspect"]',
+		);
+		expect(canonical).not.toBeNull();
+		const stageBox = canonical?.parentElement?.closest(".aspect-video");
+		expect(stageBox?.className).toContain("max-h-[34dvh]");
+		// Dialogue sits outside the 16:9 portrait frame so it never occludes portraits
+		expect(canonical?.contains(stage.getByTestId("dialogue"))).toBe(false);
+		stage.unmount();
+
 		const layout = render(
 			<PlayLayout
 				viewport="portrait"
@@ -76,16 +105,71 @@ describe("mobile layout adaptations", () => {
 				actions={{ setLandscapeChatOpen: () => undefined }}
 			/>,
 		);
-		const stageBox = layout.getByTestId("stage").parentElement;
-		expect(stageBox?.className).toContain("h-[clamp(160px,40dvh,410px)]");
+		const stageWrapper = layout.getByTestId("stage").parentElement;
+		expect(stageWrapper?.className).toContain("shrink-0");
 	});
 
-	test("scene backdrop empty state accounts for chat inset without wide landscape audio starves", () => {
+	test("player desktop layout reserves dock clearance both with and without chat", () => {
+		const baseProps = {
+			viewport: "desktop" as const,
+			nodes: {
+				stage: <div data-testid="stage" />,
+				chat: <div data-testid="chat" />,
+				dock: <div data-testid="dock" />,
+				composer: null,
+				overlays: null,
+				connection: null,
+			},
+			actions: { setLandscapeChatOpen: () => undefined },
+		};
+		const withChat = render(
+			<PlayLayout
+				{...baseProps}
+				view={{
+					sessionId: "s1",
+					status: "active",
+					phase: "free_discussion",
+					landscapeChatOpen: true,
+					chatOpen: true,
+				}}
+			/>,
+		);
+		const rootWithChat = withChat.container
+			.firstElementChild as HTMLElement | null;
+		expect(rootWithChat?.style.getPropertyValue("--stage-inset-top")).toBe(
+			"3.75rem",
+		);
+		expect(rootWithChat?.style.getPropertyValue("--play-chat-inset")).toContain(
+			"clamp(344px, 26vw, 400px)",
+		);
+		withChat.unmount();
+
+		const full = render(
+			<PlayLayout
+				{...baseProps}
+				view={{
+					sessionId: "s1",
+					status: "active",
+					phase: "free_discussion",
+					landscapeChatOpen: false,
+					chatOpen: false,
+				}}
+			/>,
+		);
+		const rootFull = full.container.firstElementChild as HTMLElement | null;
+		expect(rootFull?.style.getPropertyValue("--stage-inset-top")).toBe(
+			"3.75rem",
+		);
+		expect(rootFull?.style.getPropertyValue("--play-chat-inset")).toBe("0px");
+	});
+
+	test("scene backdrop empty state centers cleanly inside the canonical stage without chat inset shift", () => {
 		const backdrop = render(<SceneBackdrop src={undefined} alt="" />);
 		const surface = backdrop
 			.getByText("暂无场景画面")
 			.closest(".pointer-events-none.bg-transparent");
-		expect(surface?.className).toContain("pr-[var(--play-chat-inset,0px)]");
+		expect(surface?.className).toContain("rounded-none");
+		expect(surface?.className).not.toContain("--play-chat-inset");
 		backdrop.unmount();
 
 		const audio = render(<SceneAudioControl variant="landscape" />);
@@ -143,7 +227,29 @@ describe("mobile layout adaptations", () => {
 		);
 	});
 
-	test("gm console stage enables side insets only on desktop breakpoints", () => {
+	test("gm console layout applies desktop side and top insets while GmConsoleStage stays reusable", () => {
+		const layout = render(
+			<GmConsoleLayout
+				nodes={{
+					topbar: <div data-testid="topbar" />,
+					controls: <div data-testid="controls" />,
+					stage: <div data-testid="stage" />,
+					chat: <div data-testid="chat" />,
+					dock: <div data-testid="dock" />,
+					overlays: null,
+					connection: null,
+					endedBanner: null,
+				}}
+				view={{ sessionId: "s1", status: "active" }}
+			/>,
+		);
+		const stageSlot = layout.container.querySelector("[data-gm-stage-slot]");
+		expect(stageSlot?.className).toContain("[--play-chat-inset:0px]");
+		expect(stageSlot?.className).toContain("lg:[--play-chat-inset:");
+		expect(stageSlot?.className).toContain("lg:[--play-stage-left-inset:");
+		expect(stageSlot?.className).toContain("lg:[--stage-inset-top:");
+		layout.unmount();
+
 		const stage = render(
 			<GmConsoleStage
 				view={{
@@ -161,8 +267,10 @@ describe("mobile layout adaptations", () => {
 				}}
 			/>,
 		);
-		const wrapper = stage.container.firstElementChild;
-		expect(wrapper?.className).toContain("[--play-chat-inset:0px]");
-		expect(wrapper?.className).toContain("lg:[--play-chat-inset:");
+		expect(
+			stage.container.querySelector(
+				'[data-canonical-stage][data-canonical-mode="scaled"]',
+			),
+		).not.toBeNull();
 	});
 });

@@ -217,6 +217,7 @@ export function GmConsoleLayout({ nodes }: GmConsoleLayoutCtx) {
 					"--gm-dock-panel-max-h": placement.stacked
 						? "calc(100dvh - 176px)"
 						: "calc(100dvh - 112px)",
+					"--gm-stage-top-inset": placement.stacked ? "156px" : "24px",
 				} as CSSProperties);
 
 	return (
@@ -228,14 +229,15 @@ export function GmConsoleLayout({ nodes }: GmConsoleLayoutCtx) {
 		>
 			{nodes.connection}
 			<div
+				data-gm-stage-slot=""
 				className={cn(
-					"z-0 min-h-0 flex-1 lg:absolute lg:inset-0",
+					"z-0 min-h-0 flex-1 [--play-chat-inset:0px] [--play-stage-left-inset:0px] [--stage-inset-bottom:0px] [--stage-inset-top:0px] lg:absolute lg:inset-0 lg:[--play-chat-inset:32px] lg:[--play-stage-left-inset:32px] lg:[--stage-inset-bottom:0px] lg:[--stage-inset-top:var(--gm-stage-top-inset,24px)]",
 					mobilePane === "stage" ? "relative" : "max-lg:hidden",
 				)}
 			>
 				{nodes.stage}
 			</div>
-			<div className="pointer-events-none absolute inset-x-0 top-0 z-10 hidden h-44 bg-linear-to-b from-md-surface-container-lowest/92 via-md-surface-container-lowest/35 to-transparent lg:block" />
+			<div className="pointer-events-none absolute inset-x-0 top-0 z-10 hidden h-24 bg-linear-to-b from-md-surface-container-lowest/90 via-md-surface-container-lowest/35 to-transparent lg:block" />
 			<div
 				ref={topbarRef}
 				className="relative z-30 shrink-0 px-3 pt-2 lg:absolute lg:inset-x-6 lg:top-5 lg:h-16 lg:px-0 lg:pt-0"
@@ -258,7 +260,7 @@ export function GmConsoleLayout({ nodes }: GmConsoleLayoutCtx) {
 			</div>
 			<div
 				className={cn(
-					"z-20 min-h-0 flex-1 overflow-y-auto px-3 pt-2 lg:overflow-visible lg:px-0 lg:pt-0 lg:absolute lg:top-26 lg:bottom-6 lg:left-6 lg:w-[clamp(248px,20vw,292px)] [&>*]:max-lg:h-auto",
+					"z-20 min-h-0 flex-1 overflow-y-auto px-3 pt-2 lg:pointer-events-none lg:overflow-visible lg:px-0 lg:pt-0 lg:absolute lg:top-26 lg:bottom-6 lg:left-6 lg:w-[clamp(248px,20vw,292px)] lg:[&>*]:pointer-events-auto [&>*]:max-lg:h-auto",
 					mobilePane === "controls" ? "flex flex-col pb-2" : "max-lg:hidden",
 				)}
 			>
@@ -266,7 +268,7 @@ export function GmConsoleLayout({ nodes }: GmConsoleLayoutCtx) {
 			</div>
 			<div
 				className={cn(
-					"z-20 min-h-0 flex-1 px-3 pt-2 lg:px-0 lg:pt-0 lg:absolute lg:top-26 lg:right-6 lg:bottom-6 lg:w-[clamp(248px,20vw,292px)]",
+					"z-20 min-h-0 flex-1 px-3 pt-2 lg:pointer-events-none lg:px-0 lg:pt-0 lg:absolute lg:top-26 lg:right-6 lg:bottom-6 lg:w-[clamp(248px,20vw,292px)] lg:[&>*]:pointer-events-auto",
 					mobilePane === "chat" ? "flex flex-col" : "max-lg:hidden",
 				)}
 			>
@@ -279,8 +281,8 @@ export function GmConsoleLayout({ nodes }: GmConsoleLayoutCtx) {
 					placement.stacked === true
 						? "lg:top-24"
 						: placement.stacked === false
-							? "lg:top-5"
-							: "lg:top-5 max-xl:lg:top-24",
+							? "lg:top-5 lg:h-16 lg:items-center"
+							: "lg:top-5 lg:h-16 lg:items-center max-xl:lg:top-24 max-xl:lg:h-auto",
 				)}
 			>
 				{nodes.dock}

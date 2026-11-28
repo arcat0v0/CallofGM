@@ -54,7 +54,13 @@ import { sendSessionCommand } from "@/lib/session-socket";
 import { cn } from "@/lib/utils";
 import { usePlayStore } from "@/stores/play-store";
 import { playbackModeLabel, useBgmPlayback } from "./gm-audio";
-import { orderBySeverity, stateEntries } from "./gm-state";
+import { useOptionalGmFloating } from "./gm-floating-layout";
+import { GmFloatingWindow } from "./gm-floating-window";
+import {
+	type CharacterStateEntry,
+	orderBySeverity,
+	stateEntries,
+} from "./gm-state";
 import { gmFloatingCard } from "./gm-styles";
 import { useGmTool } from "./gm-tool-context";
 
@@ -82,8 +88,16 @@ function PhaseCard() {
 	const { sessionId } = useParams({ from: "/gm/session/$sessionId" });
 	const active = usePlayStore((state) => state.phase);
 	const status = usePlayStore((state) => state.status);
+	const floating = useOptionalGmFloating();
+	const desktopFloating = Boolean(floating?.isDesktop && floating.portalHost);
 	const [open, setOpen] = useState(false);
 	const phaseLocked = status !== null && status !== "active";
+	const activeLabel = active ? sessionPhaseLabel(active) : "—";
+	const summaryText = phaseLocked
+		? t("gm.workbench.phaseRequiresActive")
+		: active
+			? t(`gm.workbench.phaseSummary.${active}`)
+			: t("gm.workbench.phaseUnset");
 
 	function changePhase(phase: SessionPhase) {
 		if (phaseLocked) {
@@ -98,37 +112,54 @@ function PhaseCard() {
 		);
 	}
 
-	return (
+	const popover = (
 		<Popover open={open} onOpenChange={setOpen}>
 			<PopoverTrigger asChild>
-				<button
-					type="button"
-					className={cn(
-						gmFloatingCard,
-						"text-md-on-surface focus-visible:ring-focus-ring/50 flex min-h-32 shrink-0 flex-col gap-2 rounded-xl p-4 text-left outline-none transition-[background-color,border-color,box-shadow] duration-200 ease-standard-fast-effects focus-visible:ring-4 2xl:min-h-36 2xl:gap-2.5 2xl:p-5",
-					)}
-				>
-					<span className="flex w-full items-center justify-between gap-2">
-						<span className="text-md-on-surface-variant text-label-medium">
-							{t("gm.console.phaseTitle")}
+				{desktopFloating ? (
+					<button
+						type="button"
+						className="text-md-on-surface hover:bg-md-on-surface/8 focus-visible:ring-focus-ring/50 -m-1.5 flex w-[calc(100%+12px)] items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left outline-none transition-colors duration-150 focus-visible:ring-4"
+					>
+						<span className="flex min-w-0 flex-col gap-0.5">
+							<span className="text-md-primary truncate font-sans text-title-medium-emph leading-tight">
+								{activeLabel}
+							</span>
+							<span className="text-md-on-surface-variant truncate text-label-medium">
+								{summaryText}
+							</span>
 						</span>
 						{open ? (
-							<ChevronUp className="text-md-on-surface-variant size-5" />
+							<ChevronUp className="text-md-on-surface-variant size-4 shrink-0" />
 						) : (
-							<ChevronsUpDown className="text-md-on-surface-variant size-5" />
+							<ChevronsUpDown className="text-md-on-surface-variant size-4 shrink-0" />
 						)}
-					</span>
-					<span className="text-md-primary font-sans text-headline-small leading-[1.05] font-semibold 2xl:text-headline-medium">
-						{active ? sessionPhaseLabel(active) : "—"}
-					</span>
-					<span className="text-md-on-surface-variant text-label-large">
-						{phaseLocked
-							? t("gm.workbench.phaseRequiresActive")
-							: active
-								? t(`gm.workbench.phaseSummary.${active}`)
-								: t("gm.workbench.phaseUnset")}
-					</span>
-				</button>
+					</button>
+				) : (
+					<button
+						type="button"
+						className={cn(
+							gmFloatingCard,
+							"text-md-on-surface focus-visible:ring-focus-ring/50 flex min-h-32 shrink-0 flex-col gap-2 rounded-xl p-4 text-left outline-none transition-[background-color,border-color,box-shadow] duration-200 ease-standard-fast-effects focus-visible:ring-4 2xl:min-h-36 2xl:gap-2.5 2xl:p-5",
+						)}
+					>
+						<span className="flex w-full items-center justify-between gap-2">
+							<span className="text-md-on-surface-variant text-label-medium">
+								{t("gm.console.phaseTitle")}
+							</span>
+							{open ? (
+								<ChevronUp className="text-md-on-surface-variant size-5" />
+							) : (
+								<ChevronsUpDown className="text-md-on-surface-variant size-5" />
+							)}
+						</span>
+						<span className="text-md-primary font-sans text-headline-small leading-[1.05] font-semibold 2xl:text-headline-medium">
+							{activeLabel}
+						</span>
+						<span className="text-md-on-surface-variant text-label-large">
+							{summaryText}
+						</span>
+					</button>
+				)}
 			</PopoverTrigger>
 			<PopoverContent
 				align="start"
@@ -205,6 +236,23 @@ function PhaseCard() {
 				</div>
 			</PopoverContent>
 		</Popover>
+	);
+
+	if (!desktopFloating) {
+		return popover;
+	}
+
+	return (
+		<GmFloatingWindow
+			id="phase"
+			title={t("gm.console.phaseTitle")}
+			icon={Clapperboard}
+			orbTooltipSub={activeLabel}
+			autoHeight
+			bodyClassName="p-2.5"
+		>
+			{popover}
+		</GmFloatingWindow>
 	);
 }
 
@@ -429,6 +477,8 @@ function QueueCard({ className }: { className?: string }) {
 	const discarded = usePlayStore((state) => state.discardedQueue);
 	const characters = usePlayStore((state) => state.characters);
 	const ended = usePlayStore((state) => state.status === "ended");
+	const floating = useOptionalGmFloating();
+	const desktopFloating = Boolean(floating?.isDesktop && floating.portalHost);
 	const [expandedId, setExpandedId] = useState<string | null>(null);
 	const [showDiscarded, setShowDiscarded] = useState(false);
 	const [dragId, setDragId] = useState<string | null>(null);
@@ -437,6 +487,8 @@ function QueueCard({ className }: { className?: string }) {
 		pending.find((item) => item.id === expandedId)?.id ??
 		pending[0]?.id ??
 		null;
+	const isEmpty = pending.length === 0 && discarded.length === 0;
+	const countText = t("gm.workbench.queueCount", { count: pending.length });
 
 	function reorder(index: number, direction: -1 | 1) {
 		const ids = pending.map((entry) => entry.id);
@@ -498,37 +550,29 @@ function QueueCard({ className }: { className?: string }) {
 		};
 	}
 
-	return (
-		<div
-			className={cn(
-				gmFloatingCard,
-				"flex min-h-0 shrink-0 flex-col gap-2.5 overflow-hidden rounded-xl p-3 2xl:gap-3 2xl:p-3.5",
-				className,
-			)}
-		>
-			<div className="flex shrink-0 items-center justify-between gap-3">
-				<span className="text-md-on-surface text-label-large-emph">
-					{t("gm.workbench.queueTitle")}
-				</span>
-				<span className="text-md-on-surface-variant text-label-medium">
-					{t("gm.workbench.queueCount", { count: pending.length })}
-				</span>
-			</div>
-			{pending.length === 0 && discarded.length === 0 ? (
-				<div className="flex flex-1 flex-col items-center justify-center gap-1.5 py-3 text-center 2xl:py-5">
-					<Inbox className="text-md-on-surface-variant/45 size-6" />
-					<p className="text-md-on-surface-variant text-label-medium">
+	const queueBody = (
+		<>
+			{isEmpty ? (
+				desktopFloating ? (
+					<p className="text-md-on-surface-variant py-0.5 text-label-medium">
 						{t("gm.workbench.queueEmptyTitle")}
 					</p>
-					<p className="text-md-on-surface-variant/75 hidden text-label-small 2xl:block">
-						{t("gm.workbench.queueEmptyHint")}
-					</p>
-				</div>
+				) : (
+					<div className="flex flex-1 flex-col items-center justify-center gap-1.5 py-3 text-center 2xl:py-5">
+						<Inbox className="text-md-on-surface-variant/45 size-6" />
+						<p className="text-md-on-surface-variant text-label-medium">
+							{t("gm.workbench.queueEmptyTitle")}
+						</p>
+						<p className="text-md-on-surface-variant/75 hidden text-label-small 2xl:block">
+							{t("gm.workbench.queueEmptyHint")}
+						</p>
+					</div>
+				)
 			) : null}
 			<div
 				className={cn(
 					"-m-1 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-1 pr-1.5",
-					pending.length === 0 && discarded.length === 0 && "hidden",
+					isEmpty && "hidden",
 				)}
 			>
 				{pending.map((item, index) => (
@@ -603,6 +647,156 @@ function QueueCard({ className }: { className?: string }) {
 					</div>
 				) : null}
 			</div>
+		</>
+	);
+
+	if (desktopFloating) {
+		return (
+			<GmFloatingWindow
+				id="queue"
+				title={t("gm.workbench.queueTitle")}
+				icon={Inbox}
+				headerCount={countText}
+				orbTooltipSub={countText}
+				orbDot={pending.length > 0 ? "warning" : undefined}
+				resizable={!isEmpty}
+				autoHeight={isEmpty}
+				bodyClassName={isEmpty ? "px-3 py-2.5" : "p-2.5"}
+			>
+				{queueBody}
+			</GmFloatingWindow>
+		);
+	}
+
+	return (
+		<div
+			className={cn(
+				gmFloatingCard,
+				"flex min-h-0 shrink-0 flex-col gap-2.5 overflow-hidden rounded-xl p-3 2xl:gap-3 2xl:p-3.5",
+				className,
+			)}
+		>
+			<div className="flex shrink-0 items-center justify-between gap-3">
+				<span className="text-md-on-surface text-label-large-emph">
+					{t("gm.workbench.queueTitle")}
+				</span>
+				<span className="text-md-on-surface-variant text-label-medium">
+					{countText}
+				</span>
+			</div>
+			{queueBody}
+		</div>
+	);
+}
+
+function CharacterStateRow({ entry }: { entry: CharacterStateEntry }) {
+	const { character, critical, summary, bars } = entry;
+	const matchedBars = bars.filter((bar) => summary.includes(bar.label));
+	const primaryBars = (matchedBars.length > 0 ? matchedBars : bars).slice(0, 2);
+	const roleText =
+		character.kind === "pc" ? t("common.pc") : t("common.npc");
+
+	return (
+		<div
+			className={cn(
+				"flex h-[66px] shrink-0 items-center gap-2 rounded-md border px-2 py-1.5 transition-colors duration-150",
+				critical
+					? "bg-md-error-container/42 border-md-error/38"
+					: "bg-md-surface-container/82 border-md-on-surface/[0.055]",
+			)}
+		>
+			<Avatar
+				size="sm"
+				className={cn(
+					"size-7 shrink-0",
+					critical
+						? "bg-md-error-container"
+						: character.kind === "pc"
+							? "bg-md-primary-container"
+							: "bg-md-surface-container-highest",
+				)}
+			>
+				<AvatarFallback
+					className={cn(
+						"text-label-medium",
+						critical
+							? "text-md-on-error-container"
+							: character.kind === "pc"
+								? "text-md-on-primary-container"
+								: "text-md-on-surface",
+					)}
+				>
+					{character.name.slice(0, 1)}
+				</AvatarFallback>
+			</Avatar>
+			<div className="flex min-w-0 flex-1 flex-col gap-1">
+				<div className="flex items-center justify-between gap-2">
+					<span
+						className={cn(
+							"truncate text-label-large font-medium",
+							critical ? "text-md-on-error-container" : "text-md-on-surface",
+						)}
+					>
+						{character.name}
+					</span>
+					<span
+						className={cn(
+							"shrink-0 font-mono text-label-small",
+							critical
+								? "text-md-error font-semibold"
+								: "text-md-on-surface-variant",
+						)}
+					>
+						{roleText}
+					</span>
+				</div>
+				<span
+					className={cn(
+						"truncate font-mono text-[11px] tracking-tight tabular-nums",
+						critical
+							? "text-md-on-error-container/90"
+							: "text-md-on-surface-variant",
+					)}
+				>
+					{summary}
+				</span>
+				{primaryBars.length > 0 ? (
+					<div
+						className={cn(
+							"grid gap-2 pt-0.5",
+							primaryBars.length > 1 ? "grid-cols-2" : "grid-cols-1",
+						)}
+					>
+						{primaryBars.map((bar, index) => {
+							const pct =
+								bar.max > 0
+									? Math.max(0, Math.min(100, Math.round((bar.current / bar.max) * 100)))
+									: 0;
+							return (
+								<div
+									key={bar.key}
+									className={cn(
+										"h-[3px] w-full overflow-hidden rounded-full",
+										critical
+											? "bg-md-error/24"
+											: "bg-md-on-surface/16",
+									)}
+								>
+									{pct > 0 ? (
+										<div
+											className={cn(
+												"h-full rounded-full",
+												index === 0 ? "bg-md-primary" : "bg-gm-bar-secondary",
+											)}
+											style={{ width: `${pct}%` }}
+										/>
+									) : null}
+								</div>
+							);
+						})}
+					</div>
+				) : null}
+			</div>
 		</div>
 	);
 }
@@ -610,12 +804,83 @@ function QueueCard({ className }: { className?: string }) {
 function CharacterStateCard() {
 	const characters = usePlayStore((state) => state.characters);
 	const { openTool } = useGmTool();
+	const floating = useOptionalGmFloating();
+	const desktopFloating = Boolean(floating?.isDesktop && floating.portalHost);
 	const entries = useMemo(
 		() => orderBySeverity(stateEntries(characters)),
 		[characters],
 	);
 	const featured = entries[0] ?? null;
-	const others = entries.slice(1);
+	const criticalCount = useMemo(
+		() => entries.filter((entry) => entry.critical).length,
+		[entries],
+	);
+
+	const listContent =
+		entries.length > 0 ? (
+			<div
+				data-slot={
+					desktopFloating && entries.length > 4
+						? "gm-scroll-fade-bottom"
+						: undefined
+				}
+				className={cn(
+					"-mr-1 flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto overscroll-contain pr-1",
+					desktopFloating && entries.length > 4 && "pb-5",
+				)}
+			>
+				{entries.map((entry) => (
+					<CharacterStateRow
+						key={entry.character.characterId}
+						entry={entry}
+					/>
+				))}
+			</div>
+		) : (
+			<p className="text-md-on-surface-variant py-1 text-label-small">
+				{t("gm.console.noCharacters")}
+			</p>
+		);
+
+	if (desktopFloating) {
+		return (
+			<GmFloatingWindow
+				id="roster"
+				title={t("gm.workbench.stateTitle")}
+				icon={HeartPulse}
+				headerCount={entries.length}
+				headerAlert={
+					criticalCount > 0
+						? t("gm.workbench.criticalCount", { count: criticalCount })
+						: undefined
+				}
+				headerExtra={
+					<button
+						type="button"
+						aria-label={t("gm.workbench.openCharacters")}
+						title={t("gm.workbench.openCharacters")}
+						onClick={(event) => {
+							event.stopPropagation();
+							openTool("characters");
+						}}
+						className="bg-md-on-surface/[0.07] border-md-on-surface/[0.09] text-md-on-surface-variant hover:bg-md-on-surface/16 hover:text-md-on-surface grid size-7 place-items-center rounded-full border outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-focus-ring"
+					>
+						<ArrowUpRight className="size-3.5" aria-hidden="true" />
+					</button>
+				}
+				orbDot={criticalCount > 0 ? "danger" : undefined}
+				orbTooltipSub={
+					featured
+						? `${featured.character.name} · ${entries.length}`
+						: String(entries.length)
+				}
+				resizable
+				bodyClassName="p-2.5"
+			>
+				{listContent}
+			</GmFloatingWindow>
+		);
+	}
 
 	return (
 		<div
@@ -639,81 +904,7 @@ function CharacterStateCard() {
 					<ArrowUpRight className="size-4" />
 				</Button>
 			</div>
-			{featured ? (
-				<div className="flex items-center gap-2.5">
-					<Avatar
-						size="sm"
-						className={cn(
-							"size-8",
-							featured.critical
-								? "bg-danger-soft"
-								: "bg-md-surface-container-highest",
-						)}
-					>
-						<AvatarFallback
-							className={cn(
-								"text-label-medium",
-								featured.critical
-									? "text-danger-soft-foreground"
-									: "text-md-on-surface-variant",
-							)}
-						>
-							{featured.character.name.slice(0, 1)}
-						</AvatarFallback>
-					</Avatar>
-					<span className="flex min-w-0 flex-1 flex-col">
-						<span className="text-md-on-surface truncate text-label-large">
-							{featured.character.name}
-						</span>
-						<span
-							className={cn(
-								"truncate text-label-medium",
-								featured.critical
-									? "text-danger"
-									: "text-md-on-surface-variant",
-							)}
-						>
-							{featured.summary}
-						</span>
-					</span>
-					<HeartPulse
-						className={cn(
-							"size-5 shrink-0",
-							featured.critical
-								? "text-danger/80"
-								: "text-md-on-surface-variant/35",
-						)}
-					/>
-				</div>
-			) : (
-				<p className="text-md-on-surface-variant text-label-small">
-					{t("gm.console.noCharacters")}
-				</p>
-			)}
-			{others.length > 0 ? (
-				<div className="border-separator-secondary/60 flex flex-col gap-2 border-t pt-2">
-					{others.map(({ character, summary }) => (
-						<div
-							key={character.characterId}
-							className="flex min-w-0 items-center gap-2.5"
-						>
-							<Avatar size="sm" className="size-8">
-								<AvatarFallback className="text-md-on-surface-variant text-label-medium">
-									{character.name.slice(0, 1)}
-								</AvatarFallback>
-							</Avatar>
-							<span className="flex min-w-0 flex-1 flex-col">
-								<span className="text-md-on-surface truncate text-label-large">
-									{character.name}
-								</span>
-								<span className="text-md-on-surface-variant truncate text-label-small">
-									{summary}
-								</span>
-							</span>
-						</div>
-					))}
-				</div>
-			) : null}
+			{listContent}
 		</div>
 	);
 }
@@ -729,35 +920,59 @@ function AudioMiniCard() {
 		seek,
 	} = useBgmPlayback();
 	const { openTool } = useGmTool();
+	const floating = useOptionalGmFloating();
+	const desktopFloating = Boolean(floating?.isDesktop && floating.portalHost);
+	const hasTrack = Boolean(current || bgm?.trackId);
+	const trackTitle = current?.name ?? bgm?.name ?? t("gm.console.audioNone");
+	const subtitle = hasTrack
+		? bgm?.playing
+			? t("gm.workbench.bgmLoopPlaying", {
+					loop: playbackModeLabel(bgm?.mode ?? "single"),
+				})
+			: t("gm.workbench.bgmPaused")
+		: t("gm.workbench.bgmNone");
 
-	return (
-		<div
-			className={cn(
-				gmFloatingCard,
-				"flex shrink-0 flex-col gap-1 rounded-3xl p-2.5 2xl:p-3",
-			)}
-		>
+	const compactEmptyBody = (
+		<div className="flex items-center justify-between gap-2.5">
+			<span className="text-md-on-surface-variant min-w-0 truncate text-label-medium">
+				{trackTitle}
+			</span>
+			<Button
+				type="button"
+				variant="tertiary"
+				size="xs"
+				className="bg-md-surface-container-high border-md-outline-variant/55 text-md-on-surface hover:bg-md-surface-container-highest h-7 shrink-0 rounded-full border px-2.5 text-label-small"
+				aria-label={t("gm.workbench.openAudio")}
+				onClick={() => openTool("audio")}
+			>
+				<Volume2 className="size-3.5" />
+				{t("gm.workbench.bgmPickTrack")}
+			</Button>
+		</div>
+	);
+
+	const body =
+		desktopFloating && !hasTrack ? (
+			compactEmptyBody
+		) : (
+			<div className="flex flex-col gap-1">
 			<div className="flex items-center gap-2.5">
-				<Music2 className="text-md-on-surface-variant size-5 shrink-0" />
+				{!desktopFloating ? (
+					<Music2 className="text-md-on-surface-variant size-5 shrink-0" />
+				) : null}
 				<span className="flex min-w-0 flex-1 flex-col">
 					<span className="text-md-on-surface truncate text-label-large-emph">
-						{current?.name ?? bgm?.name ?? t("gm.console.audioNone")}
+						{trackTitle}
 					</span>
 					<span className="text-md-on-surface-variant truncate text-label-small">
-						{current || bgm?.trackId
-							? bgm?.playing
-								? t("gm.workbench.bgmLoopPlaying", {
-										loop: playbackModeLabel(bgm?.mode ?? "single"),
-									})
-								: t("gm.workbench.bgmPaused")
-							: t("gm.workbench.bgmNone")}
+						{subtitle}
 					</span>
 				</span>
 				<Button
 					type="button"
 					variant="primary"
 					size="icon-sm"
-					className="size-10 shrink-0"
+					className="size-9 shrink-0"
 					disabled={!bgm?.trackId && !current}
 					aria-label={
 						bgm?.playing
@@ -786,22 +1001,55 @@ function AudioMiniCard() {
 				onValueChange={(value) => setSeekDraft(value[0] ?? 0)}
 				onValueCommit={(value) => seek(value[0] ?? 0)}
 			/>
-			<div className="flex items-center justify-between">
+			<div className="flex items-center justify-between gap-2">
 				<span className="text-md-on-surface-variant font-mono text-label-small tabular-nums">
 					{formatDurationMmSs(displayPosition)}
 				</span>
-				<button
-					type="button"
-					aria-label={t("gm.workbench.openAudio")}
-					className="text-md-on-surface-variant hover:bg-md-on-surface/8 grid size-6 place-items-center rounded-full outline-none focus-visible:ring-4 focus-visible:ring-focus-ring/50"
-					onClick={() => openTool("audio")}
-				>
-					<Volume2 className="size-4" />
-				</button>
-				<span className="text-md-on-surface-variant font-mono text-label-small tabular-nums">
-					{formatDurationMmSs(durationMs)}
+				<span className="flex items-center gap-2">
+					<span className="text-md-on-surface-variant font-mono text-label-small tabular-nums">
+						{formatDurationMmSs(durationMs)}
+					</span>
+					<button
+						type="button"
+						aria-label={t("gm.workbench.openAudio")}
+						className="text-md-on-surface-variant hover:bg-md-on-surface/10 hover:text-md-on-surface grid size-7 place-items-center rounded-full outline-none transition-colors duration-150 focus-visible:ring-4 focus-visible:ring-focus-ring/50"
+						onClick={() => openTool("audio")}
+					>
+						<Volume2 className="size-4" />
+					</button>
 				</span>
 			</div>
+		</div>
+	);
+
+	if (desktopFloating) {
+		return (
+			<GmFloatingWindow
+				id="bgm"
+				title={t("gm.workbench.bgmMiniTitle")}
+				icon={Music2}
+				orbSpinning={Boolean(bgm?.playing)}
+				orbTooltipSub={
+					bgm?.playing
+						? `${trackTitle} · ${formatDurationMmSs(displayPosition)}`
+						: trackTitle
+				}
+				autoHeight
+				bodyClassName="p-2.5"
+			>
+				{body}
+			</GmFloatingWindow>
+		);
+	}
+
+	return (
+		<div
+			className={cn(
+				gmFloatingCard,
+				"flex shrink-0 flex-col gap-1 rounded-3xl p-2.5 2xl:p-3",
+			)}
+		>
+			{body}
 		</div>
 	);
 }

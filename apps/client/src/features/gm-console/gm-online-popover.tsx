@@ -39,13 +39,15 @@ function GmOnlinePopover() {
 						aria-label={t("gm.workbench.onlineCount", {
 							count: presence.length,
 						})}
-						className="bg-md-surface-container-low text-md-on-surface-variant border border-md-outline-variant/50 h-9 gap-1.5 rounded-full px-2.5 sm:px-4 lg:h-10 lg:gap-2"
+						className="bg-md-surface-container-low text-md-on-surface-variant border border-md-outline-variant/50 h-9 gap-1 rounded-full px-2.5 sm:px-3 lg:h-10 lg:gap-1 lg:px-2.5 2xl:gap-2 2xl:px-3.5"
 					>
-						<Users className="size-4 lg:size-5" />
-						<span className="hidden sm:inline">
+						<Users className="size-4" />
+						<span className="hidden sm:inline lg:hidden 2xl:inline">
 							{t("gm.workbench.onlineCount", { count: presence.length })}
 						</span>
-						<span className="tabular-nums sm:hidden">{presence.length}</span>
+						<span className="font-mono text-label-medium tabular-nums sm:hidden lg:inline 2xl:hidden">
+							{presence.length}
+						</span>
 					</Button>
 				</PopoverTrigger>
 				<PopoverContent

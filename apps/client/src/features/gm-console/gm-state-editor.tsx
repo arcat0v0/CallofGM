@@ -2,6 +2,7 @@ import type { SnapshotCharacter } from "@cogm/shared";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { t } from "@/i18n";
 import { getRuleComponent } from "@/rules/registry";
+import { GmFloatingToolSlotProvider } from "./gm-floating-window";
 import { GmPanelShell } from "./gm-panel-fields";
 
 export function GmStateEditor({
@@ -21,24 +22,26 @@ export function GmStateEditor({
 				showCloseButton={false}
 				className="border-0! bg-transparent! p-0! shadow-none! rounded-none! w-auto! max-w-none!"
 			>
-				{character ? (
-					<Editor
-						key={character.characterId}
-						character={character}
-						onClose={onClose}
-					/>
-				) : (
-					<GmPanelShell
-						title={t("gm.workbench.editState")}
-						subtitle={t("gm.workbench.stateScope")}
-						onClose={onClose}
-						className="max-h-[calc(100dvh-48px)] shadow-modal"
-					>
-						<p className="text-md-on-surface-variant text-body-medium">
-							{t("gm.console.noTarget")}
-						</p>
-					</GmPanelShell>
-				)}
+				<GmFloatingToolSlotProvider value={false}>
+					{character ? (
+						<Editor
+							key={character.characterId}
+							character={character}
+							onClose={onClose}
+						/>
+					) : (
+						<GmPanelShell
+							title={t("gm.workbench.editState")}
+							subtitle={t("gm.workbench.stateScope")}
+							onClose={onClose}
+							className="max-h-[calc(100dvh-48px)] shadow-modal"
+						>
+							<p className="text-md-on-surface-variant text-body-medium">
+								{t("gm.console.noTarget")}
+							</p>
+						</GmPanelShell>
+					)}
+				</GmFloatingToolSlotProvider>
 			</DialogContent>
 		</Dialog>
 	);

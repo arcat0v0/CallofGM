@@ -1,0 +1,1714 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>CoGM 导演工作台 · 极简圆钮剧场台</title>
+<style>
+:root {
+  --font-sans: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --font-serif: ui-serif, Georgia, "Songti SC", "STSong", "SimSun", serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+
+  /* Authoritative CoGM MD3 Expressive Dark Tokens (apps/client/src/styles/theme.css) */
+  --md-surface: #12140e;
+  --md-surface-lowest: #0d0f09;
+  --md-surface-low: #1a1c16;
+  --md-surface-container: #1e2019;
+  --md-surface-high: #292b23;
+  --md-surface-highest: #33362e;
+
+  --md-on-surface: #e2e3d8;
+  --md-on-surface-variant: #c5c8b9;
+  --md-ink-muted: #b6b9ab; /* >= 6.4:1 on #1a1c16 dark frosted glass */
+  --md-outline: #8f9285;
+  --md-outline-variant: #45483d;
+
+  --md-primary: #b4d087;
+  --md-on-primary: #223600;
+  --md-primary-container: #374d13;
+  --md-on-primary-container: #d0eda1;
+
+  --md-error: #ffb4a6;
+  --md-error-container: #900d00;
+  --md-on-error-container: #ffdad4;
+  --md-error-label: #f4d2cb; /* >= 7.2:1 on dark crimson row */
+  --md-warning: #f0c11c;
+  --md-warning-container: #584400;
+  --md-on-warning-container: #ffe08b;
+  --md-success: #8ed88b;
+  --md-san-ochre: #c9ad6a;
+
+  --glass-bg: color-mix(in srgb, var(--md-surface-low) 76%, transparent);
+  --glass-bg-active: color-mix(in srgb, var(--md-surface-container) 84%, transparent);
+  --glass-border: color-mix(in srgb, var(--md-outline-variant) 78%, transparent);
+  --glass-highlight: rgba(255, 255, 255, 0.065);
+  --glass-blur: 24px;
+
+  --ease-expressive-fast: cubic-bezier(0.42, 1.67, 0.21, 0.9);
+  --ease-standard-spatial: cubic-bezier(0.27, 1.06, 0.18, 1);
+  --ease-standard-effects: cubic-bezier(0.31, 0.94, 0.34, 1);
+
+  --shadow-window: 0 14px 36px -12px rgba(0, 0, 0, 0.64), 0 2px 6px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(226, 227, 216, 0.065);
+  --shadow-window-pop: 0 22px 52px -12px rgba(0, 0, 0, 0.78), 0 0 0 1px rgba(226, 227, 216, 0.14), inset 0 1px 0 rgba(226, 227, 216, 0.1);
+  --shadow-orb: 0 8px 22px -6px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(226, 227, 216, 0.08);
+  --shadow-dialogue: 0 14px 34px -10px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(226, 227, 216, 0.08);
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body {
+  width: 100%; height: 100%; overflow: hidden;
+  background: var(--md-surface-lowest);
+  color: var(--md-on-surface);
+  font-family: var(--font-sans);
+  font-size: 14px; line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+button, input, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; background: none; border: none; }
+button:focus-visible, input:focus-visible, textarea:focus-visible {
+  outline: 2px solid var(--md-primary);
+  outline-offset: 2px;
+}
+.tabular { font-variant-numeric: tabular-nums; }
+
+/* ── Theatrical Stage ────────────────────────────────────────── */
+.stage-root {
+  position: relative; width: 100vw; height: 100vh; overflow: hidden;
+  background: var(--md-surface-lowest);
+}
+.stage-backdrop {
+  position: absolute; inset: 0;
+  background: url("../../assets/scene-library-night.jpg") center center / cover no-repeat;
+  transform: scale(1.015);
+  z-index: 0;
+}
+.stage-scrim-top {
+  position: absolute; inset: 0 0 auto 0; height: 128px;
+  background: linear-gradient(180deg, rgba(13, 15, 9, 0.88) 0%, rgba(13, 15, 9, 0.42) 55%, transparent 100%);
+  pointer-events: none; z-index: 2;
+}
+.stage-scrim-bottom {
+  position: absolute; inset: auto 0 0 0; height: 185px;
+  background: linear-gradient(0deg, rgba(13, 15, 9, 0.82) 0%, rgba(13, 15, 9, 0.24) 58%, transparent 100%);
+  pointer-events: none; z-index: 2;
+}
+
+.snap-guide {
+  position: fixed; pointer-events: none; z-index: 95; opacity: 0;
+  transition: opacity 150ms var(--ease-standard-effects);
+}
+.snap-guide.active { opacity: 1; }
+.snap-guide-left {
+  top: 84px; bottom: 20px; left: 20px; width: 2px;
+  background: linear-gradient(180deg, transparent, var(--md-primary) 16%, var(--md-primary) 84%, transparent);
+}
+.snap-guide-right {
+  top: 84px; bottom: 20px; right: 20px; width: 2px;
+  background: linear-gradient(180deg, transparent, var(--md-primary) 16%, var(--md-primary) 84%, transparent);
+}
+
+/* ── Top HUD Bar (Balanced 3 Clusters) ───────────────────────── */
+.top-hud {
+  position: fixed; top: 16px; left: 20px; right: 20px; height: 48px;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  z-index: 60; pointer-events: none;
+}
+.top-hud > * { pointer-events: auto; }
+
+.hud-brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.icon-circle-btn {
+  width: 40px; height: 40px; border-radius: 9999px;
+  background: var(--glass-bg); backdrop-filter: blur(var(--glass-blur));
+  border: 1px solid var(--glass-border); box-shadow: var(--shadow-orb);
+  display: grid; place-items: center; color: var(--md-on-surface-variant);
+  transition: background-color 150ms, color 150ms, border-color 150ms, transform 180ms var(--ease-standard-spatial);
+  flex-shrink: 0;
+}
+.icon-circle-btn:hover {
+  background: color-mix(in srgb, var(--md-surface-high) 88%, transparent);
+  color: var(--md-on-surface);
+  border-color: color-mix(in srgb, var(--md-outline) 65%, transparent);
+}
+.icon-circle-btn:active { transform: scale(0.94); }
+
+.brand-meta {
+  display: flex; flex-direction: column; gap: 1px;
+  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.85);
+}
+.brand-title { font-size: 20px; font-weight: 600; line-height: 1.2; color: var(--md-on-surface); letter-spacing: -0.01em; }
+.brand-sub-row { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--md-on-surface-variant); }
+.version-tag { font-family: var(--font-mono); font-size: 11px; color: var(--md-ink-muted); }
+
+/* Center 6-item Tool Dock — unified 40px HUD centerline */
+.tool-dock {
+  position: absolute; left: 50%; transform: translateX(-50%);
+  height: 40px;
+  display: flex; align-items: center; gap: 2px; padding: 3px;
+  border-radius: 9999px;
+  background: var(--glass-bg); backdrop-filter: blur(var(--glass-blur));
+  border: 1px solid var(--glass-border); box-shadow: var(--shadow-window);
+}
+.dock-btn {
+  height: 32px; padding: 0 11px; border-radius: 9999px;
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 13px; font-weight: 500; color: var(--md-on-surface-variant);
+  transition: background-color 150ms, color 150ms, border-radius 220ms var(--ease-standard-spatial);
+  white-space: nowrap;
+}
+.dock-btn:hover { background: rgba(226, 227, 216, 0.1); color: var(--md-on-surface); }
+.dock-btn.active {
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+  border-radius: 14px;
+}
+.dock-btn:disabled { opacity: 0.42; pointer-events: none; }
+.dock-btn svg { width: 15px; height: 15px; flex-shrink: 0; }
+.dock-sep { width: 1px; height: 16px; background: color-mix(in srgb, var(--md-outline-variant) 65%, transparent); margin: 0 2px; }
+
+/* Balanced Top-Right Cluster: Live+Online pill + Layout Capsule + Overflow (only 3 items!) */
+.hud-actions { display: flex; align-items: center; gap: 8px; }
+.hud-pill {
+  height: 40px; padding: 0 13px; border-radius: 9999px;
+  background: var(--glass-bg); backdrop-filter: blur(var(--glass-blur));
+  border: 1px solid var(--glass-border); box-shadow: var(--shadow-orb);
+  display: inline-flex; align-items: center; gap: 7px;
+  font-size: 13px; font-weight: 500; color: var(--md-on-surface);
+  transition: background-color 150ms, border-color 150ms;
+  white-space: nowrap;
+}
+.hud-pill.status-live {
+  background: color-mix(in srgb, var(--md-primary-container) 88%, transparent);
+  border-color: color-mix(in srgb, var(--md-primary) 48%, transparent);
+  color: var(--md-on-primary-container);
+}
+.hud-pill.status-ended {
+  background: color-mix(in srgb, var(--md-warning-container) 88%, transparent);
+  border-color: color-mix(in srgb, var(--md-warning) 45%, transparent);
+  color: var(--md-on-warning-container);
+}
+.status-dot {
+  width: 7px; height: 7px; border-radius: 9999px;
+  background: var(--md-success); box-shadow: 0 0 0 3px rgba(142, 216, 139, 0.22);
+}
+.status-count {
+  font-family: var(--font-mono); font-size: 12px;
+  color: #e4f7c5;
+  padding-left: 7px;
+  border-left: 1px solid color-mix(in srgb, var(--md-primary) 42%, transparent);
+}
+
+/* Segmented Layout Capsule ([全展 | 恢复默认]) — muted when untouched, sage-tinted when dirty */
+.layout-capsule {
+  height: 40px; padding: 3px; border-radius: 9999px;
+  background: var(--glass-bg); backdrop-filter: blur(var(--glass-blur));
+  border: 1px solid var(--glass-border); box-shadow: var(--shadow-orb);
+  display: inline-flex; align-items: center;
+}
+.layout-cap-btn {
+  height: 32px; padding: 0 11px; border-radius: 9999px;
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 12.5px; font-weight: 500; color: var(--md-on-surface-variant);
+  transition: background-color 150ms, color 150ms, opacity 150ms;
+  white-space: nowrap;
+}
+.layout-cap-btn:hover:not(:disabled) { background: rgba(226, 227, 216, 0.1); color: var(--md-on-surface); }
+.layout-cap-btn.reset-idle { color: var(--md-ink-muted); opacity: 0.44; cursor: default; }
+.layout-cap-btn.reset-dirty {
+  color: var(--md-primary);
+  background: color-mix(in srgb, var(--md-surface-high) 88%, transparent);
+  opacity: 1;
+}
+.layout-cap-sep { width: 1px; height: 16px; background: color-mix(in srgb, var(--md-outline-variant) 68%, transparent); margin: 0 2px; }
+.layout-cap-btn svg { width: 14px; height: 14px; flex-shrink: 0; }
+
+/* ── Centered Visual-Novel Dialogue Box ──────────────────────── */
+.dialogue-zone {
+  position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+  width: min(680px, calc(100vw - 160px));
+  z-index: 26;
+}
+.dialogue-box {
+  position: relative;
+  border-radius: 22px;
+  background: color-mix(in srgb, var(--md-surface-low) 84%, transparent);
+  backdrop-filter: blur(var(--glass-blur));
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow-dialogue);
+  padding: 22px 26px 16px;
+}
+.dialogue-rim {
+  position: absolute; top: -17px; left: 22px;
+  display: inline-flex; align-items: center; gap: 6px;
+}
+.dialogue-speaker-pill {
+  padding: 4px 14px; border-radius: 9999px;
+  background: var(--md-primary-container);
+  border: 1px solid color-mix(in srgb, var(--md-primary) 42%, transparent);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+  font-family: var(--font-serif); font-size: 14.5px; font-weight: 700;
+  color: var(--md-on-primary-container); letter-spacing: 0.02em;
+}
+.dialogue-mood-chip {
+  padding: 4px 11px; border-radius: 9999px;
+  background: color-mix(in srgb, var(--md-surface-high) 94%, transparent);
+  backdrop-filter: blur(16px);
+  border: 1px solid var(--glass-border);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35);
+  font-size: 11.5px; font-weight: 500; color: var(--md-on-surface-variant);
+}
+.dialogue-text { font-size: 16.5px; line-height: 1.56; color: #eef0e5; user-select: text; }
+
+/* ── 44px Individual Tactile Circular Aperture Orbs (User-Confirmed Signature!) ── */
+.float-orb {
+  position: fixed;
+  z-index: 30;
+  width: 44px; height: 44px; border-radius: 9999px;
+  background: color-mix(in srgb, var(--md-surface-low) 88%, transparent);
+  backdrop-filter: blur(var(--glass-blur));
+  border: 1px solid color-mix(in srgb, var(--md-outline) 54%, transparent);
+  box-shadow: var(--shadow-orb);
+  display: none; place-items: center;
+  color: var(--md-on-surface-variant);
+  cursor: grab;
+  transition:
+    transform 240ms var(--ease-expressive-fast),
+    border-color 160ms, background-color 160ms, color 160ms, box-shadow 160ms;
+}
+.float-orb.visible { display: grid; }
+.float-orb.animating {
+  transition:
+    left 400ms var(--ease-standard-spatial),
+    top 400ms var(--ease-standard-spatial),
+    transform 240ms var(--ease-expressive-fast);
+}
+.float-orb::before {
+  content: "";
+  position: absolute; inset: 3px; border-radius: 9999px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  pointer-events: none;
+}
+.float-orb:hover {
+  transform: scale(1.08);
+  background: var(--md-surface-high);
+  border-color: color-mix(in srgb, var(--md-primary) 72%, transparent);
+  color: var(--md-on-surface);
+  box-shadow: 0 10px 26px -6px rgba(0, 0, 0, 0.72), 0 0 0 1px color-mix(in srgb, var(--md-primary) 26%, transparent);
+}
+.float-orb:active { cursor: grabbing; transform: scale(0.95); }
+.float-orb svg { width: 18px; height: 18px; }
+
+.orb-dot {
+  position: absolute; top: 1px; right: 1px;
+  width: 10px; height: 10px; border-radius: 9999px;
+  border: 2px solid var(--md-surface);
+}
+.orb-dot.danger { background: var(--md-error); }
+.orb-dot.live { background: var(--md-primary); }
+
+.orb-spin-arc {
+  position: absolute; inset: -1px; border-radius: 9999px;
+  border: 1.5px solid rgba(226, 227, 216, 0.11);
+  border-top-color: var(--md-primary);
+  border-right-color: color-mix(in srgb, var(--md-primary) 45%, transparent);
+  animation: orbSpin 4.5s linear infinite;
+  pointer-events: none;
+}
+@keyframes orbSpin { to { transform: rotate(360deg); } }
+
+.orb-tip {
+  position: absolute; left: calc(100% + 12px); top: 50%;
+  transform: translateY(-50%) translateX(-4px);
+  padding: 6px 11px; border-radius: 12px;
+  background: var(--md-surface-highest); border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow-orb); white-space: nowrap;
+  font-size: 12px; color: var(--md-on-surface);
+  opacity: 0; pointer-events: none;
+  transition: opacity 140ms, transform 180ms var(--ease-standard-spatial);
+  z-index: 120;
+}
+.float-orb.tip-left .orb-tip { left: auto; right: calc(100% + 12px); transform: translateY(-50%) translateX(4px); }
+.float-orb:hover .orb-tip, .float-orb:focus-visible .orb-tip { opacity: 1; transform: translateY(-50%) translateX(0); }
+.orb-tip-sub { color: var(--md-on-surface-variant); margin-left: 6px; font-size: 11px; }
+
+/* ── Freely Draggable Smoked-Glass Floating Windows ──────────── */
+.float-win {
+  position: fixed;
+  z-index: 25;
+  display: flex; flex-direction: column;
+  border-radius: 22px;
+  background: var(--glass-bg);
+  backdrop-filter: blur(var(--glass-blur));
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow-window);
+  overflow: hidden;
+  transition: box-shadow 180ms, border-color 180ms, background-color 180ms;
+}
+.float-win.focused {
+  background: var(--glass-bg-active);
+  border-color: color-mix(in srgb, var(--md-outline) 62%, transparent);
+}
+.float-win.tool-tier {
+  background: color-mix(in srgb, var(--md-surface-container) 86%, transparent);
+  box-shadow: var(--shadow-window-pop);
+}
+.float-win.dragging {
+  box-shadow: var(--shadow-window-pop);
+  border-color: color-mix(in srgb, var(--md-primary) 58%, transparent);
+  transition: none;
+}
+.float-win.animating {
+  transition:
+    left 380ms var(--ease-standard-spatial),
+    top 380ms var(--ease-standard-spatial),
+    width 380ms var(--ease-standard-spatial),
+    height 380ms var(--ease-standard-spatial);
+}
+.float-win.collapsed { display: none; }
+
+.win-header {
+  height: 38px; padding: 0 7px 0 12px;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  cursor: grab; flex-shrink: 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--md-outline-variant) 50%, transparent);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.035), transparent);
+}
+.win-header:active { cursor: grabbing; }
+.win-title-wrap { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.win-grip {
+  display: grid; grid-template-columns: repeat(2, 2.5px); gap: 2.5px;
+  opacity: 0.3; transition: opacity 150ms; flex-shrink: 0;
+}
+.win-grip span { width: 2.5px; height: 2.5px; border-radius: 9999px; background: var(--md-on-surface-variant); }
+.win-header:hover .win-grip { opacity: 0.92; }
+.win-icon { width: 14px; height: 14px; color: var(--md-on-surface-variant); flex-shrink: 0; }
+.win-title { font-size: 12.5px; font-weight: 600; color: var(--md-on-surface); white-space: nowrap; }
+.win-count-plain { font-family: var(--font-mono); font-size: 11.5px; font-weight: 500; color: var(--md-on-surface-variant); margin-left: 2px; }
+.win-head-right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.win-chip {
+  font-family: var(--font-mono); font-size: 11px; color: var(--md-on-surface-variant);
+  padding: 1px 7px; border-radius: 9999px;
+  background: color-mix(in srgb, var(--md-surface-high) 88%, transparent);
+}
+.win-chip-alert {
+  font-size: 11px; font-weight: 600; color: var(--md-on-error-container);
+  background: color-mix(in srgb, var(--md-error-container) 78%, transparent);
+  border: 1px solid color-mix(in srgb, var(--md-error) 35%, transparent);
+  padding: 1px 7px; border-radius: 9999px;
+}
+/* 28px visual / 32px accessible hit target on all header controls */
+.win-ctrl-btn {
+  position: relative;
+  width: 28px; height: 28px; border-radius: 9999px;
+  background: rgba(226, 227, 216, 0.07);
+  border: 1px solid rgba(226, 227, 216, 0.09);
+  display: grid; place-items: center;
+  color: var(--md-on-surface-variant);
+  transition: background-color 140ms, color 140ms, border-color 140ms;
+}
+.win-ctrl-btn::after { content: ""; position: absolute; inset: -2px; }
+.win-ctrl-btn:hover { background: rgba(226, 227, 216, 0.16); color: var(--md-on-surface); border-color: rgba(226, 227, 216, 0.22); }
+.win-ctrl-btn svg { width: 14px; height: 14px; }
+
+.win-resize {
+  position: absolute; right: 4px; bottom: 4px; width: 18px; height: 18px;
+  cursor: nwse-resize; opacity: 0; transition: opacity 150ms; z-index: 5;
+}
+.win-resize::after {
+  content: ""; position: absolute; right: 4px; bottom: 4px; width: 7px; height: 7px;
+  border-right: 1.5px solid var(--md-on-surface-variant);
+  border-bottom: 1.5px solid var(--md-on-surface-variant);
+  border-radius: 0 0 2px 0;
+}
+.float-win:hover .win-resize, .float-win:focus-within .win-resize { opacity: 0.85; }
+
+.win-body {
+  flex: 1; min-height: 0; display: flex; flex-direction: column;
+  padding: 10px 12px 12px;
+}
+
+/* ── Window Interiors ────────────────────────────────────────── */
+.phase-trigger {
+  width: 100%; padding: 7px 11px; border-radius: 14px;
+  background: color-mix(in srgb, var(--md-surface-high) 74%, transparent);
+  border: 1px solid color-mix(in srgb, var(--md-outline-variant) 58%, transparent);
+  display: flex; align-items: center; justify-content: space-between; text-align: left;
+  transition: background-color 150ms, border-color 150ms;
+}
+.phase-trigger:hover { background: var(--md-surface-high); border-color: color-mix(in srgb, var(--md-primary) 50%, transparent); }
+.phase-name { font-size: 16px; font-weight: 600; color: var(--md-primary); display: block; line-height: 1.2; }
+.phase-desc { font-size: 12px; color: var(--md-on-surface-variant); }
+
+.queue-empty-plain { font-size: 12.5px; color: var(--md-on-surface-variant); padding: 2px; }
+
+/* Character Status: Exact fixed 62px rows + honest overflow fade & footer cue! */
+.roster-wrap { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.roster-list {
+  flex: 1; min-height: 0; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 6px; padding-right: 3px;
+  padding-bottom: 4px;
+}
+.roster-more-cue {
+  display: flex; align-items: center; justify-content: center; gap: 4px;
+  padding-top: 6px; margin-top: 2px;
+  border-top: 1px solid color-mix(in srgb, var(--md-outline-variant) 40%, transparent);
+  font-size: 11px; color: var(--md-on-surface-variant); flex-shrink: 0;
+}
+.roster-row {
+  height: 62px;
+  display: flex; align-items: center; gap: 9px;
+  padding: 0 10px; border-radius: 12px;
+  background: color-mix(in srgb, var(--md-surface-container) 86%, transparent);
+  border: 1px solid rgba(226, 227, 216, 0.055);
+  flex-shrink: 0;
+}
+.roster-row.critical {
+  background: color-mix(in srgb, var(--md-error-container) 48%, var(--md-surface-container));
+  border: 1px solid color-mix(in srgb, var(--md-error) 42%, transparent);
+}
+.roster-avatar {
+  width: 28px; height: 28px; border-radius: 9999px;
+  display: grid; place-items: center; font-size: 12px; font-weight: 600; flex-shrink: 0;
+  background: var(--md-surface-highest); color: var(--md-on-surface);
+}
+.roster-avatar.pc { background: var(--md-primary-container); color: var(--md-on-primary-container); }
+.roster-avatar.dead { background: var(--md-error-container); color: var(--md-on-error-container); }
+.roster-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.roster-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.roster-name { font-size: 13px; font-weight: 500; color: var(--md-on-surface); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.roster-row.critical .roster-name { color: var(--md-on-error-container); }
+.roster-tag { font-family: var(--font-mono); font-size: 11px; color: var(--md-on-surface-variant); flex-shrink: 0; }
+.roster-tag .tag-muted { opacity: 0.72; font-weight: 400; color: var(--md-on-error-container); }
+.roster-tag .tag-crit { color: var(--md-error); font-weight: 700; }
+
+.stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.stat-col { display: flex; flex-direction: column; gap: 3px; }
+.stat-readout {
+  display: flex; align-items: baseline; justify-content: space-between;
+  font-family: var(--font-mono); font-size: 11px; color: var(--md-on-surface);
+}
+.stat-readout .k { color: #cfd2c4; font-size: 10.5px; letter-spacing: 0.04em; }
+.roster-row.critical .stat-readout { color: #fae0db; }
+.roster-row.critical .stat-readout .k { color: #f6cfc8; }
+.roster-row.critical .stat-readout .hp-val { color: #ffc5ba; font-weight: 700; }
+.micro-track { width: 100%; height: 3px; border-radius: 9999px; background: rgba(226, 227, 216, 0.18); overflow: hidden; }
+.roster-row.critical .micro-track { background: rgba(255, 180, 166, 0.24); }
+.micro-fill-hp { height: 100%; background: var(--md-primary); border-radius: 9999px; }
+.micro-fill-san { height: 100%; background: var(--md-san-ochre); border-radius: 9999px; }
+
+/* BGM Mini Player */
+.bgm-row { display: flex; align-items: center; gap: 10px; }
+.bgm-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.bgm-track { font-size: 13px; font-weight: 600; color: var(--md-on-surface); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bgm-sub { font-size: 11.5px; color: var(--md-on-surface-variant); }
+.bgm-play-btn {
+  width: 34px; height: 34px; border-radius: 9999px;
+  background: var(--md-primary-container);
+  border: 1px solid color-mix(in srgb, var(--md-primary) 45%, transparent);
+  color: var(--md-on-primary-container);
+  display: grid; place-items: center; flex-shrink: 0;
+}
+.bgm-play-btn svg { width: 14px; height: 14px; }
+.bgm-wave-wrap { margin-top: 9px; display: flex; align-items: center; gap: 8px; }
+.bgm-time { font-family: var(--font-mono); font-size: 11px; color: var(--md-on-surface-variant); flex-shrink: 0; }
+.bgm-bar { flex: 1; height: 4px; border-radius: 9999px; background: var(--md-outline-variant); overflow: hidden; }
+.bgm-bar-fill { width: 41%; height: 100%; border-radius: 9999px; background: var(--md-primary); }
+.bgm-vol-btn {
+  width: 28px; height: 28px; border-radius: 9999px; display: grid; place-items: center;
+  color: var(--md-on-surface-variant); flex-shrink: 0; margin-left: 2px;
+}
+.bgm-vol-btn:hover { background: rgba(226, 227, 216, 0.12); color: var(--md-on-surface); }
+
+/* Chat Floating Instrument — Soft top fade, clean 2-line stat telemetry, distinct roll card! */
+.chat-toolbar { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; flex-shrink: 0; }
+.chat-channel-btn {
+  flex: 1; height: 32px; padding: 0 11px; border-radius: 9999px;
+  background: color-mix(in srgb, var(--md-surface-high) 86%, transparent);
+  border: 1px solid color-mix(in srgb, var(--md-outline-variant) 65%, transparent);
+  display: inline-flex; align-items: center; justify-content: space-between;
+  font-size: 12px; font-weight: 500; color: var(--md-on-surface);
+}
+.chat-icon-btn {
+  width: 32px; height: 32px; border-radius: 9999px;
+  background: color-mix(in srgb, var(--md-surface-high) 86%, transparent);
+  border: 1px solid color-mix(in srgb, var(--md-outline-variant) 65%, transparent);
+  display: grid; place-items: center; color: var(--md-on-surface-variant); flex-shrink: 0;
+}
+.chat-icon-btn:hover { color: var(--md-on-surface); background: var(--md-surface-highest); }
+.chat-icon-btn svg { width: 14px; height: 14px; }
+
+.chat-stream {
+  flex: 1; min-height: 0; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 6px 2px 4px;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 14px, #000 100%);
+  mask-image: linear-gradient(180deg, transparent 0%, #000 14px, #000 100%);
+}
+.roll-card {
+  position: relative; padding: 9px 11px; border-radius: 12px;
+  background: color-mix(in srgb, var(--md-surface-high) 90%, transparent);
+  border: 1px solid color-mix(in srgb, var(--md-primary) 30%, var(--md-outline-variant));
+  display: flex; flex-direction: column; gap: 4px; flex-shrink: 0;
+}
+.roll-head { display: flex; justify-content: space-between; font-size: 11px; color: var(--md-on-surface-variant); }
+.roll-val-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.roll-score { font-family: var(--font-mono); font-size: 16px; font-weight: 700; color: var(--md-primary); }
+.roll-outcome {
+  font-size: 11px; font-weight: 600;
+  color: var(--md-on-primary-container); background: var(--md-primary-container);
+  padding: 1px 7px; border-radius: 9999px;
+}
+
+.sys-note {
+  display: flex; flex-direction: column; gap: 2px;
+  padding: 4px 8px; border-left: 2px solid color-mix(in srgb, var(--md-outline-variant) 78%, transparent);
+  font-size: 11.5px; color: var(--md-on-surface-variant); flex-shrink: 0;
+}
+.sys-note-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.sys-note strong { font-weight: 500; color: var(--md-on-surface); }
+.sys-note-stats { font-family: var(--font-mono); font-size: 11px; color: var(--md-on-surface-variant); }
+.sys-scene-pill {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 2px 8px; border-radius: 9999px;
+  background: color-mix(in srgb, var(--md-surface-high) 76%, transparent);
+  font-size: 11px; color: var(--md-on-surface-variant);
+}
+.sys-time { font-family: var(--font-mono); font-size: 11px; color: var(--md-ink-muted); flex-shrink: 0; }
+.nowrap { white-space: nowrap; }
+
+.rp-msg {
+  padding: 9px 12px; border-radius: 14px;
+  background: color-mix(in srgb, var(--md-surface-container) 88%, transparent);
+  border: 1px solid color-mix(in srgb, var(--md-outline-variant) 48%, transparent);
+  display: flex; flex-direction: column; gap: 4px; flex-shrink: 0;
+}
+.rp-msg.narration { border-left: 2px solid color-mix(in srgb, var(--md-outline) 70%, transparent); }
+.rp-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.rp-author { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.rp-avatar {
+  width: 20px; height: 20px; border-radius: 9999px;
+  font-size: 10px; font-weight: 700; display: grid; place-items: center; flex-shrink: 0;
+  background: var(--md-surface-highest); color: var(--md-on-surface);
+}
+.rp-avatar.pc { background: var(--md-primary-container); color: var(--md-on-primary-container); }
+.rp-name { font-size: 12px; font-weight: 600; color: var(--md-on-surface); }
+.rp-mood { font-size: 11px; color: var(--md-on-surface-variant); padding: 0 6px; border-radius: 9999px; background: var(--md-surface-high); }
+.rp-body { font-size: 13px; line-height: 1.5; color: var(--md-on-surface); user-select: text; }
+
+.composer {
+  margin-top: 8px; padding: 9px 10px; border-radius: 16px;
+  background: color-mix(in srgb, var(--md-surface-high) 88%, transparent);
+  border: 1px solid color-mix(in srgb, var(--md-outline-variant) 64%, transparent);
+  display: flex; flex-direction: column; gap: 7px; flex-shrink: 0;
+}
+.composer-chips { display: flex; align-items: center; gap: 6px; }
+.composer-chip {
+  height: 26px; padding: 0 9px; border-radius: 9999px;
+  background: var(--md-surface-highest);
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 11.5px; font-weight: 500; color: var(--md-on-surface);
+}
+.composer-chip.gm { background: var(--md-primary-container); color: var(--md-on-primary-container); }
+.composer-chip svg { width: 12px; height: 12px; opacity: 0.85; }
+.composer-input {
+  width: 100%; resize: none; border: none; background: transparent;
+  font-size: 13px; line-height: 1.45; color: var(--md-on-surface); outline: none;
+}
+.composer-input::placeholder { color: var(--md-ink-muted); }
+.composer-foot { display: flex; align-items: center; justify-content: space-between; }
+.composer-tools { display: flex; align-items: center; gap: 4px; }
+.composer-tool-btn {
+  width: 32px; height: 32px; border-radius: 9999px; display: grid; place-items: center;
+  color: var(--md-on-surface-variant);
+}
+.composer-tool-btn:hover { background: rgba(226, 227, 216, 0.14); color: var(--md-on-surface); }
+.send-btn {
+  width: 32px; height: 32px; border-radius: 9999px;
+  background: var(--md-surface-highest); color: var(--md-on-surface);
+  border: 1px solid color-mix(in srgb, var(--md-outline) 52%, transparent);
+  display: grid; place-items: center;
+}
+.send-btn.ready { background: var(--md-primary); color: var(--md-on-primary); border-color: transparent; }
+
+/* Slim 4-up Scene Filmstrip — Dedicated caption strip below thumbnail for 100% legibility! */
+.scene-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.scene-card {
+  position: relative; border-radius: 12px; overflow: hidden;
+  border: 1.5px solid var(--glass-border);
+  background: var(--md-surface-container);
+  display: flex; flex-direction: column; text-align: left;
+  transition: border-color 150ms, background-color 150ms;
+}
+.scene-card:hover { border-color: color-mix(in srgb, var(--md-outline) 70%, transparent); }
+.scene-card.active { border-color: var(--md-primary); background: color-mix(in srgb, var(--md-primary-container) 35%, var(--md-surface-container)); }
+.scene-thumb-wrap { position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; }
+.scene-thumb-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.scene-live-tally {
+  position: absolute; top: 5px; right: 5px;
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 2px 6px; border-radius: 9999px;
+  background: color-mix(in srgb, var(--md-primary-container) 94%, transparent);
+  border: 1px solid color-mix(in srgb, var(--md-primary) 45%, transparent);
+  color: var(--md-on-primary-container);
+  font-size: 10px; font-weight: 600;
+}
+.scene-live-tally::before { content: ""; width: 5px; height: 5px; border-radius: 9999px; background: var(--md-success); }
+.scene-card-foot {
+  padding: 5px 8px;
+  font-size: 11px; font-weight: 500; color: var(--md-on-surface);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+/* ── App States (Empty / Loading / Error / Ended) in exact obsidian voice ── */
+.state-banner {
+  position: fixed; top: 76px; left: 50%; transform: translateX(-50%); z-index: 65;
+  display: none; align-items: center; gap: 10px;
+  padding: 7px 14px; border-radius: 9999px;
+  background: color-mix(in srgb, var(--md-error-container) 86%, var(--md-surface-low));
+  border: 1px solid color-mix(in srgb, var(--md-error) 45%, transparent);
+  box-shadow: var(--shadow-window);
+  color: var(--md-on-error-container); font-size: 12.5px;
+}
+.state-banner.show { display: inline-flex; }
+.state-retry-btn {
+  padding: 3px 10px; border-radius: 9999px;
+  background: rgba(255, 218, 212, 0.16); color: var(--md-on-error-container);
+  font-size: 11.5px; font-weight: 600;
+}
+.stage-empty-veil {
+  position: absolute; inset: 0; z-index: 4; display: none;
+  flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+  background: radial-gradient(circle at 50% 45%, #1a1d15 0%, #0d0f09 72%);
+  text-align: center; padding: 24px;
+}
+.stage-empty-veil.show { display: flex; }
+.stage-empty-title { font-size: 17px; font-weight: 600; color: var(--md-on-surface); }
+.stage-empty-desc { font-size: 13px; color: var(--md-on-surface-variant); max-width: 320px; }
+.stage-empty-cta {
+  margin-top: 4px; padding: 8px 16px; border-radius: 9999px;
+  background: var(--md-primary-container); color: var(--md-on-primary-container);
+  border: 1px solid color-mix(in srgb, var(--md-primary) 42%, transparent);
+  font-size: 13px; font-weight: 600;
+}
+.skel-line {
+  height: 11px; border-radius: 6px;
+  background: linear-gradient(90deg, rgba(226,227,216,0.06) 25%, rgba(226,227,216,0.13) 50%, rgba(226,227,216,0.06) 75%);
+  background-size: 200% 100%; animation: skelPulse 1.6s ease-in-out infinite;
+}
+@keyframes skelPulse { 0% { background-position: 100% 0; } 100% { background-position: -100% 0; } }
+
+::-webkit-scrollbar { width: 4px; height: 4px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(143, 146, 133, 0.44); border-radius: 9999px; }
+
+/* ── Complete Mobile Director's Console (< 1024px) ───────────── */
+.mobile-shell { display: none; }
+@media (max-width: 1023px) {
+  .desktop-only { display: none !important; }
+  .mobile-shell {
+    display: flex; flex-direction: column;
+    width: 100vw; height: 100dvh;
+    background: var(--md-surface-lowest);
+    position: relative; z-index: 20;
+  }
+  .m-stage-wrap {
+    position: relative; width: 100%; aspect-ratio: 16 / 9; flex-shrink: 0;
+    overflow: hidden; background: var(--md-surface-lowest);
+  }
+  .m-stage-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .m-stage-scrim {
+    position: absolute; inset: 0 0 auto 0; height: 48px;
+    background: linear-gradient(180deg, rgba(13, 15, 9, 0.74), transparent); pointer-events: none;
+  }
+  .m-stage-bottom-fade {
+    position: absolute; inset: auto 0 0 0; height: 24px;
+    background: linear-gradient(0deg, var(--md-surface-low), transparent); pointer-events: none;
+  }
+  .m-top {
+    position: absolute; top: 8px; left: 10px; right: 10px;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; z-index: 5;
+  }
+  .m-top-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .m-icon-btn {
+    width: 38px; height: 38px; border-radius: 9999px;
+    background: rgba(26, 28, 22, 0.8); backdrop-filter: blur(16px);
+    border: 1px solid var(--glass-border);
+    display: grid; place-items: center; color: var(--md-on-surface); flex-shrink: 0;
+  }
+  .m-title-col { display: flex; flex-direction: column; min-width: 0; text-shadow: 0 1px 8px rgba(0,0,0,0.88); }
+  .m-title { font-size: 15px; font-weight: 600; line-height: 1.15; }
+  .m-sub { font-size: 11px; color: var(--md-on-surface-variant); }
+  .m-top-right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+
+  /* Seamless dialogue strip merged softly below 16:9 stage (widow-free!) */
+  .m-dialogue {
+    padding: 4px 14px 10px;
+    background: var(--md-surface-low);
+    border-bottom: 1px solid color-mix(in srgb, var(--md-outline-variant) 42%, transparent);
+    display: flex; flex-direction: column; gap: 5px; flex-shrink: 0;
+  }
+  .m-dialogue-head { display: flex; align-items: center; gap: 6px; }
+  .m-speaker {
+    font-family: var(--font-serif); font-size: 12.5px; font-weight: 700;
+    color: var(--md-on-primary-container); background: var(--md-primary-container);
+    padding: 1px 9px; border-radius: 9999px;
+  }
+  .m-mood {
+    font-size: 11px; color: var(--md-on-surface-variant);
+    background: var(--md-surface-high); padding: 1px 8px; border-radius: 9999px;
+  }
+  .m-line { font-size: 13px; color: var(--md-on-surface); line-height: 1.44; text-wrap: pretty; }
+
+  /* User-Confirmed 5 Individual 44px Double-Ring Circular Aperture Orbs + Clean Micro-Labels! */
+  .m-orb-bar {
+    padding: 10px 12px 8px;
+    display: flex; align-items: flex-start; justify-content: center; gap: 14px;
+    flex-shrink: 0;
+  }
+  .m-orb-col {
+    display: flex; flex-direction: column; align-items: center; gap: 4px;
+  }
+  .m-orb-tab {
+    position: relative;
+    width: 44px; height: 44px; border-radius: 9999px;
+    background: color-mix(in srgb, var(--md-surface-low) 90%, transparent);
+    border: 1px solid color-mix(in srgb, var(--md-outline) 45%, transparent);
+    box-shadow: var(--shadow-orb);
+    display: grid; place-items: center;
+    color: var(--md-on-surface-variant);
+    transition: transform 240ms var(--ease-expressive-fast), background-color 160ms, border-color 160ms, color 160ms;
+  }
+  .m-orb-tab::before {
+    content: ""; position: absolute; inset: 3px; border-radius: 9999px;
+    border: 1px solid rgba(255, 255, 255, 0.08); pointer-events: none;
+  }
+  .m-orb-tab:hover {
+    transform: scale(1.08);
+    background: var(--md-surface-high);
+    border-color: color-mix(in srgb, var(--md-primary) 72%, transparent);
+    color: var(--md-on-surface);
+  }
+  .m-orb-tab.active {
+    background: var(--md-primary-container);
+    border-color: color-mix(in srgb, var(--md-primary) 65%, transparent);
+    color: var(--md-on-primary-container);
+  }
+  .m-orb-tab svg { width: 18px; height: 18px; }
+  .m-orb-label { font-size: 10.5px; color: var(--md-on-surface-variant); }
+  .m-orb-col.active .m-orb-label { color: var(--md-primary); font-weight: 600; }
+  .m-orb-dot {
+    position: absolute; top: 1px; right: 1px; width: 10px; height: 10px;
+    border-radius: 9999px; border: 2px solid var(--md-surface);
+  }
+  .m-orb-dot.danger { background: var(--md-error); }
+  .m-orb-dot.live { background: var(--md-primary); }
+
+  /* Cleanly Rounded Active Sheet with Visible Bottom Margin Above Dock (ZERO severed card border!) */
+  .m-sheet {
+    flex: 1; min-height: 0; overflow: hidden;
+    margin: 0 12px 10px;
+    padding: 10px 12px 10px;
+    border-radius: 20px;
+    background: var(--md-surface-low);
+    border: 1px solid color-mix(in srgb, var(--md-outline-variant) 50%, transparent);
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .m-sheet-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding-bottom: 6px;
+    border-bottom: 1px solid color-mix(in srgb, var(--md-outline-variant) 42%, transparent);
+    flex-shrink: 0;
+  }
+  .m-sheet-title { font-size: 13px; font-weight: 600; color: var(--md-on-surface); }
+  .m-sheet-meta { font-size: 11.5px; color: var(--md-error); font-weight: 500; }
+  .m-pane { display: none; flex: 1; min-height: 0; flex-direction: column; }
+  .m-pane.active { display: flex; }
+  .m-sheet .roster-list { gap: 5px; }
+  .m-sheet .roster-row { height: 56px; }
+
+  /* Bottom 6-Tool Director Dock with generous safe-area cushion */
+  .m-bottom-dock {
+    padding: 6px 8px max(20px, env(safe-area-inset-bottom));
+    background: var(--md-surface);
+    border-top: 1px solid color-mix(in srgb, var(--md-outline-variant) 55%, transparent);
+    display: grid; grid-template-columns: repeat(6, 1fr); gap: 2px;
+    flex-shrink: 0;
+  }
+  .m-tool-btn {
+    height: 46px; border-radius: 12px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    font-size: 10.5px; color: var(--md-on-surface-variant);
+  }
+  .m-tool-btn:hover { background: var(--md-surface-high); color: var(--md-on-surface); }
+  .m-tool-btn svg { width: 17px; height: 17px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+</style>
+</head>
+<body>
+<main class="stage-root">
+  <div class="stage-backdrop" id="stageBackdrop" role="img" aria-label="当前舞台场景：午夜书房"></div>
+  <div class="stage-empty-veil" id="stageEmptyVeil" aria-live="polite">
+    <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="var(--md-on-surface-variant)" stroke-width="1.6"><path d="M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3Z"/><path d="M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>
+    <p class="stage-empty-title" id="emptyVeilTitle">暂无场景画面</p>
+    <p class="stage-empty-desc" id="emptyVeilDesc">从顶部工具坞选择场景或背景后，舞台会立即同步给全部玩家。</p>
+    <button type="button" class="stage-empty-cta" id="emptyVeilCta">选择场景</button>
+  </div>
+  <div class="state-banner desktop-only" id="stateBanner" role="status" aria-live="polite">
+    <span id="stateBannerText">实时连接已中断，正在尝试恢复同步…</span>
+    <button type="button" class="state-retry-btn" id="stateRetryBtn">立即重连</button>
+  </div>
+  <div class="stage-scrim-top desktop-only"></div>
+  <div class="stage-scrim-bottom desktop-only"></div>
+
+  <div class="snap-guide snap-guide-left desktop-only" id="guideLeft"></div>
+  <div class="snap-guide snap-guide-right desktop-only" id="guideRight"></div>
+
+  <!-- Top HUD Bar -->
+  <header class="top-hud desktop-only">
+    <div class="hud-brand">
+      <button type="button" class="icon-circle-btn" aria-label="返回后台">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>
+      </button>
+      <div class="brand-meta">
+        <h1 class="brand-title">静眠山</h1>
+        <div class="brand-sub-row">
+          <span>导演工作台</span>
+          <span aria-hidden="true">·</span>
+          <span class="version-tag tabular">v0.4.1</span>
+        </div>
+      </div>
+    </div>
+
+    <nav class="tool-dock" role="toolbar" aria-label="导演工具坞">
+      <button type="button" class="dock-btn" data-tool="scene" aria-pressed="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
+        <span>场景</span>
+      </button>
+      <button type="button" class="dock-btn" data-tool="characters" aria-pressed="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        <span>人物</span>
+      </button>
+      <span class="dock-sep" aria-hidden="true"></span>
+      <button type="button" class="dock-btn" data-tool="handouts" aria-pressed="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+        <span>情报</span>
+      </button>
+      <button type="button" class="dock-btn" data-tool="check" aria-pressed="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.2" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/></svg>
+        <span>鉴定</span>
+      </button>
+      <span class="dock-sep" aria-hidden="true"></span>
+      <button type="button" class="dock-btn" data-tool="audio" aria-pressed="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="8" cy="18" r="4"/><path d="M12 18V2l7 4"/></svg>
+        <span>声音</span>
+      </button>
+      <button type="button" class="dock-btn" data-tool="voice" aria-pressed="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/></svg>
+        <span>语音</span>
+      </button>
+    </nav>
+
+    <div class="hud-actions">
+      <button type="button" class="hud-pill status-live tabular" id="statusPill" aria-label="进行中，4 人在线">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span id="statusText">进行中</span>
+        <span class="status-count" id="statusCount">4 在线</span>
+      </button>
+      <div class="layout-capsule" role="group" aria-label="浮窗布局控制">
+        <button type="button" class="layout-cap-btn" id="btnToggleAll" title="展开或收起全部浮窗">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+          <span>全展</span>
+        </button>
+        <span class="layout-cap-sep" aria-hidden="true"></span>
+        <button type="button" class="layout-cap-btn reset-idle" id="btnReset" disabled title="一键恢复默认布局">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+          <span>恢复默认</span>
+        </button>
+      </div>
+      <button type="button" class="icon-circle-btn" aria-label="更多操作">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Centered Visual-Novel Dialogue Box -->
+  <div class="dialogue-zone desktop-only">
+    <div class="dialogue-box">
+      <div class="dialogue-rim">
+        <span class="dialogue-speaker-pill">主持人</span>
+        <span class="dialogue-mood-chip">午夜书房 · 旁白</span>
+      </div>
+      <p class="dialogue-text">暴雨拍打着拱形窗棂，书桌煤油灯摇曳，抽屉缝里露出半张十年前封存的出入证。</p>
+    </div>
+  </div>
+
+  <!-- ══ Window 1 + Orb: 团内阶段 (Clapperboard phase glyph!) ══ -->
+  <section class="float-win desktop-only collapsed" data-win="phase" aria-label="团内阶段">
+    <header class="win-header" data-drag="phase">
+      <div class="win-title-wrap">
+        <span class="win-grip" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span></span>
+        <svg class="win-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3Z"/><path d="m6.2 5.3 3.1 3.9"/><path d="m12.4 3.4 3.1 4"/><path d="M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>
+        <h2 class="win-title">团内阶段</h2>
+      </div>
+      <div class="win-head-right">
+        <button type="button" class="win-ctrl-btn" data-collapse="phase" aria-label="收起团内阶段为圆钮" title="收起为圆钮">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="6" y1="12" x2="18" y2="12"/></svg>
+        </button>
+      </div>
+    </header>
+    <div class="win-body">
+      <button type="button" class="phase-trigger">
+        <span><span class="phase-name">自由讨论</span><span class="phase-desc">全员场外交流</span></span>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
+    </div>
+  </section>
+  <button type="button" class="float-orb desktop-only visible" data-orb="phase" aria-label="展开团内阶段（当前：自由讨论）">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3Z"/><path d="m6.2 5.3 3.1 3.9"/><path d="m12.4 3.4 3.1 4"/><path d="M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>
+    <span class="orb-tip">团内阶段<span class="orb-tip-sub">自由讨论</span></span>
+  </button>
+
+  <!-- ══ Window 2 + Orb: 待呈现 ══ -->
+  <section class="float-win desktop-only collapsed" data-win="queue" aria-label="待呈现">
+    <header class="win-header" data-drag="queue">
+      <div class="win-title-wrap">
+        <span class="win-grip" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span></span>
+        <svg class="win-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M9 12h6"/><path d="M9 16h4"/></svg>
+        <h2 class="win-title">待呈现</h2>
+      </div>
+      <div class="win-head-right">
+        <span class="win-chip tabular">0 条</span>
+        <button type="button" class="win-ctrl-btn" data-collapse="queue" aria-label="收起待呈现为圆钮" title="收起为圆钮">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="6" y1="12" x2="18" y2="12"/></svg>
+        </button>
+      </div>
+    </header>
+    <div class="win-body">
+      <p class="queue-empty-plain">当前无待审演绎发言</p>
+    </div>
+  </section>
+  <button type="button" class="float-orb desktop-only visible" data-orb="queue" aria-label="展开待呈现队列（0 条）">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M9 12h6"/><path d="M9 16h4"/></svg>
+    <span class="orb-tip">待呈现<span class="orb-tip-sub">0 条</span></span>
+  </button>
+
+  <!-- ══ Window 3 + Orb: 角色状态 (Inline count, alert chip, honest overflow cue!) ══ -->
+  <section class="float-win desktop-only collapsed" data-win="roster" aria-label="角色状态">
+    <header class="win-header" data-drag="roster">
+      <div class="win-title-wrap">
+        <span class="win-grip" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span></span>
+        <svg class="win-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/><path d="M3.22 12H9.5l.5-1 2 4.5 2-7 1.5 3.5h5.27"/></svg>
+        <h2 class="win-title">角色状态 <span class="win-count-plain tabular" id="rosterCountText">· 8</span></h2>
+      </div>
+      <div class="win-head-right">
+        <span class="win-chip-alert" id="rosterAlertChip">1 危急</span>
+        <button type="button" class="win-ctrl-btn" data-collapse="roster" aria-label="收起角色状态为圆钮" title="收起为圆钮">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="6" y1="12" x2="18" y2="12"/></svg>
+        </button>
+      </div>
+    </header>
+    <div class="win-body">
+      <div class="roster-wrap">
+        <div class="roster-list" id="desktopRosterList"></div>
+        <div class="roster-more-cue" id="desktopRosterCue">↓ 其余 3 名角色 · 滚轮查看</div>
+      </div>
+    </div>
+    <div class="win-resize" data-resize="roster" aria-hidden="true"></div>
+  </section>
+  <button type="button" class="float-orb desktop-only visible" data-orb="roster" aria-label="展开角色状态（1 人危急：由美死亡）">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/><path d="M3.22 12H9.5l.5-1 2 4.5 2-7 1.5 3.5h5.27"/></svg>
+    <span class="orb-dot danger" aria-hidden="true"></span>
+    <span class="orb-tip">角色状态<span class="orb-tip-sub">由美 · 死亡（8 人）</span></span>
+  </button>
+
+  <!-- ══ Window 4 + Orb: 背景音乐 ══ -->
+  <section class="float-win desktop-only collapsed" data-win="bgm" aria-label="背景音乐">
+    <header class="win-header" data-drag="bgm">
+      <div class="win-title-wrap">
+        <span class="win-grip" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span></span>
+        <svg class="win-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="8" cy="18" r="4"/><path d="M12 18V2l7 4"/></svg>
+        <h2 class="win-title">背景音乐</h2>
+      </div>
+      <div class="win-head-right">
+        <button type="button" class="win-ctrl-btn" data-collapse="bgm" aria-label="收起背景音乐为圆钮" title="收起为圆钮">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="6" y1="12" x2="18" y2="12"/></svg>
+        </button>
+      </div>
+    </header>
+    <div class="win-body">
+      <div class="bgm-row">
+        <div class="bgm-meta">
+          <span class="bgm-track">雨夜书房 · 轻弦乐</span>
+          <span class="bgm-sub">列表循环 · 全团同步中</span>
+        </div>
+        <button type="button" class="bgm-play-btn" aria-label="暂停背景音乐">
+          <svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
+        </button>
+      </div>
+      <div class="bgm-wave-wrap">
+        <span class="bgm-time tabular">01:42</span>
+        <div class="bgm-bar"><div class="bgm-bar-fill"></div></div>
+        <span class="bgm-time tabular">04:18</span>
+        <button type="button" class="bgm-vol-btn" aria-label="音频设置">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+        </button>
+      </div>
+    </div>
+  </section>
+  <button type="button" class="float-orb desktop-only visible" data-orb="bgm" aria-label="展开背景音乐（雨夜书房播放中）">
+    <span class="orb-spin-arc" aria-hidden="true"></span>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="8" cy="18" r="4"/><path d="M12 18V2l7 4"/></svg>
+    <span class="orb-tip">背景音乐<span class="orb-tip-sub">雨夜书房 · 01:42</span></span>
+  </button>
+
+  <!-- ══ Window 5 + Orb: 桌边对话 (No redundant 实时 badge, bottom-anchored, matching chevrons!) ══ -->
+  <section class="float-win desktop-only collapsed" data-win="chat" aria-label="桌边对话">
+    <header class="win-header" data-drag="chat">
+      <div class="win-title-wrap">
+        <span class="win-grip" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span></span>
+        <svg class="win-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        <h2 class="win-title">桌边对话</h2>
+      </div>
+      <div class="win-head-right">
+        <button type="button" class="win-ctrl-btn" data-collapse="chat" aria-label="收起桌边对话为圆钮" title="收起为圆钮">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="6" y1="12" x2="18" y2="12"/></svg>
+        </button>
+      </div>
+    </header>
+    <div class="win-body">
+      <div class="chat-toolbar">
+        <button type="button" class="chat-channel-btn">
+          <span>全部消息</span>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <button type="button" class="chat-icon-btn" aria-label="搜索消息" title="搜索消息"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg></button>
+        <button type="button" class="chat-icon-btn" aria-label="历史与回溯" title="历史与回溯"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg></button>
+      </div>
+      <div class="chat-stream" id="chatStream">
+        <div class="sys-note"><div class="sys-note-row"><span class="sys-scene-pill">场景 · 午夜书房</span><span class="sys-time tabular">14:30</span></div></div>
+        <article class="rp-msg narration">
+          <div class="rp-head">
+            <div class="rp-author"><span class="rp-avatar">主</span><span class="rp-name">主持人</span><span class="rp-mood">旁白</span></div>
+            <span class="sys-time tabular">14:31</span>
+          </div>
+          <p class="rp-body">暴雨拍打着拱形窗棂，书桌煤油灯摇曳，抽屉缝里露出半张十年前封存的出入证。</p>
+        </article>
+        <div class="roll-card">
+          <div class="roll-head"><span>御剑镜 · 侦查鉴定</span><span class="tabular">14:40</span></div>
+          <div class="roll-val-row">
+            <span class="roll-score tabular">28 <small style="font-size:11px;font-weight:500;color:var(--md-on-surface-variant)">/ 目标 70</small></span>
+            <span class="roll-outcome">困难成功</span>
+          </div>
+        </div>
+        <div class="sys-note">
+          <div class="sys-note-row"><strong>御剑镜 · 状态同步</strong><span class="sys-time tabular">14:42</span></div>
+          <span class="sys-note-stats tabular">HP 12/12 · MP 13/13 · SAN 65/99</span>
+        </div>
+        <article class="rp-msg">
+          <div class="rp-head">
+            <div class="rp-author"><span class="rp-avatar pc">御</span><span class="rp-name">御剑镜</span><span class="rp-mood">警觉</span></div>
+            <span class="sys-time tabular">14:46</span>
+          </div>
+          <p class="rp-body">出入证的封存日期不对——这间书房十年前就上锁了。</p>
+        </article>
+      </div>
+      <div class="composer">
+        <div class="composer-chips">
+          <button type="button" class="composer-chip gm">
+            <span>主持人</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+          <button type="button" class="composer-chip">
+            <span>角色发言</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+        </div>
+        <textarea class="composer-input" id="composerInput" rows="1" placeholder="描述接下来发生的事..."></textarea>
+        <div class="composer-foot">
+          <div class="composer-tools">
+            <button type="button" class="composer-tool-btn" aria-label="掷骰"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="1.2" fill="currentColor"/><circle cx="15" cy="15" r="1.2" fill="currentColor"/></svg></button>
+            <button type="button" class="composer-tool-btn" aria-label="发放情报"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></button>
+          </div>
+          <button type="button" class="send-btn" id="sendBtn" aria-label="发送发言">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+    <div class="win-resize" data-resize="chat" aria-hidden="true"></div>
+  </section>
+  <button type="button" class="float-orb desktop-only visible tip-left" data-orb="chat" aria-label="展开桌边对话">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+    <span class="orb-dot live" aria-hidden="true"></span>
+    <span class="orb-tip">桌边对话<span class="orb-tip-sub">实时消息</span></span>
+  </button>
+
+  <!-- ══ Slim Single-Row Scene Filmstrip Tool Window (Auto-height, symmetric 12px padding!) ══ -->
+  <section class="float-win tool-tier desktop-only collapsed" data-win="tool" aria-label="场景切换工具窗">
+    <header class="win-header" data-drag="tool">
+      <div class="win-title-wrap">
+        <span class="win-grip" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span></span>
+        <svg class="win-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
+        <h2 class="win-title">场景 · 实时切换</h2>
+      </div>
+      <div class="win-head-right">
+        <button type="button" class="win-ctrl-btn" data-collapse="tool" aria-label="收起场景工具窗为圆钮" title="收起为圆钮">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="6" y1="12" x2="18" y2="12"/></svg>
+        </button>
+        <button type="button" class="win-ctrl-btn" id="btnCloseTool" aria-label="关闭场景工具窗" title="关闭">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+    </header>
+    <div class="win-body" style="padding:12px">
+      <div class="scene-strip">
+        <button type="button" class="scene-card active" data-scene="../../assets/scene-library-night.jpg">
+          <div class="scene-thumb-wrap">
+            <img src="../../assets/scene-library-night.jpg" alt="午夜书房" />
+            <span class="scene-live-tally">放映中</span>
+          </div>
+          <span class="scene-card-foot">午夜书房</span>
+        </button>
+        <button type="button" class="scene-card" data-scene="../../assets/scene-boathouse.jpg">
+          <div class="scene-thumb-wrap">
+            <img src="../../assets/scene-boathouse.jpg" alt="雨夜船屋" />
+          </div>
+          <span class="scene-card-foot">雨夜船屋</span>
+        </button>
+        <button type="button" class="scene-card" data-scene="../../assets/scene-lake-altar.jpg">
+          <div class="scene-thumb-wrap">
+            <img src="../../assets/scene-lake-altar.jpg" alt="湖畔祭坛" />
+          </div>
+          <span class="scene-card-foot">湖畔祭坛</span>
+        </button>
+        <button type="button" class="scene-card" data-scene="../../assets/scene-library.jpg">
+          <div class="scene-thumb-wrap">
+            <img src="../../assets/scene-library.jpg" alt="古籍阅览室" />
+          </div>
+          <span class="scene-card-foot">古籍阅览室</span>
+        </button>
+      </div>
+    </div>
+  </section>
+  <button type="button" class="float-orb desktop-only" data-orb="tool" aria-label="展开场景切换工具窗">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
+    <span class="orb-dot live" aria-hidden="true"></span>
+    <span class="orb-tip">场景切换<span class="orb-tip-sub">工具浮窗</span></span>
+  </button>
+
+  <!-- ══ Complete Mobile Director's Console (< 1024px) ══ -->
+  <div class="mobile-shell">
+    <div class="m-stage-wrap">
+      <img src="../../assets/scene-library-night.jpg" alt="午夜书房" />
+      <div class="m-stage-scrim"></div>
+      <div class="m-stage-bottom-fade"></div>
+      <div class="m-top">
+        <div class="m-top-left">
+          <button type="button" class="m-icon-btn" aria-label="返回后台">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>
+          </button>
+          <div class="m-title-col">
+            <span class="m-title">静眠山</span>
+            <span class="m-sub">导演工作台 · v0.4.1</span>
+          </div>
+        </div>
+        <div class="m-top-right">
+          <span class="hud-pill status-live tabular" style="height:36px;padding:0 11px;font-size:12px"><span class="status-dot"></span>进行中 <span class="status-count" style="font-size:11px;padding-left:6px">4 在线</span></span>
+          <button type="button" class="m-icon-btn" aria-label="更多操作">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="m-dialogue">
+      <div class="m-dialogue-head">
+        <span class="m-speaker">主持人</span>
+        <span class="m-mood">午夜书房 · 旁白</span>
+      </div>
+      <p class="m-line">暴雨拍打着拱形窗棂，书桌煤油灯摇曳，抽屉缝里露出半张十年前封存的出入证。</p>
+    </div>
+
+    <!-- User-Confirmed 5 Individual 44px Tactile Double-Ring Circular Aperture Orbs + Micro-Labels -->
+    <div class="m-orb-bar" role="tablist" aria-label="工作台面板切换">
+      <div class="m-orb-col" data-mcol="phase">
+        <button type="button" class="m-orb-tab" data-mtab="phase" role="tab" aria-selected="false" aria-label="团内阶段">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3Z"/><path d="M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>
+        </button>
+        <span class="m-orb-label">阶段</span>
+      </div>
+      <div class="m-orb-col" data-mcol="queue">
+        <button type="button" class="m-orb-tab" data-mtab="queue" role="tab" aria-selected="false" aria-label="待呈现">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/></svg>
+        </button>
+        <span class="m-orb-label">队列</span>
+      </div>
+      <div class="m-orb-col active" data-mcol="roster">
+        <button type="button" class="m-orb-tab active" data-mtab="roster" role="tab" aria-selected="true" aria-label="角色状态">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/><path d="M3.22 12H9.5l.5-1 2 4.5 2-7 1.5 3.5h5.27"/></svg>
+          <span class="m-orb-dot danger"></span>
+        </button>
+        <span class="m-orb-label">角色</span>
+      </div>
+      <div class="m-orb-col" data-mcol="bgm">
+        <button type="button" class="m-orb-tab" data-mtab="bgm" role="tab" aria-selected="false" aria-label="背景音乐">
+          <span class="orb-spin-arc" aria-hidden="true"></span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="8" cy="18" r="4"/><path d="M12 18V2l7 4"/></svg>
+        </button>
+        <span class="m-orb-label">音乐</span>
+      </div>
+      <div class="m-orb-col" data-mcol="chat">
+        <button type="button" class="m-orb-tab" data-mtab="chat" role="tab" aria-selected="false" aria-label="桌边对话">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          <span class="m-orb-dot live"></span>
+        </button>
+        <span class="m-orb-label">对话</span>
+      </div>
+    </div>
+
+    <section class="m-sheet" aria-label="当前控制面板">
+      <div class="m-pane active" data-mpane="roster">
+        <div class="m-sheet-head">
+          <span class="m-sheet-title">角色状态 · 共 8 人</span>
+          <span class="m-sheet-meta">1 人危急</span>
+        </div>
+        <div class="roster-wrap" style="margin-top:8px">
+          <div class="roster-list" id="mobileRosterList"></div>
+          <div class="roster-more-cue">↓ 其余 3 名角色 · 上滑查看</div>
+        </div>
+      </div>
+      <div class="m-pane" data-mpane="phase">
+        <div class="m-sheet-head"><span class="m-sheet-title">团内阶段</span></div>
+        <div style="margin-top:10px">
+          <button type="button" class="phase-trigger"><span><span class="phase-name">自由讨论</span><span class="phase-desc">全员场外交流</span></span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></button>
+        </div>
+      </div>
+      <div class="m-pane" data-mpane="queue">
+        <div class="m-sheet-head"><span class="m-sheet-title">待呈现 · 0 条</span></div>
+        <p class="queue-empty-plain" style="margin-top:12px">当前无待审演绎发言</p>
+      </div>
+      <div class="m-pane" data-mpane="bgm">
+        <div class="m-sheet-head"><span class="m-sheet-title">背景音乐</span></div>
+        <div style="margin-top:10px">
+          <div class="bgm-row"><div class="bgm-meta"><span class="bgm-track">雨夜书房 · 轻弦乐</span><span class="bgm-sub">列表循环 · 全团同步中</span></div><button type="button" class="bgm-play-btn" aria-label="暂停"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg></button></div>
+          <div class="bgm-wave-wrap"><span class="bgm-time tabular">01:42</span><div class="bgm-bar"><div class="bgm-bar-fill"></div></div><span class="bgm-time tabular">04:18</span></div>
+        </div>
+      </div>
+      <div class="m-pane" data-mpane="chat">
+        <div class="m-sheet-head"><span class="m-sheet-title">桌边对话</span></div>
+        <div style="margin-top:8px;display:flex;flex-direction:column;gap:8px;flex:1;overflow-y:auto">
+          <div class="roll-card"><div class="roll-head"><span>御剑镜 · 侦查鉴定</span><span class="tabular">14:40</span></div><div class="roll-val-row"><span class="roll-score tabular">28 / 70</span><span class="roll-outcome">困难成功</span></div></div>
+          <article class="rp-msg"><div class="rp-head"><div class="rp-author"><span class="rp-avatar pc">御</span><span class="rp-name">御剑镜</span><span class="rp-mood">警觉</span></div><span class="sys-time tabular">14:46</span></div><p class="rp-body">出入证的封存日期不对——这间书房十年前就上锁了。</p></article>
+        </div>
+      </div>
+    </section>
+
+    <nav class="m-bottom-dock" aria-label="移动端导演工具坞">
+      <button type="button" class="m-tool-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg><span>场景</span></button>
+      <button type="button" class="m-tool-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg><span>人物</span></button>
+      <button type="button" class="m-tool-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg><span>情报</span></button>
+      <button type="button" class="m-tool-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="1.2" fill="currentColor"/><circle cx="15" cy="15" r="1.2" fill="currentColor"/></svg><span>鉴定</span></button>
+      <button type="button" class="m-tool-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="8" cy="18" r="4"/><path d="M12 18V2l7 4"/></svg><span>声音</span></button>
+      <button type="button" class="m-tool-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/></svg><span>语音</span></button>
+    </nav>
+  </div>
+</main>
+
+<script>
+(() => {
+  const ROSTER = [
+    { initial: "由", name: "由美", roleMuted: "PC · ", roleCrit: "死亡", hp: 0, hpMax: 11, san: 60, sanMax: 99, cls: "dead", critical: true },
+    { initial: "御", name: "御剑镜", role: "PC", hp: 12, hpMax: 12, san: 65, sanMax: 99, cls: "pc" },
+    { initial: "镰", name: "镰仓佐羽", role: "PC", hp: 10, hpMax: 10, san: 50, sanMax: 99, cls: "pc" },
+    { initial: "七", name: "七味桐桐", role: "NPC", hp: 10, hpMax: 10, san: 65, sanMax: 99, cls: "" },
+    { initial: "白", name: "白（Shiro）", role: "NPC", hp: 10, hpMax: 10, san: 50, sanMax: 99, cls: "" },
+    { initial: "救", name: "救援警员", role: "NPC", hp: 10, hpMax: 10, san: 50, sanMax: 99, cls: "" },
+    { initial: "守", name: "守护群猫", role: "NPC", hp: 10, hpMax: 10, san: 50, sanMax: 99, cls: "" },
+    { initial: "筑", name: "筑巢冷蛛", role: "NPC", hp: 10, hpMax: 10, san: 50, sanMax: 99, cls: "" }
+  ];
+
+  function renderRoster(container, list = ROSTER) {
+    if (!container) return;
+    if (list.length === 0) {
+      container.innerHTML = `<p class="queue-empty-plain" style="padding:10px 4px">当前团内暂无已加入的角色</p>`;
+      return;
+    }
+    container.innerHTML = list.map(c => {
+      const hpPct = c.hpMax > 0 ? Math.round((c.hp / c.hpMax) * 100) : 0;
+      const sanPct = c.sanMax > 0 ? Math.round((c.san / c.sanMax) * 100) : 0;
+      const tagHtml = c.critical
+        ? `<span class="tag-muted">${c.roleMuted}</span><span class="tag-crit">${c.roleCrit}</span>`
+        : c.role;
+      return `
+        <div class="roster-row${c.critical ? " critical" : ""}">
+          <div class="roster-avatar ${c.cls}">${c.initial}</div>
+          <div class="roster-info">
+            <div class="roster-top">
+              <span class="roster-name">${c.name}</span>
+              <span class="roster-tag">${tagHtml}</span>
+            </div>
+            <div class="stat-grid tabular">
+              <div class="stat-col">
+                <div class="stat-readout"><span class="k">HP</span><span class="hp-val">${c.hp}/${c.hpMax}</span></div>
+                <div class="micro-track">${hpPct > 0 ? `<div class="micro-fill-hp" style="width:${hpPct}%"></div>` : ""}</div>
+              </div>
+              <div class="stat-col">
+                <div class="stat-readout"><span class="k">SAN</span><span>${c.san}/${c.sanMax}</span></div>
+                <div class="micro-track"><div class="micro-fill-san" style="width:${sanPct}%"></div></div>
+              </div>
+            </div>
+          </div>
+        </div>`;
+    }).join("");
+  }
+  renderRoster(document.getElementById("desktopRosterList"));
+  renderRoster(document.getElementById("mobileRosterList"));
+
+  // Mobile 5-orb interactive switcher
+  document.querySelectorAll("[data-mtab]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const target = btn.dataset.mtab;
+      document.querySelectorAll("[data-mtab]").forEach(b => {
+        const active = b.dataset.mtab === target;
+        b.classList.toggle("active", active);
+        b.setAttribute("aria-selected", String(active));
+      });
+      document.querySelectorAll("[data-mcol]").forEach(c => {
+        c.classList.toggle("active", c.dataset.mcol === target);
+      });
+      document.querySelectorAll("[data-mpane]").forEach(p => {
+        p.classList.toggle("active", p.dataset.mpane === target);
+      });
+    });
+  });
+
+  const MARGIN = 20;
+  const TOP_SAFE = 84;
+  const SNAP_DIST = 18;
+  const GAP = 14;
+  let zTop = 35;
+  let toolOpen = false;
+  let dirty = false;
+
+  const ids = ["phase", "queue", "roster", "bgm", "chat", "tool"];
+  const coreIds = ["phase", "queue", "roster", "bgm", "chat"];
+  const wins = {}, orbs = {};
+  for (const id of ids) {
+    wins[id] = document.querySelector(`[data-win="${id}"]`);
+    orbs[id] = document.querySelector(`[data-orb="${id}"]`);
+  }
+  const guideLeft = document.getElementById("guideLeft");
+  const guideRight = document.getElementById("guideRight");
+  const btnReset = document.getElementById("btnReset");
+  const btnToggleAll = document.getElementById("btnToggleAll");
+
+  // Strict >=14px inter-window gutters + exact 5 whole rows + honest overflow cue!
+  function computeDefaults() {
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const leftW = Math.min(284, Math.max(256, Math.round(vw * 0.197)));
+    const rightW = Math.min(312, Math.max(284, Math.round(vw * 0.216)));
+    const rightX = vw - rightW - MARGIN;
+
+    const phaseH = 100;
+    const queueH = 72;
+    const bgmH = 124;
+    // 5 exact 62px rows (334px) + header(38) + pad(22) + cue(26) = 420px -> total left stack = 100+14+72+14+420+14+124 = 758px (fits cleanly inside 84..880!)
+    const rosterH = 420;
+    const bgmY = Math.min(vh - MARGIN - bgmH, TOP_SAFE + phaseH + queueH + rosterH + GAP * 3);
+
+    // Chat height hugs real content neatly with zero blank headroom
+    const chatH = Math.min(540, Math.max(460, vh - TOP_SAFE - 160));
+    const toolW = 604;
+    const toolH = 166;
+
+    return {
+      phase:  { x: MARGIN, y: TOP_SAFE, w: leftW, h: phaseH, collapsed: true, orbX: MARGIN, orbY: TOP_SAFE },
+      queue:  { x: MARGIN, y: TOP_SAFE + phaseH + GAP, w: leftW, h: queueH, collapsed: true, orbX: MARGIN, orbY: TOP_SAFE + 56 },
+      roster: { x: MARGIN, y: TOP_SAFE + phaseH + queueH + GAP * 2, w: leftW, h: rosterH, collapsed: true, orbX: MARGIN, orbY: TOP_SAFE + 112 },
+      bgm:    { x: MARGIN, y: bgmY, w: leftW, h: bgmH, collapsed: true, orbX: MARGIN, orbY: TOP_SAFE + 168 },
+      chat:   { x: rightX, y: TOP_SAFE, w: rightW, h: chatH, collapsed: true, orbX: vw - MARGIN - 44, orbY: TOP_SAFE },
+      tool:   { x: Math.round((vw - toolW) / 2), y: TOP_SAFE + 4, w: toolW, h: toolH, collapsed: false, orbX: Math.round(vw / 2 - 22), orbY: TOP_SAFE + 4 }
+    };
+  }
+
+  let state = computeDefaults();
+  function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
+
+  function render(animate = false) {
+    const vw = window.innerWidth, vh = window.innerHeight;
+    for (const id of ids) {
+      const s = state[id], w = wins[id], o = orbs[id];
+      if (!w || !o) continue;
+      w.classList.toggle("animating", animate);
+      o.classList.toggle("animating", animate);
+
+      if (id === "tool" && !toolOpen) {
+        w.classList.add("collapsed");
+        o.classList.remove("visible");
+        continue;
+      }
+
+      s.x = clamp(s.x, MARGIN, Math.max(MARGIN, vw - s.w - MARGIN));
+      s.y = clamp(s.y, TOP_SAFE, Math.max(TOP_SAFE, vh - s.h - MARGIN));
+      s.orbX = clamp(s.orbX, MARGIN, vw - 44 - MARGIN);
+      s.orbY = clamp(s.orbY, TOP_SAFE, vh - 44 - MARGIN);
+
+      w.style.left = `${s.x}px`; w.style.top = `${s.y}px`;
+      w.style.width = `${s.w}px`;
+      w.style.height = id === "tool" ? "auto" : `${s.h}px`;
+      o.style.left = `${s.orbX}px`; o.style.top = `${s.orbY}px`;
+      o.classList.toggle("tip-left", s.orbX > vw / 2);
+
+      if (s.collapsed) {
+        w.classList.add("collapsed");
+        o.classList.add("visible");
+      } else {
+        w.classList.remove("collapsed");
+        o.classList.remove("visible");
+      }
+    }
+
+    const anyOpen = coreIds.some(id => !state[id].collapsed);
+    const isDirty = dirty || anyOpen || toolOpen;
+    btnToggleAll.querySelector("span").textContent = anyOpen ? "全收" : "全展";
+    btnReset.classList.toggle("reset-dirty", isDirty);
+    btnReset.classList.toggle("reset-idle", !isDirty);
+    btnReset.disabled = !isDirty;
+  }
+
+  function focusWin(id) {
+    zTop += 1;
+    for (const k of ids) wins[k]?.classList.remove("focused");
+    if (wins[id]) { wins[id].style.zIndex = String(zTop); wins[id].classList.add("focused"); }
+    if (orbs[id]) orbs[id].style.zIndex = String(zTop);
+  }
+
+  document.querySelectorAll("[data-collapse]").forEach(btn => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const id = btn.dataset.collapse, s = state[id], vw = window.innerWidth;
+      s.orbX = s.x + s.w / 2 > vw / 2 ? s.x + s.w - 44 : s.x;
+      s.orbY = s.y;
+      s.collapsed = true;
+      dirty = true; render(true);
+    });
+  });
+
+  document.querySelectorAll("[data-drag]").forEach(handle => {
+    handle.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0 || e.target.closest("button")) return;
+      const id = handle.dataset.drag; focusWin(id);
+      const s = state[id], sx = e.clientX, sy = e.clientY, ox = s.x, oy = s.y;
+      wins[id].classList.add("dragging");
+      function mv(ev) {
+        const vw = window.innerWidth, vh = window.innerHeight;
+        let nx = ox + (ev.clientX - sx), ny = oy + (ev.clientY - sy);
+        let snapL = false, snapR = false;
+        if (Math.abs(nx - MARGIN) < SNAP_DIST) { nx = MARGIN; snapL = true; }
+        if (Math.abs(nx + s.w - (vw - MARGIN)) < SNAP_DIST) { nx = vw - MARGIN - s.w; snapR = true; }
+        guideLeft.classList.toggle("active", snapL);
+        guideRight.classList.toggle("active", snapR);
+        s.x = clamp(nx, MARGIN, vw - s.w - MARGIN);
+        s.y = clamp(ny, TOP_SAFE, vh - s.h - MARGIN);
+        dirty = true; render(false);
+      }
+      function up() {
+        wins[id].classList.remove("dragging");
+        guideLeft.classList.remove("active");
+        guideRight.classList.remove("active");
+        window.removeEventListener("pointermove", mv);
+        window.removeEventListener("pointerup", up);
+      }
+      window.addEventListener("pointermove", mv);
+      window.addEventListener("pointerup", up);
+    });
+  });
+
+  document.querySelectorAll("[data-resize]").forEach(handle => {
+    handle.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
+      e.stopPropagation();
+      const id = handle.dataset.resize; focusWin(id);
+      const s = state[id], sx = e.clientX, sy = e.clientY, ow = s.w, oh = s.h;
+      function mv(ev) {
+        s.w = clamp(ow + (ev.clientX - sx), 244, 620);
+        s.h = clamp(oh + (ev.clientY - sy), 180, window.innerHeight - TOP_SAFE - MARGIN);
+        dirty = true; render(false);
+      }
+      function up() {
+        window.removeEventListener("pointermove", mv);
+        window.removeEventListener("pointerup", up);
+      }
+      window.addEventListener("pointermove", mv);
+      window.addEventListener("pointerup", up);
+    });
+  });
+
+  for (const id of ids) {
+    const orb = orbs[id];
+    if (!orb) continue;
+    orb.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
+      focusWin(id);
+      const s = state[id], sx = e.clientX, sy = e.clientY, ox = s.orbX, oy = s.orbY;
+      let moved = false;
+      function mv(ev) {
+        const dx = ev.clientX - sx, dy = ev.clientY - sy;
+        if (Math.hypot(dx, dy) > 5) moved = true;
+        if (!moved) return;
+        s.orbX = clamp(ox + dx, MARGIN, window.innerWidth - 44 - MARGIN);
+        s.orbY = clamp(oy + dy, TOP_SAFE, window.innerHeight - 44 - MARGIN);
+        dirty = true; render(false);
+      }
+      function up() {
+        window.removeEventListener("pointermove", mv);
+        window.removeEventListener("pointerup", up);
+        if (!moved) {
+          s.collapsed = false;
+          if (dirty) {
+            const vw = window.innerWidth;
+            s.x = s.orbX > vw / 2 ? s.orbX + 44 - s.w : s.orbX;
+            s.y = clamp(s.orbY, TOP_SAFE, window.innerHeight - s.h - MARGIN);
+          }
+          focusWin(id); dirty = true; render(true);
+        }
+      }
+      window.addEventListener("pointermove", mv);
+      window.addEventListener("pointerup", up);
+    });
+  }
+
+  for (const id of ids) wins[id]?.addEventListener("pointerdown", () => focusWin(id));
+
+  btnToggleAll.addEventListener("click", () => {
+    const anyOpen = coreIds.some(id => !state[id].collapsed);
+    const defs = computeDefaults();
+    if (anyOpen) {
+      coreIds.forEach(id => { state[id].collapsed = true; state[id].orbX = defs[id].orbX; state[id].orbY = defs[id].orbY; });
+    } else {
+      coreIds.forEach(id => { state[id].x = defs[id].x; state[id].y = defs[id].y; state[id].w = defs[id].w; state[id].h = defs[id].h; state[id].collapsed = false; });
+    }
+    dirty = true; render(true);
+  });
+
+  btnReset.addEventListener("click", () => {
+    state = computeDefaults(); toolOpen = false;
+    document.querySelectorAll("[data-tool]").forEach(b => { b.classList.remove("active"); b.setAttribute("aria-pressed", "false"); });
+    dirty = false; render(true);
+  });
+
+  document.querySelectorAll("[data-tool]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const wasActive = btn.classList.contains("active");
+      document.querySelectorAll("[data-tool]").forEach(b => { b.classList.remove("active"); b.setAttribute("aria-pressed", "false"); });
+      if (!wasActive) {
+        btn.classList.add("active"); btn.setAttribute("aria-pressed", "true");
+        toolOpen = true; state.tool.collapsed = false; focusWin("tool"); dirty = true;
+      } else { toolOpen = false; }
+      render(true);
+    });
+  });
+  document.getElementById("btnCloseTool").addEventListener("click", () => {
+    toolOpen = false;
+    document.querySelectorAll("[data-tool]").forEach(b => { b.classList.remove("active"); b.setAttribute("aria-pressed", "false"); });
+    render(true);
+  });
+  document.querySelectorAll(".scene-card").forEach(card => {
+    card.addEventListener("click", () => {
+      document.querySelectorAll(".scene-card").forEach(c => c.classList.remove("active"));
+      card.classList.add("active");
+      document.getElementById("stageBackdrop").style.backgroundImage = `url("${card.dataset.scene}")`;
+    });
+  });
+
+  const composerInput = document.getElementById("composerInput");
+  const sendBtn = document.getElementById("sendBtn");
+  composerInput?.addEventListener("input", () => {
+    sendBtn?.classList.toggle("ready", composerInput.value.trim().length > 0);
+  });
+
+  const preset = new URLSearchParams(location.search).get("state");
+  if (preset === "open") {
+    // Spatial permanence: phase(84), queue(140), roster opens at y=196 (exact 5 rows + cue = 420px), BGM orb stays BELOW roster at y=630!
+    state.phase.orbX = MARGIN; state.phase.orbY = TOP_SAFE;
+    state.queue.orbX = MARGIN; state.queue.orbY = TOP_SAFE + 56;
+    state.roster.collapsed = false;
+    state.roster.x = MARGIN;
+    state.roster.y = TOP_SAFE + 112;
+    state.roster.h = 420;
+    state.bgm.orbX = MARGIN; state.bgm.orbY = TOP_SAFE + 112 + 420 + GAP;
+    state.chat.collapsed = false;
+    dirty = true;
+  } else if (preset === "expanded") {
+    coreIds.forEach(id => { state[id].collapsed = false; });
+    dirty = true;
+  } else if (preset === "tool") {
+    state.phase.orbX = MARGIN; state.phase.orbY = TOP_SAFE;
+    state.queue.orbX = MARGIN; state.queue.orbY = TOP_SAFE + 56;
+    state.roster.collapsed = false;
+    state.roster.x = MARGIN; state.roster.y = TOP_SAFE + 112; state.roster.h = 420;
+    state.bgm.orbX = MARGIN; state.bgm.orbY = TOP_SAFE + 112 + 420 + GAP;
+    state.chat.collapsed = false;
+    toolOpen = true;
+    document.querySelector('[data-tool="scene"]').classList.add("active");
+    focusWin("tool");
+    dirty = true;
+  } else if (preset === "empty") {
+    document.getElementById("stageEmptyVeil").classList.add("show");
+    document.querySelector(".dialogue-zone").style.display = "none";
+    renderRoster(document.getElementById("desktopRosterList"), []);
+    document.getElementById("rosterCountText").textContent = "· 0";
+    document.getElementById("rosterAlertChip").style.display = "none";
+    document.getElementById("desktopRosterCue").style.display = "none";
+    document.getElementById("chatStream").innerHTML = `<p class="queue-empty-plain" style="margin:auto;text-align:center;padding:24px 8px">还没有人开口。<br/>主持人的场景描述与角色回应会出现在这里。</p>`;
+    state.roster.collapsed = false; state.roster.y = TOP_SAFE + 112; state.roster.h = 152;
+    state.bgm.orbY = TOP_SAFE + 112 + 152 + GAP;
+    state.chat.collapsed = false; state.chat.h = 340;
+    dirty = true;
+  } else if (preset === "loading") {
+    document.getElementById("emptyVeilTitle").textContent = "正在同步导演工作台…";
+    document.getElementById("emptyVeilDesc").textContent = "正在拉取当前场景、人物状态与实时演绎记录。";
+    document.getElementById("emptyVeilCta").style.display = "none";
+    document.getElementById("stageEmptyVeil").classList.add("show");
+    document.querySelector(".dialogue-zone").style.display = "none";
+    document.getElementById("desktopRosterList").innerHTML = Array.from({ length: 4 }, () =>
+      `<div class="roster-row"><div class="roster-avatar" style="opacity:.35"></div><div class="roster-info"><div class="skel-line" style="width:46%"></div><div class="skel-line" style="width:88%;height:6px;margin-top:4px"></div></div></div>`
+    ).join("");
+    document.getElementById("rosterCountText").textContent = "";
+    document.getElementById("rosterAlertChip").style.display = "none";
+    document.getElementById("desktopRosterCue").style.display = "none";
+    state.roster.collapsed = false; state.roster.y = TOP_SAFE + 112; state.roster.h = 330;
+    state.bgm.orbY = TOP_SAFE + 112 + 330 + GAP;
+    dirty = true;
+  } else if (preset === "error") {
+    document.getElementById("stateBanner").classList.add("show");
+    state.roster.collapsed = false; state.roster.y = TOP_SAFE + 112; state.roster.h = 420;
+    state.bgm.orbY = TOP_SAFE + 112 + 420 + GAP;
+    state.chat.collapsed = false;
+    dirty = true;
+  } else if (preset === "ended") {
+    const pill = document.getElementById("statusPill");
+    pill.classList.remove("status-live"); pill.classList.add("status-ended");
+    pill.querySelector(".status-dot").style.display = "none";
+    document.getElementById("statusText").textContent = "已结团 · 只读";
+    document.getElementById("statusCount").style.display = "none";
+    document.querySelectorAll("[data-tool]").forEach(b => { b.disabled = true; });
+    composerInput.disabled = true; composerInput.placeholder = "本团已结团，仅可回看记录";
+    state.chat.collapsed = false;
+    dirty = true;
+  }
+
+  window.addEventListener("resize", () => render(false));
+  render(false);
+  const chatStream = document.getElementById("chatStream");
+  if (chatStream) chatStream.scrollTop = chatStream.scrollHeight;
+})();
+</script>
+</body>
+</html>

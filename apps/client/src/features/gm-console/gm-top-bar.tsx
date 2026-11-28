@@ -14,7 +14,7 @@ import {
 	SquarePower,
 	UserPlus,
 } from "lucide-react";
-import { type RefObject, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { Button } from "@/components/ui/button";
@@ -34,16 +34,13 @@ import { GM_BACK_PREFIXES, resolveBackTarget } from "@/lib/back-navigation";
 import { errorText } from "@/lib/errors";
 import { nextSessionStatus, nextStatusActionLabel } from "@/lib/format";
 import { usePlayStore } from "@/stores/play-store";
+import { GmLayoutControls } from "./gm-floating-window";
 import { GmOnlinePopover } from "./gm-online-popover";
 import { GmSessionSettingsDialog } from "./gm-session-settings-dialog";
 import { GmSessionStatusControl } from "./gm-session-status-control";
 import { StageStudio } from "./stage-studio";
 
-function GmTopBar({
-	liveStageRef,
-}: {
-	liveStageRef?: RefObject<HTMLDivElement | null>;
-}) {
+function GmTopBar() {
 	const { sessionId } = useParams({ from: "/gm/session/$sessionId" });
 	const searchStr = useRouterState({
 		select: (state) => state.location.searchStr ?? "",
@@ -169,7 +166,7 @@ function GmTopBar({
 
 			<div
 				data-topbar-end=""
-				className="flex shrink-0 items-center gap-1.5 sm:gap-2 2xl:gap-3"
+				className="flex shrink-0 items-center gap-1.5"
 			>
 				<GmSessionStatusControl
 					status={status}
@@ -177,8 +174,9 @@ function GmTopBar({
 					onSelectStatus={(next) => void patchStatus(next)}
 					onRequestEnd={() => setEndOpen(true)}
 				/>
-				<StageStudio liveStageRef={liveStageRef} />
+				<StageStudio />
 				{presenceAvailable ? <GmOnlinePopover /> : null}
+				<GmLayoutControls />
 				<DropdownMenu>
 					<DropdownMenuTrigger asChild>
 						<Button

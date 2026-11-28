@@ -396,6 +396,46 @@
   );
   --color-dialogue-text: var(--color-md-on-surface);
 
+  /* ── 导演工作台自由浮窗与圆钮（自 MD3 暗色角色推导）─────────────── */
+  --color-gm-glass: color-mix(
+    in srgb,
+    var(--color-md-surface-container-low) 72%,
+    transparent
+  );
+  --color-gm-glass-active: color-mix(
+    in srgb,
+    var(--color-md-surface-container) 82%,
+    transparent
+  );
+  --color-gm-glass-border: color-mix(
+    in srgb,
+    var(--color-md-outline-variant) 76%,
+    transparent
+  );
+  --color-gm-orb-bg: color-mix(
+    in srgb,
+    var(--color-md-surface-container-low) 88%,
+    transparent
+  );
+  --color-gm-orb-border: color-mix(
+    in srgb,
+    var(--color-md-outline) 54%,
+    transparent
+  );
+  --color-gm-bar-secondary: var(--color-dossier-gold);
+  --shadow-gm-window:
+    0 14px 36px -12px #000000a3, 0 2px 6px #00000057,
+    inset 0 1px 0 #e2e3d811;
+  --shadow-gm-window-active:
+    0 22px 52px -12px #000000c7, 0 0 0 1px #e2e3d824,
+    inset 0 1px 0 #e2e3d81a;
+  --shadow-gm-orb:
+    0 8px 22px -6px #000000ad, inset 0 1px 0 #e2e3d814;
+  --shadow-gm-orb-hover:
+    0 10px 26px -6px #000000b8,
+    0 0 0 1px color-mix(in srgb, var(--color-md-primary) 26%, transparent);
+  --duration-gm-orb-spin: 4500ms;
+
   /* ── 阴影色料 ───────────────────────────────────────────────── */
   --color-shadow-inner: color-mix(
     in srgb,

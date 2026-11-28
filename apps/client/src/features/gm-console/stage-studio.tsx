@@ -10,20 +10,14 @@ import {
 	Layers,
 	MessageSquareText,
 	MonitorPlay,
+	PanelTop,
 	Pencil,
 	RotateCcw,
 	Send,
 	Trash2,
 	X,
 } from "lucide-react";
-import {
-	type RefObject,
-	useCallback,
-	useEffect,
-	useId,
-	useMemo,
-	useState,
-} from "react";
+import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { SegmentedControl } from "@/components/shared/segmented-control";
 import { Badge } from "@/components/ui/badge";
@@ -76,11 +70,7 @@ function stageExpressionsFor(
 	});
 }
 
-export function StageStudio({
-	liveStageRef,
-}: {
-	liveStageRef?: RefObject<HTMLDivElement | null>;
-}) {
+export function StageStudio() {
 	const sessionId = usePlayStore((state) => state.sessionId);
 	const status = usePlayStore((state) => state.status);
 	const scene = usePlayStore((state) => state.scene);
@@ -116,9 +106,10 @@ export function StageStudio({
 	const [open, setOpen] = useState(false);
 	const [previewOnly, setPreviewOnly] = useState(false);
 	const [viewportMode, setViewportMode] =
-		useState<StudioViewportMode>("gm-console");
+		useState<StudioViewportMode>("player-desktop");
 	const [selectedId, setSelectedId] = useState<string | null>(null);
 	const [previewSceneId, setPreviewSceneId] = useState<string | null>(null);
+	const [hudOverride, setHudOverride] = useState<boolean | null>(null);
 	const [dialogueOverride, setDialogueOverride] = useState<boolean | null>(
 		null,
 	);
@@ -181,8 +172,9 @@ export function StageStudio({
 
 	const effectivePreviewOnly = ended || previewOnly;
 	const activeViewportMode =
-		ended && viewportMode === "gm-console" ? "desktop-chat" : viewportMode;
+		ended && viewportMode === "gm-console" ? "player-desktop" : viewportMode;
 	const isGmConsole = activeViewportMode === "gm-console";
+	const showHud = !isGmConsole && (hudOverride ?? true);
 	const showNameplate = nameplateOverride ?? !isGmConsole;
 	const showDialogue = dialogueOverride ?? (!isGmConsole || hasLiveDialogue);
 
@@ -475,12 +467,12 @@ export function StageStudio({
 							: t("gm.stageStudio.triggerAria")
 					}
 					className={cn(
-						"bg-md-surface-container-low text-md-on-surface-variant border-md-outline-variant/50 relative size-9 rounded-full border px-0 sm:size-auto sm:h-9 sm:gap-2 sm:px-3.5 lg:h-10 lg:px-4",
+						"bg-md-surface-container-low text-md-on-surface-variant border-md-outline-variant/50 relative size-9 rounded-full border px-0 sm:size-auto sm:h-9 sm:gap-1.5 sm:px-2.5 lg:h-10 lg:gap-1.5 lg:px-2.5",
 						hasUnsavedDraft &&
 							"border-md-primary/70 text-md-primary bg-md-primary-container/30",
 					)}
 				>
-					<Layers className="size-4 lg:size-5" />
+					<Layers className="size-4" />
 					<span className="hidden sm:inline">
 						{t("gm.stageStudio.triggerShort")}
 					</span>
@@ -539,17 +531,13 @@ export function StageStudio({
 							value={activeViewportMode}
 							options={[
 								{
+									value: "player-desktop",
+									label: t("gm.stageStudio.viewportPlayerDesktop"),
+								},
+								{
 									value: "gm-console",
 									label: t("gm.stageStudio.viewportGmConsole"),
 									disabled: ended,
-								},
-								{
-									value: "desktop-chat",
-									label: t("gm.stageStudio.viewportDesktopChat"),
-								},
-								{
-									value: "desktop-full",
-									label: t("gm.stageStudio.viewportDesktopFull"),
 								},
 								{
 									value: "mobile-portrait",
@@ -587,6 +575,20 @@ export function StageStudio({
 								</SelectContent>
 							</Select>
 						) : null}
+
+						<Button
+							type="button"
+							variant={showHud ? "secondary" : "tertiary"}
+							size="xs"
+							disabled={isGmConsole}
+							className="h-8 gap-1.5 px-2.5 text-label-small"
+							onClick={() => setHudOverride(!showHud)}
+						>
+							<PanelTop className="size-3.5" />
+							<span className="hidden md:inline">
+								{t("gm.stageStudio.toggleHud")}
+							</span>
+						</Button>
 
 						<Button
 							type="button"
@@ -687,7 +689,6 @@ export function StageStudio({
 						onChangeComposition={handleChangeComposition}
 						onCommitComposition={handleCommitComposition}
 						viewportMode={activeViewportMode}
-						liveStageRef={liveStageRef}
 						previewOnly={effectivePreviewOnly}
 						previewTheme={playerTheme}
 						previewThemeKey={previewThemeId ?? "default"}
@@ -697,6 +698,7 @@ export function StageStudio({
 						)}
 						onResetPreviewScene={() => setPreviewSceneId(null)}
 						expressionOverrides={stageExpressionDraft}
+						showHud={showHud}
 						showDialogue={showDialogue}
 						showNameplate={showNameplate}
 					/>

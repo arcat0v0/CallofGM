@@ -56,7 +56,7 @@ function DialogueBox({
 				{roleLabel ? (
 					<Badge
 						variant="soft"
-						tone="accent"
+						tone="default"
 						size="sm"
 						className="backdrop-blur-md"
 					>

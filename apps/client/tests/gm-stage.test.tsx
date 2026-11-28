@@ -12,6 +12,12 @@ import type { ChatMessage } from "../src/features/chat/types";
 import { GmChatPanel } from "../src/features/gm-console/gm-chat-panel";
 import { GmToolProvider } from "../src/features/gm-console/gm-tool-context";
 import { StageStudio } from "../src/features/gm-console/stage-studio";
+import {
+	CANONICAL_PORTRAIT_BOTTOM_PCT,
+	CANONICAL_STAGE_HEIGHT,
+	CANONICAL_STAGE_WIDTH,
+	fitCanonicalStage,
+} from "../src/features/session-stage/canonical-stage";
 import { DialogueBox } from "../src/features/session-stage/dialogue-box";
 import { PortraitLayer } from "../src/features/session-stage/portrait-layer";
 import { latestStageDialogue } from "../src/features/session-stage/stage-dialogue";
@@ -419,7 +425,7 @@ describe("GM stage and speaker labels", () => {
 		expect(view.queryByRole("button", { name: "同步放映" })).toBeNull();
 	});
 
-	test("stage studio opens in the GM presentation and can still switch to the player layout", () => {
+	test("stage studio opens in the player desktop 16:9 presentation with HUD/nameplate toggles and switches cleanly", () => {
 		registerDefaultTheme(defaultTheme);
 		usePlayStore.setState({
 			characters: [sampleCharacter("pc-1", "林婉", "pc")],
@@ -432,21 +438,167 @@ describe("GM stage and speaker labels", () => {
 		const studio = within(dialog);
 		expect(
 			studio
-				.getByRole("radio", { name: "主持人视角" })
+				.getByRole("radio", { name: "玩家桌面" })
 				.getAttribute("aria-checked"),
 		).toBe("true");
-		const portrait = dialog.querySelector('[data-stage-character="pc-1"]');
-		expect(portrait?.querySelector("img")?.alt).toBe("林婉");
-		expect(portrait?.textContent).toBe("");
-		expect(studio.queryByText("玩家聊天栏区域")).toBeNull();
+		expect(
+			dialog.querySelector('[data-canonical-stage][data-canonical-mode="scaled"]'),
+		).not.toBeNull();
+		expect(studio.getByText("弗兰克餐馆 · 街景")).toBeTruthy();
 
-		fireEvent.click(studio.getByRole("button", { name: "名牌状态" }));
-		expect(portrait?.querySelector(".absolute.top-full")?.textContent).toBe(
+		const portrait = dialog.querySelector<HTMLElement>(
+			'[data-stage-character="pc-1"]',
+		);
+		expect(portrait?.querySelector("img")?.alt).toBe("林婉");
+		expect(portrait?.querySelector("[data-stage-nameplate]")?.textContent).toBe(
 			"林婉",
 		);
+		expect(portrait?.style.bottom).toBe("0%");
 
-		fireEvent.click(studio.getByRole("radio", { name: "桌面（含聊天）" }));
+		// Toggling HUD hides/restores player scene info
+		const hudButton = studio.getByRole("button", { name: "玩家 HUD" });
+		fireEvent.click(hudButton);
+		expect(studio.queryByText("弗兰克餐馆 · 街景")).toBeNull();
+		fireEvent.click(hudButton);
+		expect(studio.getByText("弗兰克餐馆 · 街景")).toBeTruthy();
+
+		// Toggling nameplate off never changes portrait anchor
+		fireEvent.click(studio.getByRole("button", { name: "名牌状态" }));
+		expect(portrait?.querySelector("[data-stage-nameplate]")).toBeNull();
+		expect(portrait?.style.bottom).toBe("0%");
+
+		// Switching to GM console keeps the same canonical scaled stage and hides player HUD
+		fireEvent.click(studio.getByRole("radio", { name: "主持人视角" }));
+		expect(
+			dialog.querySelector('[data-canonical-stage][data-canonical-mode="scaled"]'),
+		).not.toBeNull();
+		expect(studio.queryByText("弗兰克餐馆 · 街景")).toBeNull();
+		expect((hudButton as HTMLButtonElement).disabled).toBe(true);
+
+		// Switching to mobile portrait uses aspect-locked 16:9 stage + chat safe area
+		fireEvent.click(studio.getByRole("radio", { name: "手机竖屏" }));
+		expect(
+			dialog.querySelector('[data-canonical-stage][data-canonical-mode="aspect"]'),
+		).not.toBeNull();
 		expect(studio.getByText("玩家聊天栏区域")).toBeTruthy();
+	});
+
+	test("fitCanonicalStage preserves exact 16:9 aspect ratio via contain scaling", () => {
+		expect(fitCanonicalStage(0, 800)).toBeNull();
+		expect(fitCanonicalStage(1440, 0)).toBeNull();
+
+		const exact = fitCanonicalStage(
+			CANONICAL_STAGE_WIDTH,
+			CANONICAL_STAGE_HEIGHT,
+		);
+		expect(exact).toEqual({ width: 1440, height: 810, scale: 1 });
+
+		// Width-constrained (e.g. 1440x800 laptop left of chat ~1000x700)
+		const narrow = fitCanonicalStage(1000, 700);
+		expect(narrow?.width).toBeCloseTo(1000, 4);
+		expect(narrow?.height).toBeCloseTo(562.5, 4);
+		expect((narrow?.width ?? 0) / (narrow?.height ?? 1)).toBeCloseTo(
+			16 / 9,
+			5,
+		);
+
+		// Height-constrained (e.g. wide 1920x840 fullscreen below dock)
+		const wide = fitCanonicalStage(1920, 840);
+		expect(wide?.height).toBeCloseTo(840, 4);
+		expect(wide?.width).toBeCloseTo((840 * 16) / 9, 4);
+		expect((wide?.width ?? 0) / (wide?.height ?? 1)).toBeCloseTo(16 / 9, 5);
+	});
+
+	test("PortraitLayer keeps identical coordinates and bottom-edge overlay nameplates across desktop and mobile", () => {
+		const pc = sampleCharacter("pc-1", "林婉", "pc");
+		pc.state = {
+			schemaVersion: 1,
+			sessionId: "s1",
+			characterId: "pc-1",
+			hp: 10,
+			maxHp: 12,
+			mp: 8,
+			maxMp: 10,
+			san: 55,
+			maxSan: 60,
+			statuses: [],
+			tags: [],
+			growthMarks: [],
+			hiddenGrowthMarks: [],
+		};
+		const npc = sampleCharacter("npc-1", "礼帽男子", "npc");
+		usePlayStore.setState({
+			characters: [pc, npc],
+			stageComposition: {
+				mode: "custom",
+				emphasizeSpeaker: false,
+				items: [
+					{
+						characterId: "pc-1",
+						x: 8,
+						y: 0,
+						scale: 1.4,
+						flipX: false,
+						zIndex: 10,
+					},
+					{
+						characterId: "npc-1",
+						x: 92,
+						y: 0,
+						scale: 1.4,
+						flipX: true,
+						zIndex: 12,
+					},
+				],
+			},
+		});
+
+		const desktop = render(<PortraitLayer showNameplate />);
+		const desktopLayer = desktop.container.querySelector<HTMLElement>(
+			"[data-stage-portrait-layer]",
+		);
+		expect(desktopLayer?.style.bottom).toBe(
+			`${CANONICAL_PORTRAIT_BOTTOM_PCT}%`,
+		);
+		const desktopPc = desktop.container.querySelector<HTMLElement>(
+			'[data-stage-character="pc-1"]',
+		);
+		const desktopNpc = desktop.container.querySelector<HTMLElement>(
+			'[data-stage-character="npc-1"]',
+		);
+		// PC with 3 bars and NPC without bars stay anchored on the exact same baseline
+		expect(desktopPc?.style.bottom).toBe("0%");
+		expect(desktopNpc?.style.bottom).toBe("0%");
+		// Nameplate is overlaid absolutely inside portrait box (never pushes image in flex flow)
+		const pcNameplate = desktopPc?.querySelector("[data-stage-nameplate]");
+		expect(pcNameplate?.className).toContain("absolute");
+		expect(pcNameplate?.className).toContain("bottom-1");
+		expect(pcNameplate?.textContent).toContain("HP");
+		// Flipping NPC does not flip its nameplate
+		expect(desktopNpc?.querySelector("img")?.className).toContain(
+			"-scale-x-100",
+		);
+		expect(
+			desktopNpc?.querySelector("[data-stage-nameplate]")?.className,
+		).not.toContain("-scale-x-100");
+		desktop.unmount();
+
+		// Compact mobile layer keeps identical coordinates & scale without clamping distortion
+		const mobile = render(<PortraitLayer compact showNameplate />);
+		const mobileLayer = mobile.container.querySelector<HTMLElement>(
+			"[data-stage-portrait-layer]",
+		);
+		expect(mobileLayer?.style.bottom).toBe(`${CANONICAL_PORTRAIT_BOTTOM_PCT}%`);
+		expect(
+			mobile.container.querySelector<HTMLElement>(
+				'[data-stage-character="pc-1"]',
+			)?.style.left,
+		).toBe("8%");
+		expect(
+			mobile.container.querySelector<HTMLElement>(
+				'[data-stage-character="npc-1"]',
+			)?.style.left,
+		).toBe("92%");
 	});
 
 	test("PortraitLayer renders custom coordinates, flips image only, and preserves manual z-order during speaker focus", () => {

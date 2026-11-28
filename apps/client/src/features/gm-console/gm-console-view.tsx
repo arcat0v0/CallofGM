@@ -1,6 +1,6 @@
 import type { CatalogHandoutDto, SceneDto, TrackDto } from "@cogm/shared";
 import { useParams } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useDiceEventStore } from "@/features/dice-animation/dice-event-store";
 import { GmHistoryOverlay } from "@/features/history/gm-history-overlay";
 import { ConnectionBanner } from "@/features/play/connection-banner";
@@ -18,10 +18,25 @@ import { usePlayStore } from "@/stores/play-store";
 import { GmThemeScope } from "@/themes/runtime/gm-theme-scope";
 import { ThemeSlot } from "@/themes/runtime/theme-slot";
 import { GmChatPanel } from "./gm-chat-panel";
+import { GmFloatingProvider } from "./gm-floating-layout";
+import { GmFloatingSnapGuides } from "./gm-floating-window";
 import { GmPanel } from "./gm-panel";
-import { GmToolProvider } from "./gm-tool-context";
+import { GmToolProvider, useGmTool } from "./gm-tool-context";
 import { GmToolDock } from "./gm-tool-dock";
 import { GmTopBar } from "./gm-top-bar";
+
+function GmFloatingBridge({ children }: { children: React.ReactNode }) {
+	const { activeTool, closeTool } = useGmTool();
+	return (
+		<GmFloatingProvider
+			hasActiveTool={activeTool !== null}
+			onResetExtra={closeTool}
+		>
+			{children}
+			<GmFloatingSnapGuides />
+		</GmFloatingProvider>
+	);
+}
 
 function GmConsoleView() {
 	useI18nVersion();
@@ -44,7 +59,6 @@ function GmConsoleView() {
 	const catalogRevision = usePlayStore((state) => state.catalogRevision);
 	const setCatalogStatus = usePlayStore((state) => state.setCatalogStatus);
 	const [historyOpen, setHistoryOpen] = useState(false);
-	const liveStageRef = useRef<HTMLDivElement>(null);
 	const ready = snapshotReady && storeSessionId === sessionId;
 
 	useEffect(() => {
@@ -94,33 +108,30 @@ function GmConsoleView() {
 			expressionLabel={latest.expressionLabel}
 			text={latest.body}
 			size="md"
-			className="w-[min(760px,100%)]"
 		/>
 	) : null;
 
 	const sceneBgUrl = mediaUrl(scene?.bgAssetId);
 
 	const stage = (
-		<div ref={liveStageRef} className="relative size-full">
-			<ThemeSlot
-				name="gm-console.stage"
-				ctx={{
-					view: {
-						sceneName: scene?.name ?? t("play.consoleFallback"),
-						sceneBgUrl,
-						status,
-						phase,
-						hasDialogue: Boolean(latest),
-					},
-					nodes: {
-						sceneInfo: null,
-						portrait: <PortraitLayer showNameplate={false} />,
-						dialogue,
-						audio: <SceneAudioControl variant="desktop" />,
-					},
-				}}
-			/>
-		</div>
+		<ThemeSlot
+			name="gm-console.stage"
+			ctx={{
+				view: {
+					sceneName: scene?.name ?? t("play.consoleFallback"),
+					sceneBgUrl,
+					status,
+					phase,
+					hasDialogue: Boolean(latest),
+				},
+				nodes: {
+					sceneInfo: null,
+					portrait: <PortraitLayer showNameplate={false} />,
+					dialogue,
+					audio: <SceneAudioControl variant="desktop" />,
+				},
+			}}
+		/>
 	);
 
 	const terminalOverlay = (
@@ -130,41 +141,45 @@ function GmConsoleView() {
 	return (
 		<GmThemeScope>
 			<GmToolProvider>
-				<div className="bg-background relative h-dvh w-full overflow-hidden">
-					<SessionLoadingTransition
-						ready={ready}
-						suppressed={Boolean(terminal)}
-						variant="console"
-						eyebrow={t("gm.workbench.role")}
-						title={t("gm.workbench.loadingTitle")}
-						description={t("gm.workbench.loadingDescription")}
-						preloadImageUrl={sceneBgUrl}
-						fallbackOverlay={terminalOverlay}
-					>
-						<ThemeSlot
-							name="gm-console.layout"
-							ctx={{
-								nodes: {
-									topbar: <GmTopBar liveStageRef={liveStageRef} />,
-									controls: <GmPanel />,
-									stage,
-									chat: (
-										<GmChatPanel onOpenHistory={() => setHistoryOpen(true)} />
-									),
-									dock: <GmToolDock voice={voice} />,
-									overlays: terminalOverlay,
-									connection: <ConnectionBanner />,
-									endedBanner: null,
-								},
-								view: { sessionId, status },
-							}}
-						/>
-						<GmHistoryOverlay
-							open={historyOpen}
-							onOpenChange={setHistoryOpen}
-						/>
-					</SessionLoadingTransition>
-				</div>
+				<GmFloatingBridge>
+					<div className="bg-background relative h-dvh w-full overflow-hidden">
+						<SessionLoadingTransition
+							ready={ready}
+							suppressed={Boolean(terminal)}
+							variant="console"
+							eyebrow={t("gm.workbench.role")}
+							title={t("gm.workbench.loadingTitle")}
+							description={t("gm.workbench.loadingDescription")}
+							preloadImageUrl={sceneBgUrl}
+							fallbackOverlay={terminalOverlay}
+						>
+							<ThemeSlot
+								name="gm-console.layout"
+								ctx={{
+									nodes: {
+										topbar: <GmTopBar />,
+										controls: <GmPanel />,
+										stage,
+										chat: (
+											<GmChatPanel
+												onOpenHistory={() => setHistoryOpen(true)}
+											/>
+										),
+										dock: <GmToolDock voice={voice} />,
+										overlays: terminalOverlay,
+										connection: <ConnectionBanner />,
+										endedBanner: null,
+									},
+									view: { sessionId, status },
+								}}
+							/>
+							<GmHistoryOverlay
+								open={historyOpen}
+								onOpenChange={setHistoryOpen}
+							/>
+						</SessionLoadingTransition>
+					</div>
+				</GmFloatingBridge>
 			</GmToolProvider>
 		</GmThemeScope>
 	);
