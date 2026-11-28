@@ -20,10 +20,10 @@ export class LevelSceneDocStore implements SceneDocStore {
 	private levelId: SceneLevelId = null;
 	private tokenId: string | undefined;
 	private readonly projections = new Map<SceneDocCollection, {
-		source: readonly SceneDoc[];
+		source: readonly unknown[];
 		levels: readonly MapLevel[];
 		levelId: SceneLevelId;
-		docs: readonly SceneDoc[];
+		docs: readonly unknown[];
 	}>();
 
 	constructor(private readonly source: SceneDocStore) {
