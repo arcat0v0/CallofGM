@@ -59,3 +59,16 @@ test("2014 difficult terrain costs one additional foot per foot in the region", 
 		),
 	).toBe(30);
 });
+
+test("built-in character choices resolve to bundled catalog entries", () => {
+	for (const [field, choices] of Object.entries({
+		classId: dnd5e.CLASSES, speciesId: dnd5e.RACES, backgroundId: dnd5e.BACKGROUNDS,
+		armorId: dnd5e.ARMORS, weaponIds: dnd5e.WEAPONS, spellIds: dnd5e.SPELLS, creatureId: dnd5e.CREATURES,
+	}) as [keyof typeof dnd5e.legacyCatalogIds, Record<string, unknown>][]) {
+		for (const id of Object.keys(choices)) {
+			const ref = dnd5e.catalogRef(field, id);
+			expect(ref).toMatchObject({ packId: dnd5e.SRD_PACK_ID });
+			expect(dnd5e.selectionId(field, ref)).toBe(id);
+		}
+	}
+});

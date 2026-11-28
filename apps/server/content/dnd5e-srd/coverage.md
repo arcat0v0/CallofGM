@@ -4,7 +4,7 @@
 - 5e-bits conversion audit: https://github.com/5e-bits/5e-database/tree/a6212beb4b278917c2cff41c2b04c4ef4f3e0d6f/src/2014/en
 - Official SRD: https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf
 
-Foundry candidates require the legacy pack location, the per-document 2014 and CC-BY-4.0 flags, and a name present in the official PDF. Legacy documents without a matching name are excluded conservatively, including Foundry helper entries. Embedded monster items also require the 2014 and CC-BY-4.0 flags. Artwork is excluded.
+Foundry candidates require the legacy pack location, the per-document 2014 and CC-BY-4.0 flags, and a name present in the official PDF (the Armor table confirms the abbreviated Half Plate and Splint labels). Legacy documents without a matching name are excluded conservatively, including Foundry helper entries. Embedded monster items also require the 2014 and CC-BY-4.0 flags. Artwork is excluded.
 The official PDF is used to gate inclusion. Spell class relationships use structured 2014 5e-bits membership matched against the licensed Foundry class and spell entries.
 The 5e-bits repository declares OGL 1.0a for the underlying material and does not supply per-entry CC-BY/SRD 5.1 flags. Its conversions are counted for audit. The CC-BY artifact contains Foundry and official-SRD material only.
 
@@ -14,7 +14,7 @@ The 5e-bits repository declares OGL 1.0a for the underlying material and does no
 | class | 12 | 12 |
 | consumable | 131 | 72 |
 | container | 28 | 9 |
-| equipment | 140 | 420 |
+| equipment | 142 | 420 |
 | feat | 248 | 446 |
 | loot | 85 | 0 |
 | monster | 322 | 334 |
@@ -24,9 +24,9 @@ The 5e-bits repository declares OGL 1.0a for the underlying material and does no
 | tool | 35 | 31 |
 | weapon | 74 | 67 |
 
-Pack size: 2381467 bytes of manifest and JSONL. Entries: 1416.
+Pack size: 2382238 bytes of manifest and JSONL. Entries: 1418.
 
-Legacy Foundry documents: 1940; without 2014 CC-BY flags: 106; names absent from the PDF text: 418.
+Legacy Foundry documents: 1940; without 2014 CC-BY flags: 106; names absent from the PDF text: 416.
 Skipped auxiliary 5e-bits records: 581.
 
 ## Foundry conversion failures (0)
@@ -79,7 +79,6 @@ None.
 - items/armor/half-plate-armor-2.yml
 - items/armor/half-plate-armor-3.yml
 - items/armor/half-plate-armor-of-resistance.yml
-- items/armor/half-plate-armor.yml
 - items/armor/hide-armor-1.yml
 - items/armor/hide-armor-2.yml
 - items/armor/hide-armor-3.yml
@@ -117,7 +116,6 @@ None.
 - items/armor/splint-armor-2.yml
 - items/armor/splint-armor-3.yml
 - items/armor/splint-armor-of-resistance.yml
-- items/armor/splint-armor.yml
 - items/armor/studded-leather-armor-1.yml
 - items/armor/studded-leather-armor-2.yml
 - items/armor/studded-leather-armor-3.yml

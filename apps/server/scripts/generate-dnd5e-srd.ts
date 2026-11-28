@@ -44,8 +44,13 @@ const foundryPacks = [
 	"spells",
 	"tradegoods",
 ];
-function appearsInSrd(_source: string, name: string, official: string) {
-	return official.includes("-" + slug(name) + "-");
+function appearsInSrd(source: string, name: string, official: string) {
+	const nameKey = slug(name);
+	const has = (key: string) => official.includes("-" + key + "-");
+	if (has(nameKey)) return true;
+	// The SRD Armor table drops the "-armor" naming suffix on these base items.
+	return ["items/armor/half-plate-armor.yml", "items/armor/splint-armor.yml"].includes(source) &&
+		has(nameKey.replace(/-armor$/, ""));
 }
 
 async function download(url: string, file: string) {
@@ -249,7 +254,11 @@ async function generate() {
 				.filter((row) => row.type === "class")
 				.map((row) => [row.id, canonical(row.name)]),
 		);
-		const armor = byType("equipment");
+		const equipment = byType("equipment");
+		const armor = Object.fromEntries(Object.keys(dnd5e.ARMORS).flatMap((id) => {
+			const entryId = equipment[id] ?? equipment[id + "-armor"];
+			return entryId ? [[id, entryId]] : [];
+		}));
 		const species = byType("species");
 		const spellRows = Object.fromEntries(
 			sorted
@@ -344,7 +353,7 @@ async function generate() {
 					"/src/2014/en",
 				"- Official SRD: " + dnd5e.SRD_URL,
 				"",
-				"Foundry candidates require the legacy pack location, the per-document 2014 and CC-BY-4.0 flags, and a name present in the official PDF. Legacy documents without a matching name are excluded conservatively, including Foundry helper entries. Embedded monster items also require the 2014 and CC-BY-4.0 flags. Artwork is excluded.",
+				"Foundry candidates require the legacy pack location, the per-document 2014 and CC-BY-4.0 flags, and a name present in the official PDF (the Armor table confirms the abbreviated Half Plate and Splint labels). Legacy documents without a matching name are excluded conservatively, including Foundry helper entries. Embedded monster items also require the 2014 and CC-BY-4.0 flags. Artwork is excluded.",
 				"The official PDF is used to gate inclusion. Spell class relationships use structured 2014 5e-bits membership matched against the licensed Foundry class and spell entries.",
 				"The 5e-bits repository declares OGL 1.0a for the underlying material and does not supply per-entry CC-BY/SRD 5.1 flags. Its conversions are counted for audit. The CC-BY artifact contains Foundry and official-SRD material only.",
 				"",
