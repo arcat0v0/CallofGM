@@ -342,7 +342,8 @@ export const zhCN: Record<string, string> = {
 	"contentPacks.nav": "内容包",
 	"contentPacks.title": "内容包管理",
 	"contentPacks.description":
-		"安装 .cogmpack 内容包，为规则提供可搜索的资料；语言覆盖包可叠加译文",
+		"安装内置内容包，或上传 .cogmpack、Foundry VTT 或 5e-bits 资料。语言覆盖包可叠加译文。",
+	"contentPacks.installBundled": "安装 {name}",
 	"contentPacks.install": "安装内容包",
 	"contentPacks.installing": "安装中…",
 	"contentPacks.emptyTitle": "还没有安装内容包",

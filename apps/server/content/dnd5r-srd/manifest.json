@@ -1,0 +1,35 @@
+{
+	"formatVersion": 1,
+	"id": "dnd5r-srd",
+	"ruleId": "dnd5r",
+	"name": "D&D 2024 SRD 5.2.1",
+	"version": "1.0.0",
+	"description": "Structured SRD 5.2.1 entries adapted from the Foundry VTT D&D 5e system.",
+	"kind": "content",
+	"language": "en",
+	"license": {
+		"name": "CC-BY-4.0",
+		"attribution": "This work includes material from the System Reference Document 5.2.1 (“SRD 5.2.1”) by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License, available at https://creativecommons.org/licenses/by/4.0/legalcode.",
+		"url": "https://creativecommons.org/licenses/by/4.0/legalcode"
+	},
+	"source": {
+		"name": "foundryvtt/dnd5e (data); 5e-bits/5e-database (coverage audit)",
+		"url": "https://github.com/foundryvtt/dnd5e/tree/7cc004e7c1d99ed37c83fec81e28c48f17e28b07",
+		"revision": "7cc004e7c1d99ed37c83fec81e28c48f17e28b07+a6212beb4b278917c2cff41c2b04c4ef4f3e0d6f"
+	},
+	"entryTypes": [
+		"background",
+		"class",
+		"consumable",
+		"container",
+		"equipment",
+		"feat",
+		"loot",
+		"monster",
+		"species",
+		"spell",
+		"subclass",
+		"tool",
+		"weapon"
+	]
+}

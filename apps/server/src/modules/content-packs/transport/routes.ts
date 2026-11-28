@@ -35,6 +35,8 @@ import {
 	ContentPackTooLargeError,
 } from "../domain/errors";
 
+import { readBundledContentManifest, readBundledContentPack } from "../infrastructure/bundled-content-pack";
+
 const MAX_UPLOAD_BYTES = 100 * 1024 * 1024;
 
 async function convertOnce(
@@ -149,7 +151,12 @@ export function createContentPackRoutes(container: Container) {
 		)
 		.get("/api/v1/admin/content-packs", async ({ actor }) => {
 			requireAdmin(actor);
-			return ContentPackListResponse.parse({ items: await listPacks.execute() });
+			const bundled = await Promise.all([...container.bundledContentPacks.values()].map(readBundledContentManifest));
+			const items = await listPacks.execute();
+			return ContentPackListResponse.parse({
+				items,
+				bundled: bundled.filter((pack) => !items.some((item) => item.id === pack.id && Bun.semver.order(item.version, pack.version) >= 0)),
+			});
 		})
 		.get("/api/v1/admin/content-importers", async ({ actor }) => {
 			requireAdmin(actor);
@@ -161,6 +168,14 @@ export function createContentPackRoutes(container: Container) {
 					remote: importer.remoteSource !== undefined,
 				})),
 			};
+		})
+		.post("/api/v1/admin/content-packs/bundled/:id", async ({ actor, params, request }) => {
+			const admin = requireAdmin(actor);
+			assertTrustedOrigin(request, allowedOrigins, container.config.trustProxy);
+			const directory = container.bundledContentPacks.get(params.id);
+			if (!directory) throw new ContentPackNotFoundError();
+			const converted = await readBundledContentPack(directory);
+			return ContentPackInstallResponse.parse(await installPack.execute({ converted, installedBy: admin.userId }));
 		})
 		.post(
 			"/api/v1/admin/content-packs",
@@ -174,14 +189,14 @@ export function createContentPackRoutes(container: Container) {
 				container.httpLimits.uploadRateLimiter.assert(
 					clientIp(request, server, container.config.trustProxy),
 				);
-				const file = body.file as File;
-				if (file.size > MAX_UPLOAD_BYTES) throw new ContentPackTooLargeError();
-				const files = [
-					{
-						name: file.name || "upload",
-						data: new Uint8Array(await file.arrayBuffer()),
-					},
-				];
+				const uploads = [...(body.file ? [body.file] : []), ...(body.files ?? [])];
+				if (!uploads.length) throw new ContentPackInvalidError("缺少导入文件");
+				if (uploads.reduce((size, file) => size + file.size, 0) > MAX_UPLOAD_BYTES)
+					throw new ContentPackTooLargeError();
+				const files = await Promise.all(uploads.map(async (file) => ({
+					name: file.name || "upload",
+					data: new Uint8Array(await file.arrayBuffer()),
+				})));
 				const importer = contentImporters.find(files);
 				if (!importer) throw new ContentImporterNotFoundError();
 				const converted = await convertOnce(importer, files);
@@ -192,7 +207,7 @@ export function createContentPackRoutes(container: Container) {
 					}),
 				);
 			},
-			{ body: t.Object({ file: t.File() }) },
+			{ body: t.Object({ file: t.Optional(t.File()), files: t.Optional(t.Files({ maxItems: 5000 })) }) },
 		)
 		.post(
 			"/api/v1/admin/content-importers/:id/install",

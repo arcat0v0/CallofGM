@@ -140,8 +140,16 @@ export const ContentPackDto = z.object({
 });
 export type ContentPackDto = z.infer<typeof ContentPackDto>;
 
+export const BundledContentPack = z.object({
+	id: ContentPackManifest.shape.id,
+	name: ContentPackManifest.shape.name,
+	version: ContentPackManifest.shape.version,
+});
+export type BundledContentPack = z.infer<typeof BundledContentPack>;
+
 export const ContentPackListResponse = z.object({
 	items: z.array(ContentPackDto),
+	bundled: z.array(BundledContentPack).default([]),
 });
 export type ContentPackListResponse = z.infer<typeof ContentPackListResponse>;
 

@@ -414,4 +414,36 @@ describe("content pack API", () => {
 				.items,
 		).toEqual([]);
 	});
+	test("uploads two 5e-bits datasets together through the importer registry", async () => {
+		const form = new FormData();
+		form.append("files", new File([JSON.stringify([
+			{ index: "example-class", name: "Example Class", hit_die: 8, saving_throws: [{ index: "wis" }] },
+		])], "5e-SRD-Classes.json"));
+		form.append("files", new File([JSON.stringify([
+			{ class: { index: "example-class" }, level: 1, prof_bonus: 2 },
+		])], "5e-SRD-Levels.json"));
+		const response = await request("/api/v1/admin/content-packs", { method: "POST", headers: asAdmin(), body: form });
+		expect(response.status).toBe(200);
+		expect(await response.json()).toMatchObject({ pack: { ruleId: "dnd5r" }, report: { countsByType: { class: 1 } } });
+	});
+
+	test("installs and attributes the bundled SRD through the same P1 validation path", async () => {
+		const path = "/api/v1/admin/content-packs/bundled/dnd5r-srd";
+		expect((await request(path, { method: "POST", headers: asGm() })).status).toBe(403);
+		const list = () => request("/api/v1/admin/content-packs", { headers: asAdmin() });
+		expect((await (await list()).json()).bundled.map((pack: { id: string }) => pack.id)).toContain("dnd5r-srd");
+		const installed = await request(path, { method: "POST", headers: asAdmin() });
+		expect(installed.status).toBe(200);
+		const body = await installed.json();
+		expect(body.report.entryCount).toBeGreaterThan(1000);
+		expect(body.report.countsByType.spell).toBeGreaterThan(300);
+		expect(body.report.assetCount).toBe(0);
+		expect((await (await list()).json()).bundled).toEqual([]);
+		expect((await request(path, { method: "POST", headers: asAdmin() })).status).toBe(409);
+		const credits = await (await request("/api/v1/content/attributions")).json();
+		expect(credits.items).toContainEqual(expect.objectContaining({
+			packId: "dnd5r-srd", license: expect.objectContaining({ name: "CC-BY-4.0", attribution: expect.stringContaining("System Reference Document 5.2.1") }),
+		}));
+	});
+
 });

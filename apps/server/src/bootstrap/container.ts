@@ -1,3 +1,5 @@
+import { fileURLToPath } from "node:url";
+import { FiveEBitsDnd5rImporter, FoundryDnd5rImporter } from "@/rules/dnd5r/content-import";
 import { type AppConfig, loadConfig } from "@/config/app-config";
 import {
 	type ContentAssetStore,
@@ -149,6 +151,9 @@ export class Container {
 	readonly contentPackRepo: ContentPackRepository;
 	readonly contentAssetStore: ContentAssetStore;
 	readonly contentImporters: ContentImporterRegistry;
+	readonly bundledContentPacks: ReadonlyMap<string, string> = new Map([
+		["dnd5r-srd", fileURLToPath(new URL("../../content/dnd5r-srd/", import.meta.url))],
+	]);
 	readonly themeMetadataRepo: ThemeMetadataRepository;
 
 	readonly musicService: MusicService;
@@ -204,6 +209,8 @@ export class Container {
 		this.contentImporters = new ContentImporterRegistry();
 		this.contentImporters.register(new NativeCogmpackImporter());
 		this.contentImporters.register(new DaggerheartSrdImporter());
+		this.contentImporters.register(new FoundryDnd5rImporter());
+		this.contentImporters.register(new FiveEBitsDnd5rImporter());
 		this.themeMetadataRepo = new DrizzleThemeMetadataRepository(this.db);
 		this.transactionRunner = new DrizzleTransactionRunner(this.db);
 		this.clock = overrides.clock ?? new SystemClock();
