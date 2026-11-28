@@ -9,8 +9,12 @@ const TURN = Math.PI * 2;
 const ARC_STEP = TURN / 96;
 
 /** 将存储用墙文档的场景距离阈值换算成几何模块使用的像素。 */
-export function wallThresholdToPixels<W extends WallData>(wall: W, grid: Parameters<typeof distanceToPixels>[0]): W {
-	return { ...wall, threshold: distanceToPixels(grid, wall.threshold) };
+export function wallThresholdToPixels<W extends WallData>(
+	wall: W,
+	grid: Parameters<typeof distanceToPixels>[0],
+): Omit<W, "threshold"> & { threshold: number } {
+	const { threshold, ...rest } = wall;
+	return { ...rest, threshold: distanceToPixels(grid, threshold) };
 }
 
 export type WallSense = "sight" | "light" | "sound";

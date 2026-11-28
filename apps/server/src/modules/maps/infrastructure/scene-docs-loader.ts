@@ -1,4 +1,4 @@
-import type { SceneDocCollection, SceneDocsSnapshot } from "@cogm/shared";
+import { emptySceneDocs, SCENE_DOC_COLLECTIONS, type SceneDocsSnapshot } from "@cogm/shared";
 import { eq } from "drizzle-orm";
 import type { DbClient } from "@/platform/db/client";
 import { sessionScenes } from "@/platform/db/schema";
@@ -8,8 +8,7 @@ import {
 	NO_HANDOUT_AUDIENCES,
 	viewerCanSee,
 } from "../application/note-audience";
-import type { StoredSceneDoc } from "../application/ports";
-import { toWireDoc } from "../application/scene-docs";
+import { toPlayerWireDoc, toWireDoc } from "../application/scene-docs";
 import { loadAllDocs, loadHandoutAudiences } from "./drizzle-maps-repository";
 
 export interface SceneDocsViewer {
@@ -43,24 +42,16 @@ export async function loadSceneDocsSnapshot(
 			audiences = await loadHandoutAudiences(db, scene.sessionId);
 		}
 	}
-	const wire = (collection: SceneDocCollection, docs: StoredSceneDoc[]) =>
-		docs
+	const docs: SceneDocsSnapshot["docs"] = emptySceneDocs();
+	for (const collection of SCENE_DOC_COLLECTIONS) {
+		docs[collection] = all[collection]
 			.filter((doc) =>
 				viewerCanSee(docAudience(collection, doc, audiences), {
 					isGm,
 					claimedCharacterId,
 				}),
 			)
-			.map(toWireDoc) as SceneDocsSnapshot["docs"]["tokens"];
-	return {
-		sceneId: sessionSceneId,
-		docs: {
-			tokens: wire("tokens", all.tokens),
-			tiles: wire("tiles", all.tiles),
-			drawings: wire("drawings", all.drawings),
-			templates: wire("templates", all.templates),
-			notes: wire("notes", all.notes),
-			fogReveals: wire("fogReveals", all.fogReveals),
-		},
-	};
+			.map((doc) => isGm ? toWireDoc(doc) : toPlayerWireDoc(collection, doc));
+	}
+	return { sceneId: sessionSceneId, docs };
 }

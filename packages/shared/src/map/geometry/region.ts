@@ -1,10 +1,6 @@
+import type { RegionShape } from "../docs";
 import type { MapPoint } from "../types";
 import { circleRoots, cross, EPSILON, pointAt, segmentOverlap } from "./segment";
-
-export type RegionShape =
-	| { type: "rect"; x: number; y: number; width: number; height: number }
-	| { type: "ellipse"; x: number; y: number; radiusX: number; radiusY: number }
-	| { type: "polygon"; points: readonly MapPoint[] };
 
 export interface RegionTransition {
 	type: "enter" | "leave";

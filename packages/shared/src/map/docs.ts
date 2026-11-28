@@ -4,6 +4,10 @@ const Coordinate = z.number().finite().min(-1_000_000).max(1_000_000);
 const HexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/);
 const AssetId = z.string().min(1).max(64);
 const Degrees = z.number().finite().min(-3600).max(3600);
+const UnitInterval = z.number().min(0).max(1);
+const SceneDistance = z.number().finite().nonnegative().max(100_000);
+const SourceAngle = z.number().min(1).max(360);
+const ShapeSize = Coordinate.positive(); // 地图像素
 
 export const SCENE_DOC_COLLECTIONS = [
 	"tokens",
@@ -12,6 +16,10 @@ export const SCENE_DOC_COLLECTIONS = [
 	"templates",
 	"notes",
 	"fogReveals",
+	"walls",
+	"lights",
+	"regions",
+	"ambientSounds",
 ] as const;
 export const SceneDocCollection = z.enum(SCENE_DOC_COLLECTIONS);
 export type SceneDocCollection = z.infer<typeof SceneDocCollection>;
@@ -40,6 +48,24 @@ export type TokenDisposition = z.infer<typeof TokenDisposition>;
 
 // ---------- 各集合的数据字段（不含 id / sort / hidden / createdBy） ----------
 
+export const TokenSight = z.object({
+	enabled: z.boolean().default(false),
+	range: SceneDistance.default(0),
+	angle: SourceAngle.default(360),
+	visionMode: z.string().min(1).max(64).default("basic"),
+	brightness: z.number().min(-1).max(1).default(0),
+	saturation: z.number().min(-1).max(1).default(0),
+	contrast: z.number().min(-1).max(1).default(0),
+});
+export type TokenSight = z.infer<typeof TokenSight>;
+
+export const TokenDetectionMode = z.object({
+	id: z.string().min(1).max(64),
+	range: SceneDistance.default(0),
+	enabled: z.boolean().default(true),
+});
+export type TokenDetectionMode = z.infer<typeof TokenDetectionMode>;
+
 export const TokenData = z.object({
 	/** 左上角像素坐标 */
 	x: Coordinate,
@@ -63,6 +89,8 @@ export const TokenData = z.object({
 	/** 手动状态图标 id（规则 statusEffects 提供的标识） */
 	statusIds: z.array(z.string().max(48)).max(24).default([]),
 	locked: z.boolean().default(false),
+	sight: TokenSight.prefault({}),
+	detectionModes: z.array(TokenDetectionMode).max(32).default([]),
 });
 export type TokenData = z.infer<typeof TokenData>;
 
@@ -165,6 +193,8 @@ export type FogRevealData = z.infer<typeof FogRevealData>;
 
 export const WallSenseRestriction = z.enum(["none", "limited", "normal", "proximity"]);
 export type WallSenseRestriction = z.infer<typeof WallSenseRestriction>;
+export const WallDoorState = z.enum(["closed", "open", "locked"]);
+export type WallDoorState = z.infer<typeof WallDoorState>;
 
 export const WallData = z.object({
 	c: z.tuple([Coordinate, Coordinate, Coordinate, Coordinate]),
@@ -174,11 +204,121 @@ export const WallData = z.object({
 	sound: WallSenseRestriction.default("normal"),
 	direction: z.enum(["both", "left", "right"]).default("both"),
 	door: z.enum(["none", "door", "secret"]).default("none"),
-	ds: z.enum(["closed", "open", "locked"]).default("closed"),
+	ds: WallDoorState.default("closed"),
 	/** proximity 的阈值（场景距离），传给几何模块前转换为地图像素 */
 	threshold: z.number().finite().nonnegative().default(0),
 });
 export type WallData = z.infer<typeof WallData>;
+
+export const SourceDarknessRange = z.object({
+	min: UnitInterval.default(0),
+	max: UnitInterval.default(1),
+}).refine(({ min, max }) => min <= max, { message: "min must be <= max" });
+export type SourceDarknessRange = z.infer<typeof SourceDarknessRange>;
+
+export const LightData = z.object({
+	x: Coordinate,
+	y: Coordinate,
+	rotation: Degrees.default(0),
+	angle: SourceAngle.default(360),
+	/** 亮光、昏暗光各自的半径（场景距离） */
+	bright: SceneDistance.default(0),
+	dim: SceneDistance.default(0),
+	color: HexColor.nullable().default(null),
+	alpha: UnitInterval.default(0.5),
+	/** 负值代表黑暗源 */
+	luminosity: z.number().min(-1).max(1).default(0.5),
+	animation: z.object({
+		type: z.string().min(1).max(64).default("none"),
+		speed: z.number().min(0).max(10).default(5),
+		intensity: z.number().min(0).max(10).default(5),
+	}).prefault({}),
+	darkness: SourceDarknessRange.prefault({}),
+	walls: z.boolean().default(true),
+});
+export type LightData = z.infer<typeof LightData>;
+
+export const RegionShape = z.discriminatedUnion("type", [
+	z.object({
+		type: z.literal("rect"),
+		x: Coordinate,
+		y: Coordinate,
+		width: ShapeSize,
+		height: ShapeSize,
+	}),
+	z.object({
+		type: z.literal("ellipse"),
+		x: Coordinate,
+		y: Coordinate,
+		radiusX: ShapeSize,
+		radiusY: ShapeSize,
+	}),
+	z.object({
+		type: z.literal("polygon"),
+		points: z.array(z.object({ x: Coordinate, y: Coordinate })).min(3).max(1000).readonly(),
+	}),
+]);
+export type RegionShape = z.infer<typeof RegionShape>;
+
+export const RegionTriggerEvent = z.enum(["enter", "leave", "turnStart", "turnEnd"]);
+export type RegionTriggerEvent = z.infer<typeof RegionTriggerEvent>;
+
+export const RegionTriggerAction = z.discriminatedUnion("type", [
+	z.object({
+		type: z.literal("ruleAction"),
+		actionId: AssetId,
+		params: z.record(z.string(), z.json()).default({}),
+	}),
+	z.object({
+		type: z.literal("damage"),
+		amount: z.number().finite().nonnegative(),
+		damageType: AssetId.optional(),
+	}),
+	z.object({
+		type: z.literal("status"),
+		statusId: AssetId,
+		operation: z.enum(["add", "remove"]).default("add"),
+	}),
+	z.object({ type: z.literal("teleport"), x: Coordinate, y: Coordinate }),
+	z.object({ type: z.literal("switchScene"), sceneId: AssetId }),
+	z.object({ type: z.literal("showNote"), noteId: AssetId }),
+]);
+export type RegionTriggerAction = z.infer<typeof RegionTriggerAction>;
+
+export const RegionBehavior = z.discriminatedUnion("type", [
+	z.object({ type: z.literal("difficultTerrain"), multiplier: z.number().min(1).max(100) }),
+	z.object({
+		type: z.literal("trigger"),
+		events: z.array(RegionTriggerEvent).min(1).max(4),
+		action: RegionTriggerAction,
+	}),
+	z.object({ type: z.literal("suppressWeather") }),
+]);
+export type RegionBehavior = z.infer<typeof RegionBehavior>;
+
+export const RegionData = z.object({
+	shapes: z.array(RegionShape).min(1).max(100),
+	elevation: z.object({
+		min: Coordinate.nullable().default(null),
+		max: Coordinate.nullable().default(null),
+	}).refine(({ min, max }) => min === null || max === null || min <= max, {
+		message: "min must be <= max",
+	}).prefault({}),
+	behaviors: z.array(RegionBehavior).max(100).default([]),
+});
+export type RegionData = z.infer<typeof RegionData>;
+
+export const AmbientSoundData = z.object({
+	x: Coordinate,
+	y: Coordinate,
+	radius: SceneDistance,
+	assetId: AssetId,
+	volume: UnitInterval.default(0.5),
+	easing: z.boolean().default(true),
+	walls: z.boolean().default(true),
+	darkness: SourceDarknessRange.prefault({}),
+});
+export type AmbientSoundData = z.infer<typeof AmbientSoundData>;
 
 export const SCENE_DOC_DATA = {
 	tokens: TokenData,
@@ -187,16 +327,15 @@ export const SCENE_DOC_DATA = {
 	templates: TemplateData,
 	notes: NoteData,
 	fogReveals: FogRevealData,
+	walls: WallData,
+	lights: LightData,
+	regions: RegionData,
+	ambientSounds: AmbientSoundData,
 } as const satisfies Record<SceneDocCollection, z.ZodType>;
 
-export interface SceneDocDataMap {
-	tokens: TokenData;
-	tiles: TileData;
-	drawings: DrawingData;
-	templates: TemplateData;
-	notes: NoteData;
-	fogReveals: FogRevealData;
-}
+export type SceneDocDataMap = {
+	[C in SceneDocCollection]: z.infer<(typeof SCENE_DOC_DATA)[C]>;
+};
 
 export const SceneDocEnvelope = z.object({
 	id: z.string().min(1).max(64),
@@ -207,6 +346,12 @@ export const SceneDocEnvelope = z.object({
 
 export const WallDoc = SceneDocEnvelope.extend(WallData.shape);
 export type WallDoc = z.infer<typeof WallDoc>;
+export const LightDoc = SceneDocEnvelope.extend(LightData.shape);
+export type LightDoc = z.infer<typeof LightDoc>;
+export const RegionDoc = SceneDocEnvelope.extend(RegionData.shape);
+export type RegionDoc = z.infer<typeof RegionDoc>;
+export const AmbientSoundDoc = SceneDocEnvelope.extend(AmbientSoundData.shape);
+export type AmbientSoundDoc = z.infer<typeof AmbientSoundDoc>;
 
 /** 传输与客户端使用的完整文档（信封字段与数据字段平铺） */
 export type SceneDoc<C extends SceneDocCollection = SceneDocCollection> = {
@@ -234,11 +379,15 @@ export const SceneDocsSnapshot = z.object({
 		templates: z.array(SceneDocLoose),
 		notes: z.array(SceneDocLoose),
 		fogReveals: z.array(SceneDocLoose),
+		walls: z.array(SceneDocLoose).default([]),
+		lights: z.array(SceneDocLoose).default([]),
+		regions: z.array(SceneDocLoose).default([]),
+		ambientSounds: z.array(SceneDocLoose).default([]),
 	}),
 });
 export type SceneDocsSnapshot = z.infer<typeof SceneDocsSnapshot>;
 
-export function emptySceneDocs(): SceneDocsSnapshot["docs"] {
+export function emptySceneDocs(): Record<SceneDocCollection, never[]> {
 	return {
 		tokens: [],
 		tiles: [],
@@ -246,6 +395,10 @@ export function emptySceneDocs(): SceneDocsSnapshot["docs"] {
 		templates: [],
 		notes: [],
 		fogReveals: [],
+		walls: [],
+		lights: [],
+		regions: [],
+		ambientSounds: [],
 	};
 }
 

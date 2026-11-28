@@ -83,6 +83,24 @@ describe("Module map templates", () => {
 			{ docs: [{ x: 10, y: 10, label: "入口", icon: "door" }] },
 		);
 		expect(note.status).toBe(200);
+		const noteId = ((await note.json()) as { docs: { id: string }[] }).docs[0]!.id;
+		const additions = {
+			walls: { c: [20, 0, 20, 60], door: "secret", ds: "locked" },
+			lights: { x: 30, y: 40, bright: 10, hidden: true },
+			regions: {
+				shapes: [{ type: "ellipse", x: 60, y: 60, radiusX: 10, radiusY: 20 }],
+				behaviors: [{ type: "trigger", events: ["enter"], action: { type: "showNote", noteId } }],
+			},
+			ambientSounds: { x: 50, y: 20, radius: 20, assetId: "rain", hidden: true },
+		};
+		const templateIds = new Map<string, string>();
+		for (const [collection, doc] of Object.entries(additions)) {
+			const response = await rest(
+				"POST", `/api/v1/gm/scenes/${scene.id}/docs/${collection}`, ctx.gmToken, { docs: [doc] },
+			);
+			expect(response.status).toBe(200);
+			templateIds.set(collection, ((await response.json()) as { docs: { id: string }[] }).docs[0]!.id);
+		}
 
 		// 非 GM 与未登录均不可访问
 		const denied = await rest(
@@ -102,6 +120,12 @@ describe("Module map templates", () => {
 		const docs = snapshot.payload.docs;
 		expect(docs.tokens).toHaveLength(2);
 		expect(docs.notes).toHaveLength(1);
+		for (const [collection, id] of templateIds) {
+			expect(docs[collection]).toHaveLength(1);
+			expect(docs[collection][0].id).not.toBe(id);
+		}
+		expect(docs.walls[0]).toMatchObject({ door: "secret", ds: "locked" });
+		expect(docs.regions[0].behaviors[0].action).toEqual({ type: "showNote", noteId: docs.notes[0].id });
 		const guard = docs.tokens.find((t: any) => t.name === "兽人守卫");
 		// 预置怪物 token 复制时生成了团内实例（不再指向模组 NPC 本体）
 		expect(guard.characterId).not.toBe("npc-orc");
@@ -122,6 +146,9 @@ describe("Module map templates", () => {
 		const ob = await connectWs(wsUrl(), ctx.playerTokens.get("ob1")!);
 		const obSnapshot = await ob.waitFor((m) => m.type === "snapshot");
 		expect(obSnapshot.payload.sceneDocs.docs.tokens).toHaveLength(1);
+		expect(obSnapshot.payload.sceneDocs.docs.walls[0]).toMatchObject({ door: "none", ds: "closed" });
+		expect(obSnapshot.payload.sceneDocs.docs.lights).toEqual([]);
+		expect(obSnapshot.payload.sceneDocs.docs.ambientSounds).toEqual([]);
 
 		// 团内修改不回写模板
 		const instanceSceneId = reply.payload.sessionSceneId;

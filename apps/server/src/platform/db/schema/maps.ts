@@ -68,6 +68,10 @@ export const sceneDrawings = sceneDocTable("scene_drawings");
 export const sceneTemplates = sceneDocTable("scene_templates");
 export const sceneNotes = sceneDocTable("scene_notes");
 export const sceneFogReveals = sceneDocTable("scene_fog_reveals");
+export const sceneWalls = sceneDocTable("scene_walls");
+export const sceneLights = sceneDocTable("scene_lights");
+export const sceneRegions = sceneDocTable("scene_regions");
+export const sceneAmbientSounds = sceneDocTable("scene_ambient_sounds");
 
 export const sceneDocTables = {
 	tokens: sceneTokens,
@@ -76,4 +80,8 @@ export const sceneDocTables = {
 	templates: sceneTemplates,
 	notes: sceneNotes,
 	fogReveals: sceneFogReveals,
+	walls: sceneWalls,
+	lights: sceneLights,
+	regions: sceneRegions,
+	ambientSounds: sceneAmbientSounds,
 } as const;

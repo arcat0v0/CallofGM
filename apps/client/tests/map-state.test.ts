@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { defaultMapConfig, type SceneDoc } from "@cogm/shared";
+import { defaultMapConfig, emptySceneDocs, TokenData, type SceneDoc } from "@cogm/shared";
 import {
 	applyMapConfigUpdated,
 	applyMapTempMessage,
@@ -23,27 +23,11 @@ const SCENE = "scene-1";
 
 function token(id: string, sort: number, x = 0): SceneDoc<"tokens"> {
 	return {
+		...TokenData.parse({ x, y: 0, name: id }),
 		id,
 		sort,
 		hidden: false,
 		createdBy: null,
-		x,
-		y: 0,
-		width: 1,
-		height: 1,
-		rotation: 0,
-		elevation: 0,
-		img: null,
-		name: id,
-		displayName: "owner-hover",
-		displayBars: "owner-hover",
-		disposition: "neutral",
-		characterId: null,
-		linked: false,
-		ownerUserIds: [],
-		bars: [],
-		statusIds: [],
-		locked: false,
 	};
 }
 
@@ -98,12 +82,8 @@ describe("scene lifecycle reducers", () => {
 			{
 				sceneId: SCENE,
 				docs: {
+					...emptySceneDocs(),
 					tokens: [token("b", 2), token("a", 1)],
-					tiles: [],
-					drawings: [],
-					templates: [],
-					notes: [],
-					fogReveals: [],
 				},
 			},
 		);
@@ -136,12 +116,8 @@ describe("scene lifecycle reducers", () => {
 			{
 				sceneId: "other",
 				docs: {
+					...emptySceneDocs(),
 					tokens: [token("x", 1)],
-					tiles: [],
-					drawings: [],
-					templates: [],
-					notes: [],
-					fogReveals: [],
 				},
 			},
 		);

@@ -1,3 +1,4 @@
+import type { SceneDocCollection } from "@cogm/shared";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { MapEngine } from "../engine/map-engine";
 import type { MapToolMode } from "../engine/tools";
@@ -33,7 +34,7 @@ export function useToolMode(session: MapSession | null): MapToolMode {
 /** 订阅某个集合的文档变化（含场景切换与权限变化），返回递增的版本号 */
 export function useCollectionVersion(
 	session: MapSession | null,
-	...collections: Array<"tokens" | "tiles" | "drawings" | "templates" | "notes" | "fogReveals">
+	...collections: SceneDocCollection[]
 ): number {
 	const [version, setVersion] = useState(0);
 	const key = collections.join(",");

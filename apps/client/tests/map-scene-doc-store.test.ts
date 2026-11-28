@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
 	defaultMapConfig,
+	emptySceneDocs,
 	type MapTempClientMessage,
 	type SceneActor,
 	type SceneDoc,
@@ -269,12 +270,8 @@ function snapshot(over: Partial<SessionSnapshotPayload> = {}): SessionSnapshotPa
 		sceneDocs: {
 			sceneId: SCENE,
 			docs: {
+				...emptySceneDocs(),
 				tokens: [token("a", 1), token("b", 2)],
-				tiles: [],
-				drawings: [],
-				templates: [],
-				notes: [],
-				fogReveals: [],
 			},
 		},
 		characters: [
@@ -682,7 +679,7 @@ describe("ModuleSceneDocStore", () => {
 			if (method === "GET") {
 				return {
 					sceneId: "ms-1",
-					docs: { tokens: [token("seed", 1)], tiles: [], drawings: [], templates: [], notes: [], fogReveals: [] },
+					docs: { ...emptySceneDocs(), tokens: [token("seed", 1)] },
 				} as T;
 			}
 			if (method === "POST") {

@@ -11,14 +11,39 @@ import {
 } from "./note-audience";
 import type { StoredSceneDoc } from "./ports";
 
+type WireSceneDoc = Record<string, unknown> &
+	Pick<StoredSceneDoc, "id" | "sort" | "hidden" | "createdBy">;
+
 /** 传输用文档：信封字段与数据字段平铺 */
-export function toWireDoc(doc: StoredSceneDoc): Record<string, unknown> {
+export function toWireDoc(doc: StoredSceneDoc): WireSceneDoc {
 	return {
 		...doc.data,
 		id: doc.id,
 		sort: doc.sort,
 		hidden: doc.hidden,
 		createdBy: doc.createdBy,
+	};
+}
+
+function isSecretDoor(collection: SceneDocCollection, doc: StoredSceneDoc): boolean {
+	return collection === "walls" && doc.data.door === "secret";
+}
+
+/** 秘密门给玩家投影为普通墙。开门时保留透明墙段，以免改变碰撞与感官计算。 */
+export function toPlayerWireDoc(
+	collection: SceneDocCollection,
+	doc: StoredSceneDoc,
+): WireSceneDoc {
+	const wire = toWireDoc(doc);
+	if (!isSecretDoor(collection, doc)) return wire;
+	const open = wire.ds === "open";
+	return {
+		...wire,
+		door: "none",
+		ds: "closed",
+		...(open
+			? { move: "none", sight: "none", light: "none", sound: "none", threshold: 0 }
+			: {}),
 	};
 }
 
@@ -38,13 +63,36 @@ export function buildCreatedEvents(
 	docs: StoredSceneDoc[],
 	audiences: HandoutAudiences = NO_HANDOUT_AUDIENCES,
 ): ProducedEvent[] {
-	return groupByAudience(collection, docs, audiences).map(
-		({ audience, docs: group }) => ({
+	const events: ProducedEvent[] = [];
+	const emit = (group: WireSceneDoc[], visibility: VisibilityScope) => {
+		if (group.length === 0) return;
+		events.push({
 			type: "scene-doc:created",
-			payload: { sceneId, collection, docs: group.map(toWireDoc) },
-			visibility: audienceScope(audience),
-		}),
-	);
+			payload: { sceneId, collection, docs: group },
+			visibility,
+		});
+	};
+	for (const { audience, docs: group } of groupByAudience(collection, docs, audiences)) {
+		if (audience.kind !== "public" || collection !== "walls") {
+			emit(group.map(toWireDoc), audienceScope(audience));
+			continue;
+		}
+		const normal: WireSceneDoc[] = [];
+		const secret: WireSceneDoc[] = [];
+		const projected: WireSceneDoc[] = [];
+		for (const doc of group) {
+			if (isSecretDoor(collection, doc)) {
+				secret.push(toWireDoc(doc));
+				projected.push(toPlayerWireDoc(collection, doc));
+			} else {
+				normal.push(toWireDoc(doc));
+			}
+		}
+		emit(normal, { type: "public" });
+		emit(secret, { type: "gmOnly" });
+		emit(projected, { type: "playerOnly" });
+	}
+	return events;
 }
 
 /** 受众变化时，需要从旧受众里「撤走」文档的那部分人（新受众里的人会收到 created） */
@@ -107,6 +155,16 @@ export function buildUpdatedEvents(
 		const was = docAudience(collection, before, audiences);
 		const now = docAudience(collection, after, audiences);
 		if (sameAudience(was, now)) {
+			if (now.kind === "public" && isSecretDoor(collection, after)) {
+				gmDocs.push(wire);
+				const scope: VisibilityScope = { type: "playerOnly" };
+				const projected = toPlayerWireDoc(collection, after);
+				const previous = toPlayerWireDoc(collection, before);
+				if (JSON.stringify(projected) !== JSON.stringify(previous)) {
+					bucketFor(updated, scope, () => ({ scope, docs: [] })).docs.push(projected);
+				}
+				continue;
+			}
 			const scope = audienceScope(now);
 			bucketFor(updated, scope, () => ({ scope, docs: [] })).docs.push(wire);
 			continue;
@@ -123,7 +181,9 @@ export function buildUpdatedEvents(
 			// GM 已经靠 updated 同步；公开受众只需补给玩家
 			const scope: VisibilityScope =
 				now.kind === "public" ? { type: "playerOnly" } : audienceScope(now);
-			bucketFor(created, scope, () => ({ scope, docs: [] })).docs.push(wire);
+			bucketFor(created, scope, () => ({ scope, docs: [] })).docs.push(
+				toPlayerWireDoc(collection, after),
+			);
 		}
 	}
 
@@ -220,7 +280,7 @@ export function buildSnapshotEvents(
 		// 分组会打乱顺序：还原为与 GM 快照一致的 sort 顺序
 		const order = new Map(docs.map((doc, index) => [doc.id, index]));
 		shared.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
-		player[collection] = shared.map(toWireDoc);
+		player[collection] = shared.map((doc) => toPlayerWireDoc(collection, doc));
 	}
 	return [
 		{

@@ -1,4 +1,4 @@
-import { SCENE_DOC_COLLECTIONS, type SceneDocCollection } from "@cogm/shared";
+import { SCENE_DOC_COLLECTIONS, TokenData, type SceneDocCollection } from "@cogm/shared";
 import { and, asc, eq, inArray, isNull, max } from "drizzle-orm";
 import type { DbClient } from "@/platform/db/client";
 import {
@@ -35,7 +35,15 @@ function refCondition(table: DocTable, ref: SceneRef) {
 	);
 }
 
-export function toStoredDoc(row: DocRow): StoredSceneDoc {
+const TokenPerception = TokenData.pick({ sight: true, detectionModes: true });
+
+export function toStoredDoc(row: DocRow, collection: SceneDocCollection): StoredSceneDoc {
+	const data = JSON.parse(row.dataJson) as Record<string, unknown>;
+	// P2 存量 token 缺少视野字段：读出时补齐，兼容读取、模板复制及局部更新。
+	if (collection === "tokens") {
+		const perception = TokenPerception.safeParse(data);
+		if (perception.success) Object.assign(data, perception.data);
+	}
 	return {
 		id: row.id,
 		sort: row.sort,
@@ -43,7 +51,7 @@ export function toStoredDoc(row: DocRow): StoredSceneDoc {
 		createdBy: row.createdBy ?? null,
 		createdAt: row.createdAt,
 		updatedAt: row.updatedAt,
-		data: JSON.parse(row.dataJson) as Record<string, unknown>,
+		data,
 	};
 }
 
@@ -73,7 +81,7 @@ export async function loadAllDocs(
 			.from(table)
 			.where(refCondition(table, ref))
 			.orderBy(asc(table.sort), asc(table.createdAt), asc(table.id));
-		result[collection] = rows.map(toStoredDoc);
+		result[collection] = rows.map((row) => toStoredDoc(row, collection));
 	}
 	return result;
 }
@@ -243,7 +251,7 @@ export class DrizzleMapsRepository implements MapsRepository {
 			.from(table)
 			.where(refCondition(table, ref))
 			.orderBy(asc(table.sort), asc(table.createdAt), asc(table.id));
-		return rows.map(toStoredDoc);
+		return rows.map((row) => toStoredDoc(row, collection));
 	}
 
 	listAllDocs(ref: SceneRef) {
@@ -267,7 +275,7 @@ export class DrizzleMapsRepository implements MapsRepository {
 			.select()
 			.from(table)
 			.where(and(refCondition(table, ref), inArray(table.id, [...ids])));
-		return rows.map(toStoredDoc);
+		return rows.map((row) => toStoredDoc(row, collection));
 	}
 
 	async insertDocs(

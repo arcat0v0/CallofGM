@@ -153,6 +153,69 @@ describe("Map scene documents", () => {
 		await closeAll(gm, pc1, pc2, ob);
 	});
 
+	test("新集合只允许 GM 修改，秘密门与隐藏光源和环境音在实时事件和快照中受保护", async () => {
+		const { gm, pc1, pc2, ob } = await openAll();
+		const sceneId = (await command(gm, "scene:switch", { sceneId: "scene-map" })).payload.sessionSceneId;
+		const initial = await pc1.waitFor((m) => m.type === "scene-doc:snapshot");
+		const additions = {
+			walls: { c: [100, 0, 100, 500], door: "secret", ds: "locked" },
+			lights: { x: 100, y: 200, bright: 20, hidden: true },
+			regions: { shapes: [{ type: "rect", x: 1, y: 2, width: 3, height: 4 }] },
+			ambientSounds: { x: 10, y: 20, radius: 15, assetId: "rain", hidden: true },
+		};
+		const ids: Record<string, string> = {};
+		for (const [collection, doc] of Object.entries(additions)) {
+			const create = (ws: TestWebSocket) =>
+				command(ws, "scene-doc:create", { sceneId, collection, docs: [doc] });
+			expect((await create(pc1)).payload.code).toBe("SCENE_DOC_FORBIDDEN");
+			const added = await create(gm);
+			expect(added.type).toBe("command:accepted");
+			ids[collection] = added.payload.ids[0];
+			for (const type of ["scene-doc:update", "scene-doc:delete"]) {
+				expect((await command(pc1, type, {
+					sceneId, collection, docs: [{ id: ids[collection] }],
+				})).payload.code).toBe("SCENE_DOC_FORBIDDEN");
+			}
+		}
+		const isWallEvent = (m: any) => m.payload?.collection === "walls";
+		const created = (ws: TestWebSocket) =>
+			ws.waitFor((m) => m.type === "scene-doc:created" && isWallEvent(m));
+		expect((await created(gm)).payload.docs[0]).toMatchObject({ door: "secret", ds: "locked" });
+		expect((await created(pc1)).payload.docs[0]).toMatchObject({ door: "none", ds: "closed", move: "normal" });
+		expect((await command(gm, "scene-doc:update", {
+			sceneId, collection: "walls", docs: [{ id: ids.walls, ds: "open" }],
+		})).type).toBe("command:accepted");
+		const updated = await pc1.waitFor((m) => m.type === "scene-doc:updated" && isWallEvent(m));
+		expect(updated.payload.docs[0]).toMatchObject({
+			door: "none", ds: "closed", move: "none", sight: "none", light: "none", sound: "none",
+		});
+
+		await command(gm, "scene:switch", { sceneId: "scene-map" });
+		const switched = (await pc1.waitFor(
+			(m) => m.type === "scene-doc:snapshot" && m.eventId > initial.eventId,
+		)).payload.docs;
+		expect(switched.walls[0]).toMatchObject({ door: "none", ds: "closed", move: "none" });
+		expect(switched.lights).toEqual([]);
+		expect(switched.ambientSounds).toEqual([]);
+
+		const fresh = await connectWs(wsUrl(), ctx.playerTokens.get("pc1")!);
+		const reconnected = (await fresh.waitFor((m) => m.type === "snapshot")).payload.sceneDocs.docs;
+		expect(reconnected.walls).toEqual(switched.walls);
+		expect(reconnected.lights).toEqual([]);
+		expect(reconnected.ambientSounds).toEqual([]);
+		const replay = await connectWs(`${wsUrl()}?lastEventId=${initial.eventId}`, ctx.playerTokens.get("pc1")!);
+		const replayed = await replay.waitFor((m) => m.type === "scene-doc:snapshot" && m.replayed);
+		expect(replayed.payload.docs.walls).toEqual(switched.walls);
+		expect(replay.messages.some((m) => m.type === "scene-doc:created" && isWallEvent(m) && m.replayed)).toBe(true);
+		for (const ws of [pc1, pc2, ob, replay]) {
+			const sceneEvents = ws.messages.filter((m) => m.type?.startsWith("scene-doc:"));
+			expect(sceneEvents.some((m) => JSON.stringify(m.payload).includes(ids.lights!))).toBe(false);
+			expect(sceneEvents.some((m) => JSON.stringify(m.payload).includes(ids.ambientSounds!))).toBe(false);
+			expect(sceneEvents.some((m) => JSON.stringify(m.payload).includes('"secret"'))).toBe(false);
+		}
+		await closeAll(replay, fresh, gm, pc1, pc2, ob);
+	});
+
 	test("token：GM 全权，hidden 只发 GM，显隐切换对玩家表现为 created/deleted", async () => {
 		const { gm, pc1, pc2, ob } = await openAll();
 		const created = await command(gm, "scene-doc:create", {

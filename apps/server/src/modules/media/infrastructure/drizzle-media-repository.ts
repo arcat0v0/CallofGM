@@ -9,6 +9,7 @@ import {
 	handouts,
 	mediaAssets,
 	pendingMediaUploads,
+	sceneAmbientSounds,
 	sceneTiles,
 	sceneTokens,
 	scenes,
@@ -193,7 +194,7 @@ export class DrizzleMediaRepository implements MediaRepository {
 			return true;
 		}
 
-		// 战斗地图素材：当前地图实例引用的底图/前景、可见的 token 与贴图。
+		// 战斗地图素材：当前实例引用的底图/前景和可见文档的素材。
 		if (await this.checkCurrentMapAccess(holder, assetId)) {
 			return true;
 		}
@@ -258,7 +259,7 @@ export class DrizzleMediaRepository implements MediaRepository {
 	/**
 	 * 持座者（有效 claim，含 OB）可读其所在团「当前地图实例」引用的素材：
 	 * - 实例 `map_json` 的底图 / 前景；
-	 * - 实例内**非隐藏**、未删除的 token（`img`）与 tile（`img`）；
+	 * - 实例内**非隐藏**、未删除的 token / tile（`img`）与环境音（`assetId`）；
 	 * - 实例内非隐藏的关联 token（`linked`）在自身没有 `img` 时回退展示的人物原型 token 图。
 	 *
 	 * 不经模组模板（`module_scene_id` 文档）授权，也不看非当前实例；隐藏文档不授权，
@@ -320,6 +321,20 @@ export class DrizzleMediaRepository implements MediaRepository {
 				return true;
 			}
 		}
+
+		const [sound] = await db
+			.select({ id: sceneAmbientSounds.id })
+			.from(sceneAmbientSounds)
+			.innerJoin(mediaAssets, eq(mediaAssets.id, assetId))
+			.where(and(
+				inArray(sceneAmbientSounds.sessionSceneId, sceneIds),
+				isNull(sceneAmbientSounds.deletedAt),
+				eq(sceneAmbientSounds.hidden, 0),
+				eq(mediaAssets.purpose, "audio"),
+				sql`json_extract(${sceneAmbientSounds.dataJson}, '$.assetId') = ${assetId}`,
+			))
+			.limit(1);
+		if (sound) return true;
 
 		const [prototype] = await db
 			.select({ id: sceneTokens.id })

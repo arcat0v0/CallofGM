@@ -1,5 +1,6 @@
 import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
+import { MapConfig, TokenData } from "@cogm/shared";
 import { parseRuntimeSnapshot } from "@/modules/realtime/application/runtime-snapshot";
 import journal from "../../migrations/meta/_journal.json";
 
@@ -105,4 +106,38 @@ describe("map core migration (0015)", () => {
 			database.close();
 		}
 	});
+});
+
+test("P4 map collections migrate a populated P2 database", async () => {
+	using database = new Database(":memory:");
+	const migration = journal.entries.find(({ tag }) => tag.endsWith("_p4_scene_docs"))!.tag;
+	await applyMigrations(database, (tag) => tag < migration);
+	database.exec(`
+		PRAGMA foreign_keys=ON;
+		INSERT INTO users (id,username,username_normalized,password_hash,role,created_at,updated_at)
+			VALUES ('g','GM','gm','hash','gm',1,1);
+		INSERT INTO modules (id,owner_id,name,description,rule_id,created_at,updated_at)
+			VALUES ('m','g','Module','','coc7e',1,1);
+		INSERT INTO scenes (id,module_id,name,sort_order,kind,map_json,created_at)
+			VALUES ('map','m','Map',0,'map','{"fog":{"enabled":true}}',1);
+		INSERT INTO scene_tokens (id,module_scene_id,data_json,created_at,updated_at)
+			VALUES ('t','map','{"x":10,"y":20}',1,1);
+	`);
+	await applyMigrations(database, (tag) => tag === migration);
+	expect(database.query("PRAGMA foreign_key_check").all()).toEqual([]);
+	const map = database.query("SELECT map_json FROM scenes").get() as { map_json: string };
+	expect(MapConfig.parse(JSON.parse(map.map_json))).toMatchObject({
+		fog: { enabled: true }, tokenVision: false,
+	});
+	const token = database.query("SELECT data_json FROM scene_tokens").get() as { data_json: string };
+	expect(TokenData.parse(JSON.parse(token.data_json))).toMatchObject({
+		x: 10, y: 20, sight: { enabled: false }, detectionModes: [],
+	});
+	for (const table of ["scene_walls", "scene_lights", "scene_regions", "scene_ambient_sounds"]) {
+		database.query(`INSERT INTO ${table} (id,module_scene_id,data_json,created_at,updated_at) VALUES (?,?,?,?,?)`)
+			.run("new-doc", "map", "{}", 2, 2);
+		expect(database.query(`SELECT module_scene_id,hidden FROM ${table}`).get()).toEqual({
+			module_scene_id: "map", hidden: 0,
+		});
+	}
 });
