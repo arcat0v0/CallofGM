@@ -1,3 +1,4 @@
+import { liveReactionCharacter } from "./reactions";
 import { dnd5e } from "@cogm/shared";
 import { AppError } from "@/platform/errors/app-error";
 import type { RandomSource } from "@/platform/ports";
@@ -383,7 +384,7 @@ export async function executeActivity(
 						(scoped ? !scoped.visible.includes(id) : !combatant))))
 		)
 			invalid("An activity target is unavailable");
-		targets.push(target);
+		targets.push(liveReactionCharacter(target, runtime));
 	}
 	const card: dnd5e.ActivityCard = {
 		targets: targets.map(({ id, name }) => ({ id, name })),
@@ -526,7 +527,16 @@ export async function executeActivity(
 	};
 	for (const part of damage) {
 		const bands = card.attacks.length
-			? [...new Set(card.attacks.map(({ critical }) => critical))]
+			? [
+					...new Set(
+						card.attacks
+							.filter(
+								({ hit }) =>
+									runtime.automationLevel !== "full" || hit !== false,
+							)
+							.map(({ critical }) => critical),
+					),
+				]
 			: [false];
 		for (const critical of bands) {
 			const base = rollActivityFormula(

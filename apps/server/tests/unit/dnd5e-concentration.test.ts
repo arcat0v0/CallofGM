@@ -212,3 +212,28 @@ for (const reason of ["stunned", "zero-hp"] as const) {
 		},
 	);
 }
+
+test("full automation rolls concentration at its uncapped 2014 DC", async () => {
+	const { caster, actors, runtime, persist, cast } = setup([1]);
+	runtime.automationLevel = "full";
+	persist(await cast());
+	const damage = await rules.applyRuleAction(
+		{
+			action: "damage",
+			characterId: caster.id,
+			input: { amount: 80 },
+		},
+		runtime,
+	);
+	const settled = await rules.settleRuleMutations(damage.mutations!, runtime);
+	persist(settled);
+	expect(settled.checkRequests).toEqual([]);
+	expect(settled.events).toContainEqual(
+		expect.objectContaining({
+			kind: "check",
+			skillKey: "save:con",
+			result: expect.objectContaining({ success: false, dc: 40 }),
+		}),
+	);
+	for (const { state } of actors.values()) expect(state.effects).toEqual([]);
+});

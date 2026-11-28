@@ -1,6 +1,14 @@
 import { concentrationDC, concentrationDuration } from "./concentration";
 import { executeActivity, recoverItemUses } from "./activities";
 import {
+	findShieldReaction,
+	liveReactionCharacter,
+	shieldState,
+	SHIELD_WINDOW_KIND,
+} from "./reactions";
+import {
+	AUTOMATION_PROMPT_MS,
+	type AutomationWindow,
 	dnd5e,
 	type RuleActionCommand,
 	type RegionTriggerAction,
@@ -210,6 +218,7 @@ export class Dnd5eRuleSystem extends RuleSystem<Sheet, State> {
 	readonly metadata = {
 		id: this.id,
 		name: "D&D 5e（2014）",
+		automationLevels: dnd5e.automationLevels,
 		version: "1.0.0",
 		apiVersion: RULE_API_VERSION,
 		description: "2014 fifth-edition compatibility based on SRD 5.1",
@@ -558,8 +567,11 @@ export class Dnd5eRuleSystem extends RuleSystem<Sheet, State> {
 				mutations: [{ characterId: character.id, state: next, hints: [] }],
 			};
 		}
-		const target = input.targetId
-			? ((await runtime.findCharacter(input.targetId)) ?? undefined)
+		const selectedTarget = input.targetId
+			? await runtime.findCharacter(input.targetId)
+			: null;
+		const target = selectedTarget
+			? liveReactionCharacter(selectedTarget, runtime)
 			: undefined;
 		const attack =
 			kind === "attack"
@@ -723,6 +735,35 @@ export class Dnd5eRuleSystem extends RuleSystem<Sheet, State> {
 			total: damage,
 		};
 		if (!target || !success) return { result };
+		if (runtime.automationLevel === "full" && damage > 0) {
+			const hit = {
+				characterId: target.id,
+				name: target.name,
+				rolls: dice.rolls,
+				total,
+				hit: true,
+				critical,
+			};
+			const window = this.shieldWindow(
+				target,
+				hit,
+				{
+					actor: character.name,
+					entry: attack.name,
+					activity: "attack",
+					type: "attack",
+					automated: true,
+					attacks: [hit],
+					rolls: [
+						{ type: attack.damage.type, dice: rolls, total: damage, critical },
+					],
+					requests: [],
+				},
+				runtime,
+				character.id,
+			);
+			if (window) return { result, automationWindows: [window] };
+		}
 		return {
 			result,
 			mutations: [
@@ -855,6 +896,8 @@ export class Dnd5eRuleSystem extends RuleSystem<Sheet, State> {
 						target,
 					),
 			);
+			if (runtime.automationLevel === "full")
+				await this.automateActivity(card, targets, result, runtime, choice);
 			if (
 				choice.spellLevel !== undefined &&
 				choice.activity.duration?.concentration
@@ -1255,6 +1298,205 @@ export class Dnd5eRuleSystem extends RuleSystem<Sheet, State> {
 		return update;
 	}
 
+	private async automateActivity(
+		card: dnd5e.ActivityCard,
+		targets: Character[],
+		result: RuleActionResult<State>,
+		runtime: Runtime,
+		choice: dnd5e.ActivityChoice,
+	) {
+		if (!["attack", "damage", "save"].includes(card.type)) return;
+		card.automated = true;
+		card.resolved = [];
+		for (const target of targets) {
+			const state =
+				result.mutations?.find(({ characterId }) => characterId === target.id)
+					?.state ?? target.state;
+			const character = { ...target, state };
+			if (state.deathSaves.dead) continue;
+			const outcome: NonNullable<dnd5e.ActivityCard["resolved"]>[number] = {
+				characterId: target.id,
+				name: target.name,
+			};
+			card.resolved.push(outcome);
+			const attack = card.attacks.find(
+				({ characterId }) => characterId === target.id,
+			);
+			if (attack?.hit === false) continue;
+			const save =
+				card.type === "save"
+					? card.requests.find(({ characterId }) => characterId === target.id)
+					: undefined;
+			if (save) {
+				const check = await this.resolveCheck(
+					character,
+					save.skillKey,
+					{ options: { dc: save.dc } },
+					{ ...runtime, requested: true, resolvingRequestId: undefined },
+				);
+				const rolled = check.result as dnd5e.CheckResult;
+				outcome.save = {
+					total: rolled.total,
+					success: rolled.success === true,
+					dc: save.dc,
+				};
+			}
+			const factor = outcome.save?.success
+				? card.onSave === "half"
+					? 0.5
+					: card.onSave === "full"
+						? 1
+						: 0
+				: 1;
+			const parts = this.activityDamageParts(card, !!attack?.critical, factor);
+			const window =
+				attack && parts.length && !choice.activity.duration?.concentration
+					? this.shieldWindow(
+							character,
+							attack,
+							card,
+							runtime,
+							result.events?.[0]?.characterId,
+						)
+					: undefined;
+			if (window) {
+				outcome.pending = true;
+				(result.automationWindows ??= []).push(window);
+				continue;
+			}
+			const mutation = this.automatedDamage(
+				character,
+				parts,
+				!!attack?.critical,
+			);
+			outcome.damage = mutation.damageTaken ?? 0;
+			this.mergeRuleUpdates(result, { mutations: [mutation] });
+		}
+		if (card.type === "save") {
+			result.checkRequests = [];
+			card.requests = [];
+		}
+	}
+
+	private shieldWindow(
+		character: Character,
+		attack: dnd5e.ActivityCard["attacks"][number],
+		card: dnd5e.ActivityCard,
+		runtime: Runtime,
+		attackerId?: string,
+	): AutomationWindow | undefined {
+		if (runtime.hidden || !attack.hit || attack.critical) return;
+		const shield = findShieldReaction(character, attack.total, runtime);
+		if (!shield) return;
+		return {
+			id: runtime.newId?.() ?? crypto.randomUUID(),
+			characterId: character.id,
+			kind: SHIELD_WINDOW_KIND,
+			label: shield.label,
+			expiresAt: (runtime.now ?? Date.now()) + AUTOMATION_PROMPT_MS,
+			data: JSON.parse(
+				JSON.stringify({
+					card: {
+						...card,
+						targets: [{ id: character.id, name: character.name }],
+						attacks: [attack],
+						rolls: card.rolls.filter(
+							(roll) => !!roll.critical === !!attack.critical,
+						),
+						requests: [],
+						resolved: [],
+					},
+					attackerId,
+				}),
+			),
+		};
+	}
+
+	private activityDamageParts(
+		card: dnd5e.ActivityCard,
+		critical: boolean,
+		factor: number,
+	) {
+		const parts = new Map<dnd5e.DamageType, number>();
+		for (const roll of card.rolls) {
+			const type = dnd5e.DamageType.safeParse(roll.type).data;
+			if (type && !!roll.critical === critical)
+				parts.set(type, (parts.get(type) ?? 0) + roll.total);
+		}
+		return [...parts].map(([type, amount]) => ({
+			type,
+			amount: Math.floor(amount * factor),
+		}));
+	}
+
+	private automatedDamage(
+		target: Character,
+		parts: { type: dnd5e.DamageType; amount: number }[],
+		critical: boolean,
+	): RuleMutation<State> {
+		const profile = deriveCharacter(target.sheet, target.state);
+		const total = target.state.deathSaves.dead
+			? 0
+			: parts.reduce(
+					(sum, { amount, type }) =>
+						sum + typedDamage(profile, target.state, amount, type),
+					0,
+				);
+		return {
+			characterId: target.id,
+			state: damageCharacter(target, total, undefined, critical, true),
+			damageTaken: total,
+			hints: [],
+		};
+	}
+
+	async resolveAutomationWindow(
+		window: AutomationWindow,
+		accepted: boolean,
+		runtime: Runtime,
+	): Promise<RuleActionResult<State>> {
+		if (window.kind !== SHIELD_WINDOW_KIND) return {};
+		const stored = window.data as { card?: unknown; attackerId?: string };
+		const card = dnd5e.ActivityCard.parse(stored.card);
+		const attack = card.attacks[0];
+		const receiver = await runtime.findCharacter(window.characterId);
+		const target = receiver ? liveReactionCharacter(receiver, runtime) : null;
+		if (!target || !attack || target.state.deathSaves.dead) return {};
+		const reaction = accepted
+			? findShieldReaction(target, attack.total, runtime)
+			: undefined;
+		const state = reaction
+			? shieldState(target, reaction, runtime)
+			: target.state;
+		if (!attack.critical)
+			attack.hit =
+				attack.total >= deriveCharacter(target.sheet, state).armorClass;
+		const mutation = this.automatedDamage(
+			{ ...target, state },
+			attack.hit ? this.activityDamageParts(card, attack.critical, 1) : [],
+			attack.critical,
+		);
+		card.resolved = [
+			{
+				characterId: target.id,
+				name: target.name,
+				damage: mutation.damageTaken,
+				reaction: reaction?.label,
+			},
+		];
+		return {
+			mutations: [mutation],
+			events: [
+				{
+					kind: "rule",
+					ruleKind: "activity-used",
+					characterId: stored.attackerId,
+					payload: card,
+				},
+			],
+		};
+	}
+
 	async settleRuleMutations(
 		mutations: RuleMutation<State>[],
 		runtime: Runtime,
@@ -1294,6 +1536,32 @@ export class Dnd5eRuleSystem extends RuleSystem<Sheet, State> {
 						result.mutations,
 					),
 				);
+			} else if (mutation.damageTaken && runtime.automationLevel === "full") {
+				const dc = concentrationDC(mutation.damageTaken);
+				const check = await this.resolveCheck(
+					{ ...caster, state },
+					"save:con",
+					{ options: { dc } },
+					{ ...runtime, requested: true, resolvingRequestId: undefined },
+				);
+				const rolled = check.result as dnd5e.CheckResult;
+				result.events.push({
+					kind: "check",
+					characterId: caster.id,
+					skillKey: "save:con",
+					result: rolled,
+				});
+				if (!rolled.success)
+					this.mergeRuleUpdates(
+						result,
+						await this.endConcentration(
+							caster,
+							state,
+							runtime,
+							"failed-save",
+							result.mutations,
+						),
+					);
 			} else if (mutation.damageTaken) {
 				const id = runtime.newId?.() ?? crypto.randomUUID();
 				const dc = concentrationDC(mutation.damageTaken);
@@ -1412,6 +1680,9 @@ export class Dnd5eRuleSystem extends RuleSystem<Sheet, State> {
 			if (
 				card.attacks.some(
 					(attack) => attack.characterId === target.id && attack.hit === false,
+				) ||
+				card.resolved?.some(
+					({ characterId, save }) => characterId === target.id && save?.success,
 				)
 			)
 				continue;

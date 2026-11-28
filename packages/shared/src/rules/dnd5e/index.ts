@@ -13,3 +13,11 @@ export * from "./catalog-refs";
 export type { CatalogRow, DndCatalog } from "./content-catalog";
 export { createCatalog, emptyCatalog } from "./content-catalog";
 export * from "./spell-slots";
+
+export const automationLevels = [
+	{
+		id: "full",
+		label: "全自动",
+		description: "自动结算攻击、豁免、伤害和专注。",
+	},
+];

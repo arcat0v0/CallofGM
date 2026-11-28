@@ -72,6 +72,7 @@ export const dnd5eComponent: RuleComponent = {
 	metadata: {
 		id: "dnd5e",
 		name: "D&D 5e（2014）",
+		automationLevels: dnd5e.automationLevels,
 		version: "1.0.0",
 		apiVersion: 1,
 		description: "D&D 2014 SRD 5.1 character sheets and play",
