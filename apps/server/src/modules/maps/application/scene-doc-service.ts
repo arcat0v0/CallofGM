@@ -1,5 +1,6 @@
 import {
 	MapConfig,
+	PrototypeToken,
 	mapCanvasRect,
 	SCENE_DOC_DATA,
 	type SceneActor,
@@ -241,8 +242,16 @@ export class SceneDocService {
 			if (!actor.isGm) {
 				throw new SceneDocForbiddenError();
 			}
+			const prototype = character.prototypeTokenJson
+				? PrototypeToken.safeParse(JSON.parse(character.prototypeTokenJson))
+				: null;
 			return {
-				fields: { name: character.name, ...fields, linked: true },
+				fields: {
+					name: character.name,
+					...(prototype?.success ? { light: prototype.data.light } : {}),
+					...fields,
+					linked: true,
+				},
 				spawned: false,
 			};
 		}

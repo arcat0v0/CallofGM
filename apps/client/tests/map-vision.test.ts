@@ -2,7 +2,9 @@ import { expect, test } from "bun:test";
 import { defaultMapConfig, FogExplorationUpload, TokenData, WallDoc, type SceneDoc } from "@cogm/shared";
 import { ExplorationBitmap } from "../src/features/map/vision/exploration-bitmap";
 import { ExplorationSync, type ExplorationTransport } from "../src/features/map/vision/exploration-sync";
-import { isSceneLit, TokenVisionCache, visionContains, visionPerspective } from "../src/features/map/vision/vision-model";
+import { TokenVisionCache, visionContains, visionPerspective } from "../src/features/map/vision/vision-model";
+import { LightFieldCache } from "../src/features/map/lighting/light-model";
+import { exploredCoverage } from "../src/features/map/vision/exploration-feather";
 import { roofTargetAlpha } from "../src/features/map/tiles/roof";
 import { ApiError } from "../src/lib/api";
 
@@ -52,14 +54,24 @@ test("global illumination ends at its threshold and zero-range sources need illu
 	const source = { ...a, sight: { ...a.sight, range: 0 } };
 	const walls: SceneDoc<"walls">[] = [];
 	const lit = defaultMapConfig({ darkness: 0.49, globalLight: { enabled: true, threshold: 0.5 } });
+	const lighting = new LightFieldCache();
+	const point = { x: 100, y: 100 };
 	cache.configure(lit, walls);
-	expect(isSceneLit(lit)).toBe(true);
-	expect(cache.get(source)).not.toBeNull();
+	expect(visionContains([cache.get(source)!], point, lighting.get(lit, walls, [], []))).toBe(true);
 	const dark = { ...lit, darkness: 0.5 };
 	cache.configure(dark, walls);
-	expect(isSceneLit(dark)).toBe(false);
-	expect(cache.get(source)).toBeNull();
-	expect(cache.get(a)).not.toBeNull();
+	const field = lighting.get(dark, walls, [], []);
+	expect(visionContains([cache.get(source)!], point, field)).toBe(false);
+	expect(visionContains([cache.get(a)!], point, field)).toBe(true);
+});
+
+test("exploration feather spreads only into the immediate neighbour and keeps low crisp", () => {
+	const cells = new Uint8Array([1, 1, 0, 0]);
+	expect(exploredCoverage(cells, 4, 1, 0, true)).toBe(1);
+	expect(exploredCoverage(cells, 4, 1, 1, true)).toBeGreaterThan(0.8);
+	expect(exploredCoverage(cells, 4, 1, 2, true)).toBe(0.25);
+	expect(exploredCoverage(cells, 4, 1, 3, true)).toBe(0);
+	expect(exploredCoverage(cells, 4, 1, 2, false)).toBe(0);
 });
 
 test("bitmap accumulates a union and encodes the server RLE format", () => {

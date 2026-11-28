@@ -1,9 +1,10 @@
 import { fogExplorationResolution, type MapConfig } from "@cogm/shared";
 import { CanvasSource, Container, Graphics, RenderTexture, Sprite, Texture } from "pixi.js";
 import type { MapLayerRenderer, MapLayerRendererRegistration, MapRenderContext } from "../engine/layers";
+import { illuminated, type LightField } from "../lighting/light-model";
 import { ExplorationSync, type ExplorationBinding } from "./exploration-sync";
 import { exploredCoverage } from "./exploration-feather";
-import { isSceneLit, TokenVisionCache, visionPerspective, type VisionSource } from "./vision-model";
+import { TokenVisionCache, visionPerspective, type VisionSource } from "./vision-model";
 
 const MASKED = ["tilesBelow", "drawings", "templates", "tokens", "tilesOverhead", "notes"] as const;
 const MASK_SCALE = { high: 1, medium: 0.5, low: 0.25 } as const;
@@ -17,6 +18,9 @@ class VisionRenderer implements MapLayerRenderer {
 	private readonly bitmapCanvas = document.createElement("canvas");
 	private maskTexture: RenderTexture | undefined;
 	private fogTexture: RenderTexture | undefined;
+	private coverageTexture: RenderTexture | undefined;
+	private coverageField: LightField | undefined;
+	private lightField: LightField | undefined;
 	private exploration: ExplorationSync | undefined;
 	private explorationKey = "";
 	private painted = new WeakSet<VisionSource>();
@@ -37,7 +41,7 @@ class VisionRenderer implements MapLayerRenderer {
 		this.fog.eventMode = this.mask.eventMode = "none";
 		ctx.layer.addChild(this.fog, this.mask);
 		bag.add(store.subscribe((change) => {
-			if (change.type !== "docs" || change.collection === "walls" || change.collection === "tokens") {
+			if (change.type !== "docs" || change.collection === "walls" || change.collection === "tokens" || change.collection === "lights") {
 				if (change.type === "reset") this.stopExploration();
 				this.schedule();
 			}
@@ -118,7 +122,9 @@ class VisionRenderer implements MapLayerRenderer {
 				this.mask.texture = this.fog.texture = Texture.EMPTY;
 				this.maskTexture?.destroy(true);
 				this.fogTexture?.destroy(true);
-				this.maskTexture = this.fogTexture = undefined;
+				this.coverageTexture?.destroy(true);
+				this.maskTexture = this.fogTexture = this.coverageTexture = undefined;
+				this.coverageField = undefined;
 				this.sources = null;
 				engine.setVisibleVision(null);
 			}
@@ -130,22 +136,32 @@ class VisionRenderer implements MapLayerRenderer {
 			const source = this.cache.get(token);
 			return source ? [source] : [];
 		});
-		const changed = !this.masked || this.config !== config || sources.length !== this.sources?.length ||
+		const field = engine.getLightField();
+		const lightsChanged = field !== this.lightField;
+		this.lightField = field;
+		const changed = !this.masked || (lightsChanged && sources.some((source) => source.litOnly)) || this.config !== config || sources.length !== this.sources?.length ||
 			sources.some((source, index) => source !== this.sources?.[index]);
 		const previousConfig = this.config;
 		this.sources = sources;
 		this.config = config;
 
 		if (this.exploration) {
-			const fresh = sources.filter((source) => !this.painted.has(source));
-			if (this.exploration.bitmap.accumulate(fresh.map(({ points }) => points), engine.sceneSize)) {
+			const fresh = sources.filter((source) => !this.painted.has(source) || (lightsChanged && source.litOnly));
+			const personal = fresh.filter((source) => !source.litOnly);
+			const litOnly = fresh.filter((source) => source.litOnly);
+			const bitmap = this.exploration.bitmap;
+			const expanded = bitmap.accumulate(personal.map(({ points }) => points), engine.sceneSize);
+			const lit = (field.global || field.positive.length > 0) && bitmap.accumulate(
+				litOnly.map(({ points }) => points), engine.sceneSize, (point) => illuminated(field, point),
+			);
+			if (expanded || lit) {
 				this.dirtyFog = true;
 				this.exploration.markDirty();
 			}
 			for (const source of fresh) this.painted.add(source);
 		}
 		if (changed || this.dirtyFog) {
-			this.drawTextures(sources, changed, this.dirtyFog || config !== previousConfig);
+			this.drawTextures(sources, field, changed, this.dirtyFog || config !== previousConfig);
 			this.dirtyFog = false;
 		}
 		if (!this.masked) this.setMasks(true);
@@ -157,7 +173,7 @@ class VisionRenderer implements MapLayerRenderer {
 		for (const id of MASKED) this.ctx.engine.layer(id).mask = enabled ? this.mask : null;
 	}
 
-	private drawTextures(sources: readonly VisionSource[], drawMask: boolean, drawExplored: boolean): void {
+	private drawTextures(sources: readonly VisionSource[], field: LightField, drawMask: boolean, drawExplored: boolean): void {
 		const { engine } = this.ctx;
 		const { x, y, width, height } = engine.canvasBounds;
 		const fullScale = Math.min(1, Math.min(engine.maxTextureSize, 4096) / Math.max(width, height));
@@ -180,19 +196,46 @@ class VisionRenderer implements MapLayerRenderer {
 			});
 		};
 		if (drawMask) {
-			const polygons = new Graphics();
-			for (const source of sources) {
-				if (source.points.length < 3) continue;
-				polygons.poly(source.points.flatMap((point) => [(point.x - x) * sx, (point.y - y) * sy]), true).fill(0xffffff);
+			const paint = (graphics: Graphics, flat: readonly number[]) => {
+				if (flat.length < 6) return;
+				graphics.poly(flat.map((value, i) => i % 2 === 0 ? (value - x) * sx : (value - y) * sy), true).fill(0xffffff);
+			};
+			const personal = new Graphics();
+			const litOnly = new Graphics();
+			for (const source of sources) paint(source.litOnly ? litOnly : personal, source.flat);
+			stage.addChild(personal);
+			if (sources.some((source) => source.litOnly) && (field.global || field.positive.length > 0)) {
+				if (field.global && field.negative.length === 0) stage.addChild(litOnly);
+				else {
+					if (this.coverageField !== field || this.coverageTexture?.width !== textureWidth ||
+						this.coverageTexture.height !== textureHeight) {
+						this.coverageTexture = allocate(this.coverageTexture);
+						const coverage = new Container();
+						const light = new Graphics();
+						if (field.global) light.rect(0, 0, textureWidth, textureHeight).fill(0xffffff);
+						else for (const source of field.positive) paint(light, source.flat);
+						const dark = new Graphics();
+						dark.blendMode = "erase";
+						for (const source of field.negative) paint(dark, source.flat);
+						coverage.addChild(light, dark);
+						renderer.render({ container: coverage, target: this.coverageTexture, clear: true, clearColor: [0, 0, 0, 0] });
+						coverage.destroy({ children: true });
+						this.coverageField = field;
+					}
+					const lighting = new Sprite(this.coverageTexture);
+					stage.addChild(litOnly, lighting);
+					litOnly.mask = lighting;
+				}
 			}
 			this.maskTexture = allocate(this.maskTexture);
-			stage.addChild(polygons);
 			renderer.render({ container: stage, target: this.maskTexture, clear: true, clearColor: [0, 0, 0, 0] });
 			this.mask.texture = this.maskTexture;
 			this.mask.position.set(x, y);
 			this.mask.width = width;
 			this.mask.height = height;
-			polygons.destroy();
+			litOnly.mask = null;
+			litOnly.destroy();
+			for (const child of stage.removeChildren()) child.destroy();
 		}
 
 		this.fogTexture = allocate(this.fogTexture);
@@ -211,13 +254,7 @@ class VisionRenderer implements MapLayerRenderer {
 		const visible = new Sprite(this.maskTexture);
 		visible.blendMode = "erase";
 		stage.addChild(visible);
-		// Task 7 replaces this scene-wide tint with spatial light and darkness sources.
-		if (!isSceneLit(config)) {
-			const dim = new Sprite(this.maskTexture);
-			dim.tint = config.fogColors.explored;
-			dim.alpha = Math.min(0.65, config.darkness * 0.65);
-			stage.addChild(dim);
-		}
+
 		renderer.render({ container: stage, target: this.fogTexture, clear: true, clearColor: [0, 0, 0, 0] });
 		if (this.explored.parent === stage) stage.removeChild(this.explored);
 		stage.destroy({ children: true });
@@ -271,6 +308,7 @@ class VisionRenderer implements MapLayerRenderer {
 		this.explored.destroy();
 		this.maskTexture?.destroy(true);
 		this.fogTexture?.destroy(true);
+		this.coverageTexture?.destroy(true);
 	}
 }
 

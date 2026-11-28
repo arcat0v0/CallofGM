@@ -35,13 +35,13 @@ function refCondition(table: DocTable, ref: SceneRef) {
 	);
 }
 
-const TokenPerception = TokenData.pick({ sight: true, detectionModes: true });
+const TokenVisionFields = TokenData.pick({ sight: true, detectionModes: true, light: true });
 
 export function toStoredDoc(row: DocRow, collection: SceneDocCollection): StoredSceneDoc {
 	const data = JSON.parse(row.dataJson) as Record<string, unknown>;
 	// P2 存量 token 缺少视野字段：读出时补齐，兼容读取、模板复制及局部更新。
 	if (collection === "tokens") {
-		const perception = TokenPerception.safeParse(data);
+		const perception = TokenVisionFields.safeParse(data);
 		if (perception.success) Object.assign(data, perception.data);
 	}
 	return {
@@ -388,8 +388,10 @@ export class DrizzleMapsRepository implements MapsRepository {
 				kind: sessionCharacters.kind,
 				tokenInstance: sessionCharacters.tokenInstance,
 				name: sessionCharacters.name,
+				prototypeTokenJson: characters.prototypeTokenJson,
 			})
 			.from(sessionCharacters)
+			.leftJoin(characters, eq(characters.id, sessionCharacters.characterId))
 			.where(
 				and(
 					eq(sessionCharacters.sessionId, sessionId),

@@ -16,6 +16,7 @@ import {
 } from "pixi.js";
 import { Viewport } from "pixi-viewport";
 import { visionContains, type VisionSource } from "../vision/vision-model";
+import { LightFieldCache, type LightField } from "../lighting/light-model";
 import type {
 	SceneDocStore,
 	SceneDocStoreChange,
@@ -197,6 +198,7 @@ export class MapEngine {
 	private selection: readonly string[] = [];
 	private visionPerspective: string | null = null;
 	private visionSources: readonly VisionSource[] | null = null;
+	private readonly lighting = new LightFieldCache();
 	private targetIds: readonly string[] = [];
 	private hoverId: string | null = null;
 	private capturedPointer: number | null = null;
@@ -527,8 +529,21 @@ export class MapEngine {
 		this.events.emit("vision", undefined);
 	}
 
+	getVisibleVision(): readonly VisionSource[] | null {
+		return this.visionSources;
+	}
+
+	getLightField(): LightField {
+		return this.lighting.get(
+			this.currentConfig,
+			this.store.getDocs("walls"),
+			this.store.getDocs("lights"),
+			this.store.getDocs("tokens"),
+		);
+	}
+
 	canSeeWorld(point: MapPoint): boolean {
-		return this.visionSources === null || visionContains(this.visionSources, point);
+		return this.visionSources === null || visionContains(this.visionSources, point, this.getLightField());
 	}
 
 	/** 含留白的画布矩形（场景坐标） */

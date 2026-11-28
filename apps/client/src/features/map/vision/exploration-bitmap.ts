@@ -17,7 +17,11 @@ export class ExplorationBitmap {
 	}
 
 	/** Scan through cell centers and fill spans, rather than testing every cell against every edge. */
-	accumulate(polygons: readonly (readonly MapPoint[])[], scene: { width: number; height: number }): boolean {
+	accumulate(
+		polygons: readonly (readonly MapPoint[])[],
+		scene: { width: number; height: number },
+		visible?: (point: MapPoint) => boolean,
+	): boolean {
 		const dx = scene.width / this.width;
 		const dy = scene.height / this.height;
 		let changed = false;
@@ -45,7 +49,7 @@ export class ExplorationBitmap {
 					const limit = Math.min(this.width, Math.ceil(crossings[i + 1]! / dx - 0.5));
 					for (let col = start; col < limit; col++) {
 						const index = row * this.width + col;
-						if (this.cells[index] === 0) {
+						if (this.cells[index] === 0 && (!visible || visible({ x: (col + 0.5) * dx, y }))) {
 							this.cells[index] = 1;
 							changed = true;
 						}

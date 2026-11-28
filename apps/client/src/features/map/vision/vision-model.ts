@@ -10,6 +10,7 @@ import {
 	type SceneDoc,
 } from "@cogm/shared";
 import { pointInPolygon } from "../geometry";
+import { illuminated, type LightField } from "../lighting/light-model";
 
 type Token = SceneDoc<"tokens">;
 type Wall = SceneDoc<"walls">;
@@ -18,6 +19,7 @@ export interface VisionSource {
 	origin: MapPoint;
 	points: MapPoint[];
 	flat: number[];
+	litOnly: boolean;
 }
 
 interface CachedVision {
@@ -39,12 +41,6 @@ export function visionPerspective(
 	const owned = tokens.filter(owns);
 	const selected = selection.map((id) => owned.find((token) => token.id === id)).find(Boolean);
 	return selected ? [selected] : owned;
-}
-
-/** Task 7 supplies local illumination here, alongside the scene-wide fallback. */
-export function isSceneLit(config: MapConfig): boolean {
-	return config.darkness === 0 ||
-		(config.globalLight.enabled && config.darkness < config.globalLight.threshold);
 }
 
 /** Rule vision modes will adapt this basic source profile before the wall sweep. */
@@ -76,7 +72,7 @@ export class TokenVisionCache {
 	get(token: Token): VisionSource | null {
 		const config = this.config;
 		const sight = basicVision(token);
-		if (!config || !sight?.enabled || (sight.range <= 0 && !isSceneLit(config))) return null;
+		if (!config || !sight?.enabled) return null;
 		const origin = tokenCenter(token, config.grid.size);
 		const key = [origin.x, origin.y, token.rotation, sight.range, sight.angle].join(",");
 		const previous = this.polygons.get(token.id);
@@ -91,13 +87,14 @@ export class TokenVisionCache {
 			angle: sight.angle,
 			rotation: token.rotation,
 		});
-		const source = { origin, points, flat: points.flatMap(({ x, y }) => [x, y]) };
+		const source = { origin, points, flat: points.flatMap(({ x, y }) => [x, y]), litOnly: sight.range === 0 };
 		this.polygons.set(token.id, { key, source });
 		return source;
 	}
 }
 
-export function visionContains(sources: readonly VisionSource[], point: MapPoint): boolean {
-	return sources.some(({ origin, flat }) =>
-		(origin.x === point.x && origin.y === point.y) || pointInPolygon(point, flat));
+export function visionContains(sources: readonly VisionSource[], point: MapPoint, field?: LightField): boolean {
+	return sources.some(({ origin, flat, litOnly }) =>
+		(!litOnly || (field !== undefined && illuminated(field, point))) &&
+		((origin.x === point.x && origin.y === point.y) || pointInPolygon(point, flat)));
 }

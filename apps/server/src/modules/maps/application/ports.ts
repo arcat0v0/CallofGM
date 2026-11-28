@@ -60,6 +60,7 @@ export interface SessionCharacterRecord {
 	kind: string;
 	tokenInstance: boolean;
 	name: string;
+	prototypeTokenJson: string | null;
 }
 
 export interface TokenInstanceInput {

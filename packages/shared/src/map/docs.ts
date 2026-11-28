@@ -66,6 +66,38 @@ export const TokenDetectionMode = z.object({
 });
 export type TokenDetectionMode = z.infer<typeof TokenDetectionMode>;
 
+export const SourceDarknessRange = z.object({
+	min: UnitInterval.default(0),
+	max: UnitInterval.default(1),
+}).refine(({ min, max }) => min <= max, { message: "min must be <= max" });
+export type SourceDarknessRange = z.infer<typeof SourceDarknessRange>;
+
+export const TokenLight = z.object({
+	angle: SourceAngle.default(360),
+	/** 亮光、昏暗光各自的半径（场景距离） */
+	bright: SceneDistance.default(0),
+	dim: SceneDistance.default(0),
+	color: HexColor.nullable().default(null),
+	alpha: UnitInterval.default(0.5),
+	/** 负值代表黑暗源 */
+	luminosity: z.number().min(-1).max(1).default(0.5),
+	animation: z.object({
+		type: z.string().min(1).max(64).default("none"),
+		speed: z.number().min(0).max(10).default(5),
+		intensity: z.number().min(0).max(10).default(5),
+	}).prefault({}),
+	darkness: SourceDarknessRange.prefault({}),
+	walls: z.boolean().default(true),
+});
+export type TokenLight = z.infer<typeof TokenLight>;
+
+export const LightData = TokenLight.extend({
+	x: Coordinate,
+	y: Coordinate,
+	rotation: Degrees.default(0),
+});
+export type LightData = z.infer<typeof LightData>;
+
 export const TokenData = z.object({
 	/** 左上角像素坐标 */
 	x: Coordinate,
@@ -91,6 +123,7 @@ export const TokenData = z.object({
 	locked: z.boolean().default(false),
 	sight: TokenSight.prefault({}),
 	detectionModes: z.array(TokenDetectionMode).max(32).default([]),
+	light: TokenLight.prefault({}),
 });
 export type TokenData = z.infer<typeof TokenData>;
 
@@ -103,6 +136,7 @@ export const PrototypeToken = z.object({
 	displayBars: TokenDisplayMode.default("owner-hover"),
 	disposition: TokenDisposition.default("neutral"),
 	bars: z.array(z.string().max(32)).max(3).default([]),
+	light: TokenLight.prefault({}),
 });
 export type PrototypeToken = z.infer<typeof PrototypeToken>;
 
@@ -209,34 +243,6 @@ export const WallData = z.object({
 	threshold: z.number().finite().nonnegative().default(0),
 });
 export type WallData = z.infer<typeof WallData>;
-
-export const SourceDarknessRange = z.object({
-	min: UnitInterval.default(0),
-	max: UnitInterval.default(1),
-}).refine(({ min, max }) => min <= max, { message: "min must be <= max" });
-export type SourceDarknessRange = z.infer<typeof SourceDarknessRange>;
-
-export const LightData = z.object({
-	x: Coordinate,
-	y: Coordinate,
-	rotation: Degrees.default(0),
-	angle: SourceAngle.default(360),
-	/** 亮光、昏暗光各自的半径（场景距离） */
-	bright: SceneDistance.default(0),
-	dim: SceneDistance.default(0),
-	color: HexColor.nullable().default(null),
-	alpha: UnitInterval.default(0.5),
-	/** 负值代表黑暗源 */
-	luminosity: z.number().min(-1).max(1).default(0.5),
-	animation: z.object({
-		type: z.string().min(1).max(64).default("none"),
-		speed: z.number().min(0).max(10).default(5),
-		intensity: z.number().min(0).max(10).default(5),
-	}).prefault({}),
-	darkness: SourceDarknessRange.prefault({}),
-	walls: z.boolean().default(true),
-});
-export type LightData = z.infer<typeof LightData>;
 
 export const RegionShape = z.discriminatedUnion("type", [
 	z.object({

@@ -39,6 +39,7 @@ describe("map layer stack", () => {
 			"templates",
 			"tokens",
 			"tilesOverhead",
+			"lighting",
 			"vision",
 			"fog",
 			"notes",

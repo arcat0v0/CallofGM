@@ -558,6 +558,7 @@ describe("Map scene documents", () => {
 						disposition: "hostile",
 						displayName: "always",
 						bars: ["hp"],
+						light: { bright: 5, dim: 15, color: "#ffc36a", animation: { type: "torch" } },
 					},
 				}),
 			}),
@@ -584,6 +585,7 @@ describe("Map scene documents", () => {
 			disposition: "hostile",
 			displayName: "always",
 			bars: ["hp"],
+			light: { bright: 5, dim: 15, color: "#ffc36a", animation: { type: "torch" } },
 			name: "首领",
 		});
 		const library = await ctx.app.handle(
