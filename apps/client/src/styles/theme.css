@@ -13,6 +13,8 @@
  */
 
 @theme {
+  --color-daggerheart-hope-die: #ffd074;
+  --color-daggerheart-fear-die: #ba91f4;
   /* ── 字体（MD3 双字族：brand 表达 / plain 可读）────────────────── */
   --font-sans:
     system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB",

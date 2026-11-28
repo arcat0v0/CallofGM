@@ -15,6 +15,7 @@ export type ChatCheckSanView = {
 };
 
 export type ChatCheckView = {
+	ruleResult?: unknown;
 	skill: string;
 	skillKey?: string;
 	characterId?: string;

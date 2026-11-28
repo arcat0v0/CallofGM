@@ -230,6 +230,10 @@ export type RuleEventInput = {
 };
 
 export type RuleComponent = {
+	parseDiceCommand?: (text: string) =>
+		| { kind: "check"; skillKey: string; options: unknown }
+		| { kind: "action"; action: string; input: unknown }
+		| null;
 	metadata: RuleMetadata;
 	/** 界面用短名（如 “CoC 7e”），用于规则切换等紧凑位置 */
 	shortName: string;

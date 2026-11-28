@@ -1,6 +1,12 @@
 import { daggerheart } from "@cogm/shared";
 import { t } from "@/i18n";
-import { stampOutcome } from "../check-outcome";
+import {
+	DaggerheartCheckCard,
+	buildDaggerheartAnimation,
+	formatDaggerheartCheck,
+	formatDaggerheartEvent,
+} from "./check-view";
+import { DaggerheartCheckPanel, DaggerheartDiceTray } from "./checks";
 import type { RuleComponent } from "../types";
 import {
 	daggerheartStatusEffects,
@@ -17,7 +23,6 @@ import {
 	DaggerheartSheetViewer,
 	DaggerheartStateView,
 	parseSheet,
-	PendingRolls,
 	SpotlightSummary,
 	summaryMetrics,
 	traitLabel,
@@ -84,40 +89,14 @@ export const daggerheartComponent: RuleComponent = {
 		...statusLabelsOfState(state),
 	],
 	sessionSheet: DaggerheartSessionSheet,
-	diceTray: PendingRolls,
-	checkPanel: PendingRolls,
+	diceTray: DaggerheartDiceTray,
+	checkPanel: DaggerheartCheckPanel,
 	stateEditor: DaggerheartStateView,
 	turnTrackerControls: SpotlightSummary,
-	formatCheckRequest: ({ skillKey }) =>
-		attributePair(skillKey)?.label ?? skillKey,
-	formatCheckEvent: ({ skillKey, characterId, result }) => {
-		const skill = attributePair(skillKey)?.label ?? skillKey;
-		const roleLabel = t("chat.role.check");
-		const success = typeof result.success === "boolean" ? result.success : null;
-		const outcomeKey = typeof result.outcome === "string" ? result.outcome : "";
-		const roll = typeof result.roll === "number" ? result.roll : 0;
-		const target =
-			typeof result.targetValue === "number" ? result.targetValue : 0;
-		const label =
-			success === null
-				? roleLabel
-				: t(success ? "message.outcome.success" : "message.outcome.failure");
-		return {
-			roleLabel,
-			summaryText: skill,
-			check: {
-				skill,
-				skillKey,
-				characterId,
-				roll,
-				target,
-				difficulty: "",
-				outcomeKey,
-				outcome: stampOutcome(outcomeKey, success),
-				label,
-			},
-		};
-	},
-	buildCheckDiceAnimation: () => null,
-	formatRuleEvent: () => null,
+	parseDiceCommand: daggerheart.parseDiceCommand,
+	formatCheckRequest: ({ skillKey }) => t(`daggerheart.roll.${skillKey}`),
+	formatCheckEvent: formatDaggerheartCheck,
+	buildCheckDiceAnimation: buildDaggerheartAnimation,
+	renderCheckCardExtra: DaggerheartCheckCard,
+	formatRuleEvent: formatDaggerheartEvent,
 };

@@ -236,15 +236,6 @@ export function DaggerheartStateView({
 	);
 }
 
-export function PendingRolls() {
-	useI18nVersion();
-	return (
-		<p className="text-body-medium text-md-on-surface-variant">
-			{t("daggerheart.rollsPending")}
-		</p>
-	);
-}
-
 const SpotlightViewState = daggerheart.RuleState.pick({
 	countdowns: true,
 }).extend({

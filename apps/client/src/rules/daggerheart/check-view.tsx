@@ -1,0 +1,191 @@
+import { daggerheart as dh } from "@cogm/shared";
+import { t } from "@/i18n";
+import { cn } from "@/lib/utils";
+import type {
+	RuleCheckCardProps,
+	RuleCheckEvent,
+	RuleCheckEventView,
+	RuleComponent,
+} from "../types";
+import { traitLabel } from "./views";
+
+function label(result: dh.DualityResult) {
+	const base = t(`daggerheart.roll.${result.outcome}`);
+	return result.outcome === "critical" || result.success === null
+		? base
+		: `${t(result.success ? "message.outcome.success" : "message.outcome.failure")} · ${base}`;
+}
+
+function signed(number: number) {
+	return number > 0 ? `+${number}` : String(number);
+}
+
+function summary(result: dh.DualityResult) {
+	const target = result.target === null ? "" : ` / ${result.target}`;
+	return `${t("daggerheart.state.hope")} ${result.hopeDie} · ${t("daggerheart.fear")} ${result.fearDie} · ${result.total}${target} · ${label(result)}`;
+}
+
+export function formatDaggerheartCheck({
+	result,
+	skillKey,
+	characterId,
+}: RuleCheckEvent): RuleCheckEventView {
+	const parsed = dh.DualityResult.safeParse(result);
+	const data = parsed.success ? parsed.data : undefined;
+	const roleLabel = t("chat.role.check");
+	const skill = data?.trait
+		? traitLabel(data.trait)
+		: t(`daggerheart.roll.${skillKey}`);
+	return {
+		roleLabel,
+		summaryText: data ? summary(data) : skill,
+		check: {
+			skill,
+			skillKey,
+			characterId,
+			roll: data?.total ?? 0,
+			target: data?.target ?? 0,
+			difficulty: "",
+			outcomeKey: data?.outcome,
+			outcome:
+				data?.outcome === "critical"
+					? "critical"
+					: data?.success === false
+						? "failure"
+						: "success",
+			label: data ? label(data) : skill,
+			ruleResult: data,
+		},
+	};
+}
+
+export const buildDaggerheartAnimation: RuleComponent["buildCheckDiceAnimation"] =
+	(value) => {
+		const result = dh.DualityResult.safeParse(value);
+		if (!result.success) return null;
+		const data = result.data;
+		return {
+			kind: "roll",
+			faces: 12,
+			total: data.total,
+			rolls: [data.hopeDie, data.fearDie],
+			label: summary(data),
+			colorTokens: [
+				"--color-daggerheart-hope-die",
+				"--color-daggerheart-fear-die",
+			],
+		};
+	};
+
+export function DaggerheartCheckCard({
+	check,
+	speakerName,
+	time,
+	className,
+}: RuleCheckCardProps) {
+	const parsed = dh.DualityResult.safeParse(check.ruleResult);
+	if (!parsed.success) return <div className={className}>{check.label}</div>;
+	const result = parsed.data;
+	return (
+		<article className={cn("space-y-2 p-3 text-body-medium", className)}>
+			<header className="flex justify-between gap-2">
+				<strong>
+					{speakerName} · {check.skill}
+				</strong>
+				<time>{time}</time>
+			</header>
+			<p className="flex flex-wrap items-center gap-3 tabular-nums">
+				<span>
+					<span className="text-daggerheart-hope-die" aria-hidden="true">
+						●{" "}
+					</span>
+					{t("daggerheart.state.hope")} {result.hopeDie}
+				</span>
+				<span>
+					<span className="text-daggerheart-fear-die" aria-hidden="true">
+						●{" "}
+					</span>
+					{t("daggerheart.fear")} {result.fearDie}
+				</span>
+				<strong>
+					{result.total}
+					{result.target === null ? "" : ` / ${result.target}`}
+				</strong>
+				<span>{label(result)}</span>
+			</p>
+			<p>
+				{t("daggerheart.roll.deltas", {
+					hope: signed(result.hopeDelta),
+					fear: signed(result.fearDelta),
+				})}
+			</p>
+			{result.damage && (
+				<p>
+					{t("daggerheart.roll.damage")} {result.damage.total}
+				</p>
+			)}
+		</article>
+	);
+}
+
+export const formatDaggerheartEvent: RuleComponent["formatRuleEvent"] = ({
+	kind,
+	payload,
+}) => {
+	const speaker = t("daggerheart.roll.system");
+	if (kind === "damage-rolled") {
+		const parsed = dh.DamageResult.safeParse(payload);
+		if (parsed.success)
+			return {
+				speaker,
+				body: `${t("daggerheart.roll.damage")} · ${parsed.data.total} (${parsed.data.dice.join(" + ")})`,
+			};
+	}
+	if (kind === "adversary-attack-rolled") {
+		const parsed = dh.AdversaryResult.safeParse(payload);
+		if (parsed.success) {
+			const data = parsed.data;
+			const damage = data.damage
+				? ` · ${t("daggerheart.roll.damage")} ${data.damage.total}`
+				: "";
+			return {
+				speaker,
+				body: `d20 ${data.die} · ${data.total} / ${data.target} · ${t(data.success ? "message.outcome.success" : "message.outcome.failure")}${damage}`,
+			};
+		}
+	}
+	if (kind === "tag-team-started") {
+		const pending = dh.PendingTagTeam.safeParse(payload);
+		if (pending.success)
+			return {
+				speaker,
+				body: `${t("daggerheart.roll.tagTeam")} · ${summary(pending.data.initiator)} | ${summary(pending.data.partner)}`,
+			};
+	}
+	if (kind === "tag-team-resolved") {
+		const parsed = dh.TagTeamResult.safeParse(payload);
+		if (parsed.success) {
+			const { result, partnerHopeDelta, damage } = parsed.data;
+			const deltas = t("daggerheart.roll.deltas", {
+				hope: `${signed(result.hopeDelta)} / ${signed(partnerHopeDelta)}`,
+				fear: signed(result.fearDelta),
+			});
+			return {
+				speaker,
+				body: `${t("daggerheart.roll.tagTeam")} · ${summary(result)} · ${deltas}${damage ? ` · ${t("daggerheart.roll.damage")} ${damage.total}` : ""}`,
+			};
+		}
+	}
+	if (kind === "group-rolled" || kind === "help-rolled") {
+		const parsed = dh.GroupRollDetails.safeParse(payload);
+		if (parsed.success)
+			return {
+				speaker,
+				body:
+					kind === "group-rolled"
+						? `${t("daggerheart.roll.group")} · ${signed(parsed.data.groupModifier)}`
+						: `${t("daggerheart.roll.help")} · d6 ${parsed.data.helperDice.join(" / ")}`,
+			};
+	}
+	return null;
+};
