@@ -71,6 +71,40 @@ function GmSessionSettingsDialog({
 						}
 					/>
 				</div>
+				<div className="bg-md-surface-container flex items-center justify-between gap-3 rounded-lg px-4 py-3">
+					<div className="flex min-w-0 flex-col">
+						<span className="text-foreground text-label-large">
+							{t("gm.console.allowPlayerDrawings")}
+						</span>
+						<span className="text-md-on-surface-variant text-label-small">
+							{t("gm.console.allowPlayerDrawingsDescription")}
+						</span>
+					</div>
+					<Switch
+						aria-label={t("gm.console.allowPlayerDrawings")}
+						checked={settings.allowPlayerDrawings}
+						onCheckedChange={(checked) =>
+							update({ allowPlayerDrawings: Boolean(checked) })
+						}
+					/>
+				</div>
+				<div className="bg-md-surface-container flex items-center justify-between gap-3 rounded-lg px-4 py-3">
+					<div className="flex min-w-0 flex-col">
+						<span className="text-foreground text-label-large">
+							{t("gm.console.shareCursors")}
+						</span>
+						<span className="text-md-on-surface-variant text-label-small">
+							{t("gm.console.shareCursorsDescription")}
+						</span>
+					</div>
+					<Switch
+						aria-label={t("gm.console.shareCursors")}
+						checked={settings.shareCursors}
+						onCheckedChange={(checked) =>
+							update({ shareCursors: Boolean(checked) })
+						}
+					/>
+				</div>
 				<div className="bg-md-surface-container flex flex-col gap-3 rounded-lg px-4 py-3">
 					<div className="flex min-w-0 flex-col">
 						<span className="text-foreground text-label-large">

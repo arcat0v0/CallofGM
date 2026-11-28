@@ -1,9 +1,12 @@
+import { ChevronDown, ChevronUp } from "lucide-react";
 import type * as React from "react";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
+import { IconButton } from "@/components/ui/icon-button";
 import { Label } from "@/components/ui/label";
 import { PopoverContent } from "@/components/ui/popover";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
+import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 
 /** 场景工具选项面板的外壳：玻璃面板，在底部居中的场景工具条上方（手机占满宽度） */
@@ -20,6 +23,8 @@ export function PanelShell({
 	className?: string;
 	children: ReactNode;
 }) {
+	// 窄屏的地图区域很小：面板可以收起，只留标题行，把地图让出来
+	const [collapsed, setCollapsed] = useState(false);
 	return (
 		<section
 			role="group"
@@ -34,8 +39,17 @@ export function PanelShell({
 			<header className="flex items-center gap-2">
 				<h2 className="min-w-0 flex-1 truncate text-title-small-emph">{title}</h2>
 				{actions}
+				<IconButton
+					size="xs"
+					variant="text"
+					aria-label={collapsed ? t("map.tools.expand") : t("map.tools.collapse")}
+					aria-expanded={!collapsed}
+					onClick={() => setCollapsed((current) => !current)}
+				>
+					{collapsed ? <ChevronUp /> : <ChevronDown />}
+				</IconButton>
 			</header>
-			{children}
+			{collapsed ? null : children}
 		</section>
 	);
 }
