@@ -16,6 +16,8 @@ import type { RuleSessionSheetProps } from "../types";
 import { DndSourceCredit } from "./catalog-picker";
 import { DndDerivedGrid, namedRecordRows } from "./editor-controls";
 import {
+	spellDetails,
+	unavailableEntry,
 	ABILITIES,
 	abilityLabel,
 	backgroundLabel,
@@ -314,14 +316,9 @@ export function DndSessionSheet({
 										className="rounded-xl bg-md-surface-container p-3"
 									>
 										<p className="text-label-large-emph">
-											{catalog.spells[id]?.name ?? id}
+											{catalog.spells[id]?.name ?? unavailableEntry()}
 										</p>
-										<p className="text-body-small text-foreground-secondary">
-											{t("dnd5r.spells.level", {
-												level: catalog.spells[id]?.level ?? 0,
-											})}{" "}
-											· {catalog.spells[id]?.school}
-										</p>
+										<p className="text-body-small text-foreground-secondary">{spellDetails(catalog.spells[id])}</p>
 									</div>
 								))}
 								{sheet.customSpells.map((spell) => (

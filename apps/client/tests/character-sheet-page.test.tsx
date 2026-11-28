@@ -513,6 +513,8 @@ describe("character sheet page", () => {
 				/>,
 			);
 			expect(await view.findByText("核心概念与衍生数值")).toBeTruthy();
+			expect(view.getByText("D&D 5e（2024）")).toBeTruthy();
+			expect(view.queryByText("dnd5r")).toBeNull();
 			expect(view.getByText("六项属性与豁免检定")).toBeTruthy();
 			expect(view.getByText("战斗大师")).toBeTruthy();
 			expect(view.getByText("医疗包")).toBeTruthy();

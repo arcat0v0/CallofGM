@@ -1,7 +1,7 @@
 import { dnd5r } from "@cogm/shared";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { abilityLabel, skillLabel } from "./labels";
+import { unavailableEntry, abilityLabel, skillLabel } from "./labels";
 import { Choice, Choices, ClassSelections, guideText, IncreaseInputs, refsFor, rowRef } from "./guided-creation";
 
 type Action = typeof dnd5r.AdvancementAction._output;
@@ -63,10 +63,10 @@ export function DndGuidedLevel({ sheet, catalog, onAction }: {
 	return <section className="my-4 flex flex-col gap-3 rounded-xl bg-md-surface-container p-4">
 		<h3 className="text-title-medium-emph">{guideText("advancement")}</h3>
 		<p className="text-body-small">{sheet.classLevels?.map(({ class: ref, level }) =>
-			(dnd5r.catalogRow(catalog, ref)?.name ?? ref.entryId) + " " + level).join(" / ")}</p>
+			(dnd5r.catalogRow(catalog, ref)?.name ?? unavailableEntry()) + " " + level).join(" / ")}</p>
 		{sheet.levelHistory?.length ? <ol className="text-body-small">
 			{sheet.levelHistory.map(({ level, choice, hpDie }) =>
-				<li key={level}>{level} · {dnd5r.catalogRow(catalog, choice.class)?.name} · HP +{hpDie} ({
+				<li key={level}>{level} · {dnd5r.catalogRow(catalog, choice.class)?.name ?? unavailableEntry()} · HP +{hpDie} ({
 					choice.hp === "roll" ? guideText("roll") : guideText("fixed")})</li>)}
 		</ol> : null}
 		{!draft && !undo && <div className="flex flex-wrap gap-2">

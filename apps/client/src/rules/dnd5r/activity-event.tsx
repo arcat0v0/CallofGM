@@ -2,6 +2,7 @@ import { dnd5r } from "@cogm/shared";
 import { Button } from "@/components/ui/button";
 import { t } from "@/i18n";
 import type { RuleEventCardProps } from "../types";
+import { activityLabel } from "./labels";
 import { sendDndAction } from "./runtime-actions";
 
 export function DndActivityEvent({
@@ -19,9 +20,7 @@ export function DndActivityEvent({
 				<div className="text-label-medium">{card.actor}</div>
 				<h3 className="text-title-small">
 					{card.entry} ·{" "}
-					{card.activity === card.type
-						? t("dnd5r.activity." + card.type)
-						: card.activity}
+					{activityLabel(card.type, card.activity)}
 				</h3>
 			</header>
 			{card.description && <p>{card.description}</p>}

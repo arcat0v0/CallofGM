@@ -349,7 +349,7 @@ function CharacterSheetViewContent({
 						</h1>
 						<div className="hidden flex-wrap items-center gap-1.5 sm:flex">
 							<Badge variant="soft" tone="accent" size="sm">
-								{character.ruleId}
+								{rule.shortName}
 							</Badge>
 							<Badge variant="soft" tone="default" size="sm">
 								{t(character.kind === "npc" ? "common.npc" : "common.pc")}
@@ -490,7 +490,7 @@ function CharacterSheetViewContent({
 									</span>
 									<div>
 										<Badge variant="soft" tone="accent">
-											{character.ruleId}
+											{rule.shortName}
 										</Badge>
 									</div>
 								</div>

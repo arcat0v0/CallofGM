@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { t } from "@/i18n";
 import type { RuleCreationEditorProps, RuleCreationOptionsEditorProps, RuleCreationReviewProps } from "../types";
-import { abilityLabel, skillLabel } from "./labels";
+import { abilityLabel, skillLabel, toolProficiencyLabel } from "./labels";
 
 type Ref = dnd5r.CreationPlan["class"];
 const steps = ["class", "background", "species", "languages", "scores", "choices", "details"] as const;
@@ -190,10 +190,10 @@ export function DndGuidedCreation({
 		label: string, options: dnd5r.ClassEntryData["startingOptions"], value: string | undefined,
 		field: "classEquipment" | "backgroundEquipment", packId: string | undefined,
 	) => options?.length ? <Choice label={label} value={value ?? ""} options={options.map((option) => ({
-		value: option.label, label: [option.label, ...option.items.flatMap(({ item, quantity }) => {
+		value: option.label, label: [option.label === "gold" ? guideText("gold") : option.label, ...option.items.flatMap(({ item, quantity }) => {
 			const row = catalog.entries.get((item.packId ?? packId) + "/" + item.entryId);
 			return row ? [row.name + (quantity > 1 ? " × " + quantity : "")] : [];
-		}), option.gold ? option.gold + " GP" : ""].filter(Boolean).join(" · "),
+		}), option.gold ? t("dnd5r.guide.goldAmount", { amount: option.gold }) : ""].filter(Boolean).join(" · "),
 	}))} onChange={(key) => patch({ [field]: key })} /> : null;
 	const refChoice = (label: string, type: string, value: Ref | undefined, change: (row: dnd5r.CatalogRow) => void) =>
 		<Choice label={label} value={value ? dnd5r.entryKey(value) : ""} options={optionsFor(rows(type))}
@@ -226,7 +226,7 @@ export function DndGuidedCreation({
 			{bg && <>
 				<p>{guideText("backgroundAsi")}</p>
 				<IncreaseInputs key={plan.background?.entryId} allowed={bg.abilities} value={plan.increases ?? {}} background onChange={(increases) => patch({ increases })} />
-				<p>{bg.proficiencies.skills?.map(skillLabel).join(" · ")} {bg.proficiencies.tools?.join(" · ")}
+				<p>{bg.proficiencies.skills?.map(skillLabel).join(" · ")} {bg.proficiencies.tools?.map((id) => toolProficiencyLabel(id, catalog, plan.background?.packId)).join(" · ")}
 					{bg.feat && " · " + (catalog.entries.get((bg.feat.packId ?? plan.background?.packId) + "/" + bg.feat.entryId)?.name ?? "")}</p>
 				{bg.proficiencies.toolChoices && <Choices
 					label={guideText("tools") + " · " + bg.proficiencies.toolChoices.count}

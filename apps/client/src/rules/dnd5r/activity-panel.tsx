@@ -1,5 +1,6 @@
 import { Checkbox } from "@/components/ui/checkbox";
 import { Choice } from "./guided-creation";
+import { activityLabel } from "./labels";
 import { dnd5r, type TemplateGeometry } from "@cogm/shared";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -25,7 +26,7 @@ type Context = Pick<
 	"target" | "characters" | "canPerform"
 > & Partial<Pick<RuleSessionSheetProps, "isGm">>;
 
-export function activityCost(choice: dnd5r.ActivityChoice, slot?: number) {
+export function activityCost(choice: dnd5r.ActivityChoice, slot?: number, resources?: Record<string, { name: string }>) {
 	const args = (choice.activity.consumption ?? []).map((cost) => {
 		const kind =
 			cost.type === "spellSlot"
@@ -33,7 +34,7 @@ export function activityCost(choice: dnd5r.ActivityChoice, slot?: number) {
 					" " +
 					(cost.level ?? slot ?? choice.spellLevel)
 				: cost.type === "resource"
-					? cost.resourceId
+					? resources?.[cost.resourceId]?.name ?? t("dnd5r.activity.resource")
 					: t("dnd5r.activity." + cost.type);
 		return cost.amount + " × " + kind;
 	});
@@ -76,6 +77,7 @@ export function DndActivityPanel({
 	const state = dnd5r.SessionState.safeParse(context?.target.state).data;
 	const replaces = !!state?.concentration && selected?.spellLevel !== undefined
 		&& selected.activity.duration?.concentration === true;
+	const selectedCost = selected && activityCost(selected, slot, state?.resources);
 	const slots = (["spell", "pact"] as const).flatMap((pool) =>
 		((pool === "spell" ? state?.spellSlots : state?.pactSlots) ?? []).flatMap((count, index) =>
 			count > 0 && index + 1 >= (selected?.spellLevel ?? 0) ? [{ pool, rank: index + 1 }] : []));
@@ -170,8 +172,9 @@ export function DndActivityPanel({
 		<section className="flex flex-col gap-2">
 			<h3 className="text-label-large">{t("dnd5r.activity.title")}</h3>
 			<div className="flex flex-wrap gap-2">
-				{choices.map((choice) => (
-					<Button
+				{choices.map((choice) => {
+					const cost = activityCost(choice, undefined, state?.resources);
+					return <Button
 						key={choice.row.packId + "/" + choice.row.entryId + "/" + choice.id}
 						type="button"
 						size="sm"
@@ -179,11 +182,10 @@ export function DndActivityPanel({
 						onClick={() => open(choice)}
 					>
 						{choice.row.name} ·{" "}
-						{choice.activity.name ??
-							t("dnd5r.activity." + choice.activity.type)}
-						{activityCost(choice) ? " · " + activityCost(choice) : ""}
-					</Button>
-				))}
+						{activityLabel(choice.activity.type, choice.activity.name)}
+						{cost && " · " + cost}
+					</Button>;
+				})}
 			</div>
 			<Sheet
 				open={selected !== undefined}
@@ -198,17 +200,14 @@ export function DndActivityPanel({
 					<SheetHeader>
 						<SheetTitle>{selected?.row.name}</SheetTitle>
 						<SheetDescription>
-							{selected?.activity.name ??
-								(selected && t("dnd5r.activity." + selected.activity.type))}
+							{selected && activityLabel(selected.activity.type, selected.activity.name)}
 						</SheetDescription>
 					</SheetHeader>
 					<div className="flex flex-col gap-3">
 						{selected?.activity.description && (
 							<p>{selected.activity.description}</p>
 						)}
-						{selected && activityCost(selected, slot) && (
-							<p>{activityCost(selected, slot)}</p>
-						)}
+						{selectedCost && <p>{selectedCost}</p>}
 						{context && requiresSlot && selected?.spellLevel && slots.length > 0 ? (
 							<Choice label={t("dnd5r.activity.slot")} value={pool + ":" + slot}
 								options={slots.map(({ pool, rank }) => ({

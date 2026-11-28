@@ -14,6 +14,7 @@ import {
 	formatCheckRequest,
 } from "./check-view";
 import {
+	activityLabel,
 	ABILITIES,
 	abilityLabel,
 	backgroundLabel,
@@ -237,7 +238,7 @@ export const dnd5rComponent: RuleComponent = {
 	formatRuleEvent: ({ kind, payload }) => {
 		if (kind === "activity-used") {
 			const card = dnd5r.ActivityCard.safeParse(payload).data;
-			return card ? { speaker: card.actor, body: card.entry + " · " + card.activity,
+			return card ? { speaker: card.actor, body: card.entry + " · " + activityLabel(card.type, card.activity),
 				groupedRequestIds: card.requests.map(({ id }) => id) } : null;
 		}
 		if (payload && typeof payload === "object") {
@@ -255,6 +256,8 @@ export const dnd5rComponent: RuleComponent = {
 		if (!["effect-applied", "effect-removed", "effect-expired"].includes(kind) || !payload || typeof payload !== "object") return null;
 		const content = payload as { name?: unknown; effects?: unknown };
 		if (typeof content.name !== "string" || !Array.isArray(content.effects)) return null;
-		return { speaker: content.name, body: t("dnd5r.effects." + kind) + " " + content.effects.join(", ") };
+		return { speaker: content.name, body: t("dnd5r.effects." + kind) + " " + content.effects.filter((effect): effect is string => typeof effect === "string").map((effect) =>
+			dnd5r.Condition.safeParse(effect).success ? conditionLabel(effect) : effect,
+		).join(t("common.listSeparator")) };
 	},
 };
