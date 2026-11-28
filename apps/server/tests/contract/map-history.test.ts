@@ -13,6 +13,7 @@ import {
 	sessionRuntimeCheckpoints,
 } from "@/platform/db/schema";
 import {
+	gmUserIdRef,
 	setSessionPhase,
 	setupTestApp,
 	type TestContext,
@@ -40,7 +41,7 @@ describe("Map history and rewind", () => {
 	): Promise<CommandReply> =>
 		ctx.container.sessionCommandExecutor.execute(
 			ctx.sessionId,
-			GM,
+			{ ...GM, userId: gmUserIdRef(ctx.container.db) },
 			{
 				protocolVersion: 1,
 				commandId: `cmd-${crypto.randomUUID()}`,
@@ -276,8 +277,9 @@ describe("Map history and rewind", () => {
 			.where(eq(sessionMessages.id, String(anchorId)));
 		const updatedCoords = [40, 0, 40, 60];
 		accepted(await execute("scene-doc:update", {
-			sceneId: sessionSceneId, collection: "walls", docs: [{ id: doorId, ds: "open", c: updatedCoords }],
+			sceneId: sessionSceneId, collection: "walls", docs: [{ id: doorId, c: updatedCoords }],
 		}));
+		accepted(await execute("door:toggle", { sceneId: sessionSceneId, wallId: doorId }));
 		accepted(await execute("scene-doc:delete", {
 			sceneId: sessionSceneId, collection: "walls", docs: [{ id: deletedDoorId }],
 		}));

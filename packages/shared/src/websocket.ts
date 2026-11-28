@@ -30,6 +30,7 @@ export const ClientCommandType = z.enum([
 	"scene-doc:create",
 	"scene-doc:update",
 	"scene-doc:delete",
+	"door:toggle",
 	"stage:layout",
 	"expression:set",
 	"audio:bgm",

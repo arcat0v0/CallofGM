@@ -216,6 +216,58 @@ describe("Map scene documents", () => {
 		await closeAll(replay, fresh, gm, pc1, pc2, ob);
 	});
 
+	test("玩家提交的整批移动都按 token 中心校验，门状态由服务端裁决", async () => {
+		const { gm, pc1, pc2, ob } = await openAll();
+		const sceneId = (await command(gm, "scene-map:create", { name: "门碰撞" })).payload.sessionSceneId;
+		const create = (collection: string, docs: Record<string, unknown>[]) =>
+			command(gm, "scene-doc:create", { sceneId, collection, docs });
+		const [blocked, free] = (await create("tokens", [
+			{ x: 50, y: 100, characterId: "char-pc1" },
+			{ x: 50, y: 350, characterId: "char-pc1" },
+		])).payload.ids as [string, string];
+		const [door, secret, oneWay] = (await create("walls", [
+			{ c: [200, 140, 200, 160], door: "door" },
+			{ c: [300, 0, 300, 100], door: "secret" },
+			{ c: [200, 390, 200, 410], direction: "left" },
+		])).payload.ids as [string, string, string];
+		const move = (ws: TestWebSocket, docs: Record<string, unknown>[]) =>
+			command(ws, "scene-doc:update", { sceneId, collection: "tokens", docs });
+		const toggle = (ws: TestWebSocket, wallId: string, action?: string) =>
+			command(ws, "door:toggle", { sceneId, wallId, action });
+
+		const rejected = await move(pc1, [{ id: free, x: 250 }, { id: blocked, x: 250 }]);
+		expect(rejected.payload.code).toBe("TOKEN_MOVEMENT_BLOCKED");
+		expect(JSON.stringify(rejected.payload)).not.toContain(door);
+		const read = () => ctx.container.mapsRepoFactory(ctx.container.db)
+			.listDocs({ kind: "session", id: sceneId }, "tokens");
+		expect((await read()).map((doc) => doc.data.x)).toEqual([50, 50]);
+		expect((await move(gm, [{ id: blocked, x: 250 }])).type).toBe("command:accepted");
+		expect((await move(gm, [{ id: blocked, x: 50 }])).type).toBe("command:accepted");
+
+		expect((await move(pc1, [{ id: free, x: 250 }])).type).toBe("command:accepted");
+		expect((await move(pc1, [{ id: free, x: 50 }])).payload.code).toBe("TOKEN_MOVEMENT_BLOCKED");
+		expect(await toggle(pc1, oneWay)).toMatchObject({ payload: { code: "SCENE_DOC_NOT_FOUND" } });
+		expect((await toggle(pc1, door)).payload.ds).toBe("open");
+		const event = await pc1.waitFor((m) => m.type === "scene-doc:updated" && m.payload.docs?.[0]?.id === door);
+		expect(event.payload.docs[0].ds).toBe("open");
+		expect((await move(pc1, [{ id: blocked, x: 250 }])).type).toBe("command:accepted");
+		expect((await toggle(pc1, door)).payload.ds).toBe("closed");
+		expect((await toggle(gm, door, "lock")).payload.ds).toBe("locked");
+		expect((await move(pc1, [{ id: blocked, x: 50 }])).payload.code).toBe("TOKEN_MOVEMENT_BLOCKED");
+		expect((await toggle(pc1, door)).payload.code).toBe("DOOR_LOCKED");
+		expect((await toggle(pc1, door, "unlock")).payload.code).toBe("SCENE_DOC_FORBIDDEN");
+		expect((await toggle(gm, door, "unlock")).payload.ds).toBe("closed");
+		expect((await toggle(ob, door)).payload.code).toBe("SCENE_DOC_FORBIDDEN");
+
+		const missing = await toggle(pc1, "missing");
+		expect(missing.payload.code).toBe("SCENE_DOC_NOT_FOUND");
+		expect((await toggle(pc1, secret)).payload).toEqual(missing.payload);
+		expect((await toggle(gm, secret)).payload.ds).toBe("open");
+		await command(gm, "scene:switch", { sceneId: "scene-map" });
+		expect((await toggle(pc1, door)).payload.code).toBe("SCENE_DOC_FORBIDDEN");
+		await closeAll(gm, pc1, pc2, ob);
+	});
+
 	test("token：GM 全权，hidden 只发 GM，显隐切换对玩家表现为 created/deleted", async () => {
 		const { gm, pc1, pc2, ob } = await openAll();
 		const created = await command(gm, "scene-doc:create", {

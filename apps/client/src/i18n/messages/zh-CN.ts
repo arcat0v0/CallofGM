@@ -2318,6 +2318,8 @@ export const zhCN: Record<string, string> = {
 		"当前浏览器已登录主持人。请退出主持登录后以玩家身份加入，或使用无痕窗口打开邀请链接。",
 	"error.FORBIDDEN": "没有权限执行该操作",
 	"error.VALIDATION_FAILED": "提交的内容不符合要求，请检查后重试",
+	"error.TOKEN_MOVEMENT_BLOCKED": "墙体阻挡了移动",
+	"error.DOOR_LOCKED": "这扇门已上锁",
 	"error.INTERNAL_SERVER_ERROR": "服务器出错了，请稍后重试",
 	"error.NOT_FOUND": "请求的接口不存在",
 	"error.MODULE_NOT_FOUND": "找不到该模组",

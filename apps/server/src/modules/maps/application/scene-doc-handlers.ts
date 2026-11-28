@@ -1,9 +1,12 @@
 import {
+	DoorToggleCommand,
 	SceneDocCreateCommand,
 	SceneDocDeleteCommand,
 	SceneDocUpdateCommand,
 	type SceneActor,
 	type SceneDocCollection,
+	WallData,
+	type WallDoorState,
 } from "@cogm/shared";
 import type {
 	CommandHandler,
@@ -13,7 +16,12 @@ import type {
 } from "@/modules/realtime";
 import { AppError } from "@/platform/errors/app-error";
 import type { RuleRegistry } from "@/rules/registry";
-import { MapSceneNotFoundError, SceneDocForbiddenError } from "../domain/errors";
+import {
+	DoorLockedError,
+	MapSceneNotFoundError,
+	SceneDocForbiddenError,
+	SceneDocNotFoundError,
+} from "../domain/errors";
 import { type HandoutAudiences, NO_HANDOUT_AUDIENCES } from "./note-audience";
 import type { MapsRepositoryFactory } from "./ports";
 import { SceneDocService, parseMapConfig } from "./scene-doc-service";
@@ -129,6 +137,67 @@ export class SceneDocHandler implements CommandHandler {
 	}
 }
 
+class DoorToggleHandler implements CommandHandler {
+	readonly type = "door:toggle";
+	readonly allowedStatuses = ["preparing", "active"] as const;
+	readonly skipHistoryCheckpoint = true;
+
+	constructor(private readonly repoFactory: MapsRepositoryFactory) {}
+
+	async execute(ctx: CommandHandlerContext, payload: unknown): Promise<CommandHandlerResult> {
+		const parsed = DoorToggleCommand.safeParse(payload);
+		if (!parsed.success) {
+			throw new AppError("VALIDATION_FAILED", parsed.error.message, 400);
+		}
+		const { sceneId, wallId, action } = parsed.data;
+		const actor = sceneActorOf(ctx);
+		const canToggle = actor.isGm
+			? actor.userId === ctx.session.ownerId
+			: actor.seatRole === "pc" && ctx.session.currentSessionSceneId === sceneId;
+		if (!canToggle) {
+			throw new SceneDocForbiddenError();
+		}
+		const repo = this.repoFactory(ctx.tx);
+		if (!(await repo.findSessionScene(ctx.sessionId, sceneId))) {
+			throw new MapSceneNotFoundError();
+		}
+		const ref = { kind: "session", id: sceneId } as const;
+		const [before] = await repo.findDocs(ref, "walls", [wallId]);
+		if (!before) throw new SceneDocNotFoundError();
+		const wall = WallData.parse(before.data);
+		if (wall.door === "none" || (!actor.isGm && (before.hidden || wall.door !== "door"))) {
+			throw new SceneDocNotFoundError();
+		}
+		if (!actor.isGm && action !== "toggle") throw new SceneDocForbiddenError();
+		if (!actor.isGm && wall.ds === "locked") throw new DoorLockedError();
+
+		let ds: WallDoorState = wall.ds;
+		switch (action) {
+			case "lock":
+				ds = "locked";
+				break;
+			case "unlock":
+				if (ds === "locked") ds = "closed";
+				break;
+			case "toggle":
+				ds = ds === "open" ? "closed" : "open";
+				break;
+		}
+		const replyPayload = { wallId, ds };
+		if (ds === wall.ds) return { replyPayload };
+		const after = {
+			...before,
+			data: { ...before.data, ds },
+			updatedAt: ctx.clock.nowEpochMs(),
+		};
+		await repo.updateDocs(ref, "walls", [after]);
+		return {
+			events: buildUpdatedEvents(sceneId, "walls", [{ before, after }]),
+			replyPayload,
+		};
+	}
+}
+
 export function createMapCommandHandlers(
 	repoFactory: MapsRepositoryFactory,
 	ruleRegistry: RuleRegistry,
@@ -137,5 +206,6 @@ export function createMapCommandHandlers(
 		new SceneDocHandler("create", repoFactory, ruleRegistry),
 		new SceneDocHandler("update", repoFactory, ruleRegistry),
 		new SceneDocHandler("delete", repoFactory, ruleRegistry),
+		new DoorToggleHandler(repoFactory),
 	];
 }

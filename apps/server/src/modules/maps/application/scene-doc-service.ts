@@ -5,10 +5,15 @@ import {
 	type SceneActor,
 	type SceneDocCollection,
 	type SceneDocPolicyContext,
+	TokenData,
 	TokenSpawn,
+	WallData,
+	WallQuadtree,
 	canCreateSceneDoc,
 	canDeleteSceneDoc,
 	canUpdateSceneDoc,
+	testMovement,
+	tokenCenter,
 } from "@cogm/shared";
 import type { IdGenerator } from "@/platform/ports";
 import type { RuleRegistry } from "@/rules/registry";
@@ -17,6 +22,7 @@ import {
 	SceneDocInvalidError,
 	SceneDocNotFoundError,
 	SceneDocOutOfBoundsError,
+	TokenMovementBlockedError,
 	TokenSpawnInvalidError,
 } from "../domain/errors";
 import type { DocChange } from "./scene-docs";
@@ -253,6 +259,7 @@ export class SceneDocService {
 			(await repo.findDocs(ref, collection, idsList)).map((doc) => [doc.id, doc]),
 		);
 		const changes: DocChange[] = [];
+		let walls: WallQuadtree | undefined;
 		for (const raw of rawDocs) {
 			const before = existing.get(String(raw.id ?? ""));
 			if (!before) {
@@ -291,6 +298,18 @@ export class SceneDocService {
 			}
 			const data = parsed.data as Record<string, unknown>;
 			this.assertBounds(collection, data);
+			if (
+				!actor.isGm && collection === "tokens" &&
+				(data.x !== before.data.x || data.y !== before.data.y)
+			) {
+				walls ??= new WallQuadtree(
+					(await repo.listDocs(ref, "walls")).map((doc) => WallData.parse(doc.data)),
+				);
+				const gridSize = this.input.mapConfig.grid.size;
+				const from = tokenCenter(TokenData.parse(before.data), gridSize);
+				const to = tokenCenter(parsed.data as TokenData, gridSize);
+				if (testMovement(from, to, walls)) throw new TokenMovementBlockedError();
+			}
 			await this.assertTokenCharacter(collection, before, data);
 			if (collection === "tokens" && this.input.module) {
 				data.linked = false;

@@ -26,6 +26,13 @@ export const SceneMapUpdatedEvent = z.object({
 });
 export type SceneMapUpdatedEvent = z.infer<typeof SceneMapUpdatedEvent>;
 
+export const DoorToggleCommand = z.object({
+	sceneId: z.string().min(1).max(64),
+	wallId: z.string().min(1).max(64),
+	action: z.enum(["toggle", "lock", "unlock"]).default("toggle"),
+});
+export type DoorToggleCommand = z.infer<typeof DoorToggleCommand>;
+
 // ---------- 临时通道（不分配 eventId、不进日志、不补发） ----------
 
 export const MAP_TEMP_MESSAGE_TYPES = [
