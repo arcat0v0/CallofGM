@@ -19,6 +19,7 @@ import {
 	SKILLS,
 	raceLabel,
 } from "./labels";
+import { DndTurnTrackerControls } from "./encounter-controls";
 import { DndSessionSheet } from "./session-sheet";
 import { DndSheetViewer } from "./sheet-viewer";
 import { DndStateEditor } from "./state-editor";
@@ -216,5 +217,6 @@ export const dnd5eComponent: RuleComponent = {
 	formatCheckEvent,
 	buildCheckDiceAnimation,
 	renderCheckCardExtra: DndCheckCard,
+	turnTrackerControls: DndTurnTrackerControls,
 	formatRuleEvent: () => null,
 };
