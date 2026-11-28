@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- 切换到标尺等地图工具时收起 token 操作面板，回到选择工具后仍保留选区。
+- 修复视频地图的底图空白问题，解码后初始化 Pixi 纹理并在移除时结束更新。
+
 ### Added
 
 - 战斗地图（P2）：场景新增「地图」类型（方格、四种六角、无网格；图片或视频底图），模组内准备地图模板、开团首次使用时复制为团内实例；token（PC 关联人物、NPC/怪物每只独立实例、资源条与状态图标由规则提供）、选择/框选/拖动（他人可见虚影）、Token HUD 与手机长按环形菜单；中途点标尺与圆/锥/线/矩形测量模板（覆盖高亮、自动选目标，距离按规则测量策略）；绘图、贴图（屋顶淡出）、笔记（按情报发放可见）、手动迷雾、ping（GM 可拉视角）与共享光标；地图模式布局（侧栏 / 手机底部面板）、浮动对话框、立绘开关、战斗顺序与 token 联动。协议新增 `scene-map:create|update`、`scene-doc:create|update|delete` 与临时通道 `map:cursor|ping|ruler|drag-preview`；token 与测量模板随溯洄恢复。迁移 `0018_p2_map_core`。
