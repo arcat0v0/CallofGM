@@ -1,11 +1,8 @@
 import type { StageComposition } from "@cogm/shared";
 import { RotateCcw } from "lucide-react";
 import {
-	type CSSProperties,
 	type PointerEvent as ReactPointerEvent,
-	type RefObject,
 	useEffect,
-	useLayoutEffect,
 	useRef,
 	useState,
 } from "react";
@@ -33,9 +30,8 @@ import { ThemeContext, useTheme } from "@/themes/runtime/theme-context";
 import { ThemeSlot } from "@/themes/runtime/theme-slot";
 
 export type StudioViewportMode =
+	| "player-desktop"
 	| "gm-console"
-	| "desktop-chat"
-	| "desktop-full"
 	| "mobile-portrait";
 
 interface DragSession {
@@ -58,7 +54,6 @@ export function StageStudioCanvas({
 	onChangeComposition,
 	onCommitComposition,
 	viewportMode,
-	liveStageRef,
 	previewOnly,
 	previewTheme,
 	previewThemeKey,
@@ -66,6 +61,7 @@ export function StageStudioCanvas({
 	isCustomPreviewScene,
 	onResetPreviewScene,
 	expressionOverrides,
+	showHud,
 	showDialogue,
 	showNameplate,
 }: {
@@ -75,7 +71,6 @@ export function StageStudioCanvas({
 	onChangeComposition: (next: StageComposition) => void;
 	onCommitComposition: (next: StageComposition) => void;
 	viewportMode: StudioViewportMode;
-	liveStageRef?: RefObject<HTMLDivElement | null>;
 	previewOnly: boolean;
 	previewTheme: LoadedTheme | null;
 	previewThemeKey: string;
@@ -83,6 +78,7 @@ export function StageStudioCanvas({
 	isCustomPreviewScene: boolean;
 	onResetPreviewScene: () => void;
 	expressionOverrides: Record<string, string>;
+	showHud: boolean;
 	showDialogue: boolean;
 	showNameplate: boolean;
 }) {
@@ -92,46 +88,15 @@ export function StageStudioCanvas({
 		latestStageDialogue(state.messages),
 	);
 	const stageRootRef = useRef<HTMLDivElement>(null);
-	const gmFrameRef = useRef<HTMLDivElement>(null);
 	const dragRef = useRef<DragSession | null>(null);
 	const latestCompositionRef = useRef(composition);
 	latestCompositionRef.current = composition;
 	const [draggingId, setDraggingId] = useState<string | null>(null);
 	const [guides, setGuides] = useState<SnapGuide[]>([]);
 	const isGmConsole = viewportMode === "gm-console";
+	const isMobilePortrait = viewportMode === "mobile-portrait";
+	const playViewport = isMobilePortrait ? "portrait" : "desktop";
 	const gmTheme = useTheme();
-	const [gmFrame, setGmFrame] = useState<{
-		width: number;
-		height: number;
-		scale: number;
-	} | null>(null);
-
-	useLayoutEffect(() => {
-		const frame = gmFrameRef.current;
-		const liveStage = liveStageRef?.current;
-		if (!isGmConsole || !frame || !liveStage) return;
-
-		const measure = () => {
-			const width = liveStage.clientWidth;
-			const height = liveStage.clientHeight;
-			if (!width || !height) {
-				setGmFrame(null);
-				return;
-			}
-			const scale = Math.min(
-				frame.clientWidth / width,
-				frame.clientHeight / height,
-			);
-			if (scale > 0) setGmFrame({ width, height, scale });
-		};
-
-		measure();
-		if (typeof ResizeObserver === "undefined") return;
-		const observer = new ResizeObserver(measure);
-		observer.observe(frame);
-		observer.observe(liveStage);
-		return () => observer.disconnect();
-	}, [isGmConsole, liveStageRef]);
 
 	const dialogue = showDialogue ? (
 		latestMessage ? (
@@ -140,15 +105,13 @@ export function StageStudioCanvas({
 				roleLabel={latestMessage.speakerRoleLabel || undefined}
 				expressionLabel={latestMessage.expressionLabel}
 				text={latestMessage.body}
-				size={viewportMode === "mobile-portrait" ? "sm" : "md"}
-				className={isGmConsole ? "w-[min(760px,100%)]" : undefined}
+				size={isMobilePortrait ? "sm" : "md"}
 			/>
 		) : (
 			<DialogueBox
 				speaker={t("gm.stageStudio.sampleSpeaker")}
 				text={t("gm.stageStudio.sampleDialogue")}
-				size={viewportMode === "mobile-portrait" ? "sm" : "md"}
-				className={isGmConsole ? "w-[min(760px,100%)]" : undefined}
+				size={isMobilePortrait ? "sm" : "md"}
 			/>
 		)
 	) : null;
@@ -306,13 +269,6 @@ export function StageStudioCanvas({
 		};
 	}, [draggingId, onChangeComposition, onCommitComposition]);
 
-	const isMobilePortrait = viewportMode === "mobile-portrait";
-	const playViewport = isMobilePortrait ? "portrait" : "desktop";
-	const chatInsetStyle: CSSProperties | undefined =
-		viewportMode === "desktop-chat"
-			? ({ "--play-chat-inset": "24%" } as CSSProperties)
-			: ({ "--play-chat-inset": "0px" } as CSSProperties);
-
 	const interactive = previewOnly
 		? undefined
 		: {
@@ -322,6 +278,7 @@ export function StageStudioCanvas({
 				onPointerDownMove: startMove,
 				onPointerDownScale: startScale,
 			};
+
 	const deselectOnBackground = (event: ReactPointerEvent<HTMLDivElement>) => {
 		if (
 			!previewOnly &&
@@ -336,18 +293,17 @@ export function StageStudioCanvas({
 			audience="player"
 			compact={isMobilePortrait}
 			showNameplate={showNameplate}
-			overlayNameplate={isGmConsole}
 			compositionOverride={composition}
 			expressionOverrides={expressionOverrides}
 			disableTransitions={Boolean(draggingId)}
 			interactive={interactive}
-			className={isMobilePortrait ? "top-[52px] bottom-2" : undefined}
 		>
 			{!previewOnly && guides.length > 0 ? (
 				<SnapGuidesOverlay guides={guides} />
 			) : null}
 		</PortraitLayer>
 	);
+
 	const stageView = {
 		sceneName: previewScene?.name ?? t("play.currentScene"),
 		sceneBgUrl: mediaUrl(previewScene?.bgAssetId),
@@ -364,19 +320,19 @@ export function StageStudioCanvas({
 				viewport: playViewport,
 				view: stageView,
 				nodes: {
-					sceneInfo: (
+					sceneInfo: showHud ? (
 						<ThemeSlot name="play.scene-info" ctx={{ variant: playViewport }} />
-					),
+					) : null,
 					portrait: portraitNode,
 					dialogue,
-					audio: <SceneAudioControl variant={playViewport} />,
+					audio: showHud ? <SceneAudioControl variant={playViewport} /> : null,
 				},
 			}}
 		/>
 	);
 
 	return (
-		<div className="bg-md-surface-container-lowest relative flex min-h-0 flex-1 flex-col items-center justify-center overflow-hidden p-3 sm:p-5">
+		<div className="bg-md-surface-container-lowest relative flex min-h-0 flex-1 flex-col items-center justify-center overflow-hidden p-2.5 sm:p-3.5">
 			{isCustomPreviewScene && previewScene ? (
 				<div className="bg-md-tertiary-container/90 text-md-on-tertiary-container absolute top-3 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full px-3 py-1 text-label-small-emph shadow-card backdrop-blur-md">
 					<span>
@@ -404,52 +360,17 @@ export function StageStudioCanvas({
 						: { theme: previewTheme, error: null, loading: false }
 				}
 			>
-				{isGmConsole ? (
-					<div ref={gmFrameRef} className="relative min-h-0 w-full flex-1">
-						<div
-							ref={stageRootRef}
-							onPointerDown={deselectOnBackground}
-							className={cn(
-								"overflow-hidden rounded-2xl",
-								gmFrame
-									? "absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2"
-									: "relative size-full",
-							)}
-							style={
-								gmFrame
-									? {
-											width: gmFrame.width,
-											height: gmFrame.height,
-											scale: gmFrame.scale,
-										}
-									: undefined
-							}
-						>
-							<ThemeSlot
-								name="gm-console.stage"
-								ctx={{
-									view: stageView,
-									nodes: {
-										sceneInfo: null,
-										portrait: portraitNode,
-										dialogue,
-										audio: <SceneAudioControl variant="desktop" />,
-									},
-								}}
-							/>
-							{!previewOnly && composition.items.length === 0 ? (
-								<EmptyCanvasHint />
-							) : null}
-						</div>
-					</div>
-				) : isMobilePortrait ? (
+				{isMobilePortrait ? (
 					<div className="bg-md-surface-container-low border-md-outline-variant/50 flex h-full max-h-[680px] aspect-[9/16] max-w-full flex-col gap-2 overflow-hidden rounded-2xl border p-2 shadow-modal">
 						<div
 							ref={stageRootRef}
 							onPointerDown={deselectOnBackground}
-							className="relative h-[44%] w-full shrink-0 overflow-hidden rounded-xl"
+							className="relative w-full shrink-0"
 						>
 							{stageSlot}
+							{!previewOnly && composition.items.length === 0 ? (
+								<EmptyCanvasHint />
+							) : null}
 						</div>
 						<div className="bg-md-surface-container/70 border-md-outline-variant/30 text-md-on-surface-variant flex min-h-0 flex-1 flex-col items-center justify-center gap-1 rounded-xl border border-dashed p-4 text-center text-label-medium">
 							<span>{t("gm.stageStudio.chatSafeAreaLabel")}</span>
@@ -458,27 +379,25 @@ export function StageStudioCanvas({
 				) : (
 					<div
 						ref={stageRootRef}
-						style={chatInsetStyle}
 						onPointerDown={deselectOnBackground}
-						className="border-md-outline-variant/40 relative aspect-[16/9] max-h-full w-full max-w-full overflow-hidden rounded-2xl border shadow-modal"
+						className="relative min-h-0 w-full flex-1 overflow-hidden rounded-2xl"
 					>
-						{stageSlot}
-
-						{viewportMode === "desktop-chat" ? (
-							<div
-								aria-hidden
-								className={cn(
-									"pointer-events-none absolute top-3 right-3 bottom-3 z-30 flex w-[calc(24%-0.75rem)] flex-col items-center justify-center rounded-xl border p-3 text-center transition-opacity duration-200",
-									previewOnly
-										? "bg-stage-glass/65 border-stage-glass-border"
-										: "bg-md-surface-container-low/75 border-md-outline-variant/50 border-dashed",
-								)}
-							>
-								<span className="text-md-on-surface-variant text-label-medium">
-									{t("gm.stageStudio.chatSafeAreaLabel")}
-								</span>
-							</div>
-						) : null}
+						{isGmConsole ? (
+							<ThemeSlot
+								name="gm-console.stage"
+								ctx={{
+									view: stageView,
+									nodes: {
+										sceneInfo: null,
+										portrait: portraitNode,
+										dialogue,
+										audio: null,
+									},
+								}}
+							/>
+						) : (
+							stageSlot
+						)}
 
 						{!previewOnly && composition.items.length === 0 ? (
 							<EmptyCanvasHint />

@@ -1,6 +1,6 @@
 import type { CatalogHandoutDto, SceneDto, TrackDto } from "@cogm/shared";
 import { useParams } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useDiceEventStore } from "@/features/dice-animation/dice-event-store";
 import { GmHistoryOverlay } from "@/features/history/gm-history-overlay";
 import { ConnectionBanner } from "@/features/play/connection-banner";
@@ -44,7 +44,6 @@ function GmConsoleView() {
 	const catalogRevision = usePlayStore((state) => state.catalogRevision);
 	const setCatalogStatus = usePlayStore((state) => state.setCatalogStatus);
 	const [historyOpen, setHistoryOpen] = useState(false);
-	const liveStageRef = useRef<HTMLDivElement>(null);
 	const ready = snapshotReady && storeSessionId === sessionId;
 
 	useEffect(() => {
@@ -94,33 +93,30 @@ function GmConsoleView() {
 			expressionLabel={latest.expressionLabel}
 			text={latest.body}
 			size="md"
-			className="w-[min(760px,100%)]"
 		/>
 	) : null;
 
 	const sceneBgUrl = mediaUrl(scene?.bgAssetId);
 
 	const stage = (
-		<div ref={liveStageRef} className="relative size-full">
-			<ThemeSlot
-				name="gm-console.stage"
-				ctx={{
-					view: {
-						sceneName: scene?.name ?? t("play.consoleFallback"),
-						sceneBgUrl,
-						status,
-						phase,
-						hasDialogue: Boolean(latest),
-					},
-					nodes: {
-						sceneInfo: null,
-						portrait: <PortraitLayer showNameplate={false} />,
-						dialogue,
-						audio: <SceneAudioControl variant="desktop" />,
-					},
-				}}
-			/>
-		</div>
+		<ThemeSlot
+			name="gm-console.stage"
+			ctx={{
+				view: {
+					sceneName: scene?.name ?? t("play.consoleFallback"),
+					sceneBgUrl,
+					status,
+					phase,
+					hasDialogue: Boolean(latest),
+				},
+				nodes: {
+					sceneInfo: null,
+					portrait: <PortraitLayer showNameplate={false} />,
+					dialogue,
+					audio: <SceneAudioControl variant="desktop" />,
+				},
+			}}
+		/>
 	);
 
 	const terminalOverlay = (
@@ -145,11 +141,13 @@ function GmConsoleView() {
 							name="gm-console.layout"
 							ctx={{
 								nodes: {
-									topbar: <GmTopBar liveStageRef={liveStageRef} />,
+									topbar: <GmTopBar />,
 									controls: <GmPanel />,
 									stage,
 									chat: (
-										<GmChatPanel onOpenHistory={() => setHistoryOpen(true)} />
+										<GmChatPanel
+											onOpenHistory={() => setHistoryOpen(true)}
+										/>
 									),
 									dock: <GmToolDock voice={voice} />,
 									overlays: terminalOverlay,

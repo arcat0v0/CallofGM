@@ -5,6 +5,7 @@ import { currentBgmPosition, useBgmPlayback } from "../src/lib/bgm";
 
 const bgmCommands: Array<{ type: string; payload: Record<string, unknown> }> =
 	[];
+const FIRST_SOUND_ID = 101;
 mock.module("@/lib/session-socket", () => ({
 	sendSessionCommand: (type: string, payload: Record<string, unknown>) => {
 		bgmCommands.push({ type, payload });
@@ -17,9 +18,9 @@ class FakeHowl {
 	readonly options: Record<string, unknown>;
 	readonly fadeCalls: Array<[number, number, number]> = [];
 	readonly unload = mock(() => undefined);
-	readonly play = mock(() => {
+	readonly play = mock((id?: number) => {
 		this.isPlaying = true;
-		return 1;
+		return id ?? FIRST_SOUND_ID;
 	});
 	readonly pause = mock(() => {
 		this.isPlaying = false;
@@ -54,8 +55,9 @@ class FakeHowl {
 		return this;
 	}
 
-	seek(value?: number) {
-		if (value === undefined) return this.currentSeek;
+	seek(value?: number, id?: number) {
+		if (value === undefined || (id === undefined && value === FIRST_SOUND_ID))
+			return this.currentSeek;
 		this.currentSeek = value;
 		return this;
 	}
@@ -166,6 +168,46 @@ describe("BGM position and Howler synchronization", () => {
 		});
 		expect(howl.seek()).toBeGreaterThanOrEqual(30);
 		expect(howl.play).toHaveBeenCalledTimes(2);
+		expect(howl.play.mock.calls).toEqual([[], [FIRST_SOUND_ID]]);
+	});
+
+	test("does not allocate a second sound when a buffering track receives a volume update", () => {
+		const initial = bgm({ playing: false, mode: "single" });
+		const hook = renderHook(
+			({ state }) =>
+				useBgmPlayback(state, "/api/v1/music/tracks/track-a/stream"),
+			{ initialProps: { state: initial } },
+		);
+		const howl = firstHowl();
+		let nextId = FIRST_SOUND_ID;
+		// Howler can return a sound ID while the media is still waiting to play.
+		howl.play.mockImplementation((id) => id ?? nextId++);
+		hook.rerender({ state: { ...initial, playing: true, version: 2 } });
+		expect(howl.playing()).toBe(false);
+		hook.rerender({
+			state: { ...initial, playing: true, volume: 50, version: 3 },
+		});
+		expect(howl.play.mock.calls).toEqual([[]]);
+	});
+
+	test("letting Howler resume after an HTML5 seek does not send an extra play request", () => {
+		const initial = bgm();
+		const hook = renderHook(
+			({ state }) => useBgmPlayback(state, "/api/v1/media/asset-a"),
+			{ initialProps: { state: initial } },
+		);
+		const howl = firstHowl();
+		(howl.options.onplay as () => void)();
+		const seek = howl.seek.bind(howl);
+		howl.seek = (value, id) => {
+			if (value !== undefined && value !== FIRST_SOUND_ID) {
+				// Native Howler pauses synchronously and resumes on a later task.
+				howl.isPlaying = false;
+			}
+			return seek(value, id);
+		};
+		hook.rerender({ state: { ...initial, seekOffsetMs: 30_000, version: 2 } });
+		expect(howl.play).toHaveBeenCalledTimes(1);
 	});
 
 	test("applies loop, volume transitions and asset replacement cleanup", () => {
@@ -403,10 +445,10 @@ describe("BGM position and Howler synchronization", () => {
 			howl.isPlaying = false;
 			return howl;
 		});
-		howl.seek = ((value?: number) => {
-			if (value !== undefined) order.push(`seek:${value}`);
-			return originalSeek(value);
-		}) as typeof howl.seek;
+		howl.seek = (value, id) => {
+			if (id !== undefined) order.push(`seek:${value}`);
+			return originalSeek(value, id);
+		};
 
 		// Simulate GM pausing with >0.75s offset difference (the exact html5 Howler seek-resumes-play trigger)
 		hook.rerender({
