@@ -421,13 +421,14 @@
   );
   --color-shadow-scroll-on-surface: var(--color-md-surface-container);
 
-  /* ── 战斗地图（token 选中 / 目标 / 性情边框；PixiJS 经 getComputedStyle 读取，HUD 同源引用）── */
+  /* ── 战斗地图（token 选中 / 目标 / 性情边框 / 战争迷雾；PixiJS 经 getComputedStyle 读取，HUD 同源引用）── */
   --color-map-selection: var(--color-md-primary);
   --color-map-target: var(--color-md-error);
   --color-map-disposition-friendly: var(--color-md-success);
   --color-map-disposition-neutral: var(--color-md-warning);
   --color-map-disposition-hostile: var(--color-md-error);
   --color-map-disposition-secret: var(--color-md-tertiary);
+  --color-map-fog: var(--color-md-surface-container-lowest);
 
   /* ── 品牌色（和风传统色，Theme Builder 种子与装饰用色）────────────── */
   --color-brand-fuji: #8b81c3;
@@ -1230,6 +1231,7 @@
   --color-map-disposition-neutral: var(--color-md-warning);
   --color-map-disposition-hostile: var(--color-md-error);
   --color-map-disposition-secret: var(--color-md-tertiary);
+  --color-map-fog: var(--color-md-surface-container-lowest);
   --color-m3-disabled-container: color-mix(
     in srgb,
     var(--color-md-on-surface) 16%,
