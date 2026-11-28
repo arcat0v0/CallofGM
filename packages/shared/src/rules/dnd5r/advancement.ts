@@ -4,6 +4,7 @@ import { ClassEntryData, BackgroundEntryData, SpeciesEntryData, SpellEntryData, 
 import { classProfiles, entryKey, meetsClassPrerequisites, type ClassLevel } from "./multiclass";
 import { STANDARD_ARRAY, STANDARD_LANGUAGES, type CreationPlan, type LevelChoice } from "./creation-data";
 import { spellSlotsForLevel, deriveCharacter, abilityModifier } from "./derive";
+import { selectionId } from "./catalog-refs";
 import type { DndCatalog } from "./content-catalog";
 
 type Ref = CreationPlan["class"];
@@ -278,7 +279,12 @@ export function advanceLevel(sheet: CharacterSheet, choice: LevelChoice, catalog
 	if (!validateMasteries(masteries, spellOptions.masteries, masteryChoices(catalog, choice.class))) throw new Error("Invalid mastery selections");
 	const selection: ClassLevel = { class: choice.class, level, subclass, skills: existing?.skills ?? newSkills, tools: existing?.tools ?? newTools, spells, spellbook, masteries };
 	const classLevels = existing ? current.map((entry) => entry === existing ? selection : entry) : [...current, selection];
-	const nextSpells = [...new Set([...sheet.spellIds.filter((id) => !current.some(({ spells }) => spells?.some((ref) => entryKey(ref) === id))), ...classLevels.flatMap(({ spells }) => spells?.map(entryKey) ?? [])])];
+	const spellSelectionId = (ref: Ref) => selectionId("spellIds", ref);
+	const previousClassSpells = new Set(current.flatMap(({ spells }) => spells?.map(spellSelectionId) ?? []));
+	const nextSpells = [...new Set([
+		...sheet.spellIds.filter((id) => !previousClassSpells.has(id)),
+		...classLevels.flatMap(({ spells }) => spells?.map(spellSelectionId) ?? []),
+	])];
 	const hpDie = choice.hp === "roll" ? roll(data.hitDie) : data.hitDie / 2 + 1;
 	const previousCon = abilityModifier(sheet.abilities.con);
 	const con = abilityModifier(abilities.con);

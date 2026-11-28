@@ -112,3 +112,29 @@ test("Wizard level one records six spellbook spells and prepares four from those
 	expect(dnd5r.buildGuidedSheet(creation, catalog).classLevels?.[0]?.spellbook?.length).toBe(6);
 	expect(() => dnd5r.buildGuidedSheet({ ...creation, spells: [...cantrips, ...learned.slice(5, 9)] }, catalog)).toThrow("spellbook");
 });
+
+test("multiclass spells share one sheet entry even when the SRD spell has a legacy alias", () => {
+	const wizard = ref("phbwzdWizard0000");
+	const detectMagic = ref("phbsplDetectMagi");
+	const start = dnd5r.CharacterSheet.parse({
+		...dnd5r.createBlankSheet(),
+		abilities: { str: 10, dex: 10, con: 12, wis: 14, int: 15, cha: 10 },
+		classLevels: [{ class: wizard, level: 1, spells: [detectMagic] }],
+		levelHistory: [],
+		spellIds: ["detect-magic", "my-custom-spell"],
+	});
+	const options = dnd5r.spellChoices(catalog, cleric, 1);
+	const spells = [
+		detectMagic,
+		...options.spells.filter(({ rank }) => rank === 0).slice(0, 3).map(({ row }) => ref(row.entryId)),
+		...options.spells.filter(({ rank, row }) => rank === 1 && row.entryId !== detectMagic.entryId)
+			.slice(0, 3).map(({ row }) => ref(row.entryId)),
+	];
+	const result = rule.applySheetAction(start, {
+		action: "level-up", class: cleric, hp: "average", newClassSkills: [], spells,
+	}, new ScriptedRandomSource([]));
+	expect(result.spellIds.filter((id) => id === "detect-magic")).toHaveLength(1);
+	expect(result.spellIds).toContain("my-custom-spell");
+	expect(result.classLevels?.map(({ spells }) => spells?.some(({ entryId }) => entryId === detectMagic.entryId))).toEqual([true, true]);
+	expect(JSON.stringify(rule.applySheetAction(result, { action: "undo-level" }, new ScriptedRandomSource([])))).toBe(JSON.stringify(start));
+});
