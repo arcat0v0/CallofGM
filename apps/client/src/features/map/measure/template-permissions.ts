@@ -20,7 +20,9 @@ export const TEMPLATE_EDIT_FIELDS = [
 	"color",
 ] as const;
 
-export function canPlaceTemplate(permissions: SceneDocPermissions): boolean {
+export function canPlaceTemplate(
+	permissions: Pick<SceneDocPermissions, "canCreate">,
+): boolean {
 	return permissions.canCreate("templates");
 }
 

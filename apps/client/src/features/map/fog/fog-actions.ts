@@ -3,12 +3,8 @@
  * 启用开关写在地图配置里（团内走 `scene-map:update`），其余是对 `fogReveals` 的批量增删。
  */
 import type { MapConfig } from "@cogm/shared";
-import { sendSessionCommand } from "@/lib/session-socket";
-import {
-	MapCommandError,
-	waitForMapCommand,
-} from "@/stores/play/slices/map-slice";
 import type { MapSession } from "../map-session";
+import { saveSessionMapConfig } from "../store/map-config-actions";
 import { revealAllPolygon } from "./fog-geometry";
 
 /** 启用 / 关闭手动迷雾：整份配置回写（配置里其他字段保持不变） */
@@ -20,22 +16,7 @@ export async function setFogEnabled(
 	session: MapSession,
 	enabled: boolean,
 ): Promise<void> {
-	const { store, engine } = session;
-	if (store.kind !== "session") {
-		throw new MapCommandError("UNSUPPORTED", "Fog toggle is only available in a session");
-	}
-	const sceneId = store.getSceneId();
-	if (!sceneId) {
-		throw new MapCommandError("SCENE_NOT_FOUND", "No active map scene");
-	}
-	const commandId = sendSessionCommand("scene-map:update", {
-		sceneId,
-		map: withFogEnabled(engine.config, enabled),
-	});
-	if (!commandId) {
-		throw new MapCommandError("NOT_CONNECTED", "Not connected to the session");
-	}
-	await waitForMapCommand(commandId);
+	await saveSessionMapConfig(session, withFogEnabled(session.engine.config, enabled));
 }
 
 /** 重置：删除全部迷雾操作，场景回到「全部被遮住」 */

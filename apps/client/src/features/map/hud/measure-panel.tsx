@@ -5,7 +5,8 @@ import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 
 /**
- * 测量面板的共同外壳：贴在工具条上方的浮动面板（标尺 / 模板共用），标题 + 折叠 + 关闭 + 内容。
+ * 测量面板的共同外壳：玻璃面板（标尺 / 模板共用），标题 + 折叠 + 关闭 + 内容。
+ * 不负责定位——由工具栏的面板宿主（`MapToolbar`）摆在竖条旁边或底部抽屉上方。
  * 关闭回到选择模式。窄屏（手机上地图区域只有屏幕上半部分）可折叠成一行，免得面板盖住整张地图；
  * `footer` 不随折叠隐藏（如触屏上待确认的「放置 / 取消」）。
  */
@@ -37,7 +38,7 @@ export function MeasurePanel({
 			aria-label={title}
 			data-slot="measure-panel"
 			className={cn(
-				"stage-glass shadow-overlay text-md-on-surface pointer-events-auto absolute bottom-20 left-1/2 z-10 flex max-h-[calc(100%-6rem)] w-[min(22rem,calc(100%-16px))] -translate-x-1/2 flex-col gap-3 overflow-y-auto overscroll-contain rounded-xl p-3",
+				"stage-glass shadow-overlay text-md-on-surface pointer-events-auto flex max-h-full min-h-0 w-full flex-col gap-3 overflow-y-auto overscroll-contain rounded-xl p-3",
 				className,
 			)}
 		>

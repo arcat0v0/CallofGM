@@ -4,6 +4,7 @@ import type { MeasureHandle } from "./measure";
 import type { SceneToolSettings } from "./scene-tools/settings";
 import type { SceneDocStore } from "./store/scene-doc-store";
 import type { SelectToolSettings } from "./tokens/select-tool";
+import type { TurnHighlight } from "./turn/turn-highlight";
 
 /** 一次地图会话：引擎、数据存储与 React 层需要读写的交互设置；MapCanvas 创建引擎后提供 */
 export interface MapSession {
@@ -14,6 +15,8 @@ export interface MapSession {
 	measure: MeasureHandle;
 	/** 绘图 / 贴图 / 笔记 / 迷雾 / ping 工具的设置（React 面板与引擎内工具共享） */
 	sceneTools: SceneToolSettings;
+	/** 回合追踪器的当前行动者高亮（团内写入；模组编辑器没有回合追踪，可不提供） */
+	turnHighlight?: TurnHighlight;
 }
 
 const MapSessionContext = createContext<MapSession | null>(null);

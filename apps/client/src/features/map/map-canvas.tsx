@@ -1,5 +1,12 @@
 import { ImageOff } from "lucide-react";
-import { type DragEvent, useEffect, useMemo, useRef, useState } from "react";
+import {
+	type DragEvent,
+	type ReactNode,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/shared/empty-state";
 import { SchemeIsland } from "@/components/shared/scheme-island";
@@ -10,20 +17,23 @@ import { cn } from "@/lib/utils";
 import { getRuleComponent } from "@/rules/registry";
 import { useMapQualityStore } from "@/stores/map-quality-store";
 import { usePlayStore } from "@/stores/play-store";
+import { setActiveMapSession } from "./active-session";
+import type { MapLayerId } from "./engine/layers";
 import type { BackgroundStatus, MapEngine } from "./engine/map-engine";
 import {
 	readDeviceSignals,
 	resolveQualityTier,
 } from "./engine/quality";
 import type { ViewState } from "./engine/view";
-import { MeasureHudHost } from "./hud/measure-hud-host";
 import { TokenHudHost } from "./hud/token-hud-host";
-import { MapControls } from "./map-controls";
+import type { MapToolbarVariant } from "./layout/map-layout";
 import { type MapSession, MapSessionProvider } from "./map-session";
 import { NoteViewerHost } from "./notes/note-viewer-host";
 import { createPlayStoreSceneToolsDeps } from "./scene-tools/play-bindings";
-import { SceneToolDock } from "./scene-tools/scene-tool-dock";
 import type { SceneDocStore } from "./store/scene-doc-store";
+import { MapToolbar } from "./toolbar/map-toolbar";
+import type { MapToolbarCapabilities } from "./toolbar/toolbar-model";
+import { useTurnHighlightSync } from "./turn/turn-sync";
 import { createPlayStoreCharacterSource } from "./tokens/character-source";
 import {
 	decodeTokenSource,
@@ -42,6 +52,18 @@ function isAbortError(error: unknown): boolean {
 	return error instanceof DOMException && error.name === "AbortError";
 }
 
+export interface MapCanvasProps {
+	className?: string;
+	/** 工具栏形态：竖条（桌面，缺省）/ 底部抽屉（手机竖屏） */
+	variant?: MapToolbarVariant;
+	/** 工具栏能力配置；缺省按权限给出全部 */
+	capabilities?: MapToolbarCapabilities;
+	/** 铺在画布之上、HUD 之下的内容（立绘等）；不拦截指针 */
+	portraits?: ReactNode;
+	/** 浮在地图底部的内容（演绎发言的浮动对话框），由工具栏负责避让 */
+	dialogue?: ReactNode;
+}
+
 /**
  * 团内地图画布：把 `MapEngine` 挂到一个宿主元素上。
  * PixiJS 与引擎代码按需动态加载，只有进入地图场景才会下载。
@@ -49,10 +71,17 @@ function isAbortError(error: unknown): boolean {
  * 引擎创建是异步的：effect 清理时先中止，创建完成后再销毁，因此 StrictMode 的双挂载
  * 不会泄漏 WebGL 上下文。切换画质档会重建引擎，并沿用上次的视角。
  */
-function MapCanvas({ className }: { className?: string }) {
+function MapCanvas({
+	className,
+	variant = "rail",
+	capabilities,
+	portraits,
+	dialogue,
+}: MapCanvasProps) {
 	useI18nVersion();
 	const hostRef = useRef<HTMLDivElement>(null);
 	const lastView = useRef<ViewState | undefined>(undefined);
+	const lastHiddenLayers = useRef<readonly MapLayerId[]>([]);
 	const preference = useMapQualityStore((state) => state.preference);
 	const tier = useMemo(
 		() => resolveQualityTier(preference, readDeviceSignals()),
@@ -60,6 +89,13 @@ function MapCanvas({ className }: { className?: string }) {
 	);
 	const [status, setStatus] = useState<CanvasStatus>(INITIAL_STATUS);
 	const [session, setSession] = useState<MapSession | null>(null);
+	useTurnHighlightSync(session);
+
+	// 回合追踪器等画布之外的面板经它拿到引擎（点击参战者平移）
+	useEffect(() => {
+		setActiveMapSession(session);
+		return () => setActiveMapSession(null);
+	}, [session]);
 
 	useEffect(() => {
 		const host = hostRef.current;
@@ -116,6 +152,7 @@ function MapCanvas({ className }: { className?: string }) {
 					store,
 					quality: tier,
 					initialView: lastView.current,
+					hiddenLayers: lastHiddenLayers.current,
 					signal: controller.signal,
 					renderers: [
 						tokens.renderer,
@@ -135,6 +172,7 @@ function MapCanvas({ className }: { className?: string }) {
 					selectSettings: tokens.settings,
 					measure: measure.handle,
 					sceneTools: sceneTools.settings,
+					turnHighlight: tokens.turnHighlight,
 				});
 				setStatus((current) => ({
 					...current,
@@ -142,6 +180,9 @@ function MapCanvas({ className }: { className?: string }) {
 				}));
 				created.events.on("viewport", (info) => {
 					lastView.current = info.view;
+				});
+				created.events.on("layers", ({ hidden }) => {
+					lastHiddenLayers.current = hidden;
 				});
 				created.events.on("background", ({ status: background }) => {
 					setStatus((current) => ({ ...current, background }));
@@ -211,11 +252,21 @@ function MapCanvas({ className }: { className?: string }) {
 					onDrop={(event) => void onDrop(event)}
 				/>
 				<MapSessionProvider value={session}>
+					{portraits ? (
+						<div className="pointer-events-none absolute inset-0 isolate overflow-hidden">
+							{portraits}
+						</div>
+					) : null}
 					<div className="pointer-events-none absolute inset-0 overflow-hidden">
-						<MapControls />
-						<SceneToolDock />
+						{session ? (
+							<MapToolbar
+								session={session}
+								variant={variant}
+								capabilities={capabilities}
+								floating={dialogue}
+							/>
+						) : null}
 						<TokenHudHost />
-						<MeasureHudHost />
 						<NoteViewerHost />
 					</div>
 				</MapSessionProvider>

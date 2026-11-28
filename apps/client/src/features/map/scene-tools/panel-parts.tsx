@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronUp } from "lucide-react";
+import { ChevronDown, ChevronUp, X } from "lucide-react";
 import type * as React from "react";
 import { type ReactNode, useState } from "react";
 import { IconButton } from "@/components/ui/icon-button";
@@ -9,17 +9,23 @@ import { Switch } from "@/components/ui/switch";
 import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 
-/** 场景工具选项面板的外壳：玻璃面板，在底部居中的场景工具条上方（手机占满宽度） */
+/**
+ * 场景工具选项面板的外壳：玻璃面板。它不负责定位——由工具栏的面板宿主
+ * （`MapToolbar`）摆在竖条旁边或底部抽屉上方，宽度占满宿主给的空间。
+ * 传 `onClose` 时标题行带关闭按钮（工具栏入口面板用；工具模式的面板靠切换工具退出）。
+ */
 export function PanelShell({
 	title,
 	label,
 	actions,
+	onClose,
 	className,
 	children,
 }: {
 	title: string;
 	label: string;
 	actions?: ReactNode;
+	onClose?: () => void;
 	className?: string;
 	children: ReactNode;
 }) {
@@ -31,8 +37,7 @@ export function PanelShell({
 			aria-label={label}
 			data-slot="scene-tool-panel"
 			className={cn(
-				"stage-glass shadow-overlay text-md-on-surface pointer-events-auto absolute z-10 flex flex-col gap-3 overflow-y-auto overscroll-contain rounded-xl p-3",
-				"bottom-[8.5rem] left-1/2 max-h-[calc(100%-11rem)] w-[min(20rem,calc(100%-1.5rem))] -translate-x-1/2",
+				"stage-glass shadow-overlay text-md-on-surface pointer-events-auto flex max-h-full min-h-0 w-full flex-col gap-3 overflow-y-auto overscroll-contain rounded-xl p-3",
 				className,
 			)}
 		>
@@ -48,6 +53,17 @@ export function PanelShell({
 				>
 					{collapsed ? <ChevronUp /> : <ChevronDown />}
 				</IconButton>
+				{onClose ? (
+					<IconButton
+						size="xs"
+						variant="text"
+						aria-label={t("map.tools.closePanel")}
+						title={t("map.tools.closePanel")}
+						onClick={onClose}
+					>
+						<X />
+					</IconButton>
+				) : null}
 			</header>
 			{collapsed ? null : children}
 		</section>
@@ -106,6 +122,7 @@ export function SliderRow({
 	format,
 	disabled,
 	onValueChange,
+	onValueCommit,
 }: {
 	label: string;
 	value: number;
@@ -115,6 +132,8 @@ export function SliderRow({
 	format?: (value: number) => string;
 	disabled?: boolean;
 	onValueChange: (value: number) => void;
+	/** 松手时触发（拖动过程中不触发）；改动代价高的设置（如整份场景配置）用它提交 */
+	onValueCommit?: (value: number) => void;
 }) {
 	return (
 		<div className="flex flex-col gap-1.5">
@@ -137,6 +156,15 @@ export function SliderRow({
 						onValueChange(next);
 					}
 				}}
+				onValueCommit={
+					onValueCommit
+						? ([next]) => {
+								if (next !== undefined) {
+									onValueCommit(next);
+								}
+							}
+						: undefined
+				}
 			/>
 		</div>
 	);
