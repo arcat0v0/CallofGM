@@ -1,0 +1,818 @@
+import { dnd5e, type RuleActionCommand } from "@cogm/shared";
+import { AppError } from "@/platform/errors/app-error";
+import { validationFailed } from "@/platform/errors/validation";
+import type { RandomSource } from "@/platform/ports";
+import {
+	type CheckInput,
+	type PermanentFieldEditInput,
+	RULE_API_VERSION,
+	type RuleActionResult,
+	type RuleCheckResult,
+	type RuleRuntime,
+	RuleSystem,
+	type RuntimeCharacter,
+	type SessionStateContext,
+	unsupportedRuleAction,
+} from "../rule-system";
+
+const { deriveCharacter, effectiveMaxHp, exhaustionEffects } = dnd5e;
+type Sheet = dnd5e.CharacterSheet;
+type State = dnd5e.SessionState;
+type Character = RuntimeCharacter<Sheet, State>;
+type Runtime = RuleRuntime<Sheet, State>;
+type Derived = dnd5e.DerivedCharacter;
+const deathSaves = { successes: 0, failures: 0, stable: false, dead: false };
+
+function ruleError(message: string): never {
+	throw new AppError("VALIDATION_FAILED", message, 400);
+}
+
+function cleanDeathState(state: State, hp: number): State {
+	return {
+		...state,
+		hp,
+		deathSaves,
+		conditions:
+			state.hp === 0
+				? state.conditions.filter((condition) => condition !== "unconscious")
+				: state.conditions,
+	};
+}
+
+function damageCharacter(
+	character: Character,
+	amount: number,
+	type?: dnd5e.DamageType,
+	critical = false,
+): State {
+	const { state, sheet } = character;
+	if (state.deathSaves.dead || amount === 0) return state;
+	const profile = deriveCharacter(sheet);
+	const petrified = state.conditions.includes("petrified");
+	if (
+		type &&
+		(profile.immunities.includes(type) || (petrified && type === "poison"))
+	)
+		return state;
+	if (petrified || (type && profile.resistances.includes(type)))
+		amount = Math.floor(amount / 2);
+	if (type && profile.vulnerabilities.includes(type)) amount *= 2;
+	const harm = Math.max(0, amount - state.tempHp);
+	const tempHp = Math.max(0, state.tempHp - amount);
+	if (harm === 0 || state.hp > harm)
+		return { ...state, tempHp, hp: state.hp - harm };
+	const dead = character.kind === "npc" || harm - state.hp >= state.maxHp;
+	const failures =
+		state.hp === 0
+			? Math.min(3, state.deathSaves.failures + (critical ? 2 : 1))
+			: 0;
+	return {
+		...state,
+		hp: 0,
+		tempHp,
+		deathSaves: {
+			successes: state.deathSaves.successes,
+			failures,
+			stable: false,
+			dead: dead || failures === 3,
+		},
+		conditions: state.conditions.includes("unconscious")
+			? state.conditions
+			: [...state.conditions, "unconscious"],
+	};
+}
+
+function rollD20(random: RandomSource, mode: dnd5e.RollMode) {
+	const first = random.randomInt(1, 20);
+	if (mode === "normal") return { rolls: [first], roll: first };
+	const second = random.randomInt(1, 20);
+	return {
+		rolls: [first, second],
+		roll:
+			mode === "advantage" ? Math.max(first, second) : Math.min(first, second),
+	};
+}
+
+function checkMode(
+	character: Character,
+	key: string,
+	supplied: dnd5e.RollMode,
+	profile: Derived,
+	ability?: dnd5e.Ability,
+	target?: Character,
+	weaponDisadvantage = false,
+	distanceFeet?: number,
+): dnd5e.RollMode {
+	const { conditions, exhaustion } = character.state;
+	const effects = exhaustionEffects(exhaustion);
+	const attacking = key.startsWith("attack:");
+	const abilityCheck =
+		key.startsWith("ability:") ||
+		key.startsWith("skill:") ||
+		key === "initiative";
+	const targetConditions = target?.state.conditions ?? [];
+	const near = distanceFeet !== undefined && distanceFeet <= 5;
+	const far = distanceFeet !== undefined && distanceFeet > 5;
+	const advantage =
+		supplied === "advantage" ||
+		(attacking &&
+			(conditions.includes("invisible") ||
+				(near && targetConditions.includes("prone")) ||
+				targetConditions.some(
+					(condition) =>
+						condition === "blinded" ||
+						condition === "restrained" ||
+						condition === "petrified" ||
+						condition === "paralyzed" ||
+						condition === "stunned" ||
+						condition === "unconscious",
+				)));
+	const disadvantage =
+		supplied === "disadvantage" ||
+		(abilityCheck && effects.abilityCheckDisadvantage) ||
+		((attacking || key.startsWith("save:") || key === "death") &&
+			effects.attackAndSaveDisadvantage) ||
+		weaponDisadvantage ||
+		(!profile.armorTrained && (ability === "str" || ability === "dex")) ||
+		(key === "skill:stealth" && profile.stealthDisadvantage) ||
+		((attacking || abilityCheck) && conditions.includes("poisoned")) ||
+		(attacking &&
+			(conditions.some(
+				(condition) =>
+					condition === "blinded" ||
+					condition === "restrained" ||
+					condition === "prone",
+			) ||
+				targetConditions.includes("invisible") ||
+				(far && targetConditions.includes("prone")))) ||
+		(key === "save:dex" && conditions.includes("restrained"));
+	return advantage === disadvantage
+		? "normal"
+		: advantage
+			? "advantage"
+			: "disadvantage";
+}
+
+export class Dnd5eRuleSystem extends RuleSystem<Sheet, State> {
+	readonly id = "dnd5e";
+	readonly metadata = {
+		id: this.id,
+		name: "D&D 5e（2014）",
+		version: "1.0.0",
+		apiVersion: RULE_API_VERSION,
+		description: "2014 fifth-edition compatibility based on SRD 5.1",
+		permanentSheetFields: dnd5e.ABILITIES.map(
+			(ability) => `abilities.${ability}`,
+		),
+		permanentFieldRange: { min: 1, max: 30 },
+	};
+	readonly characterSheetSchema = dnd5e.CharacterSheet;
+	readonly sessionStateSchema = dnd5e.SessionState;
+	readonly contentEntrySchemas = dnd5e.contentEntrySchemas;
+	readonly measurement = dnd5e.dnd5eMeasurementPolicy;
+	readonly publicStateFields = dnd5e.SESSION_PUBLIC_FIELDS;
+
+	createEmptySheet() {
+		return dnd5e.createBlankSheet();
+	}
+
+	initializeSessionState(sheet: Sheet, context?: SessionStateContext): State {
+		const derived = deriveCharacter(sheet);
+		return {
+			hp: derived.maxHp,
+			maxHp: derived.maxHp,
+			tempHp: 0,
+			conditions: [],
+			exhaustion: 0,
+			deathSaves,
+			hitDice: derived.maxHitDice,
+			maxHitDice: derived.maxHitDice,
+			spellSlots: [...derived.spellSlots],
+			maxSpellSlots: [...derived.spellSlots],
+			resources: Object.fromEntries(
+				derived.resources.map((resource) => [
+					resource.id,
+					{
+						name: resource.name,
+						max: resource.max,
+						current: resource.max,
+						recharge: resource.recharge,
+					},
+				]),
+			),
+			...context,
+		};
+	}
+
+	recalculateStateOnSync(state: State, newSheet: Sheet): State {
+		const next = this.initializeSessionState(newSheet);
+		const preserveSpent = (max: number, oldMax: number, current: number) =>
+			Math.max(0, Math.min(max, max - (oldMax - current)));
+		const pactSlot =
+			newSheet.classId === "warlock" &&
+			!newSheet.creatureId &&
+			!newSheet.spellSlotsOverride
+				? state.maxSpellSlots.findIndex((max) => max > 0)
+				: -1;
+		return {
+			...state,
+			hp: Math.min(state.hp, effectiveMaxHp(next.maxHp, state.exhaustion)),
+			maxHp: effectiveMaxHp(next.maxHp, state.exhaustion),
+			hitDice: preserveSpent(next.maxHitDice, state.maxHitDice, state.hitDice),
+			maxHitDice: next.maxHitDice,
+			spellSlots: next.maxSpellSlots.map((max, i) =>
+				preserveSpent(
+					max,
+					state.maxSpellSlots[pactSlot >= 0 ? pactSlot : i] ?? 0,
+					state.spellSlots[pactSlot >= 0 ? pactSlot : i] ?? 0,
+				),
+			),
+			maxSpellSlots: next.maxSpellSlots,
+			resources: Object.fromEntries(
+				Object.entries(next.resources).map(([id, resource]) => [
+					id,
+					{
+						...resource,
+						current: preserveSpent(
+							resource.max,
+							state.resources[id]?.max ?? 0,
+							state.resources[id]?.current ?? 0,
+						),
+					},
+				]),
+			),
+		};
+	}
+
+	projectSyncState(state: State) {
+		return {
+			hp: state.hp,
+			maxHp: state.maxHp,
+			tempHp: state.tempHp,
+			hitDice: state.hitDice,
+			maxHitDice: state.maxHitDice,
+		};
+	}
+
+	projectPublicSheet(sheet: Sheet) {
+		return { ...sheet, notes: "" };
+	}
+	mergeSheetPatch(base: Sheet, patch: unknown): Sheet {
+		return this.characterSheetSchema.parse({ ...base, ...Object(patch) });
+	}
+	viewSessionState(state: State): State {
+		return state;
+	}
+
+	projectPublicSessionState(state: State, fields: readonly string[]) {
+		if (!fields.length) return null;
+		return {
+			...(fields.includes("hp") ? { hp: state.hp, maxHp: state.maxHp } : {}),
+			...(fields.includes("tempHp") ? { tempHp: state.tempHp } : {}),
+			...(fields.includes("conditions")
+				? { conditions: state.conditions, exhaustion: state.exhaustion }
+				: {}),
+		};
+	}
+
+	readPermanentFields(sheet: Sheet) {
+		return Object.fromEntries(
+			Object.entries(sheet.abilities).map(([ability, value]) => [
+				`abilities.${ability}`,
+				value,
+			]),
+		);
+	}
+
+	applyPermanentFieldEdit(sheet: Sheet, edit: PermanentFieldEditInput): Sheet {
+		if (!this.metadata.permanentSheetFields.includes(edit.field))
+			ruleError("Unknown ability score");
+		return this.characterSheetSchema.parse({
+			...sheet,
+			abilities: { ...sheet.abilities, [edit.field.slice(10)]: edit.value },
+		});
+	}
+
+	applyGmStateEdit(state: State, rawEdit: Record<string, unknown>) {
+		const parsed = dnd5e.StateEditInput.safeParse(rawEdit);
+		if (!parsed.success) throw validationFailed(parsed.error);
+		const edit = parsed.data;
+		const hp =
+			edit.hp !== undefined ? Math.min(state.maxHp, edit.hp) : state.hp;
+		if (hp === state.hp) unsupportedRuleAction();
+		if (state.deathSaves.dead)
+			ruleError("A dead character cannot gain hit points");
+		if (hp > 0) return { state: cleanDeathState(state, hp), hints: [] };
+		return {
+			state: {
+				...state,
+				hp,
+				conditions: state.conditions.includes("unconscious")
+					? state.conditions
+					: ([...state.conditions, "unconscious"] as State["conditions"]),
+			},
+			hints: [],
+		};
+	}
+
+	async validateCheckOptions(
+		character: Character,
+		skillKey: string,
+		check: CheckInput,
+		runtime: Runtime,
+	) {
+		const options = check && "options" in check ? check.options : undefined;
+		const parsed = dnd5e.CheckOptions.safeParse(
+			options === undefined ? {} : options,
+		);
+		if (!parsed.success) throw validationFailed(parsed.error);
+		const input = parsed.data;
+		const [kind, key, trailing] = skillKey.split(":");
+		const profile = deriveCharacter(character.sheet);
+		if (
+			trailing !== undefined ||
+			(kind === "ability" || kind === "save"
+				? !dnd5e.Ability.safeParse(key).success
+				: kind === "skill"
+					? !dnd5e.Skill.safeParse(key).success
+					: kind === "attack"
+						? !profile.attacks.some((attack) => attack.id === key)
+						: (kind !== "initiative" && kind !== "death") || key !== undefined)
+		) {
+			throw new AppError("SKILL_NOT_FOUND", "Unknown D&D test or attack", 400);
+		}
+		if (
+			kind !== "attack" &&
+			(input.targetId ||
+				input.ability ||
+				input.twoHanded ||
+				input.distanceFeet !== undefined ||
+				input.mounted !== undefined)
+		)
+			ruleError("Attack options require an attack");
+		if (kind === "attack") {
+			const weapon = profile.attacks.find(
+				(attack) => attack.id === key,
+			)?.weapon;
+			const needsTwoHands = Boolean(
+				weapon?.properties.includes("two-handed") ||
+				(weapon?.properties.includes("two-handed-unmounted") && !input.mounted),
+			);
+			if (input.twoHanded && !weapon?.versatileDie && !needsTwoHands)
+				ruleError("This attack does not support a two-handed grip");
+			if (
+				(input.twoHanded || needsTwoHands) &&
+				character.sheet.shield &&
+				!character.sheet.creatureId
+			)
+				ruleError("A shield occupies one hand");
+		}
+		if ((kind === "death" || kind === "initiative") && input.dc !== undefined)
+			ruleError("This roll does not accept a DC");
+		if (input.targetId) {
+			if (input.dc !== undefined || input.targetId === character.id)
+				ruleError("Choose a target or manual AC");
+
+			if (!runtime.isGm && !runtime.requested)
+				throw new AppError(
+					"FORBIDDEN",
+					"Only the GM can select an attack target",
+					403,
+				);
+			if (!(await runtime.findCharacter(input.targetId)))
+				ruleError("Target is unavailable in this session");
+		}
+		return input;
+	}
+
+	async resolveCheck(
+		character: Character,
+		skillKey: string,
+		options: CheckInput,
+		runtime: Runtime,
+	): Promise<RuleCheckResult<State>> {
+		const input = await this.validateCheckOptions(
+			character,
+			skillKey,
+			options,
+			runtime,
+		);
+		const [kind, key] = skillKey.split(":") as [
+			dnd5e.CheckResult["kind"],
+			string,
+		];
+		const { random } = runtime;
+		const { state } = character;
+		const profile = deriveCharacter(character.sheet);
+		if (state.deathSaves.dead) ruleError("A dead character cannot roll tests");
+		if (kind === "death") {
+			if (state.hp !== 0 || state.deathSaves.stable || character.kind !== "pc")
+				ruleError("Only a dying player character makes death saves");
+			const mode = checkMode(
+				character,
+				skillKey,
+				input.mode ?? "normal",
+				profile,
+			);
+			const dice = rollD20(random, mode);
+			const modifier = 0;
+			const total = dice.roll + modifier;
+			const success = dice.roll === 20 || (dice.roll !== 1 && total >= 10);
+			const saves = {
+				...state.deathSaves,
+				successes: state.deathSaves.successes + Number(success),
+				failures:
+					state.deathSaves.failures + (dice.roll === 1 ? 2 : Number(!success)),
+			};
+			const outcome =
+				dice.roll === 20
+					? "revived"
+					: saves.successes >= 3
+						? "stable"
+						: saves.failures >= 3
+							? "dead"
+							: success
+								? "success"
+								: "failure";
+			const next =
+				outcome === "revived"
+					? cleanDeathState(state, 1)
+					: {
+							...state,
+							deathSaves:
+								outcome === "stable"
+									? { ...deathSaves, stable: true }
+									: {
+											...saves,
+											failures: Math.min(3, saves.failures),
+											dead: outcome === "dead",
+										},
+						};
+			const result: dnd5e.CheckResult = {
+				ruleId: "dnd5e",
+				kind,
+				mode,
+				...dice,
+				modifier,
+				total,
+				dc: 10,
+				outcome,
+				success,
+			};
+			return {
+				result,
+				mutations: [{ characterId: character.id, state: next, hints: [] }],
+			};
+		}
+		const target = input.targetId
+			? ((await runtime.findCharacter(input.targetId)) ?? undefined)
+			: undefined;
+		const attack =
+			kind === "attack"
+				? profile.attacks.find(({ id }) => id === key)
+				: undefined;
+		let ability =
+			kind === "skill"
+				? dnd5e.SKILLS[key as dnd5e.Skill]
+				: kind === "initiative"
+					? ("dex" as const)
+					: (attack?.ability ?? (key as dnd5e.Ability));
+		if (input.ability && attack) {
+			if (
+				!attack.abilityChoice ||
+				(input.ability !== "str" && input.ability !== "dex")
+			)
+				ruleError("Only eligible attacks allow a Strength or Dexterity choice");
+			ability = input.ability;
+		}
+		if (
+			attack &&
+			(state.hp === 0 ||
+				state.conditions.some((condition) =>
+					[
+						"incapacitated",
+						"paralyzed",
+						"petrified",
+						"stunned",
+						"unconscious",
+					].includes(condition),
+				))
+		)
+			ruleError("An incapacitated character cannot attack");
+		const supplied = input.mode ?? "normal";
+		const properties = attack?.weapon?.properties ?? [];
+		const weaponDisadvantage =
+			(properties.includes("heavy") &&
+				dnd5e.RACES[character.sheet.raceId]?.size === "small") ||
+			(properties.includes("close-range-disadvantage") &&
+				input.distanceFeet !== undefined &&
+				input.distanceFeet <= 5);
+		const mode = checkMode(
+			character,
+			skillKey,
+			supplied,
+			profile,
+			ability,
+			target,
+			weaponDisadvantage,
+			input.distanceFeet,
+		);
+		const dice = rollD20(random, mode);
+		const abilityDelta = attack
+			? profile.abilityModifiers[ability] -
+				profile.abilityModifiers[attack.ability]
+			: 0;
+		const modifier = attack
+			? attack.attackBonus + abilityDelta
+			: kind === "skill"
+				? profile.skillModifiers[key as dnd5e.Skill]
+				: kind === "save"
+					? profile.savingThrows[key as dnd5e.Ability]
+					: kind === "initiative"
+						? profile.initiative
+						: profile.abilityModifiers[ability];
+		const total = dice.roll + modifier;
+		const dc = target
+			? deriveCharacter(target.sheet).armorClass
+			: (input.dc ?? null);
+		const incapacitatedSave =
+			kind === "save" &&
+			(ability === "str" || ability === "dex") &&
+			state.conditions.some((condition) =>
+				["paralyzed", "petrified", "stunned", "unconscious"].includes(
+					condition,
+				),
+			);
+		const champion =
+			character.sheet.classId === "fighter" &&
+			character.sheet.subclass.toLowerCase() === "champion";
+		const criticalRoll =
+			attack !== undefined &&
+			dice.roll >=
+				(champion && character.sheet.level >= 15
+					? 18
+					: champion && character.sheet.level >= 3
+						? 19
+						: 20);
+		const success = incapacitatedSave
+			? false
+			: criticalRoll
+				? true
+				: attack && dice.roll === 1
+					? false
+					: dc === null
+						? null
+						: total >= dc;
+		const critical =
+			criticalRoll ||
+			Boolean(
+				success &&
+				target &&
+				input.distanceFeet !== undefined &&
+				input.distanceFeet <= 5 &&
+				target.state.conditions.some(
+					(condition) =>
+						condition === "paralyzed" || condition === "unconscious",
+				),
+			);
+		const result: dnd5e.CheckResult = {
+			ruleId: "dnd5e",
+			kind,
+			mode,
+			...dice,
+			modifier,
+			total,
+			dc: target ? null : dc,
+			outcome: critical
+				? "critical"
+				: success === null
+					? "rolled"
+					: attack
+						? success
+							? "hit"
+							: "miss"
+						: success
+							? "success"
+							: "failure",
+			success,
+			...(target ? { targetId: target.id } : {}),
+		};
+		if (!attack || success === false) return { result };
+		const sides = input.twoHanded
+			? (attack.weapon?.versatileDie ?? attack.damage.sides)
+			: attack.damage.sides;
+		const rolls = Array.from(
+			{ length: attack.damage.count * (critical ? 2 : 1) },
+			() => random.randomInt(1, sides),
+		);
+		const damageModifier = attack.damageBonus + abilityDelta;
+		const damage = Math.max(
+			0,
+			rolls.reduce((sum, value) => sum + value, damageModifier),
+		);
+		result.damage = {
+			type: attack.damage.type,
+			rolls,
+			sides,
+			modifier: damageModifier,
+			total: damage,
+		};
+		if (!target || !success) return { result };
+		return {
+			result,
+			mutations: [
+				{
+					characterId: target.id,
+					state: damageCharacter(target, damage, attack.damage.type, critical),
+					hints: [],
+				},
+			],
+		};
+	}
+
+	async applyRuleAction(
+		command: RuleActionCommand,
+		runtime: Runtime,
+	): Promise<RuleActionResult<State>> {
+		if (!dnd5e.ACTION_NAMES.includes(command.action)) unsupportedRuleAction();
+		const parsed = dnd5e.Action.safeParse(command);
+		if (!parsed.success) throw validationFailed(parsed.error);
+		const action = parsed.data;
+		const character = await runtime.findCharacter(action.characterId);
+		if (!character) ruleError("Character is unavailable in this session");
+		const { state } = character;
+		if (
+			!runtime.isGm &&
+			!(action.action === "spell-slot" && !action.input.restore) &&
+			!(action.action === "resource" && action.input.delta < 0)
+		)
+			throw new AppError(
+				"FORBIDDEN",
+				"Only the GM can manage this character state",
+				403,
+			);
+		if (state.deathSaves.dead && action.action !== "condition")
+			ruleError("A dead character cannot use this action");
+		let next: State;
+		switch (action.action) {
+			case "damage":
+				next = damageCharacter(
+					character,
+					action.input.amount,
+					action.input.type,
+					action.input.critical,
+				);
+				break;
+			case "heal":
+				next = cleanDeathState(
+					state,
+					Math.min(state.maxHp, state.hp + action.input.amount),
+				);
+				break;
+			case "temp-hp":
+				next = {
+					...state,
+					tempHp: action.input.replace
+						? action.input.amount
+						: Math.max(state.tempHp, action.input.amount),
+				};
+				break;
+			case "stabilize": {
+				if (state.hp !== 0 || character.kind !== "pc")
+					ruleError("Only a dying player character can be stabilized");
+				next = { ...state, deathSaves: { ...deathSaves, stable: true } };
+				break;
+			}
+			case "condition": {
+				const { condition, active, level } = action.input;
+				if (condition === "unconscious" && !active && state.hp === 0)
+					ruleError("Heal the character to remove unconsciousness at zero HP");
+				const exhaustion =
+					condition === "exhaustion"
+						? active
+							? (level ?? Math.min(6, state.exhaustion + 1))
+							: 0
+						: state.exhaustion;
+				const maxHp = effectiveMaxHp(
+					deriveCharacter(character.sheet).maxHp,
+					exhaustion,
+				);
+				const conditions = active
+					? [...new Set([...state.conditions, condition])]
+					: state.conditions.filter((current) => current !== condition);
+				next = exhaustionEffects(exhaustion).dead
+					? {
+							...state,
+							hp: 0,
+							maxHp,
+							conditions,
+							exhaustion,
+							deathSaves: { ...deathSaves, dead: true },
+						}
+					: {
+							...state,
+							hp: Math.min(state.hp, maxHp),
+							maxHp,
+							exhaustion,
+							conditions,
+						};
+				break;
+			}
+			case "spell-slot": {
+				const i = action.input.level - 1;
+				const value =
+					(state.spellSlots[i] ?? 0) + (action.input.restore ? 1 : -1);
+				if (value < 0 || value > (state.maxSpellSlots[i] ?? 0))
+					ruleError("No available slot of that level");
+				if (
+					!action.input.restore &&
+					!deriveCharacter(character.sheet).armorTrained
+				)
+					ruleError("Spellcasting requires armor training");
+				const spellSlots = state.spellSlots.slice();
+				spellSlots[i] = value;
+				next = { ...state, spellSlots };
+				break;
+			}
+			case "resource": {
+				const { id, delta } = action.input;
+				const resource = Object.hasOwn(state.resources, id)
+					? state.resources[id]
+					: undefined;
+				if (
+					!resource ||
+					resource.current + delta < 0 ||
+					resource.current + delta > resource.max
+				)
+					ruleError("Insufficient or unavailable resource");
+				next = {
+					...state,
+					resources: {
+						...state.resources,
+						[id]: { ...resource, current: resource.current + delta },
+					},
+				};
+				break;
+			}
+			case "short-rest":
+			case "long-rest": {
+				if (state.hp === 0) ruleError("Rest requires at least 1 HP");
+				const long = action.action === "long-rest";
+				const dice =
+					action.action === "short-rest" ? (action.input?.hitDice ?? 0) : 0;
+				if (dice > state.hitDice)
+					ruleError("There are not enough unspent Hit Point Dice");
+				const profile = deriveCharacter(character.sheet);
+				let healing = 0;
+				for (let i = 0; i < dice; i++)
+					healing += Math.max(
+						0,
+						runtime.random.randomInt(1, profile.hitDie) +
+							profile.abilityModifiers.con,
+					);
+				const resources = Object.fromEntries(
+					Object.entries(state.resources).map(([id, resource]) => {
+						let current = resource.current;
+						if (
+							resource.recharge === "short" ||
+							(long && resource.recharge === "long")
+						)
+							current = resource.max;
+						return [id, { ...resource, current }];
+					}),
+				);
+				const exhaustion = long
+					? Math.max(0, state.exhaustion - 1)
+					: state.exhaustion;
+				const maxHp = effectiveMaxHp(profile.maxHp, exhaustion);
+				next = {
+					...state,
+					maxHp,
+					hp: long ? maxHp : Math.min(maxHp, state.hp + healing),
+					tempHp: long ? 0 : state.tempHp,
+					hitDice: long
+						? Math.min(
+								state.maxHitDice,
+								state.hitDice + Math.max(1, Math.floor(state.maxHitDice / 2)),
+							)
+						: state.hitDice - dice,
+					spellSlots:
+						long || profile.pactMagic
+							? state.maxSpellSlots.slice()
+							: state.spellSlots,
+					resources,
+					exhaustion,
+					conditions: exhaustion
+						? state.conditions
+						: state.conditions.filter(
+								(condition) => condition !== "exhaustion",
+							),
+				};
+				break;
+			}
+		}
+		return {
+			mutations: [{ characterId: character.id, state: next, hints: [] }],
+		};
+	}
+}

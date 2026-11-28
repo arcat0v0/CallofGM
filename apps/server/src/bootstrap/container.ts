@@ -113,6 +113,7 @@ import { Coc7eRuleSystem } from "@/rules/coc7e";
 import { Dnd5rRuleSystem } from "@/rules/dnd5r";
 import { DaggerheartRuleSystem } from "@/rules/daggerheart";
 import { DaggerheartSrdImporter } from "@/rules/daggerheart/importers";
+import { Dnd5eRuleSystem } from "@/rules/dnd5e";
 import { RuleRegistry } from "@/rules/registry";
 import { StartupService } from "./startup";
 
@@ -320,6 +321,7 @@ export class Container {
 			if (!pack?.enabled || pack.ruleId !== "daggerheart" || pack.manifest.kind !== "content") return null;
 			return this.contentPackRepo.findEntry(packId, entryId);
 		}));
+		this.ruleRegistry.register(new Dnd5eRuleSystem());
 
 		this.connectionRegistry = new ConnectionRegistry(
 			new DrizzleActiveClaimLookup(this.db),

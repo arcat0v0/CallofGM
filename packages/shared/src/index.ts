@@ -19,6 +19,7 @@ export * from "./preferences";
 export * as coc7e from "./rules/coc7e";
 export * as dnd5r from "./rules/dnd5r";
 export * as daggerheart from "./rules/daggerheart";
+export * as dnd5e from "./rules/dnd5e";
 export * from "./rules/rule-id";
 export * from "./session";
 export * from "./site-settings";
