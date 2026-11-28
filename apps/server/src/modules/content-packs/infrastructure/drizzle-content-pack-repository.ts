@@ -126,7 +126,7 @@ export class DrizzleContentPackRepository implements ContentPackRepository {
 			.set({
 				enabled: enabled ? 1 : 0,
 				...(priority === undefined ? {} : {
-					manifestJson: sql`json_set(${contentPacks.manifestJson}, $.priority, ${priority})`,
+					manifestJson: sql`json_set(${contentPacks.manifestJson}, '$.priority', ${priority})`,
 				}),
 			})
 			.where(eq(contentPacks.id, id))
