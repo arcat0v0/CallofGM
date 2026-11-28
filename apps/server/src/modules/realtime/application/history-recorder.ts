@@ -36,7 +36,7 @@ const RUNTIME_EVENT_TYPES = new Set([
 	"expression:changed",
 	"handout:granted",
 	"session:rewound",
-	// 地图：token 位置与状态、测量模板随回滚（文档集合的过滤在 captureRuntimeSnapshot 内）
+	// 地图：token 位置与状态、测量模板、门状态随回滚
 	"scene-doc:created",
 	"scene-doc:updated",
 	"scene-doc:deleted",

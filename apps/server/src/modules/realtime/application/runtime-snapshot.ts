@@ -1,4 +1,5 @@
-import { and, desc, eq, inArray, isNull, lt } from "drizzle-orm";
+import { WallDoorState } from "@cogm/shared";
+import { and, desc, eq, inArray, isNull, lt, sql } from "drizzle-orm";
 import type { DbClient } from "@/platform/db/client";
 import {
 	checkRequests,
@@ -7,6 +8,7 @@ import {
 	handoutReads,
 	sceneTemplates,
 	sceneTokens,
+	sceneWalls,
 	sessionCharacters,
 	sessionRuntimeCheckpoints,
 	sessionScenes,
@@ -86,6 +88,8 @@ export interface RuntimeSnapshot {
 	/** 各地图实例的 token 与模板（全量）；超过体积阈值时改存 `mapsDelta` */
 	maps?: Record<string, RuntimeSnapshotMapScene>;
 	mapsDelta?: RuntimeSnapshotMapsDelta;
+	/** 只捕获门的状态；墙体文档本身不参与回滚。 */
+	doorStates?: { id: string; ds: WallDoorState }[];
 	ruleStateJson?: string | null;
 	characters: RuntimeSnapshotCharacter[];
 	checkRequests: RuntimeSnapshotCheckRequest[];
@@ -383,7 +387,7 @@ export async function captureRuntimeSnapshot(
 	db: DbClient,
 	sessionId: string,
 ): Promise<RuntimeSnapshot> {
-	const [sessionRows, characterRows, checkRows, grantRows, maps] =
+	const [sessionRows, characterRows, checkRows, grantRows, maps, doorRows] =
 		await Promise.all([
 		db
 			.select({
@@ -407,6 +411,19 @@ export async function captureRuntimeSnapshot(
 			.from(handoutGrants)
 			.where(eq(handoutGrants.sessionId, sessionId)),
 		captureMaps(db, sessionId),
+		db
+			.select({
+				id: sceneWalls.id,
+				ds: sql<unknown>`json_extract(${sceneWalls.dataJson}, '$.ds')`,
+			})
+			.from(sessionScenes)
+			.innerJoin(sceneWalls, eq(sceneWalls.sessionSceneId, sessionScenes.id))
+			.where(and(
+				eq(sessionScenes.sessionId, sessionId),
+				isNull(sessionScenes.deletedAt),
+				isNull(sceneWalls.deletedAt),
+				sql`json_extract(${sceneWalls.dataJson}, '$.door') IN ('door', 'secret')`,
+			)),
 	]);
 
 	const session = sessionRows[0];
@@ -460,6 +477,10 @@ export async function captureRuntimeSnapshot(
 		currentSceneId: session.currentSceneId ?? null,
 		currentSessionSceneId: session.currentSessionSceneId ?? null,
 		maps,
+		doorStates: doorRows.flatMap(({ id, ds }) => {
+			const state = WallDoorState.safeParse(ds);
+			return state.success ? [{ id, ds: state.data }] : [];
+		}),
 		ruleStateJson: session.ruleStateJson,
 		characters: characterRows.map((row) => ({
 			characterId: row.characterId,
