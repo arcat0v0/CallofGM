@@ -17,6 +17,8 @@ import {
 	prepareCheck,
 	resolveDaggerheartCheck,
 } from "./roll-actions";
+import { applyResourceAction, isResourceAction } from "./resource-actions";
+import { viewConditions } from "./resources";
 
 type Sheet = daggerheart.CharacterSheet;
 type State = daggerheart.SessionState;
@@ -28,6 +30,7 @@ const publicFields = {
 	hope: ["hope", "maxHope"],
 	armorSlotsUsed: ["armorSlotsUsed", "armorSlots"],
 	conditions: ["conditions", "temporaryTags", "customConditions"],
+	deathStatus: ["deathStatus"],
 } as const;
 
 function clampMarkers(state: State): State {
@@ -85,7 +88,17 @@ export class DaggerheartRuleSystem extends RuleSystem<Sheet, State> {
 	}
 
 	async applyRuleAction(command: RuleActionCommand, runtime: Runtime) {
+		if (isResourceAction(command.action))
+			return applyResourceAction(command, runtime);
 		return applyRollAction(command, runtime);
+	}
+
+	ruleActionPolicy(command: RuleActionCommand) {
+		return {
+			ignorePhase: ["rest-plan", "death-move", "risk-recovery"].includes(
+				command.action,
+			),
+		};
 	}
 
 	createEmptySheet() {
@@ -93,10 +106,14 @@ export class DaggerheartRuleSystem extends RuleSystem<Sheet, State> {
 	}
 
 	initializeSessionState(sheet: Sheet): State {
+		const custom =
+			sheet.adversary && "custom" in sheet.adversary
+				? sheet.adversary.custom.data
+				: null;
 		return clampMarkers(
 			this.sessionStateSchema.parse({
-				hpSlots: sheet.hpSlots,
-				stressSlots: sheet.stressSlots,
+				hpSlots: custom?.hp ?? sheet.hpSlots,
+				stressSlots: custom?.stress ?? sheet.stressSlots,
 				maxHope: sheet.maxHope,
 				armorSlots: sheet.armorSlots,
 				hpMarked: 0,
@@ -106,16 +123,33 @@ export class DaggerheartRuleSystem extends RuleSystem<Sheet, State> {
 				conditions: [],
 				temporaryTags: [],
 				customConditions: [],
+				domainCardStatus: Object.fromEntries(
+					(["loadout", "vault"] as const).flatMap((location) =>
+						sheet.domainCards[location].map((card) => [
+							daggerheart.domainCardKey(card),
+							{ location, cooldown: null },
+						]),
+					),
+				),
 			}),
 		);
 	}
 
 	recalculateStateOnSync(state: State, sheet: Sheet): State {
+		const custom =
+			sheet.adversary && "custom" in sheet.adversary
+				? sheet.adversary.custom.data
+				: null;
 		return clampMarkers({
 			...state,
-			hpSlots: sheet.hpSlots,
-			stressSlots: sheet.stressSlots,
-			maxHope: sheet.maxHope,
+			hpSlots: custom?.hp ?? (sheet.adversary ? state.hpSlots : sheet.hpSlots),
+			stressSlots:
+				custom?.stress ??
+				(sheet.adversary ? state.stressSlots : sheet.stressSlots),
+			maxHope: Math.max(
+				0,
+				sheet.maxHope - state.deathMoves.filter((move) => move.scar).length,
+			),
 			armorSlots: sheet.armorSlots,
 		});
 	}
@@ -158,9 +192,10 @@ export class DaggerheartRuleSystem extends RuleSystem<Sheet, State> {
 
 	projectPublicSessionState(state: State, fields: readonly string[]) {
 		if (fields.length === 0) return null;
+		const view = this.viewSessionState(state);
 		return Object.fromEntries(
 			Object.entries(publicFields).flatMap(([field, keys]) =>
-				fields.includes(field) ? keys.map((key) => [key, state[key]]) : [],
+				fields.includes(field) ? keys.map((key) => [key, view[key]]) : [],
 			),
 		);
 	}
@@ -172,7 +207,7 @@ export class DaggerheartRuleSystem extends RuleSystem<Sheet, State> {
 	}
 
 	viewSessionState(state: State): State {
-		return state;
+		return { ...state, conditions: viewConditions(state) };
 	}
 
 	readPermanentFields(sheet: Sheet) {
@@ -212,6 +247,8 @@ export class DaggerheartRuleSystem extends RuleSystem<Sheet, State> {
 		return {
 			...(fear.visibility === "public" ? { fear } : {}),
 			spotlightPass: parsed.data.spotlightPass,
+			massiveDamage: parsed.data.massiveDamage,
+			shortRests: parsed.data.shortRests,
 			pendingTagTeams: parsed.data.pendingTagTeams,
 			countdowns: countdowns.filter(
 				({ visibility }) => visibility === "public",
@@ -255,6 +292,9 @@ export class DaggerheartRuleSystem extends RuleSystem<Sheet, State> {
 		const { spotlight, actionTokens } = parsed.data;
 		return {
 			...parsed.data,
+			restPlans: Object.fromEntries(
+				Object.entries(parsed.data.restPlans).filter(([id]) => isEnrolled(id)),
+			),
 			pendingTagTeams: Object.fromEntries(
 				Object.entries(parsed.data.pendingTagTeams).filter(
 					([id, pending]) => isEnrolled(id) && isEnrolled(pending.partnerId),

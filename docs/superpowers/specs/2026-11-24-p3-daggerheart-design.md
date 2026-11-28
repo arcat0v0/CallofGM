@@ -39,6 +39,8 @@ HP 已标记数、压力已标记数、希望、护甲槽已用数、状态（�
 
 命令示例为 `/dh trait=agility exp=experience-id adv=2 dis=1 dc=14 mod=1`、`/rx trait=instinct dc=12`、`/dmg 2d8+1`。经历使用角色卡中的 ID，多个 ID 用英文逗号分隔。
 
+伤害、压力与死亡行动采用同一版 SRD 的 **Hit Points & Damage Thresholds**、**Stress**、**Resistance, Immunity, and Direct Damage**、**Downtime**、**Death** 及 **Rounding Up**。抗性减半向上取整。压力标记先填剩余槽，单次无法全部标记时额外标记 1 HP。压力填满带来的易伤在压力下降时消失，其他来源的易伤由对应动作清除。长休可唤醒避开死亡后失去意识的角色，休息本身只结算选定的恢复行动。疤痕在团内持续有效，同步人物卡时仍从希望上限扣除。英勇牺牲由 GM 确认并记录叙事行动及关键成功，孤注一掷的希望胜出时保存骰值供玩家分配回复。 [SRD 2.0](https://www.daggerheart.com/wp-content/uploads/2026/08/DH_SRD_2_2026_08_25.pdf)
+
 ## 回合与聚光灯
 
 - `viewTurnTracker`：`mode = "spotlight"`，`acting` 为当前持有聚光灯者（可多人）。GM 手动交接；带恐惧的结果自动把聚光灯交给 GM 并在面板提示。

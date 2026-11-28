@@ -17,8 +17,9 @@ import {
 	settleDuality,
 	spendHope,
 } from "./roll";
+import { canAct, terminal, viewConditions } from "./resources";
 
-async function adversary(character: Character, runtime: Runtime) {
+export async function adversary(character: Character, runtime: Runtime) {
 	const entry = character.sheet.adversary;
 	if (!entry) return null;
 	return parse(
@@ -52,6 +53,9 @@ async function prepareAttack(
 			: await runtime.findContentEntry?.(entry.packId, entry.entryId, "weapon"),
 	);
 	const target = await participant(runtime, targetId);
+	if (terminal(target.state) || target.state.deathStatus === "unconscious")
+		invalid("The target cannot be attacked");
+	const conditions = viewConditions(target.state);
 	const enemy = target.kind === "npc" ? await adversary(target, runtime) : null;
 	const expression = dh.parseDamageExpression(weapon.damageDice);
 	if (!expression) invalid("Invalid weapon damage");
@@ -63,6 +67,9 @@ async function prepareAttack(
 	return {
 		options: {
 			...options,
+			advantage: options.advantage + Number(conditions.includes("vulnerable")),
+			disadvantage:
+				options.disadvantage + Number(conditions.includes("hidden")),
 			trait: weapon.trait,
 			difficulty: enemy?.difficulty ?? target.sheet.evasion,
 		},
@@ -76,6 +83,7 @@ export async function prepareCheck(
 	input: CheckInput,
 	runtime: Runtime,
 ) {
+	if (!canAct(character.state)) invalid("This character cannot act");
 	if (skillKey === "attack") {
 		const { targetId, weapon, ...options } = parse(
 			dh.AttackInput,
@@ -151,7 +159,7 @@ async function otherPcs(runtime: Runtime, leader: Character, ids: string[]) {
 	)
 		invalid("Expected distinct player characters");
 	const others = await Promise.all(ids.map((id) => participant(runtime, id)));
-	if (others.some((other) => other.kind !== "pc"))
+	if (others.some((other) => other.kind !== "pc" || !canAct(other.state)))
 		invalid("Expected player characters");
 	return others;
 }
@@ -168,6 +176,7 @@ export async function applyRollAction(
 		unsupportedRuleAction();
 	const action = parse(dh.RollAction, command);
 	const character = await participant(runtime, command.characterId);
+	if (!canAct(character.state)) invalid("This character cannot act");
 	if (action.action === "damage-roll") {
 		const damage = rollDamage(action.input, runtime.random);
 		return { events: [customEvent("damage-rolled", character, damage)] };
@@ -177,6 +186,8 @@ export async function applyRollAction(
 		const target = await participant(runtime, action.input.targetId);
 		if (character.kind !== "npc" || target.kind !== "pc")
 			invalid("Expected an adversary attacking a PC");
+		if (terminal(target.state) || target.state.deathStatus === "unconscious")
+			invalid("The target cannot be attacked");
 		const enemy = await adversary(character, runtime);
 		const die = runtime.random.randomInt(1, 20);
 		const total = die + (enemy?.attackModifier ?? action.input.bonus);

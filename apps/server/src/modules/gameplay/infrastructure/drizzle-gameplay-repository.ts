@@ -14,6 +14,14 @@ import type { GameplayRepository } from "../application/ports";
 export class DrizzleGameplayRepository implements GameplayRepository {
 	constructor(private readonly db: DbClient) {}
 
+	async listPlayerCharacterIds(sessionId: string) {
+		const rows = await this.db.select({ id: sessionCharacters.characterId }).from(sessionCharacters)
+			.where(and(eq(sessionCharacters.sessionId, sessionId), eq(sessionCharacters.kind, "pc"),
+				eq(sessionCharacters.tokenInstance, 0), isNull(sessionCharacters.deletedAt)))
+			.orderBy(sessionCharacters.characterId);
+		return rows.map(({ id }) => id);
+	}
+
 	async findContentEntry(ruleId: string, packId: string, entryId: string, type: string) {
 		const [row] = await this.db.select({ data: contentEntries.dataJson })
 			.from(contentEntries)

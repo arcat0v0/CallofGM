@@ -124,6 +124,7 @@ function buildRuleRuntime(ctx: CommandHandlerContext, repo: GameplayRepository, 
 		async findContentEntry(packId, entryId, type) {
 			return repo.findContentEntry?.(ctx.session.ruleId, packId, entryId, type);
 		},
+		listPlayerCharacterIds: repo.listPlayerCharacterIds ? () => repo.listPlayerCharacterIds!(ctx.sessionId) : undefined,
 		async findCharacter(id) {
 			let loaded = cache.get(id);
 			if (!loaded) {
