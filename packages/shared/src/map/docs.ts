@@ -163,6 +163,23 @@ export const FogRevealData = z.object({
 });
 export type FogRevealData = z.infer<typeof FogRevealData>;
 
+export const WallSenseRestriction = z.enum(["none", "limited", "normal", "proximity"]);
+export type WallSenseRestriction = z.infer<typeof WallSenseRestriction>;
+
+export const WallData = z.object({
+	c: z.tuple([Coordinate, Coordinate, Coordinate, Coordinate]),
+	move: z.enum(["none", "normal"]).default("normal"),
+	sight: WallSenseRestriction.default("normal"),
+	light: WallSenseRestriction.default("normal"),
+	sound: WallSenseRestriction.default("normal"),
+	direction: z.enum(["both", "left", "right"]).default("both"),
+	door: z.enum(["none", "door", "secret"]).default("none"),
+	ds: z.enum(["closed", "open", "locked"]).default("closed"),
+	/** proximity 的距离阈值（地图像素） */
+	threshold: z.number().finite().nonnegative().default(0),
+});
+export type WallData = z.infer<typeof WallData>;
+
 export const SCENE_DOC_DATA = {
 	tokens: TokenData,
 	tiles: TileData,
@@ -187,6 +204,9 @@ export const SceneDocEnvelope = z.object({
 	hidden: z.boolean().default(false),
 	createdBy: z.string().nullable().default(null),
 });
+
+export const WallDoc = SceneDocEnvelope.extend(WallData.shape);
+export type WallDoc = z.infer<typeof WallDoc>;
 
 /** 传输与客户端使用的完整文档（信封字段与数据字段平铺） */
 export type SceneDoc<C extends SceneDocCollection = SceneDocCollection> = {
