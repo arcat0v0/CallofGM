@@ -8,6 +8,7 @@ import {
 } from "@/components/ui/popover";
 import { t, useI18nVersion } from "@/i18n";
 import { useEngineSelection, useMapSession } from "./map-session";
+import { MeasureToolButtons } from "./measure/measure-tool-buttons";
 import { TokenPlacementPanel } from "./placement/token-placement-panel";
 
 /**
@@ -56,6 +57,7 @@ export function MapControls() {
 					onClick={() => session.engine.setSelection([])}
 				/>
 			) : null}
+			<MeasureToolButtons session={session} />
 			{isGm ? (
 				<Popover>
 					<PopoverTrigger asChild>

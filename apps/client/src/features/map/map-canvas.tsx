@@ -16,6 +16,7 @@ import {
 	resolveQualityTier,
 } from "./engine/quality";
 import type { ViewState } from "./engine/view";
+import { MeasureHudHost } from "./hud/measure-hud-host";
 import { TokenHudHost } from "./hud/token-hud-host";
 import { MapControls } from "./map-controls";
 import { type MapSession, MapSessionProvider } from "./map-session";
@@ -66,17 +67,23 @@ function MapCanvas({ className }: { className?: string }) {
 		let engine: MapEngine | null = null;
 		let store: SceneDocStore | null = null;
 		let disposeTokens: (() => void) | null = null;
+		let disposeMeasure: (() => void) | null = null;
 		setStatus(INITIAL_STATUS);
 		setSession(null);
 
 		void (async () => {
 			try {
-				const [{ MapEngine }, { SessionSceneDocStore }, { createTokenFeature }] =
-					await Promise.all([
-						import("./engine/map-engine"),
-						import("./store/session-scene-doc-store"),
-						import("./tokens"),
-					]);
+				const [
+					{ MapEngine },
+					{ SessionSceneDocStore },
+					{ createTokenFeature },
+					{ createMeasureFeature },
+				] = await Promise.all([
+					import("./engine/map-engine"),
+					import("./store/session-scene-doc-store"),
+					import("./tokens"),
+					import("./measure"),
+				]);
 				if (controller.signal.aborted) {
 					return;
 				}
@@ -87,13 +94,21 @@ function MapCanvas({ className }: { className?: string }) {
 					getSessionRule: () => getRuleComponent(usePlayStore.getState().ruleId),
 				});
 				disposeTokens = tokens.dispose;
+				const measure = createMeasureFeature({
+					store,
+					getPolicy: () =>
+						getRuleComponent(usePlayStore.getState().ruleId)?.measurementPolicy ??
+						null,
+					onError: (error) => toast.error(errorText(error, "map.template.failed")),
+				});
+				disposeMeasure = measure.dispose;
 				const created = await MapEngine.create(host, {
 					store,
 					quality: tier,
 					initialView: lastView.current,
 					signal: controller.signal,
-					renderers: [tokens.renderer],
-					tools: [tokens.tool],
+					renderers: [tokens.renderer, ...measure.renderers],
+					tools: [tokens.tool, ...measure.tools],
 				});
 				if (controller.signal.aborted) {
 					created.destroy();
@@ -104,6 +119,7 @@ function MapCanvas({ className }: { className?: string }) {
 					engine: created,
 					store,
 					selectSettings: tokens.settings,
+					measure: measure.handle,
 				});
 				setStatus((current) => ({
 					...current,
@@ -134,6 +150,7 @@ function MapCanvas({ className }: { className?: string }) {
 			controller.abort();
 			setSession(null);
 			engine?.destroy();
+			disposeMeasure?.();
 			disposeTokens?.();
 			store?.dispose();
 		};
@@ -181,6 +198,7 @@ function MapCanvas({ className }: { className?: string }) {
 					<div className="pointer-events-none absolute inset-0 overflow-hidden">
 						<MapControls />
 						<TokenHudHost />
+						<MeasureHudHost />
 					</div>
 				</MapSessionProvider>
 				{status.background === "loading" && !status.failed ? (

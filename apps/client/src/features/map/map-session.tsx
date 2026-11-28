@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import type { MapEngine } from "./engine/map-engine";
+import type { MeasureHandle } from "./measure";
 import type { SceneDocStore } from "./store/scene-doc-store";
 import type { SelectToolSettings } from "./tokens/select-tool";
 
@@ -8,6 +9,8 @@ export interface MapSession {
 	engine: MapEngine;
 	store: SceneDocStore;
 	selectSettings: SelectToolSettings;
+	/** 标尺与测量模板的共享状态（面板与工具按钮读写） */
+	measure: MeasureHandle;
 }
 
 const MapSessionContext = createContext<MapSession | null>(null);
