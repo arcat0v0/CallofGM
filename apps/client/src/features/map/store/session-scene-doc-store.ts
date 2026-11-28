@@ -38,7 +38,7 @@ type PlayStoreApi = Pick<typeof usePlayStore, "getState" | "subscribe">;
 
 /** 与外界的全部副作用，测试时可替换 */
 export interface SessionSceneDocStoreDeps {
-	sendCommand(type: "scene-doc:create" | "scene-doc:update" | "scene-doc:delete", payload: unknown): string | null;
+	sendCommand(type: "door:toggle" | "scene-doc:create" | "scene-doc:update" | "scene-doc:delete", payload: unknown): string | null;
 	waitForCommand(commandId: string): Promise<Record<string, unknown>>;
 	sendTemp(message: MapTempClientMessage): boolean;
 	setInterval(fn: () => void, ms: number): unknown;
@@ -184,6 +184,14 @@ export class SessionSceneDocStore implements SceneDocStore {
 			throw new MapCommandError("NOT_CONNECTED", "Not connected to the session");
 		}
 		return this.deps.waitForCommand(commandId);
+	}
+
+	async toggleDoor(wallId: string, action: "toggle" | "lock" | "unlock" = "toggle"): Promise<void> {
+		const sceneId = this.getSceneId();
+		if (!sceneId) throw new MapCommandError("SCENE_NOT_FOUND", "No active map scene");
+		const commandId = this.deps.sendCommand("door:toggle", { sceneId, wallId, action });
+		if (!commandId) throw new MapCommandError("NOT_CONNECTED", "Not connected to the session");
+		await this.deps.waitForCommand(commandId);
 	}
 
 	async create<C extends SceneDocCollection>(

@@ -146,6 +146,8 @@ function MapCanvas({
 					{ createSceneToolsFeature },
 					{ visionRenderer },
 					{ lightingRenderer },
+					{ editingRenderer },
+					{ editingTools },
 				] = await Promise.all([
 					import("./engine/map-engine"),
 					import("./tokens"),
@@ -153,6 +155,8 @@ function MapCanvas({
 					import("./scene-tools"),
 					import("./vision/vision-renderer"),
 					import("./lighting/light-renderer"),
+					import("./edit/edit-renderer"),
+					import("./edit/edit-tool"),
 				]);
 				if (controller.signal.aborted) {
 					return;
@@ -189,12 +193,14 @@ function MapCanvas({
 						...sceneTools.renderers,
 						visionRenderer(env.exploration),
 						lightingRenderer,
+						editingRenderer,
 						...(env.extensions?.renderers ?? []),
 					],
 					tools: [
 						tokens.tool,
 						...measure.tools,
 						...sceneTools.tools,
+						...editingTools,
 						...(env.extensions?.tools ?? []),
 					],
 				});

@@ -22,6 +22,7 @@ import { ExpressionManager } from "@/features/characters/expression-manager";
 import { PortraitGalleryReadOnly } from "@/features/characters/portrait-gallery-readonly";
 import { SheetFullEditor } from "@/features/characters/sheet-full-editor";
 import { SheetFullViewer } from "@/features/characters/sheet-full-viewer";
+import { PrototypeSensesFields, usePrototypeSenses } from "./prototype-senses";
 import { t, useI18nVersion } from "@/i18n";
 import { api, mediaUrl } from "@/lib/api";
 import { errorText } from "@/lib/errors";
@@ -151,6 +152,8 @@ function CharacterSheetViewContent({
 			"",
 		[rule],
 	);
+	const prototypeEditable = scope === "gm" && canEditCharacter;
+	const prototype = usePrototypeSenses(character);
 	const [name, setName] = useState(character.name);
 	const [fullSheet, setFullSheet] = useState<unknown>(
 		() => rule.parseSheetJson(character.sheetJson) ?? rule.createEmptySheet(),
@@ -260,6 +263,11 @@ function CharacterSheetViewContent({
 			toast.error(t("characterCreation.ruleValidationSummary"));
 			return;
 		}
+		const parsedPrototype = prototype.patch();
+		if (prototypeEditable && !parsedPrototype.success) {
+			toast.error("请检查原型棋子的视野及光照属性");
+			return;
+		}
 		setSaving(true);
 		try {
 			const next = await api<CharacterDto>(
@@ -271,6 +279,7 @@ function CharacterSheetViewContent({
 						background: background.trim(),
 						...(sheetData === undefined ? {} : { sheetData }),
 						expectedVersion: version,
+						...(prototypeEditable ? { prototypeToken: parsedPrototype.data } : {}),
 					}),
 				},
 			);
@@ -396,6 +405,7 @@ function CharacterSheetViewContent({
 							<TabsTrigger value="profile">
 								{t("characterProfile.profileTab")}
 							</TabsTrigger>
+						{prototypeEditable ? <TabsTrigger value="token">原型棋子</TabsTrigger> : null}
 						</TabsList>
 						{activeMainTab === "sheet" ? (
 							<p className="text-body-small text-foreground-tertiary">
@@ -405,6 +415,11 @@ function CharacterSheetViewContent({
 							</p>
 						) : null}
 					</div>
+					{prototypeEditable ? (
+						<TabsContent value="token" className="flex flex-col gap-3">
+							<PrototypeSensesFields editor={prototype} />
+						</TabsContent>
+					) : null}
 					<TabsContent value="sheet">
 						{canEditCharacter ? (
 							<SheetFullEditor

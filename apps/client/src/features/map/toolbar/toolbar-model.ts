@@ -27,6 +27,9 @@ export const TOOLBAR_MODE_ORDER: readonly MapToolbarMode[] = [
 	"tile",
 	"note",
 	"fog",
+	"wall",
+	"light",
+	"sound",
 ];
 
 export const TOOLBAR_PANEL_ORDER: readonly ToolbarPanelId[] = [

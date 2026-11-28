@@ -27,6 +27,7 @@ import { ExpressionManager } from "@/features/characters/expression-manager";
 import { PortraitGalleryReadOnly } from "@/features/characters/portrait-gallery-readonly";
 import { SheetFullEditor } from "@/features/characters/sheet-full-editor";
 import { SheetFullViewer } from "@/features/characters/sheet-full-viewer";
+import { PrototypeSensesFields, usePrototypeSenses } from "./prototype-senses";
 import { t } from "@/i18n";
 import { api } from "@/lib/api";
 import { errorText } from "@/lib/errors";
@@ -78,6 +79,8 @@ function CharacterProfileEditorDialogContent({
 		"";
 	const initialSheet =
 		rule.parseSheetJson(character.sheetJson) ?? rule.createEmptySheet();
+	const prototype = usePrototypeSenses(character);
+	const prototypeEditable = scope === "gm" && canEditCharacter;
 	const [name, setName] = useState(character.name);
 	const [background, setBackground] = useState(() =>
 		extractDetailedBackground(initialSheet, character.background),
@@ -150,6 +153,8 @@ function CharacterProfileEditorDialogContent({
 			toast.error(t("characterCreation.ruleValidationSummary"));
 			return;
 		}
+		const parsedPrototype = prototype.patch();
+		if (prototypeEditable && !parsedPrototype.success) { toast.error("请检查原型棋子的视野及光照属性"); return; }
 		setSaving(true);
 		try {
 			const next = await api<CharacterDto>(
@@ -161,6 +166,7 @@ function CharacterProfileEditorDialogContent({
 						background: background.trim(),
 						...(sheetData === undefined ? {} : { sheetData }),
 						expectedVersion: version,
+						...(prototypeEditable ? { prototypeToken: parsedPrototype.data } : {}),
 					}),
 				},
 			);
@@ -215,7 +221,11 @@ function CharacterProfileEditorDialogContent({
 						<TabsTrigger value="profile">
 							{t("characterProfile.profileTab")}
 						</TabsTrigger>
+					{prototypeEditable ? <TabsTrigger value="token">原型棋子</TabsTrigger> : null}
 					</TabsList>
+					{prototypeEditable ? <TabsContent value="token" className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-6 py-5">
+						<PrototypeSensesFields editor={prototype} />
+					</TabsContent> : null}
 					<TabsContent
 						value="profile"
 						className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 py-5"

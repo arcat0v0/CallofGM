@@ -98,7 +98,7 @@ describe("map tool registry and switcher", () => {
 		};
 	}
 
-	test("modes cover the seven interaction modes", () => {
+	test("modes cover the shared interaction tools", () => {
 		expect([...MAP_TOOL_MODES]).toEqual([
 			"select",
 			"ruler",
@@ -107,6 +107,9 @@ describe("map tool registry and switcher", () => {
 			"tile",
 			"note",
 			"fog",
+			"wall",
+			"light",
+			"sound",
 		]);
 	});
 

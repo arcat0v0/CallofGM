@@ -1,3 +1,4 @@
+import { Lamp } from "lucide-react";
 import {
 	TokenDisplayMode,
 	type TokenDisposition,
@@ -75,6 +76,7 @@ export interface TokenHudProps {
 	targets: readonly string[];
 	onOpenSheet: (characterId: string) => void;
 	onEditState: (characterId: string) => void;
+	onEditSenses: (tokenId: string) => void;
 	onDelete: (ids: readonly string[]) => void;
 	onClose: () => void;
 }
@@ -91,6 +93,7 @@ export function TokenHud({
 	targets,
 	onOpenSheet,
 	onEditState,
+	onEditSenses,
 	onDelete,
 	onClose,
 }: TokenHudProps) {
@@ -262,6 +265,10 @@ export function TokenHud({
 					>
 						<HeartPulse />
 					</IconButton>
+				) : null}
+				{tokens.length === 1 && session.store.permissions.isGm ? (
+					<IconButton size="xs" variant="tonal" aria-label="视野与光照" title="视野与光照"
+						onClick={() => onEditSenses(primary.id)}><Lamp /></IconButton>
 				) : null}
 				{canDelete ? (
 					<IconButton

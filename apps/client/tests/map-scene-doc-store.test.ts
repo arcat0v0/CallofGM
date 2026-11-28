@@ -564,6 +564,24 @@ describe("SessionSceneDocStore", () => {
 		store.dispose();
 	});
 
+	test("door controls send a scene-scoped command and surface locked replies", async () => {
+		const { deps, commands } = fakeDeps();
+		const { waitForMapCommand } = await import("../src/stores/play/slices/map-slice");
+		const store = new SessionSceneDocStore(usePlayStore, { ...deps, waitForCommand: waitForMapCommand });
+		const attempt = store.toggleDoor("mystery-door");
+		expect(commands[0]).toMatchObject({
+			type: "door:toggle",
+			payload: { sceneId: SCENE, wallId: "mystery-door", action: "toggle" },
+		});
+		settleMapCommand("cmd-1", { ok: false, code: "DOOR_LOCKED", message: "locked" });
+		await expect(attempt).rejects.toMatchObject({ code: "DOOR_LOCKED" });
+		const unlock = store.toggleDoor("mystery-door", "unlock");
+		expect(commands[1]?.payload.action).toBe("unlock");
+		settleMapCommand("cmd-2", { ok: true, payload: { ds: "closed" } });
+		await expect(unlock).resolves.toBeUndefined();
+		store.dispose();
+	});
+
 	test("a rejected command rejects the promise", async () => {
 		const { deps, waiters } = fakeDeps();
 		const store = new SessionSceneDocStore(usePlayStore, deps);

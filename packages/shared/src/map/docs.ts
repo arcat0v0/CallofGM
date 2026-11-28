@@ -137,6 +137,7 @@ export const PrototypeToken = z.object({
 	disposition: TokenDisposition.default("neutral"),
 	bars: z.array(z.string().max(32)).max(3).default([]),
 	light: TokenLight.prefault({}),
+	sight: TokenSight.prefault({}),
 });
 export type PrototypeToken = z.infer<typeof PrototypeToken>;
 
