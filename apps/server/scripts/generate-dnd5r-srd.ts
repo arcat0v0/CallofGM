@@ -187,7 +187,7 @@ async function generate() {
 			ruleId: "dnd5r",
 			kind: "content",
 			language: "en",
-			version: "1.0.0",
+			version: "1.1.0",
 			name: "D&D 2024 SRD 5.2.1",
 			description:
 				"Structured SRD 5.2.1 entries adapted from the Foundry VTT D&D 5e system.",

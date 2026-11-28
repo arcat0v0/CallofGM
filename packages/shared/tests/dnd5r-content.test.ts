@@ -308,3 +308,17 @@ test("rejects multiattacks with nonpositive counts or nonexistent actions", () =
 		}).success,
 	).toBe(false);
 });
+
+
+test("summoned objects allow absent CR and formula-only hit points", () => {
+	const summon = {
+		size: "small",
+		armorClass: 13,
+		movement: { fly: 20 },
+		abilities: { str: 0 },
+		hp: { formula: "50 + 10 per spell level above 5" },
+	};
+	expect(schemas.monster.parse(summon)).toEqual(summon);
+	expect(schemas.monster.safeParse({ ...summon, cr: "2" }).success).toBe(false);
+	expect(schemas.monster.safeParse({ ...summon, hp: {} }).success).toBe(false);
+});

@@ -85,7 +85,9 @@ export function sourceRef(value: unknown) {
 }
 
 export function uuidRef(value: unknown) {
-	return ref(text(value)?.split(".").at(-1));
+	const parts = text(value)?.split(".");
+	const id = parts?.at(-1);
+	return ref(id && parts?.at(-2) === "Actor" ? "actor-" + id : id);
 }
 
 export function plain(value: unknown): string | undefined {

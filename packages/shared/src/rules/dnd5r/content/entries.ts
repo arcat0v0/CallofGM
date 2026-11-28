@@ -267,6 +267,6 @@ export const ContainerEntryData = ItemEntry.extend({
 export type ContainerEntryData = z.infer<typeof ContainerEntryData>;
 
 export const HitPoints = z.strictObject({
-	average: PositiveInt,
+	average: PositiveInt.optional(),
 	formula: Formula.optional(),
-});
+}).refine(({ average, formula }) => average !== undefined || formula !== undefined, { message: "Hit points require an average or a formula" });

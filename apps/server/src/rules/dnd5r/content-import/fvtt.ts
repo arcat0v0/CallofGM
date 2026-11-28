@@ -368,7 +368,12 @@ function monster(document: Row, system: Row, licensed: boolean) {
 		armorClass:
 			naturalAc ?? (dex === undefined ? undefined : 10 + modifier(dex)),
 		armorClassDetails: text(ac.calc),
-		hp: { average: positive(hp.max ?? hp.value), formula: text(hp.formula) },
+		hp: (() => {
+			const average = positive(hp.max ?? hp.value);
+			const authored = text(record(record(record(document.flags).dnd5e).statBlockOverride).hp);
+			const formula = authored && !number(authored) ? authored : text(hp.formula);
+			return average || formula ? { average: authored && !number(authored) ? undefined : average, formula } : undefined;
+		})(),
 		movement: movement(attributes.movement),
 		initiative:
 			dex === undefined
@@ -737,10 +742,10 @@ export function foundryEntry(
 			});
 		}
 		case "monster":
-			return draft(kind, {
+			return { ...draft(kind, {
 				...base,
 				...monster(doc, system, requireSrdLicense),
-			});
+			}), id: typeof id === "string" ? "actor-" + id : id };
 		default:
 			throw new Error(
 				"Unsupported Foundry document type: " + (text(sourceType) ?? "missing"),

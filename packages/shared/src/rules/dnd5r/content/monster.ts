@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { Ability, Condition, DamageType, Skill } from "../gameplay";
-import { AbilityScores } from "../sheet";
+import { ABILITIES } from "../gameplay";
 import { ActivityList } from "./activities";
 import { HitPoints, MechanicalEntry, Movement } from "./entries";
 import {
@@ -52,16 +52,16 @@ const DamageTraits = z.strictObject({
 
 export const MonsterEntryData = MechanicalEntry.extend({
 	size: CreatureSize,
-	creatureType: LocalId,
+	creatureType: LocalId.optional(),
 	subtypes: z.array(LocalId).optional(),
 	alignment: Name.optional(),
-	cr: z.string().regex(/^(0|1\/[248]|[1-9]|[12]\d|30)$/),
+	cr: z.string().regex(/^(0|1\/[248]|[1-9]|[12]\d|30)$/).optional(),
 	xp: NonnegativeInt.optional(),
 	proficiencyBonus: PositiveInt.optional(),
-	abilities: AbilityScores,
+	abilities: z.partialRecord(Ability, z.number().int().min(0).max(30)).optional(),
 	armorClass: NonnegativeInt,
 	armorClassDetails: Description.optional(),
-	hp: HitPoints,
+	hp: HitPoints.optional(),
 	movement: Movement,
 	initiative: Modifier.optional(),
 	saves: z.partialRecord(Ability, Modifier).optional(),
@@ -92,7 +92,14 @@ export const MonsterEntryData = MechanicalEntry.extend({
 	lairActions: MonsterActions.optional(),
 	lairInitiative: Modifier.optional(),
 	multiattack: Multiattack.optional(),
-}).superRefine(({ actions, multiattack }, ctx) => {
+}).superRefine(({ actions, multiattack, cr, creatureType, abilities, hp }, ctx) => {
+	if (cr !== undefined) {
+		if (!creatureType) ctx.addIssue({ code: "custom", path: ["creatureType"], message: "Creature type is required for rated monsters" });
+		if (!hp) ctx.addIssue({ code: "custom", path: ["hp"], message: "Hit points are required for rated monsters" });
+		for (const ability of ABILITIES) {
+			if (!abilities?.[ability]) ctx.addIssue({ code: "custom", path: ["abilities", ability], message: "A positive score is required for rated monsters" });
+		}
+	}
 	const actionIds = new Set(actions?.map(({ id }) => id));
 	multiattack?.options.forEach(({ attacks }, optionIndex) => {
 		attacks.forEach(({ actionId }, attackIndex) => {
