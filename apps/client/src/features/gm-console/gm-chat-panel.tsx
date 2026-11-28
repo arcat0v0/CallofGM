@@ -3,6 +3,7 @@ import {
 	ChevronDown,
 	Dices,
 	History,
+	MessageSquare,
 	MessagesSquare,
 	Paperclip,
 	Search,
@@ -47,6 +48,8 @@ import { expressionLabel, initialsOf } from "@/lib/format";
 import { sendSessionCommand } from "@/lib/session-socket";
 import { cn } from "@/lib/utils";
 import { usePlayStore } from "@/stores/play-store";
+import { useOptionalGmFloating } from "./gm-floating-layout";
+import { GmFloatingWindow } from "./gm-floating-window";
 import { gmFloatingCard } from "./gm-styles";
 import { useGmTool } from "./gm-tool-context";
 
@@ -88,6 +91,8 @@ function GmChatPanel({
 				?.characterId,
 	);
 	const { openTool } = useGmTool();
+	const floating = useOptionalGmFloating();
+	const desktopFloating = Boolean(floating?.isDesktop && floating.portalHost);
 	const ended = status === "ended";
 	const npcs = useMemo(
 		() => characters.filter((character) => character.kind === "npc"),
@@ -148,56 +153,41 @@ function GmChatPanel({
 		setDraft("");
 	}
 
-	return (
-		<div
-			className={cn(
-				gmFloatingCard,
-				"animate-in fade-in flex h-full min-h-0 flex-col gap-4 rounded-xl p-3.5 duration-500",
-				className,
-			)}
-		>
-			<ChatPanelHeader
-				padded={false}
-				className="gap-4"
-				statusPosition="end"
-				status={
-					<span className="text-md-on-surface-variant text-label-medium">
-						{ended && status ? sessionStatusLabel(status) : t("chat.realtime")}
-					</span>
-				}
-			>
-				<div className="flex shrink-0 items-center justify-between gap-2">
-					<DropdownMenu>
-						<DropdownMenuTrigger asChild>
-							<Button
-								type="button"
-								variant="tertiary"
-								size="sm"
-								className="bg-md-surface-container-high/80 border border-md-outline-variant/50 h-9 gap-2 rounded-full px-3.5"
-							>
-								<MessagesSquare className="size-4" />
-								{t(CHANNEL_LABELS[channel])}
-								<ChevronDown className="size-4" />
-							</Button>
-						</DropdownMenuTrigger>
-						<DropdownMenuContent align="start" className="w-40">
-							<DropdownMenuRadioGroup
-								value={channel}
-								onValueChange={(value) => setChannel(value as ChatChannel)}
-							>
-								{(Object.keys(CHANNEL_LABELS) as ChatChannel[]).map((key) => (
-									<DropdownMenuRadioItem key={key} value={key}>
-										{t(CHANNEL_LABELS[key])}
-									</DropdownMenuRadioItem>
-								))}
-							</DropdownMenuRadioGroup>
-						</DropdownMenuContent>
-					</DropdownMenu>
+	const toolbarControls = (
+		<div className="flex shrink-0 flex-col gap-2">
+			<div className="flex shrink-0 items-center justify-between gap-2">
+				<DropdownMenu>
+					<DropdownMenuTrigger asChild>
+						<Button
+							type="button"
+							variant="tertiary"
+							size="sm"
+							className="bg-md-surface-container-high/80 border border-md-outline-variant/50 h-8 gap-2 rounded-full px-3 lg:h-8"
+						>
+							<MessagesSquare className="size-3.5" />
+							{t(CHANNEL_LABELS[channel])}
+							<ChevronDown className="size-3.5" />
+						</Button>
+					</DropdownMenuTrigger>
+					<DropdownMenuContent align="start" className="w-40">
+						<DropdownMenuRadioGroup
+							value={channel}
+							onValueChange={(value) => setChannel(value as ChatChannel)}
+						>
+							{(Object.keys(CHANNEL_LABELS) as ChatChannel[]).map((key) => (
+								<DropdownMenuRadioItem key={key} value={key}>
+									{t(CHANNEL_LABELS[key])}
+								</DropdownMenuRadioItem>
+							))}
+						</DropdownMenuRadioGroup>
+					</DropdownMenuContent>
+				</DropdownMenu>
+				<div className="flex items-center gap-1.5">
 					<Button
 						type="button"
 						variant="tertiary"
 						size="icon-sm"
-						className="bg-md-surface-container-high/80 border border-md-outline-variant/50 text-md-on-surface-variant size-9"
+						className="bg-md-surface-container-high/80 border border-md-outline-variant/50 text-md-on-surface-variant size-8"
 						aria-label={t("gm.workbench.searchChat")}
 						aria-pressed={searchOpen}
 						onClick={() => {
@@ -218,7 +208,7 @@ function GmChatPanel({
 							type="button"
 							variant="tertiary"
 							size="icon-sm"
-							className="bg-md-surface-container-high/80 border border-md-outline-variant/50 text-md-on-surface-variant size-9"
+							className="bg-md-surface-container-high/80 border border-md-outline-variant/50 text-md-on-surface-variant size-8"
 							aria-label={t("history.title")}
 							title={t("history.title")}
 							onClick={onOpenHistory}
@@ -227,27 +217,34 @@ function GmChatPanel({
 						</Button>
 					) : null}
 				</div>
+			</div>
 
-				{searchOpen ? (
-					<InputGroup className="h-9 shrink-0">
-						<InputGroupAddon className="[&_svg]:size-5">
-							<Search />
-						</InputGroupAddon>
-						<InputGroupInput
-							value={query}
-							aria-label={t("gm.workbench.searchChat")}
-							placeholder={t("gm.workbench.searchChat")}
-							className="text-label-medium"
-							onChange={(event) => setQuery(event.target.value)}
-						/>
-					</InputGroup>
-				) : null}
-			</ChatPanelHeader>
+			{searchOpen ? (
+				<InputGroup className="h-9 shrink-0">
+					<InputGroupAddon className="[&_svg]:size-5">
+						<Search />
+					</InputGroupAddon>
+					<InputGroupInput
+						value={query}
+						aria-label={t("gm.workbench.searchChat")}
+						placeholder={t("gm.workbench.searchChat")}
+						className="text-label-medium"
+						onChange={(event) => setQuery(event.target.value)}
+					/>
+				</InputGroup>
+			) : null}
+		</div>
+	);
 
+	const streamAndComposer = (
+		<>
 			{visible.length === 0 && !historyHasMore ? (
 				<ChatEmptyState variant="gm" title={t("gm.workbench.chatEmpty")} />
 			) : (
-				<div className="flex min-h-0 flex-1 flex-col justify-end">
+				<div
+					data-slot="gm-chat-scroll-mask"
+					className="flex min-h-0 flex-1 flex-col justify-end"
+				>
 					<MessageList
 						messages={visible}
 						showRoleBadge={false}
@@ -259,7 +256,7 @@ function GmChatPanel({
 							<ChatMessageCard message={message} variant="flat" />
 						)}
 						stickToBottom
-						className="min-h-0 max-h-full gap-4 overflow-y-auto pr-0.5"
+						className="min-h-0 max-h-full gap-3 overflow-y-auto pt-6 pr-0.5 pb-1"
 					/>
 				</div>
 			)}
@@ -475,6 +472,51 @@ function GmChatPanel({
 					</Button>
 				</div>
 			</div>
+		</>
+	);
+
+	if (desktopFloating) {
+		return (
+			<GmFloatingWindow
+				id="chat"
+				title={t("chat.title")}
+				icon={MessageSquare}
+				orbDot="live"
+				orbTooltipSub={
+					ended && status
+						? sessionStatusLabel(status)
+						: t("gm.workbench.floating.liveSub")
+				}
+				resizable
+				bodyClassName="gap-2.5 p-3"
+			>
+				{toolbarControls}
+				{streamAndComposer}
+			</GmFloatingWindow>
+		);
+	}
+
+	return (
+		<div
+			className={cn(
+				gmFloatingCard,
+				"animate-in fade-in flex h-full min-h-0 flex-col gap-4 rounded-xl p-3.5 duration-500",
+				className,
+			)}
+		>
+			<ChatPanelHeader
+				padded={false}
+				className="gap-4"
+				statusPosition="end"
+				status={
+					<span className="text-md-on-surface-variant text-label-medium">
+						{ended && status ? sessionStatusLabel(status) : t("chat.realtime")}
+					</span>
+				}
+			>
+				{toolbarControls}
+			</ChatPanelHeader>
+			{streamAndComposer}
 		</div>
 	);
 }

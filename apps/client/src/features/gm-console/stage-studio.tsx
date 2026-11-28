@@ -467,12 +467,12 @@ export function StageStudio() {
 							: t("gm.stageStudio.triggerAria")
 					}
 					className={cn(
-						"bg-md-surface-container-low text-md-on-surface-variant border-md-outline-variant/50 relative size-9 rounded-full border px-0 sm:size-auto sm:h-9 sm:gap-2 sm:px-3.5 lg:h-10 lg:px-4",
+						"bg-md-surface-container-low text-md-on-surface-variant border-md-outline-variant/50 relative size-9 rounded-full border px-0 sm:size-auto sm:h-9 sm:gap-1.5 sm:px-2.5 lg:h-10 lg:gap-1.5 lg:px-2.5",
 						hasUnsavedDraft &&
 							"border-md-primary/70 text-md-primary bg-md-primary-container/30",
 					)}
 				>
-					<Layers className="size-4 lg:size-5" />
+					<Layers className="size-4" />
 					<span className="hidden sm:inline">
 						{t("gm.stageStudio.triggerShort")}
 					</span>

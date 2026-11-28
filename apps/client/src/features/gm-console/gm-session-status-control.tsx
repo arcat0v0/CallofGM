@@ -120,7 +120,7 @@ function GmSessionStatusControl({
 					})}
 					title={open ? undefined : t("gm.workbench.statusTitle")}
 					className={cn(
-						"h-9 gap-1.5 rounded-full border px-2.5 text-label-medium sm:gap-2 sm:px-3.5 lg:h-10 lg:text-label-large-emph",
+						"h-9 gap-1 rounded-full border px-2.5 text-label-medium lg:h-10 lg:gap-1.5 lg:px-2.5 lg:text-label-medium-emph",
 						TRIGGER_TONES[status],
 					)}
 				>

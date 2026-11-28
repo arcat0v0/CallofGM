@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/select";
 import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
+import { useInFloatingToolSlot } from "./gm-floating-window";
 
 function GmPanelShell({
 	title,
@@ -27,6 +28,28 @@ function GmPanelShell({
 	footer?: ReactNode;
 	className?: string;
 }) {
+	const inFloatingToolSlot = useInFloatingToolSlot();
+
+	if (inFloatingToolSlot) {
+		return (
+			<div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
+				{subtitle ? (
+					<p className="text-md-on-surface-variant shrink-0 text-label-medium">
+						{subtitle}
+					</p>
+				) : null}
+				<div className="-m-1.5 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain p-1.5 pr-2">
+					{children}
+				</div>
+				{footer ? (
+					<div className="border-separator-secondary/60 shrink-0 border-t pt-3 pr-5">
+						{footer}
+					</div>
+				) : null}
+			</div>
+		);
+	}
+
 	return (
 		<section
 			aria-label={title}

@@ -34,6 +34,7 @@ import { GM_BACK_PREFIXES, resolveBackTarget } from "@/lib/back-navigation";
 import { errorText } from "@/lib/errors";
 import { nextSessionStatus, nextStatusActionLabel } from "@/lib/format";
 import { usePlayStore } from "@/stores/play-store";
+import { GmLayoutControls } from "./gm-floating-window";
 import { GmOnlinePopover } from "./gm-online-popover";
 import { GmSessionSettingsDialog } from "./gm-session-settings-dialog";
 import { GmSessionStatusControl } from "./gm-session-status-control";
@@ -165,7 +166,7 @@ function GmTopBar() {
 
 			<div
 				data-topbar-end=""
-				className="flex shrink-0 items-center gap-1.5 sm:gap-2 2xl:gap-3"
+				className="flex shrink-0 items-center gap-1.5"
 			>
 				<GmSessionStatusControl
 					status={status}
@@ -175,6 +176,7 @@ function GmTopBar() {
 				/>
 				<StageStudio />
 				{presenceAvailable ? <GmOnlinePopover /> : null}
+				<GmLayoutControls />
 				<DropdownMenu>
 					<DropdownMenuTrigger asChild>
 						<Button
