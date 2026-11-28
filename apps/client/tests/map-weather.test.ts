@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { defaultMapConfig, type MapWeatherConfig } from "@cogm/shared";
+import { defaultMapConfig, RegionData, type MapWeatherConfig, type RegionData as Region } from "@cogm/shared";
 import { Container, ParticleContainer, type Ticker } from "pixi.js";
 import { DisposableBag } from "../src/features/map/engine/emitter";
 import type { MapRenderContext, MapViewInfo } from "../src/features/map/engine/layers";
@@ -10,7 +10,7 @@ import { WeatherRenderer } from "../src/features/map/weather/weather-renderer";
 
 const rain: MapWeatherConfig = { type: "rain", intensity: 1, windDirection: 0, windSpeed: 0 };
 
-function mountWeather(reducedMotion = false) {
+function mountWeather(reducedMotion = false, regions: readonly Region[] = []) {
 	const layer = new Container();
 	const bag = new DisposableBag();
 	const page = new EventTarget();
@@ -65,7 +65,7 @@ function mountWeather(reducedMotion = false) {
 		},
 	};
 	const renderer = new WeatherRenderer();
-	renderer.mount({ layer, bag, engine } as unknown as MapRenderContext);
+	renderer.mount({ layer, bag, engine, store: { getDocs: () => regions, subscribe: () => () => {} } } as unknown as MapRenderContext);
 	const particleLayer = () => layer.children[0] as ParticleContainer;
 	return {
 		renderer, layer, view, scheduler, listeners, particleLayer,
@@ -89,6 +89,16 @@ function mountWeather(reducedMotion = false) {
 }
 
 describe("map weather", () => {
+	test("static weather honors suppression regions in scene coordinates", () => {
+		const region = RegionData.parse({
+			shapes: [{ type: "rect", x: -150, y: -70, width: 720, height: 450 }],
+			behaviors: [{ type: "suppressWeather" }],
+		});
+		const mounted = mountWeather(true, [region]);
+		expect(mounted.particleLayer().particleChildren.every(({ alpha }) => alpha === 0)).toBe(true);
+		mounted.dispose();
+	});
+
 	test("采用画质档粒子预算，按强度和可见尺寸缩放", () => {
 		expect(weatherParticleCount(rain, "high", 1440, 900)).toBe(680);
 		expect(weatherParticleCount(rain, "medium", 1440, 900)).toBe(340);

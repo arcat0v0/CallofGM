@@ -13,7 +13,7 @@ interface VisionStatusSource {
 	subscribe(listener: () => void): () => void;
 }
 
-const MASKED = ["tilesBelow", "drawings", "templates", "tokens", "tilesOverhead", "notes"] as const;
+const MASKED = ["tilesBelow", "drawings", "templates", "tokens", "tilesOverhead", "weather", "notes"] as const;
 const MASK_SCALE = { high: 1, medium: 0.5, low: 0.25 } as const;
 
 class VisionRenderer implements MapLayerRenderer {
@@ -93,10 +93,12 @@ class VisionRenderer implements MapLayerRenderer {
 		const { engine, store } = this.ctx;
 		const sceneId = store.getSceneId();
 		const config = engine.config;
-		const identity = sceneId ? this.binding?.identity(sceneId) ?? null : null;
+		const levelId = store.getLevelId?.() ?? null;
+		const account = sceneId ? this.binding?.identity(sceneId) ?? null : null;
+		const identity = account && levelId ? { ...account, levelId } : account;
 		const { width, height } = fogExplorationResolution(config);
 		const key = config.tokenVision && config.fogExploration && !store.permissions.isGm && sceneId
-			? JSON.stringify([sceneId, identity, width, height, engine.sceneSize])
+			? JSON.stringify([sceneId, levelId, identity, width, height, engine.sceneSize])
 			: "";
 		if (key === this.explorationKey) return;
 		this.stopExploration();

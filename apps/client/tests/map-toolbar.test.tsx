@@ -52,6 +52,7 @@ function fakeSession(actor: SceneActor, options: { temp?: boolean; allowPlayerDr
 		temp: options.temp === false ? null : {},
 		subscribe: () => () => undefined,
 		getMapConfig: () => config,
+		getSceneId: () => "test-map",
 		getDocs: () => [],
 	};
 	const session = {

@@ -39,6 +39,7 @@ import { TilePanel } from "../tiles/tile-panel";
 import { useCollectionVersion, useToolMode } from "../scene-tools/use-observable";
 import { LayersPanel } from "./layers-panel";
 import { PingPanel, PlacePanel, ViewPanel } from "./entry-panels";
+import { LevelSelect } from "./level-select";
 import { SceneConfigPanel } from "./scene-config-panel";
 import {
 	fallbackMode,
@@ -132,6 +133,7 @@ export function MapToolbar({
 		capabilities,
 	);
 	const { engine } = session;
+	const levels = session.store.getMapConfig()?.levels ?? [];
 
 	// 当前模式不再可用（如 GM 关闭了玩家绘图）：退回浏览
 	useEffect(() => {
@@ -162,6 +164,13 @@ export function MapToolbar({
 
 	const buttons = (
 		<>
+			{session.store.permissions.isGm && levels.length > 0 && <LevelSelect
+				label={t("map.level.current")}
+				className={variant === "rail" ? "w-12 shrink-0 px-1" : "w-28 shrink-0"}
+				levels={levels}
+				value={session.store.getLevelId?.() ?? null}
+				onChange={(id) => session.store.setLevelId?.(id ?? null)}
+			/>}
 			{resolved.modes.map((toolMode) => (
 				<ToolDockButton
 					key={toolMode}

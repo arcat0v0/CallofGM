@@ -29,6 +29,7 @@ import {
 	type GridPatch,
 	gridPatchChanges,
 } from "./grid-config";
+import { LevelSettings } from "./level-settings";
 import { useDraftCommit } from "./use-draft-commit";
 
 /**
@@ -76,7 +77,12 @@ export function SceneConfigPanel({
 					}
 					const next = update(current);
 					if (!next) return;
-					await save(next);
+					const parsed = MapConfig.safeParse(next);
+					if (!parsed.success) {
+						toast.error(t("map.scene.invalid"));
+						return;
+					}
+					await save(parsed.data);
 				})
 				.catch((error) => {
 					toast.error(errorText(error, "map.scene.saveFailed"));
@@ -321,6 +327,7 @@ export function SceneConfigPanel({
 				</>
 			)}
 
+			<LevelSettings key={session.store.getSceneId()} config={config} commit={commit} />
 			<p className="text-md-on-surface-variant text-label-small">
 				{t(
 					session.host.kind === "module" ? "map.scene.hintModule" : "map.scene.hint",

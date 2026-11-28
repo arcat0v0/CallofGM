@@ -1,4 +1,4 @@
-import type { MapConfig, MapMediaLayer } from "@cogm/shared";
+import type { MapConfig, MapMediaLayer, SceneLevelId } from "@cogm/shared";
 import { Container, Sprite } from "pixi.js";
 import { type BackgroundPlan, planBackground } from "../background/source-plan";
 import { TileManager } from "../background/tile-manager";
@@ -50,8 +50,9 @@ export class MediaLayerRenderer implements MapLayerRenderer {
 	private abort: AbortController | null = null;
 	private seq = 0;
 	private destroyed = false;
+	private levelId: SceneLevelId = null;
 
-	constructor(private readonly slot: "background" | "foreground") {}
+	constructor(private readonly slot: "background" | "foreground" | "lower") {}
 
 	mount(ctx: MapRenderContext): void {
 		this.ctx = ctx;
@@ -59,6 +60,7 @@ export class MediaLayerRenderer implements MapLayerRenderer {
 			ctx.layer.sortableChildren = true;
 			this.root.zIndex = FOREGROUND_Z_INDEX;
 		}
+		if (this.slot === "lower") this.root.alpha = 0.35;
 		ctx.layer.addChild(this.root);
 		this.apply(ctx.engine.config);
 	}
@@ -72,14 +74,26 @@ export class MediaLayerRenderer implements MapLayerRenderer {
 	}
 
 	private apply(config: MapConfig): void {
-		const layer = config[this.slot];
+		const levelId = this.ctx.store.getLevelId?.() ?? null;
+		const base = this.ctx.store.getMapConfig() ?? config;
+		const floorIndex = base.levels.findIndex(({ id }) => id === levelId);
+		const layer = this.slot === "lower"
+			? base.showLowerLevels && floorIndex >= 0
+				? base.levels.slice(0, floorIndex).reverse().find(({ background }) => background)?.background ?? base.background
+				: null
+			: config[this.slot];
 		const signature = layerSignature(layer);
+		if (this.levelId !== levelId) {
+			this.levelId = levelId;
+			this.currentSignature = null;
+			this.disposeCurrent();
+		}
 		if (signature !== this.currentSignature) {
 			this.currentSignature = signature;
 			void this.load(layer);
 			return;
 		}
-		this.current?.setSize(this.ctx.engine.sceneSize);
+		this.current?.setSize(this.slot === "lower" && layer ? layer : this.ctx.engine.sceneSize);
 		this.current?.setTint(layer?.tint);
 	}
 
@@ -89,7 +103,7 @@ export class MediaLayerRenderer implements MapLayerRenderer {
 	): void {
 		if (this.slot === "background") {
 			this.ctx.engine.setBackgroundStatus(status, error);
-		} else if (status === "error") {
+		} else if (status === "error" && this.slot !== "lower") {
 			this.ctx.engine.reportError(error, false);
 		}
 	}
@@ -129,7 +143,7 @@ export class MediaLayerRenderer implements MapLayerRenderer {
 			this.disposeCurrent();
 			this.current = media;
 			this.root.addChild(media.root);
-			media.setSize(engine.sceneSize);
+			media.setSize(this.slot === "lower" ? layer : engine.sceneSize);
 			media.setTint(layer.tint);
 			media.onView?.(engine.viewInfo());
 			// 前景槽位不上报加载状态，且这是异步回调：显式通知引擎重绘

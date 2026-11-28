@@ -1,4 +1,4 @@
-import type { MapConfig, MapWeatherConfig } from "@cogm/shared";
+import { suppressWeatherAt, type MapConfig, type MapWeatherConfig, type RegionData } from "@cogm/shared";
 import {
 	Particle,
 	ParticleContainer,
@@ -42,6 +42,7 @@ export class WeatherRenderer implements MapLayerRenderer {
 	private random = weatherRandom(17);
 	private stopFrames?: () => void;
 	private motion?: MediaQueryList;
+	private regions: readonly RegionData[] = [];
 
 	constructor(private readonly suppressWeatherAt?: SuppressWeatherAt) {}
 
@@ -55,6 +56,12 @@ export class WeatherRenderer implements MapLayerRenderer {
 		ctx.bag.add(() => document.removeEventListener("visibilitychange", this.syncFrames));
 		ctx.bag.add(() => motion?.removeEventListener("change", this.syncFrames));
 		this.view = ctx.engine.viewInfo();
+		this.refreshRegions();
+		ctx.bag.add(ctx.store.subscribe((change) => {
+			if (change.type === "docs" && change.collection !== "regions") return;
+			this.refreshRegions();
+			this.advance(0);
+		}));
 		this.onConfigChanged(ctx.engine.config);
 	}
 
@@ -83,7 +90,12 @@ export class WeatherRenderer implements MapLayerRenderer {
 			return;
 		}
 		this.alignToScreen();
-		if (this.suppressWeatherAt) this.advance(0);
+		if (this.suppressWeatherAt || this.regions.length) this.advance(0);
+	}
+
+	private refreshRegions(): void {
+		this.regions = this.ctx?.store.getDocs("regions").filter(({ behaviors }) =>
+			behaviors.some(({ type }) => type === "suppressWeather")) ?? [];
 	}
 
 	private alignToScreen(): void {
@@ -117,7 +129,7 @@ export class WeatherRenderer implements MapLayerRenderer {
 				dynamicProperties: {
 					position: true,
 					rotation: config.type === "leaves",
-					color: Boolean(this.suppressWeatherAt) || config.type === "fireflies",
+					color: true,
 				},
 			}));
 		}
@@ -189,6 +201,10 @@ export class WeatherRenderer implements MapLayerRenderer {
 		const rainAngle = Math.atan2(-vx, vy);
 		const flutter = !low && type !== "rain" && type !== "fog";
 
+		const regions = { regions: this.regions };
+		const levelId = this.ctx?.store.getLevelId?.() ?? null;
+		const elevation = this.ctx?.engine.config.levels.find(({ id }) => id === levelId)?.bottom ?? 0;
+		const masked = this.suppressWeatherAt || this.regions.length;
 		for (const { sprite, speed, phase } of this.particles) {
 			const sway = flutter ? Math.sin(this.elapsed * 1.7 + phase) * style.drift : 0;
 			sprite.x = wrapWeatherPosition(sprite.x + (vx * speed + sway) * dt, width, margin);
@@ -196,11 +212,13 @@ export class WeatherRenderer implements MapLayerRenderer {
 			if (type === "rain" && dt === 0) sprite.rotation = rainAngle;
 			else if (!low && style.spin) sprite.rotation += style.spin * dt * speed;
 
-			if (type === "fireflies" || this.suppressWeatherAt) {
-				const suppressed = this.suppressWeatherAt?.(
-					view.visible.x + sprite.x / view.view.scale,
-					view.visible.y + sprite.y / view.view.scale,
-				);
+			if (type === "fireflies" || masked || sprite.alpha === 0) {
+				const point = {
+					x: view.visible.x + sprite.x / view.view.scale,
+					y: view.visible.y + sprite.y / view.view.scale,
+				};
+				const suppressed = this.suppressWeatherAt?.(point.x, point.y) ||
+					(this.regions.length > 0 && suppressWeatherAt(regions, point, elevation));
 				const pulse = type === "fireflies" && !low
 					? 0.55 + 0.45 * Math.cos(this.elapsed * 2.3 + phase)
 					: 1;

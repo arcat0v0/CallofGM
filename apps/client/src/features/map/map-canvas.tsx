@@ -1,3 +1,4 @@
+import { LevelSceneDocStore } from "./store/level-scene-doc-store";
 import { ImageOff } from "lucide-react";
 import {
 	type DragEvent,
@@ -165,7 +166,7 @@ function MapCanvas({
 				if (controller.signal.aborted) {
 					return;
 				}
-				const createdStore = await env.createStore();
+				const createdStore = new LevelSceneDocStore(await env.createStore());
 				store = createdStore;
 				if (controller.signal.aborted) {
 					return;

@@ -19,6 +19,7 @@ import {
 	type SceneActor,
 	type SceneDoc,
 	type SceneDocCollection,
+	type SceneLevelId,
 	type SceneDocDataMap,
 	type SceneDocPolicyContext,
 	type TokenSpawn,
@@ -47,7 +48,7 @@ export type SceneDocPatch<C extends SceneDocCollection> = { id: string } & Parti
 
 export type SceneDocStoreChange =
 	/** 场景切换（或进入/离开地图）：重新读取配置与全部集合 */
-	| { type: "reset" }
+	| { type: "reset"; levelChanged?: boolean }
 	/** 同一场景内的地图配置变化 */
 	| { type: "config"; config: MapConfig; previous: MapConfig | null }
 	| {
@@ -99,6 +100,10 @@ export interface SceneDocStore {
 	getSceneName(): string | null;
 	/** 当前地图配置；不是地图场景时为 null */
 	getMapConfig(): MapConfig | null;
+	getLevelId?(): SceneLevelId;
+	setLevelId?(id: SceneLevelId): void;
+	followToken?(id: string | undefined): void;
+	getRegionsAcrossLevels?(): readonly SceneDoc<"regions">[];
 	getDocs<C extends SceneDocCollection>(collection: C): readonly SceneDoc<C>[];
 	getDoc<C extends SceneDocCollection>(
 		collection: C,

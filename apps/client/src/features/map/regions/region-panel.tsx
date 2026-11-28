@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { LevelSelect } from "../toolbar/level-select";
 import { getRuleComponent } from "@/rules/registry";
 import type { MapSession } from "../map-session";
 import { PanelShell, ToggleRow } from "../scene-tools/panel-parts";
@@ -46,6 +47,7 @@ const actionDefaults = {
 	damage: { type: "damage", amount: 1 },
 	status: { type: "status", statusId: "", operation: "add" },
 	teleport: { type: "teleport", x: 0, y: 0 },
+	changeLevel: { type: "changeLevel", levelId: null },
 	switchScene: { type: "switchScene", sceneId: "", confirm: true },
 	showNote: { type: "showNote", noteId: "" },
 } satisfies Record<RegionTriggerAction["type"], RegionTriggerAction>;
@@ -54,6 +56,7 @@ function RegionForm({ session, region }: { session: MapSession; region: SceneDoc
 	const [draft, set] = useState(region);
 	useEffect(() => { set(region); }, [region]);
 	const ruleId = session.host.getRuleId();
+	const levels = session.store.getMapConfig()?.levels ?? [];
 	const choices = ruleId ? getRuleComponent(ruleId)?.regionActions ?? [] : [];
 	const updateBehavior = (index: number, behavior: RegionBehavior) =>
 		set({ ...draft, behaviors: draft.behaviors.map((item, i) => i === index ? behavior : item) });
@@ -74,6 +77,8 @@ function RegionForm({ session, region }: { session: MapSession; region: SceneDoc
 		{draft.behaviors.map((behavior, index) => <fieldset key={index} className="flex flex-col gap-2 rounded-lg border border-border p-2">
 			{behavior.type === "difficultTerrain" ? <NumberField label="困难地形倍率" value={behavior.multiplier} min={1} max={100}
 				set={(multiplier) => updateBehavior(index, { ...behavior, multiplier })} /> : null}
+			{behavior.type === "changeLevel" && <LevelSelect label="楼梯目标楼层" levels={levels} value={behavior.levelId}
+				onChange={(levelId) => updateBehavior(index, { ...behavior, levelId: levelId ?? null })} />}
 			{behavior.type === "suppressWeather" ? <span>屏蔽天气</span> : null}
 			{behavior.type === "trigger" ? <>
 				<div className="grid grid-cols-2 gap-1">{eventOptions.map(([event, label]) =>
@@ -82,7 +87,7 @@ function RegionForm({ session, region }: { session: MapSession; region: SceneDoc
 				<ToggleRow label="仅触发一次" checked={behavior.once} onCheckedChange={(once) => updateBehavior(index, { ...behavior, once })} />
 				<ToggleRow label="仅玩家棋子" checked={behavior.playersOnly} onCheckedChange={(playersOnly) => updateBehavior(index, { ...behavior, playersOnly })} />
 				<Options label="触发动作" value={behavior.action.type} set={(value) => updateBehavior(index, { ...behavior, action: actionDefaults[value] })}
-					options={[["ruleAction", "规则动作"], ["damage", "伤害"], ["status", "状态"], ["teleport", "传送"], ["switchScene", "切换场景"], ["showNote", "显示笔记"]]} />
+					options={[["ruleAction", "规则动作"], ["damage", "伤害"], ["status", "状态"], ["teleport", "传送"], ["changeLevel", "切换楼层"], ["switchScene", "切换场景"], ["showNote", "显示笔记"]]} />
 				<ActionFields session={session} action={behavior.action} choices={choices} set={(action) => updateBehavior(index, { ...behavior, action })} />
 			</> : null}
 			<Button type="button" variant="outline" size="sm" onClick={() => set({ ...draft, behaviors: draft.behaviors.filter((_, i) => i !== index) })}>移除行为</Button>
@@ -90,6 +95,8 @@ function RegionForm({ session, region }: { session: MapSession; region: SceneDoc
 		<div className="flex flex-wrap gap-1">
 			<Button type="button" variant="outline" size="sm" onClick={() => set({ ...draft, behaviors: [...draft.behaviors, { type: "difficultTerrain", multiplier: 2 }] })}>添加困难地形</Button>
 			<Button type="button" variant="outline" size="sm" onClick={() => set({ ...draft, behaviors: [...draft.behaviors, { type: "trigger", events: ["enter"], action: actionDefaults.teleport, once: false, playersOnly: false }] })}>添加触发器</Button>
+			{levels.length > 0 && <Button type="button" variant="outline" size="sm" onClick={() =>
+				set({ ...draft, behaviors: [...draft.behaviors, { type: "changeLevel", levelId: levels[0]!.id }] })}>添加楼梯</Button>}
 			<Button type="button" variant="outline" size="sm" onClick={() => set({ ...draft, behaviors: [...draft.behaviors, { type: "suppressWeather" }] })}>添加天气屏蔽</Button>
 		</div>
 		<div className="flex gap-2">
@@ -104,7 +111,10 @@ function ActionFields({ action, choices, set, session }: {
 }) {
 	const idField = (label: string, value: string, change: (value: string) => void) =>
 		<label>{label}<Input required value={value} onChange={(event) => change(event.target.value)} /></label>;
+	const levels = session.store.getMapConfig()?.levels ?? [];
 	switch (action.type) {
+		case "changeLevel": return <LevelSelect label="目标楼层" levels={levels} value={action.levelId}
+			onChange={(levelId) => set({ ...action, levelId: levelId ?? null })} />;
 		case "ruleAction": return <Options label="规则动作" value={action.actionId} options={choices.map(({ id, label }) => [id, label])}
 			set={(actionId) => set({ ...action, actionId, params: {} })} />;
 		case "damage": return <>
@@ -119,10 +129,14 @@ function ActionFields({ action, choices, set, session }: {
 			<ToggleRow label="传送至区域" checked={action.regionId !== undefined} onCheckedChange={(on) =>
 				set(on ? { type: "teleport", regionId: "" } : actionDefaults.teleport)} />
 			{action.regionId !== undefined
-				? <Options label="目标区域" value={action.regionId} options={session.store.getDocs("regions").map(({ id }, i) => [id, `区域 ${i + 1}`])}
+				? <Options label="目标区域" value={action.regionId} options={(session.store.getRegionsAcrossLevels?.() ?? session.store.getDocs("regions")).map(({ id, levelId }, i) => [id, `${levels.find((level) => level.id === levelId)?.name ?? "地面"} · 区域 ${i + 1}`])}
 					set={(regionId) => set({ type: "teleport", regionId })} />
-				: <div className="grid grid-cols-2 gap-2"><NumberField label="目标 X" value={action.x ?? 0} set={(x) => set({ ...action, x })} />
-					<NumberField label="目标 Y" value={action.y ?? 0} set={(y) => set({ ...action, y })} /></div>}
+				: <>
+					<LevelSelect label="目标楼层" levels={levels} value={action.levelId} sameLevel
+						onChange={(levelId) => set({ ...action, levelId })} />
+					<div className="grid grid-cols-2 gap-2"><NumberField label="目标 X" value={action.x ?? 0} set={(x) => set({ ...action, x })} />
+						<NumberField label="目标 Y" value={action.y ?? 0} set={(y) => set({ ...action, y })} /></div>
+				</>}
 		</>;
 		case "switchScene": return <>{idField("目标场景 ID", action.sceneId, (sceneId) => set({ ...action, sceneId }))}
 			<ToggleRow label="切换前由 GM 确认" checked={action.confirm} onCheckedChange={(confirm) => set({ ...action, confirm })} /></>;
