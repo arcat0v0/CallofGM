@@ -78,6 +78,31 @@ describe("rule component registry", () => {
 		expect(result.queryByText(/恐惧/)).toBeNull();
 	});
 
+	test("D&D 2014 exposes its own sheet, localized labels and token state", () => {
+		const rule = getRuleComponent("dnd5e")!;
+		expect(rule.shortName).toBe("D&D 5e（2014）");
+		expect(getRuleComponent("dnd5r")?.shortName).toBe("D&D 5e（2024）");
+		expect(rule.tokenBars?.read({ hp: 4, maxHp: 6 }, "hp")).toEqual({
+			current: 4,
+			max: 6,
+		});
+		expect(
+			rule.statusEffects?.activeIds({ conditions: ["prone"], exhaustion: 2 }),
+		).toEqual(["prone", "exhaustion"]);
+		const view = render(
+			<SheetFullEditor
+				ruleId="dnd5e"
+				sheet={rule.createEmptySheet()}
+				onChange={() => undefined}
+				showValidation={false}
+				onValidityChange={() => undefined}
+			/>,
+		);
+		expect(view.getByLabelText("种族")).toBeDefined();
+		expect(view.getByLabelText("力量")).toBeDefined();
+		expect(view.getByText("最终值 16")).toBeDefined();
+	});
+
 	test("rule events not owned by a rule render as nothing", () => {
 		expect(
 			getRuleComponent("dnd5r")?.formatRuleEvent({
