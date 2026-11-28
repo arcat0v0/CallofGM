@@ -36,7 +36,7 @@ const spell = {
 		{
 			id: "slow",
 			name: "Clinging Frost",
-			changes: [{ key: "movement.walk", mode: "multiply", value: 0.5 }],
+			changes: [{ key: "speed", mode: "multiply", value: 0.5 }],
 			duration: { rounds: 10, seconds: 60, special: ["concentrationEnd"] },
 			concentration: true,
 			origin: { packId: "dnd5r-samples", entryId: "clinging-frost" },

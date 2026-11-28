@@ -132,6 +132,7 @@ export const EncounterState = z.object({
 	round: z.number().int().positive(),
 	/** 当前行动者在 combatants 中的下标（永远指向未延迟者） */
 	turnIndex: z.number().int().nonnegative(),
+	turnTick: z.number().int().nonnegative().optional(),
 	combatants: z.array(EncounterCombatant).min(1).max(100),
 });
 export type EncounterState = z.infer<typeof EncounterState>;
@@ -176,6 +177,14 @@ export const Action = z.discriminatedUnion("action", [
 			level: z.number().int().min(1).max(6).optional(),
 		}),
 	}),
+	z.strictObject({
+		action: z.literal("effect-apply"), characterId,
+		input: z.strictObject({
+			source: z.strictObject({ packId: z.string().min(1).max(64), entryId: characterId }),
+			effectId: characterId, originActorId: characterId, concentrationId: characterId.optional(),
+		}),
+	}),
+	z.strictObject({ action: z.literal("effect-remove"), characterId, input: z.strictObject({ effectId: characterId }) }),
 	z.strictObject({
 		action: z.literal("spell-slot"),
 		characterId,

@@ -18,5 +18,6 @@ export interface ConvertedContentPack {
 		failures: ContentEntryFailure[];
 		skipped: number;
 	};
+	warnings?: string[];
 	digest: string;
 }

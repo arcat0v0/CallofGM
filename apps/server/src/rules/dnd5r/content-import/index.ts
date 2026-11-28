@@ -91,6 +91,11 @@ abstract class DndContentImporter implements ContentImporter {
 			entries,
 			failures,
 			coverage,
+			warnings: entries.flatMap(({ value }) => {
+				const body = record(value.data).body;
+				return typeof body === "string" && body.includes("require manual resolution")
+					? [value.name + ": unsupported automation was omitted"] : [];
+			}).slice(0, 100),
 			assets: new Map(),
 			digest: "sha256:" + hash,
 		};

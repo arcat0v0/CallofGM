@@ -39,7 +39,7 @@ export function DndSessionSheet({
 	const parsed = dnd5r.CharacterSheet.safeParse(target.sheet);
 	const stateParsed = dnd5r.SessionState.safeParse(target.state);
 	const [search, setSearch] = useState("");
-	const derived = parsed.success ? dnd5r.deriveCharacter(parsed.data, catalog) : null;
+	const derived = parsed.success ? dnd5r.deriveCharacter(parsed.data, catalog, stateParsed.data) : null;
 	const visibleSkills = useMemo(() => {
 		const keyword = search.trim().toLocaleLowerCase();
 		return SKILLS.filter(

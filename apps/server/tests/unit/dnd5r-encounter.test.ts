@@ -302,3 +302,26 @@ describe("D&D 5R encounter turn order", () => {
 		expect(rule.reconcileRuleState(state, () => false)).toBeNull();
 	});
 });
+
+
+test("advancing removes effects across the roster and announces expiration", async () => {
+	const caster = character("caster", "Caster", "pc");
+	const target = character("target", "Target", "npc");
+	target.state.effects = [dnd5r.RuntimeEffect.parse({
+		id: "slow", name: "Slow", changes: [{ key: "speed", mode: "add", value: -10 }],
+		originActorId: caster.id, startedAt: 0, duration: { special: ["endOfSourceTurn"] },
+	})];
+	const runtime = runtimeFor({
+		round: 1, turnIndex: 0, combatants: [caster, target].map((actor) => ({
+			characterId: actor.id, name: actor.name, kind: actor.kind, initiative: 10,
+		})),
+	});
+	runtime.findCharacter = async (id) => [target, caster].find((actor) => actor.id === id) ?? null;
+	const result = await rule.applyRuleAction({ action: "encounter-next" }, runtime);
+	expect(result.mutations?.[0]).toMatchObject({ characterId: target.id, state: { effects: [] } });
+	expect(result.events).toMatchObject([{ kind: "rule", ruleKind: "effect-expired", payload: { effectIds: ["slow"] } }]);
+	const dead = await rule.applyRuleAction({ action: "condition", characterId: caster.id, input: {
+		condition: "exhaustion", level: 6, active: true,
+	} }, runtime);
+	expect(dead.mutations?.[0]?.state).toMatchObject({ hp: 0, deathSaves: { dead: true } });
+});

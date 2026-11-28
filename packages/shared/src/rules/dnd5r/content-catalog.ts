@@ -370,6 +370,7 @@ export function createCatalog(rows: readonly CatalogRow[]) {
 		};
 	}
 	return {
+		entries: byRef,
 		classes,
 		backgrounds,
 		species,

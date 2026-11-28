@@ -74,6 +74,9 @@ export interface RuleRuntime<TSheet, TState> {
 	hidden: boolean;
 	random: RandomSource;
 	ruleState: unknown;
+	now?: number;
+	newId?(): string;
+	listCharacterIds?(): Promise<string[]>;
 	findCharacter(id: string): Promise<RuntimeCharacter<TSheet, TState> | null>;
 	findContentEntry?(packId: string, entryId: string, type: string): Promise<unknown>;
 	listPlayerCharacterIds?(): Promise<string[]>;

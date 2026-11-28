@@ -1,3 +1,5 @@
+import { activeConditions, effectValues, type RuntimeEffect } from "./runtime-effects";
+import { DAMAGE_TYPES, type Condition } from "./gameplay";
 import type { DndCatalog, WeaponEntry } from "./content-catalog";
 import {
 	ABILITIES,
@@ -91,6 +93,10 @@ export interface DerivedAttack {
 }
 
 export interface DerivedCharacter {
+	conditions: readonly Condition[];
+	exhaustionPenalty: number;
+	actionBlocked: boolean;
+	rollFlags: Record<"attack" | "check" | "save", { advantage: boolean; disadvantage: boolean }>;
 	abilities: AbilityScores;
 	abilityModifiers: Record<Ability, number>;
 	proficiencyBonus: number;
@@ -123,12 +129,16 @@ export function abilityModifier(score: number): number {
 	return Math.floor((score - 10) / 2);
 }
 
-export function deriveCharacter(sheet: CharacterSheet, catalog: DndCatalog): DerivedCharacter {
+export function deriveCharacter(sheet: CharacterSheet, catalog: DndCatalog, state?: { conditions: readonly Condition[]; exhaustion: number; effects?: readonly RuntimeEffect[] }): DerivedCharacter {
 	const cls = catalog.classes[sheet.classId];
 	const creature = sheet.creatureId ? catalog.creatures[sheet.creatureId] : undefined;
 	const species = creature ? undefined : catalog.species[sheet.speciesId];
 	const background = creature ? undefined : catalog.backgrounds[sheet.backgroundId];
-	const abilities = creature?.abilities ?? sheet.abilities;
+	const values = effectValues(state?.effects);
+	const { conditions, exhaustion } = activeConditions(state ?? { conditions: [], exhaustion: 0 });
+	const abilities = Object.fromEntries(ABILITIES.map((key) => [key,
+		Math.max(1, Math.min(30, values.number("abilities." + key, (creature?.abilities ?? sheet.abilities)[key]))),
+	])) as AbilityScores;
 	const { level } = sheet;
 	const abilityModifiers = Object.fromEntries(
 		ABILITIES.map((ability) => [ability, abilityModifier(abilities[ability])]),
@@ -139,7 +149,7 @@ export function deriveCharacter(sheet: CharacterSheet, catalog: DndCatalog): Der
 	const { str, dex, con, wis } = abilityModifiers;
 	const hitDie = sheet.hitDieOverride ?? cls?.hitDie ?? 8;
 	const maxHitDice = creature ? 0 : level;
-	const maxHp =
+	const baseMaxHp =
 		sheet.maxHpOverride ??
 		creature?.maxHp ??
 		hitDie +
@@ -170,11 +180,11 @@ export function deriveCharacter(sheet: CharacterSheet, catalog: DndCatalog): Der
 					: 0);
 	else if (sheet.classId === "barbarian") baseAc += con;
 	else if (sheet.classId === "monk" && !sheet.shield) baseAc += wis;
-	const armorClass =
+	const baseArmorClass =
 		sheet.armorClassOverride ??
 		creature?.armorClass ??
 		baseAc + (shieldTrained ? 2 : 0);
-	const speed =
+	const baseSpeed =
 		sheet.speedOverride ??
 		creature?.speed ??
 		Math.max(
@@ -383,7 +393,21 @@ export function deriveCharacter(sheet: CharacterSheet, catalog: DndCatalog): Der
 				recharge: level >= 5 ? "short" : "long",
 			});
 	}
+	const flagSet = (prefix: string, base: readonly DamageType[]) =>
+		DAMAGE_TYPES.filter((type) => values.flag(prefix + "." + type, base.includes(type)));
+	const roll = (kind: "attack" | "check" | "save") => ({
+		advantage: values.flag("advantage." + kind, kind === "attack" && conditions.includes("invisible")),
+		disadvantage: values.flag("disadvantage." + kind,
+			kind !== "save" && (conditions.includes("poisoned") || conditions.includes("frightened")) ||
+			kind === "attack" && conditions.some((status) => status === "blinded" || status === "prone" || status === "restrained" || status === "grappled")),
+	});
+	for (const ability of ABILITIES) savingThrows[ability] = values.number("saves." + ability, savingThrows[ability]);
+	for (const skill of Object.keys(SKILLS) as Skill[]) skillModifiers[skill] = values.number("skills." + skill, skillModifiers[skill]);
 	return {
+		conditions,
+		exhaustionPenalty: -2 * exhaustion,
+		actionBlocked: exhaustion >= 6 || conditions.includes("incapacitated"),
+		rollFlags: { attack: roll("attack"), check: roll("check"), save: roll("save") },
 		abilities,
 		abilityModifiers,
 		proficiencyBonus,
@@ -391,8 +415,8 @@ export function deriveCharacter(sheet: CharacterSheet, catalog: DndCatalog): Der
 		savingThrows,
 		skillProficiencies,
 		skillModifiers,
-		maxHp,
-		armorClass,
+		maxHp: Math.max(1, values.number("maxHp", baseMaxHp)),
+		armorClass: Math.max(0, values.number("armorClass", baseArmorClass)),
 		armorTrained,
 		stealthDisadvantage: armor?.stealthDisadvantage ?? false,
 		initiative:
@@ -402,7 +426,7 @@ export function deriveCharacter(sheet: CharacterSheet, catalog: DndCatalog): Der
 				(background?.feat === "Alert" || sheet.feats.includes("Alert")
 					? proficiencyBonus
 					: jackOfAllTrades),
-		speed,
+		speed: conditions.some((status) => ["restrained", "grappled", "petrified", "unconscious", "paralyzed", "stunned"].includes(status)) ? 0 : Math.max(0, values.number("speed", baseSpeed) - 5 * exhaustion),
 		hitDie,
 		maxHitDice,
 		spellcastingAbility,
@@ -412,13 +436,10 @@ export function deriveCharacter(sheet: CharacterSheet, catalog: DndCatalog): Der
 		pactMagic: casting === "pact",
 		passivePerception:
 			creature?.passivePerception ?? 10 + skillModifiers.perception,
-		attacks,
+		attacks: attacks.map((attack) => ({ ...attack, attackBonus: values.number("attackBonus", attack.attackBonus), damageBonus: values.number("damageBonus", attack.damageBonus) })),
 		resources,
-		resistances: [...(species?.resistances ?? []), ...(creature?.resistances ?? []), ...sheet.resistances],
-		immunities: [...(creature?.immunities ?? []), ...sheet.immunities],
-		vulnerabilities: [
-			...(creature?.vulnerabilities ?? []),
-			...sheet.vulnerabilities,
-		],
+		resistances: flagSet("resistances", [...(species?.resistances ?? []), ...(creature?.resistances ?? []), ...sheet.resistances, ...(conditions.includes("petrified") ? DAMAGE_TYPES : [])]),
+		immunities: flagSet("immunities", [...(creature?.immunities ?? []), ...sheet.immunities]),
+		vulnerabilities: flagSet("vulnerabilities", [...(creature?.vulnerabilities ?? []), ...sheet.vulnerabilities]),
 	};
 }

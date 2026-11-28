@@ -222,5 +222,10 @@ export const dnd5rComponent: RuleComponent = {
 	buildCheckDiceAnimation,
 	renderCheckCardExtra: DndCheckCard,
 	turnTrackerControls: DndTurnTrackerControls,
-	formatRuleEvent: () => null,
+	formatRuleEvent: ({ kind, payload }) => {
+		if (!["effect-applied", "effect-removed", "effect-expired"].includes(kind) || !payload || typeof payload !== "object") return null;
+		const content = payload as { name?: unknown; effects?: unknown };
+		if (typeof content.name !== "string" || !Array.isArray(content.effects)) return null;
+		return { speaker: content.name, body: t("dnd5r.effects." + kind) + " " + content.effects.join(", ") };
+	},
 };

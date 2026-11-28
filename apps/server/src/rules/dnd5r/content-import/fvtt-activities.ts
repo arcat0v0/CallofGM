@@ -364,16 +364,15 @@ export function effects(value: unknown, concentration: boolean) {
 		const changes = array(row.changes).flatMap((change) => {
 			const part = record(change);
 			const mode = effectModes[integer(part.mode) ?? -1];
-			return mode
-				? [
-						{
-							key: part.key,
-							mode,
-							value: part.value,
-							priority: integer(part.priority),
-						},
-					]
-				: [];
+			const rawKey = text(part.key);
+			const aliases = new Map([
+				["movement.walk", "speed"], ["system.attributes.movement.walk", "speed"],
+				["system.attributes.ac.bonus", "armorClass"], ["system.attributes.hp.max", "maxHp"],
+			]);
+			const key = rawKey ? aliases.get(rawKey) ?? rawKey.replace(/^system\.abilities\.([a-z]+)\.value$/, "abilities.$1") : undefined;
+			const value = typeof part.value === "boolean" ? part.value : number(part.value);
+			const parsed = dnd5r.EffectChange.safeParse({ key, mode, value, priority: integer(part.priority) });
+			return parsed.success ? [parsed.data] : [];
 		});
 		if (changes.length !== array(row.changes).length)
 			notes.push(

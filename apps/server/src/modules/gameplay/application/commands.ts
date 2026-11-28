@@ -126,6 +126,9 @@ function buildRuleRuntime(ctx: CommandHandlerContext, repo: GameplayRepository, 
 			return scene ? `${scene}:${repo.findSceneActivationEventId?.(ctx.sessionId) ?? 0}` : null;
 		},
 		nextId: () => ctx.idGenerator.nextId(),
+		now: ctx.clock.nowEpochMs(),
+		newId: () => ctx.idGenerator.nextId(),
+		listCharacterIds: () => repo.listSessionCharacterIds(ctx.sessionId),
 		ruleState: ctx.session.ruleStateJson ? JSON.parse(ctx.session.ruleStateJson) : null,
 		async findContentEntry(packId, entryId, type) {
 			return repo.findContentEntry?.(ctx.session.ruleId, packId, entryId, type);
