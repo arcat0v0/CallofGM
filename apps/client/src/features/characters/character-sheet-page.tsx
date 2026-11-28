@@ -307,9 +307,9 @@ function CharacterSheetViewContent({
 						onClick={onBack}
 					>
 						<ChevronLeft />
-						{backLabel ?? t("characterSheet.back")}
+						<span className="max-sm:sr-only">{backLabel ?? t("characterSheet.back")}</span>
 					</Button>
-					<div className="bg-surface-tertiary size-14 shrink-0 overflow-hidden rounded-t-full rounded-b-xl">
+					<div className="bg-surface-tertiary size-9 shrink-0 overflow-hidden rounded-t-full rounded-b-xl sm:size-14">
 						{portraitUrl ? (
 							<img
 								src={portraitUrl}
@@ -323,10 +323,10 @@ function CharacterSheetViewContent({
 						)}
 					</div>
 					<div className="flex min-w-0 flex-1 flex-col gap-1">
-						<h1 className="truncate font-sans text-title-large-emph text-foreground">
+						<h1 className="truncate font-sans text-title-medium-emph text-foreground sm:text-title-large-emph">
 							{character.name}
 						</h1>
-						<div className="flex flex-wrap items-center gap-1.5">
+						<div className="hidden flex-wrap items-center gap-1.5 sm:flex">
 							<Badge variant="soft" tone="accent" size="sm">
 								{character.ruleId}
 							</Badge>

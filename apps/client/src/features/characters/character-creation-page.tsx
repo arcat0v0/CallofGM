@@ -607,6 +607,7 @@ export function CharacterCreationPageView({
 					<UnsupportedRule ruleId={ruleId} />
 				) : ruleId && sheet !== null && CreationEditor ? (
 					<CreationEditor
+						guidedCreation
 						creation={creation}
 						sheet={sheet}
 						onChange={updateSheet}

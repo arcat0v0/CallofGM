@@ -65,12 +65,17 @@ export interface RecentCheckEvent {
 }
 
 export interface RuleRuntime<TSheet, TState> {
+	sceneId?: string | null;
+	sceneActivationId?(): string | null;
 	isGm: boolean;
 	requested: boolean;
 	hidden: boolean;
 	random: RandomSource;
 	ruleState: unknown;
 	findCharacter(id: string): Promise<RuntimeCharacter<TSheet, TState> | null>;
+	findContentEntry?(packId: string, entryId: string, type: string): Promise<unknown>;
+	listPlayerCharacterIds?(): Promise<string[]>;
+	nextId?(): string;
 	/** 读取团内最近的检定事件，供规则动作（如修正已有检定）校验与定位目标 */
 	recentCheckEvents(limit: number): Promise<RecentCheckEvent[]>;
 }
@@ -82,6 +87,8 @@ export interface RuleMutation<TState> extends StateMutationResult<TState> {
 export interface RuleCheckResult<TState> {
 	result: unknown;
 	mutations?: RuleMutation<TState>[];
+	ruleState?: unknown;
+	events?: RuleEmittedEvent[];
 }
 
 /**
@@ -136,6 +143,8 @@ export abstract class RuleSystem<TSheet, TSessionState> {
 	abstract readonly id: string;
 	abstract readonly metadata: RuleMetadata;
 	abstract readonly characterSheetSchema: z.ZodType<TSheet>;
+	validateNewCharacter?(sheet: TSheet): Promise<TSheet>;
+	validateCharacterUpdate?(previous: TSheet, submitted: TSheet): Promise<TSheet>;
 	abstract readonly sessionStateSchema: z.ZodType<TSessionState>;
 	/**
 	 * 内容包条目的 schema（按条目 type 索引）；声明后该规则才接受内容包。

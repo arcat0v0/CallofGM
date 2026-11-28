@@ -11,9 +11,12 @@ import {
 import { Elysia, t } from "elysia";
 import type { Container } from "@/bootstrap/container";
 import { AuthRequiredError, ForbiddenError } from "@/modules/identity";
+import { AppError } from "@/platform/errors/app-error";
 import { validationFailed } from "@/platform/errors/validation";
 import { assertTrustedOrigin } from "@/platform/security/origin";
 import { clientIp } from "@/platform/security/request-ip";
+import type { ContentImporter, ContentImportFile } from "../application/importers";
+import { downloadPinnedContent } from "../application/remote-source";
 import {
 	GetContentEntryUseCase,
 	SearchContentEntriesUseCase,
@@ -27,11 +30,26 @@ import {
 } from "../application/use-cases";
 import {
 	ContentImporterNotFoundError,
+	ContentPackInvalidError,
 	ContentPackNotFoundError,
 	ContentPackTooLargeError,
 } from "../domain/errors";
 
 const MAX_UPLOAD_BYTES = 100 * 1024 * 1024;
+
+async function convertOnce(
+	importer: ContentImporter,
+	files: ContentImportFile[],
+) {
+	try {
+		return await importer.convert(files);
+	} catch (error) {
+		if (error instanceof AppError) throw error;
+		throw new ContentPackInvalidError(
+			error instanceof Error ? error.message : "内容包转换失败",
+		);
+	}
+}
 
 function contentTypeFor(path: string): string {
 	switch (path.split(".").pop()?.toLowerCase()) {
@@ -166,7 +184,7 @@ export function createContentPackRoutes(container: Container) {
 				];
 				const importer = contentImporters.find(files);
 				if (!importer) throw new ContentImporterNotFoundError();
-				const converted = await importer.convert(files);
+				const converted = await convertOnce(importer, files);
 				return ContentPackInstallResponse.parse(
 					await installPack.execute({
 						converted,
@@ -175,6 +193,34 @@ export function createContentPackRoutes(container: Container) {
 				);
 			},
 			{ body: t.Object({ file: t.File() }) },
+		)
+		.post(
+			"/api/v1/admin/content-importers/:id/install",
+			async ({ actor, params, request, server }) => {
+				const admin = requireAdmin(actor);
+				assertTrustedOrigin(
+					request,
+					allowedOrigins,
+					container.config.trustProxy,
+				);
+				container.httpLimits.uploadRateLimiter.assert(
+					clientIp(request, server, container.config.trustProxy),
+				);
+				const importer = contentImporters
+					.list()
+					.find((item) => item.id === params.id && item.remoteSource);
+				if (!importer?.remoteSource) throw new ContentImporterNotFoundError();
+				const data = await downloadPinnedContent(
+					importer.remoteSource.url,
+					MAX_UPLOAD_BYTES,
+				);
+				const converted = await convertOnce(importer, [
+					{ name: `${importer.id}.zip`, data },
+				]);
+				return ContentPackInstallResponse.parse(
+					await installPack.execute({ converted, installedBy: admin.userId }),
+				);
+			},
 		)
 		.patch(
 			"/api/v1/admin/content-packs/:id",

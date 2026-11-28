@@ -62,7 +62,10 @@ export const MapConfig = z.object({
 	padding: z.number().min(0).max(0.5).default(0.25),
 	initialView: MapInitialView.optional(),
 	backgroundColor: HexColor.default("#1c1b1f"),
-	measurement: z.object({ diagonals: MapDiagonalRule.optional() }).default({}),
+	measurement: z.object({
+		diagonals: MapDiagonalRule.optional(),
+		rangeProfile: z.string().min(1).max(64).optional(),
+	}).default({}),
 	/** 手动迷雾开关；旧配置没有该字段时视为关闭 */
 	fog: MapFogConfig.default(() => MapFogConfig.parse({})),
 	// P4 预留

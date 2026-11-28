@@ -448,6 +448,10 @@
   --color-dossier-bone: #e9dfc6;
   --container-charsheet: 67.5rem;
 
+  /* ── 规则专属骰色 ────────────────────────────────────────────── */
+  --color-daggerheart-hope-die: #ffd074;
+  --color-daggerheart-fear-die: #ba91f4;
+
   /* ── 纸张 / 阶段字卡（骰票、鉴定单、阶段横幅；实体隐喻，明暗两种配色取值不变）── */
   --color-paper: #e9dfc6;
   --color-paper-2: #dfd2b2;

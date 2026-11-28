@@ -28,6 +28,7 @@ import { sendSessionCommand } from "@/lib/session-socket";
 import { cn } from "@/lib/utils";
 import { useBlockingModalOpen } from "@/stores/modal-store";
 import { usePlayStore } from "@/stores/play-store";
+import { sendRuleDiceCommand } from "@/features/chat/rule-dice-command";
 
 function Composer({
 	compact = false,
@@ -40,6 +41,7 @@ function Composer({
 	const [draft, setDraft] = useState("");
 	const [previewOpen, setPreviewOpen] = useState(false);
 	const phase = usePlayStore((state) => state.phase);
+	const ruleId = usePlayStore((state) => state.ruleId);
 	const status = usePlayStore((state) => state.status);
 	const characters = usePlayStore((state) => state.characters);
 	const lastRejection = usePlayStore((state) => state.lastRejection);
@@ -117,7 +119,9 @@ function Composer({
 		if (!content || chatDisabled || blockingModalOpen) {
 			return;
 		}
-		const sent = sendSessionCommand("chat:send", {
+		const roll = sendRuleDiceCommand(ruleId, claimed?.characterId, content);
+		if (roll === null) return;
+		const sent = roll ?? sendSessionCommand("chat:send", {
 			channel: effectiveMode === "ooc" ? "ooc" : "roleplay",
 			content,
 			...(effectiveMode === "roleplay" && canExpress && expression

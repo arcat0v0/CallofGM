@@ -144,3 +144,14 @@ describe("resolving token resources through rule hooks", () => {
 		expect(resolveTokenStatuses(null, cocState, ["dead"])).toEqual([]);
 	});
 });
+
+test("Daggerheart temporary tags are projected as icons without becoming manual status options", () => {
+	const rule = getRuleComponent("daggerheart") ?? null;
+	const projected = { conditions: ["vulnerable"], temporaryTags: ["被水浸湿", "被水浸湿"] };
+	expect(resolveTokenStatuses(rule, projected, ["hidden", "tag:伪造"])).toMatchObject([
+		{ id: "hidden", source: "manual" },
+		{ id: "vulnerable", source: "state" },
+		{ id: "tag:被水浸湿", label: "被水浸湿", source: "state" },
+	]);
+	expect(resolveTokenStatuses(rule, undefined, ["tag:被水浸湿"])).toEqual([]);
+});

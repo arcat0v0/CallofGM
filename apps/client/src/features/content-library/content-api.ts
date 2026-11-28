@@ -24,6 +24,10 @@ export async function uploadContentPack(
 	});
 }
 
+export async function installRemoteContentPack(id: string): Promise<ContentPackInstallResponse> {
+	return api<ContentPackInstallResponse>(`/admin/content-importers/${encodeURIComponent(id)}/install`, { method: "POST" });
+}
+
 export async function setContentPackEnabled(
 	id: string,
 	enabled: boolean,

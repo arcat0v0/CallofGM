@@ -37,6 +37,7 @@ export type RuleCreationReviewProps = {
 };
 
 export type RuleCreationEditorProps = {
+	guidedCreation?: boolean;
 	creation?: RuleCreationRollContext | null;
 	sheet: unknown;
 	onChange: (sheet: unknown) => void;
@@ -113,6 +114,7 @@ export type RuleStatusEffects = {
 	list: () => RuleStatusEffect[];
 	/** 人物当前团内状态里已生效的状态 id（自动显示，与手动标记合并） */
 	activeIds: (state: unknown) => string[];
+	stateEffects?: (state: unknown) => RuleStatusEffect[];
 };
 
 export type RuleSummaryMetric = {
@@ -230,6 +232,10 @@ export type RuleEventInput = {
 };
 
 export type RuleComponent = {
+	parseDiceCommand?: (text: string) =>
+		| { kind: "check"; skillKey: string; options: unknown }
+		| { kind: "action"; action: string; input: unknown }
+		| null;
 	metadata: RuleMetadata;
 	/** 界面用短名（如 “CoC 7e”），用于规则切换等紧凑位置 */
 	shortName: string;
@@ -279,6 +285,8 @@ export type RuleComponent = {
 	 * 通用 TurnTrackerPanel 负责渲染视图与入口。
 	 */
 	turnTrackerControls?: ComponentType<RuleTurnTrackerControlsProps>;
+	/** Optional player label for rule information shown in the turn tracker, even outside encounters. */
+	playerTurnTrackerLabel?: (ruleState: unknown) => string | null;
 	/** 资料库条目详情；缺省由通用资料库以字段表展示条目 data */
 	contentEntryView?: ComponentType<{ entry: ContentEntryDto }>;
 	/** 渲染本规则的 `rule:event`；不识别的 kind 返回 null */

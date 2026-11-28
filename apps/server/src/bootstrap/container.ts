@@ -106,6 +106,8 @@ import { HttpLimits } from "@/platform/security/http-limits";
 import { SecretBox } from "@/platform/security/secret-box";
 import { Coc7eRuleSystem } from "@/rules/coc7e";
 import { Dnd5rRuleSystem } from "@/rules/dnd5r";
+import { DaggerheartRuleSystem } from "@/rules/daggerheart";
+import { DaggerheartSrdImporter } from "@/rules/daggerheart/importers";
 import { RuleRegistry } from "@/rules/registry";
 import { StartupService } from "./startup";
 
@@ -201,6 +203,7 @@ export class Container {
 		);
 		this.contentImporters = new ContentImporterRegistry();
 		this.contentImporters.register(new NativeCogmpackImporter());
+		this.contentImporters.register(new DaggerheartSrdImporter());
 		this.themeMetadataRepo = new DrizzleThemeMetadataRepository(this.db);
 		this.transactionRunner = new DrizzleTransactionRunner(this.db);
 		this.clock = overrides.clock ?? new SystemClock();
@@ -288,6 +291,11 @@ export class Container {
 		this.ruleRegistry = new RuleRegistry();
 		this.ruleRegistry.register(new Coc7eRuleSystem());
 		this.ruleRegistry.register(new Dnd5rRuleSystem());
+		this.ruleRegistry.register(new DaggerheartRuleSystem(async ({ packId, entryId }) => {
+			const pack = await this.contentPackRepo.findPack(packId);
+			if (!pack?.enabled || pack.ruleId !== "daggerheart" || pack.manifest.kind !== "content") return null;
+			return this.contentPackRepo.findEntry(packId, entryId);
+		}));
 
 		this.connectionRegistry = new ConnectionRegistry(
 			new DrizzleActiveClaimLookup(this.db),

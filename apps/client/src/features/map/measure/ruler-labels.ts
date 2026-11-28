@@ -3,6 +3,7 @@
  * 距离折算与档位文案全部来自网格的 `measurePath` 与规则的 `MeasurementPolicy`。
  */
 import type { MapPoint, MeasureResult } from "@cogm/shared";
+import { t } from "@/i18n";
 import type { MeasureContext } from "./measure-context";
 
 /** 距离显示：最多一位小数，整数不带小数点；单位前留一个空格（无单位则只有数字） */
@@ -54,6 +55,10 @@ export function rulerLabels(
 		return { result, segments: [], total: null };
 	}
 	const last = points[points.length - 1] as MapPoint;
+	const band = ctx.policy.rangeBand?.(result.total, {
+		gridDistance: ctx.grid.distance,
+		rangeProfile: ctx.rangeProfile,
+	});
 	const segments =
 		result.segments.length > 1
 			? result.segments.map((segment) => ({
@@ -71,7 +76,7 @@ export function rulerLabels(
 			at: last,
 			distance: result.total,
 			text: formatDistance(result.total, ctx.units),
-			band: ctx.policy.rangeBand?.(result.total) ?? null,
+			band: band ? t(band) : null,
 		},
 	};
 }
