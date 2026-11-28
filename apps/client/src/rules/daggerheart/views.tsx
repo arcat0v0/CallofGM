@@ -11,7 +11,6 @@ import type {
 	RuleSessionSheetProps,
 	RuleSheetViewerProps,
 	RuleStateEditorProps,
-	RuleTurnTrackerControlsProps,
 } from "../types";
 import { stateBars, statusLabelsOfState } from "./token";
 import { ResourceControls } from "./resource-controls";
@@ -247,42 +246,5 @@ export function DaggerheartStateView({
 				onError={showCommandError}
 			/>
 		</GmPanelShell>
-	);
-}
-
-const SpotlightViewState = daggerheart.RuleState.pick({
-	countdowns: true,
-}).extend({
-	fear: daggerheart.RuleState.shape.fear.unwrap().optional(),
-});
-
-export function SpotlightSummary({ ruleState }: RuleTurnTrackerControlsProps) {
-	useI18nVersion();
-	const parsed = SpotlightViewState.safeParse(ruleState);
-	if (!parsed.success) return null;
-	const { fear, countdowns } = parsed.data;
-	return (
-		<section
-			aria-label={t("daggerheart.spotlight")}
-			className="space-y-2 text-body-medium"
-		>
-			{fear && (
-				<p>
-					{t("daggerheart.fear")} {fear.current} / 12
-				</p>
-			)}
-			{Boolean(countdowns?.length) && (
-				<section>
-					<h3 className="text-title-small">{t("daggerheart.countdowns")}</h3>
-					<ul>
-						{countdowns?.map(({ id, name, current, max }) => (
-							<li key={id}>
-								{name} · {current} / {max}
-							</li>
-						))}
-					</ul>
-				</section>
-			)}
-		</section>
 	);
 }

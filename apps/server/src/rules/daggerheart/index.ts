@@ -19,6 +19,12 @@ import {
 } from "./roll-actions";
 import { applyResourceAction, isResourceAction } from "./resource-actions";
 import { viewConditions } from "./resources";
+import {
+	applyGmAction,
+	countdownRollFromAction,
+	isGmAction,
+	withCountdowns,
+} from "./gm-tools";
 
 type Sheet = daggerheart.CharacterSheet;
 type State = daggerheart.SessionState;
@@ -84,13 +90,29 @@ export class DaggerheartRuleSystem extends RuleSystem<Sheet, State> {
 		input: CheckInput,
 		runtime: Runtime,
 	) {
-		return resolveDaggerheartCheck(character, skillKey, input, runtime);
+		const resolved = await resolveDaggerheartCheck(
+			character,
+			skillKey,
+			input,
+			runtime,
+		);
+		return withCountdowns(
+			resolved,
+			character.kind === "pc" ? resolved.result : null,
+			runtime,
+		);
 	}
 
 	async applyRuleAction(command: RuleActionCommand, runtime: Runtime) {
+		if (isGmAction(command.action)) return applyGmAction(command, runtime);
 		if (isResourceAction(command.action))
 			return applyResourceAction(command, runtime);
-		return applyRollAction(command, runtime);
+		const resolved = await applyRollAction(command, runtime);
+		return withCountdowns(
+			resolved,
+			await countdownRollFromAction(resolved, runtime),
+			runtime,
+		);
 	}
 
 	ruleActionPolicy(command: RuleActionCommand) {

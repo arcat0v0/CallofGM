@@ -120,6 +120,7 @@ function buildRuleRuntime(ctx: CommandHandlerContext, repo: GameplayRepository, 
 		requested,
 		hidden,
 		random: ctx.randomSource,
+		nextId: () => ctx.idGenerator.nextId(),
 		ruleState: ctx.session.ruleStateJson ? JSON.parse(ctx.session.ruleStateJson) : null,
 		async findContentEntry(packId, entryId, type) {
 			return repo.findContentEntry?.(ctx.session.ruleId, packId, entryId, type);
@@ -404,7 +405,7 @@ export class PerformCheckHandler implements CommandHandler {
 		const loaded = await loadCharacterContext(ctx, repo, input.characterId, this.ruleRegistry);
 		const { sessionCharacter, rule } = loaded;
 		const runtime = buildRuleRuntime(ctx, repo, this.ruleRegistry, hidden);
-		const { result, mutations, ruleState } = await rule.resolveCheck(
+		const { result, mutations, ruleState, events: ruleEvents } = await rule.resolveCheck(
 			runtimeCharacter(loaded),
 			input.skillKey,
 			checkInput(input),
@@ -432,6 +433,7 @@ export class PerformCheckHandler implements CommandHandler {
 		);
 
 		events.push(...await persistRuleMutations(ctx, repo, rule, runtime, mutations, hidden));
+		events.push(...await buildRuleEvents(rule, runtime, ruleEvents, hidden));
 		await persistRuleState(ctx, repo, rule, ruleState, events);
 
 		return { events, replyPayload: { rolled: true, hidden } };
@@ -572,7 +574,7 @@ export class RespondCheckRequestHandler implements CommandHandler {
 		const input: CheckInput = request.optionsJson
 			? { options: JSON.parse(request.optionsJson) }
 			: undefined;
-		const { result: skillResult, mutations, ruleState } = await rule.resolveCheck(
+		const { result: skillResult, mutations, ruleState, events: ruleEvents } = await rule.resolveCheck(
 			runtimeCharacter(loaded),
 			request.skillKey,
 			input,
@@ -609,6 +611,7 @@ export class RespondCheckRequestHandler implements CommandHandler {
 		);
 
 		events.push(...await persistRuleMutations(ctx, repo, rule, runtime, mutations, hidden));
+		events.push(...await buildRuleEvents(rule, runtime, ruleEvents, hidden));
 		await persistRuleState(ctx, repo, rule, ruleState, events);
 
 		return {
@@ -748,73 +751,76 @@ class RuleActionHandler implements CommandHandler {
 		if (!policy.ignorePhase) assertPlayerCanRoll(ctx);
 		const update = await rule.applyRuleAction(parsed.data, runtime);
 		const hidden = update.hidden === true;
-		const events: ProducedEvent[] = [];
-		for (const emitted of update.events ?? []) {
-			events.push(...(await this.buildEvents(ctx, rule, runtime, emitted)));
-		}
+		const events = await buildRuleEvents(rule, runtime, update.events, hidden);
 		events.push(...(await persistRuleMutations(ctx, repo, rule, runtime, update.mutations, hidden)));
 		await persistRuleState(ctx, repo, rule, update.ruleState, events);
 		return { events, replyPayload: update.replyPayload ?? { ok: true } };
 	}
 
-	/** 把规则描述的事件映射为带统一可见范围的 check:* / rule:event，暗骰追加封存提示 */
-	private async buildEvents(
-		ctx: CommandHandlerContext,
-		rule: RuleSystem<unknown, unknown>,
-		runtime: RuleRuntime<unknown, unknown>,
-		emitted: RuleEmittedEvent,
-	): Promise<ProducedEvent[]> {
-		const hidden = emitted.hidden === true;
-		const character = emitted.characterId
-			? await runtime.findCharacter(emitted.characterId)
-			: null;
-		const visibility = checkVisibilityScope(hidden, character?.kind ?? "pc");
-		if (emitted.kind === "rule") {
-			return [
-				{
-					type: "rule:event",
-					payload: {
-						ruleId: rule.id,
-						kind: emitted.ruleKind,
-						...(emitted.characterId ? { characterId: emitted.characterId } : {}),
-						payload: emitted.payload,
-					} satisfies RuleEvent,
-					visibility,
-				},
-			];
-		}
-		if (emitted.amendsEventId !== undefined) {
-			const amended: CheckAmendedEvent = {
-				ruleId: rule.id,
-				amendsEventId: emitted.amendsEventId,
-				characterId: emitted.characterId,
-				characterName: character?.name ?? null,
-				skillKey: emitted.skillKey,
-				hidden,
-				result: emitted.result,
-			};
-			return [{ type: "check:amended", payload: amended, visibility }];
-		}
-		return withSealedDiceEvent(
-			[
-				{
-					type: "check:resolved",
-					payload: {
-						ruleId: rule.id,
-						requestId: null,
-						characterId: emitted.characterId,
-						characterName: character?.name ?? null,
-						skillKey: emitted.skillKey,
-						hidden,
-						result: emitted.result,
-					},
-					visibility,
-				},
-			],
-			"check:resolved",
-			hidden,
-		);
+}
+
+/** 把规则描述的事件映射为带统一可见范围的 check:* / rule:event，暗骰追加封存提示 */
+async function buildRuleEvent(
+	rule: RuleSystem<unknown, unknown>,
+	runtime: RuleRuntime<unknown, unknown>,
+	emitted: RuleEmittedEvent,
+): Promise<ProducedEvent[]> {
+	const hidden = emitted.hidden === true;
+	const character = emitted.characterId
+		? await runtime.findCharacter(emitted.characterId)
+		: null;
+	const visibility = checkVisibilityScope(hidden, character?.kind ?? "pc");
+	if (emitted.kind === "rule") {
+		return [
+			{
+				type: "rule:event",
+				payload: {
+					ruleId: rule.id,
+					kind: emitted.ruleKind,
+					...(emitted.characterId ? { characterId: emitted.characterId } : {}),
+					payload: emitted.payload,
+				} satisfies RuleEvent,
+				visibility,
+			},
+		];
 	}
+	if (emitted.amendsEventId !== undefined) {
+		const amended: CheckAmendedEvent = {
+			ruleId: rule.id,
+			amendsEventId: emitted.amendsEventId,
+			characterId: emitted.characterId,
+			characterName: character?.name ?? null,
+			skillKey: emitted.skillKey,
+			hidden,
+			result: emitted.result,
+		};
+		return [{ type: "check:amended", payload: amended, visibility }];
+	}
+	return withSealedDiceEvent(
+		[
+			{
+				type: "check:resolved",
+				payload: {
+					ruleId: rule.id,
+					requestId: null,
+					characterId: emitted.characterId,
+					characterName: character?.name ?? null,
+					skillKey: emitted.skillKey,
+					hidden,
+					result: emitted.result,
+				},
+				visibility,
+			},
+		],
+		"check:resolved",
+		hidden,
+	);
+}
+
+async function buildRuleEvents(rule: RuleSystem<unknown, unknown>, runtime: RuleRuntime<unknown, unknown>, emitted: RuleEmittedEvent[] = [], hidden = false) {
+	const events: ProducedEvent[] = [];
+	for (const event of emitted) events.push(...await buildRuleEvent(rule, runtime, hidden ? { ...event, hidden: true } : event));
+	return events;
 }
 
 export function createGameplayCommandHandlers(

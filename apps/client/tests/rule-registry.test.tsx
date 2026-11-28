@@ -93,6 +93,30 @@ describe("rule component registry", () => {
 		).toBeNull();
 	});
 
+	test("Daggerheart exposes a player tools entry only for public Fear or countdowns", () => {
+		const rule = getRuleComponent("daggerheart");
+		const label = rule?.playerTurnTrackerLabel;
+		expect(label?.(null)).toBe("恐惧 0/12");
+		expect(
+			label?.({ fear: { current: 8, visibility: "gm" }, countdowns: [] }),
+		).toBeNull();
+		expect(
+			label?.({ fear: { current: 5, visibility: "public" }, countdowns: [] }),
+		).toBe("恐惧 5/12");
+		const clock = {
+			id: "a",
+			name: "Alarm",
+			current: 2,
+			max: 3,
+			type: "standard",
+			visibility: "public",
+		};
+		expect(label?.({ countdowns: [clock] })).toBe("倒计时");
+		expect(
+			label?.({ countdowns: [{ ...clock, visibility: "gm" }] }),
+		).toBeNull();
+	});
+
 	test("screens show the unsupported-rule placeholder for unknown rules", () => {
 		const view = render(
 			<SheetFullEditor

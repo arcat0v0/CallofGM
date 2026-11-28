@@ -80,7 +80,7 @@ export const CharacterSheet = z.object({
 	armorSlots: Count.default(0),
 	damageThresholds: DamageThresholds.default({ major: 1, severe: 1 }),
 	hpSlots: PositiveCount.default(1),
-	stressSlots: PositiveCount.default(6),
+	stressSlots: Count.default(6),
 	maxHope: Hope.default(6),
 	startingHope: Hope.default(2),
 	proficiency: PositiveCount.default(1),

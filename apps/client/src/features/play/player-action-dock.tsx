@@ -148,12 +148,14 @@ function PlayerActionDock({
 	const [displayOpen, setDisplayOpen] = useState(false);
 	const [turnOpen, setTurnOpen] = useState(false);
 	const ruleId = usePlayStore((state) => state.ruleId);
+	const ruleState = usePlayStore((state) => state.ruleState);
 	const turnTrackerActive = usePlayStore(
 		(state) => state.turnTracker?.active === true,
 	);
 	// 规则支持回合追踪且有进行中的回合时才出现入口，避免给不用战斗顺序的团增加噪声
-	const showTurnTracker =
-		turnTrackerActive && Boolean(getRuleComponent(ruleId)?.turnTrackerControls);
+	const rule = getRuleComponent(ruleId);
+	const turnLabel = rule?.playerTurnTrackerLabel?.(ruleState);
+	const showTurnTracker = Boolean(rule?.turnTrackerControls && (turnTrackerActive || turnLabel));
 
 	const viewerHolderKind = usePlayStore((state) => state.viewer.holderKind);
 	const viewerHolderId = usePlayStore((state) => state.viewer.holderId);
@@ -261,7 +263,7 @@ function PlayerActionDock({
 					<PopoverTrigger asChild>
 						<ToolDockButton
 							icon={Swords}
-							label={t("turnTracker.title")}
+							label={turnLabel ?? t("turnTracker.title")}
 							active={turnOpen}
 							showLabel={showLabel}
 							wideOnlyLabel
@@ -288,7 +290,7 @@ function PlayerActionDock({
 			{showTurnTracker && variant !== "desktop" ? (
 				<ToolDockButton
 					icon={Swords}
-					label={t("turnTracker.title")}
+					label={turnLabel ?? t("turnTracker.title")}
 					active={turnOpen}
 					showLabel={showLabel}
 					onClick={() => setTurnOpen(true)}

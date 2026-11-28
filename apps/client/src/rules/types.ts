@@ -283,6 +283,8 @@ export type RuleComponent = {
 	 * 通用 TurnTrackerPanel 负责渲染视图与入口。
 	 */
 	turnTrackerControls?: ComponentType<RuleTurnTrackerControlsProps>;
+	/** Optional player label for rule information shown in the turn tracker, even outside encounters. */
+	playerTurnTrackerLabel?: (ruleState: unknown) => string | null;
 	/** 资料库条目详情；缺省由通用资料库以字段表展示条目 data */
 	contentEntryView?: ComponentType<{ entry: ContentEntryDto }>;
 	/** 渲染本规则的 `rule:event`；不识别的 kind 返回 null */

@@ -73,6 +73,7 @@ export interface RuleRuntime<TSheet, TState> {
 	findCharacter(id: string): Promise<RuntimeCharacter<TSheet, TState> | null>;
 	findContentEntry?(packId: string, entryId: string, type: string): Promise<unknown>;
 	listPlayerCharacterIds?(): Promise<string[]>;
+	nextId?(): string;
 	/** 读取团内最近的检定事件，供规则动作（如修正已有检定）校验与定位目标 */
 	recentCheckEvents(limit: number): Promise<RecentCheckEvent[]>;
 }
@@ -85,6 +86,7 @@ export interface RuleCheckResult<TState> {
 	result: unknown;
 	mutations?: RuleMutation<TState>[];
 	ruleState?: unknown;
+	events?: RuleEmittedEvent[];
 }
 
 /**

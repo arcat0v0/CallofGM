@@ -133,6 +133,39 @@ export const formatDaggerheartEvent: RuleComponent["formatRuleEvent"] = ({
 	payload,
 }) => {
 	const speaker = t("daggerheart.roll.system");
+	if (kind === "fear-adjusted") {
+		const parsed = dh.FearAdjusted.safeParse(payload);
+		if (parsed.success)
+			return {
+				speaker,
+				body: t("daggerheart.gm.fearEvent", {
+					...parsed.data,
+					delta: signed(parsed.data.delta),
+				}),
+			};
+	}
+	if (kind === "countdown-completed") {
+		const parsed = dh.CountdownCompleted.safeParse(payload);
+		if (parsed.success)
+			return {
+				speaker,
+				body: t("daggerheart.gm.countdownEvent", {
+					name: parsed.data.name,
+					count: parsed.data.completions,
+				}),
+			};
+	}
+	if (kind === "gm-feature-used") {
+		const parsed = dh.GmFeatureUsed.safeParse(payload);
+		if (parsed.success)
+			return {
+				speaker: parsed.data.name,
+				body:
+					[parsed.data.activity, parsed.data.description]
+						.filter(Boolean)
+						.join("\n") || parsed.data.name,
+			};
+	}
 	const resource = (key: string) => t(`daggerheart.resources.${key}`);
 	if (kind === "damage-applied") {
 		const parsed = dh.DamageApplied.safeParse(payload);

@@ -10,7 +10,7 @@ import {
 } from "./resources";
 import { Condition, Count, Hope, Id, Name, PositiveCount } from "./definitions";
 
-const Visibility = z.enum(["public", "gm"]);
+import { Countdown, Visibility } from "./gm-tools";
 const Conditions = z.array(Condition);
 const Markers = z.object({
 	hpMarked: Count,
@@ -70,20 +70,6 @@ export const PublicSessionState = SessionState.pick({
 	customConditions: true,
 	deathStatus: true,
 }).partial();
-
-export const Countdown = z
-	.object({
-		id: Id,
-		name: Name,
-		current: Count,
-		max: PositiveCount,
-		type: z.enum(["standard", "dynamic", "looping"]),
-		visibility: Visibility.default("public"),
-	})
-	.refine(({ current, max }) => current <= max, {
-		path: ["current"],
-		message: "Countdown exceeds maximum",
-	});
 
 export const Spotlight = z.object({
 	combatants: z

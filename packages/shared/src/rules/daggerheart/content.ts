@@ -66,7 +66,7 @@ const Features = z.object({
 	activities: z.array(Activity).default([]),
 	effects: z.array(Effect).default([]),
 });
-export const Feature = Features.extend({ id: Id, name: Name });
+export const Feature = Features.extend({ id: Id, name: Name, fearCost: Count.max(12).default(0) });
 const WithFeatures = Features.extend({
 	features: z.array(Feature).default([]),
 });
