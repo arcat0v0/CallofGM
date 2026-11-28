@@ -73,7 +73,12 @@ export function range(value: unknown) {
 	return type ? { type } : undefined;
 }
 
-export function duration(value: unknown) {
+export function spellConcentration(system: Row) {
+	return bool(record(system.duration).concentration)
+		?? (strings(system.properties).includes("concentration") || undefined);
+}
+
+export function duration(value: unknown, inheritedConcentration?: boolean) {
 	const row = record(value);
 	const key = text(row.units);
 	const unit = key && Object.hasOwn(times, key) ? times[key] : undefined;
@@ -84,7 +89,7 @@ export function duration(value: unknown) {
 	return {
 		unit: valueInUnits || fixed ? unit : "special",
 		value: fixed ? undefined : valueInUnits,
-		concentration: bool(row.concentration),
+		concentration: bool(row.concentration) ?? inheritedConcentration,
 	};
 }
 
@@ -335,7 +340,8 @@ export function activities(system: Row, spell = false, inferAmmunition = false) 
 			name: text(row.name),
 			description,
 			activation: activation(own("activation")),
-			duration: duration(own("duration")),
+			duration: duration(own("duration"), spell && own("duration") === system.duration
+				? spellConcentration(system) : undefined),
 			range: range(own("range")),
 			target: target(own("target")),
 			consumption: consumption(

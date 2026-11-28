@@ -27,7 +27,7 @@ import {
 	skillLabel,
 	speciesLabel,
 } from "./labels";
-import { DndStateActions } from "./runtime-actions";
+import { DndStateActions, sendDndAction } from "./runtime-actions";
 
 export function DndSessionSheet({
 	target,
@@ -66,6 +66,17 @@ export function DndSessionSheet({
 	return (
 		<div className="flex flex-col gap-4">
 			<div className="flex flex-wrap gap-2">
+				{(state?.concentration || dnd5r.PublicSessionState.safeParse(target.publicState).data?.concentrating) && (
+					<Badge variant="soft" tone="accent">
+						{t("dnd5r.concentration.badge")}{state?.concentration ? " · " + state.concentration.name : ""}
+					</Badge>
+				)}
+				{canPerform && state?.concentration && (
+					<Button type="button" variant="outline" size="sm"
+						onClick={() => sendDndAction({ action: "concentration-end", characterId: target.characterId })}>
+						{t("dnd5r.concentration.end")}
+					</Button>
+				)}
 				<Badge variant="soft" tone="accent">
 					{classLabel(sheet)} · {t("dnd5r.concept.level")} {sheet.level}
 				</Badge>

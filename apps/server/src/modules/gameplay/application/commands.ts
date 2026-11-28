@@ -42,6 +42,7 @@ import {
 	type CheckInput,
 	type RecentCheckEvent,
 	type RuleEmittedEvent,
+	type RuleActionResult,
 	type RuleMutation,
 	type RuleRuntime,
 	type RuleSystem,
@@ -181,8 +182,11 @@ function checkInput(input: { options?: unknown }): CheckInput {
 }
 
 async function persistRuleMutations(ctx: CommandHandlerContext, repo: GameplayRepository, rule: RuleSystem<unknown, unknown>, runtime: RuleRuntime<unknown, unknown>, mutations: RuleMutation<unknown>[] | undefined, eventIsPrivate: boolean) {
-	const events: ProducedEvent[] = [];
-	for (const mutation of mutations ?? []) {
+	const settled = mutations?.length && rule.settleRuleMutations
+		? await rule.settleRuleMutations(mutations, runtime)
+		: { mutations };
+	const events = await stageRuleOutputs(ctx, repo, rule, runtime, settled, eventIsPrivate);
+	for (const mutation of settled.mutations ?? []) {
 		const character = await runtime.findCharacter(mutation.characterId);
 		if (!character) throw new CharacterNotFoundError();
 		const updates = await persistStateAndBuildEvents(ctx, repo, mutation.characterId, character.kind, mutation.state, mutation.hints, rule, eventIsPrivate, ctx.session.obSeePcState === 1);
@@ -415,7 +419,7 @@ export class PerformCheckHandler implements CommandHandler {
 		const loaded = await loadCharacterContext(ctx, repo, input.characterId, this.ruleRegistry);
 		const { sessionCharacter, rule } = loaded;
 		const runtime = buildRuleRuntime(ctx, repo, this.ruleRegistry, hidden);
-		const { result, mutations, ruleState, events: ruleEvents } = await rule.resolveCheck(
+		const { result, ...update } = await rule.resolveCheck(
 			runtimeCharacter(loaded),
 			input.skillKey,
 			checkInput(input),
@@ -442,9 +446,9 @@ export class PerformCheckHandler implements CommandHandler {
 			hidden,
 		);
 
-		events.push(...await persistRuleMutations(ctx, repo, rule, runtime, mutations, hidden));
-		events.push(...await buildRuleEvents(rule, runtime, ruleEvents, hidden));
-		await persistRuleState(ctx, repo, rule, ruleState, events);
+		events.push(...await stageRuleOutputs(ctx, repo, rule, runtime, update, hidden));
+		events.push(...await persistRuleMutations(ctx, repo, rule, runtime, update.mutations, hidden));
+		await persistRuleState(ctx, repo, rule, update.ruleState, events);
 
 		return { events, replyPayload: { rolled: true, hidden } };
 	}
@@ -574,7 +578,8 @@ export class RespondCheckRequestHandler implements CommandHandler {
 		const input: CheckInput = request.optionsJson
 			? { options: JSON.parse(request.optionsJson) }
 			: undefined;
-		const { result: skillResult, mutations, ruleState, events: ruleEvents } = await rule.resolveCheck(
+		runtime.resolvingRequestId = request.id;
+		const { result: skillResult, ...update } = await rule.resolveCheck(
 			runtimeCharacter(loaded),
 			request.skillKey,
 			input,
@@ -610,9 +615,9 @@ export class RespondCheckRequestHandler implements CommandHandler {
 			hidden,
 		);
 
-		events.push(...await persistRuleMutations(ctx, repo, rule, runtime, mutations, hidden));
-		events.push(...await buildRuleEvents(rule, runtime, ruleEvents, hidden));
-		await persistRuleState(ctx, repo, rule, ruleState, events);
+		events.push(...await stageRuleOutputs(ctx, repo, rule, runtime, update, hidden));
+		events.push(...await persistRuleMutations(ctx, repo, rule, runtime, update.mutations, hidden));
+		await persistRuleState(ctx, repo, rule, update.ruleState, events);
 
 		return {
 			events,
@@ -643,7 +648,7 @@ export class EditCharacterStateHandler implements CommandHandler {
 		const input = parsed.data;
 
 		const repo = this.repoFactory(ctx.tx);
-		const { sessionCharacter, rule, state } = await loadCharacterContext(
+		const { rule, state } = await loadCharacterContext(
 			ctx,
 			repo,
 			input.characterId,
@@ -655,17 +660,9 @@ export class EditCharacterStateHandler implements CommandHandler {
 			hints: string[];
 		};
 
-		const events = await persistStateAndBuildEvents(
-			ctx,
-			repo,
-			input.characterId,
-			sessionCharacter.kind,
-			mutated.state,
-			mutated.hints,
-			rule,
-			false,
-			ctx.session.obSeePcState === 1,
-		);
+		const runtime = buildRuleRuntime(ctx, repo, this.ruleRegistry);
+		const events = await persistRuleMutations(ctx, repo, rule, runtime,
+			[{ characterId: input.characterId, ...mutated }], false);
 
 		return { events, replyPayload: { ok: true } };
 	}
@@ -751,29 +748,44 @@ class RuleActionHandler implements CommandHandler {
 		if (!policy.ignorePhase) assertPlayerCanRoll(ctx);
 		const update = await rule.applyRuleAction(parsed.data, runtime);
 		const hidden = update.hidden === true;
-		const events = await buildRuleEvents(rule, runtime, update.events, hidden);
-		for (const request of update.checkRequests ?? []) {
-			const target = await runtime.findCharacter(request.characterId);
-			if (!target) throw new CharacterNotFoundError();
-			const options = await rule.validateCheckOptions(target, request.skillKey,
-				request.options === undefined ? undefined : { options: request.options },
-				{ ...runtime, requested: true });
-			events.push(await stageCheckRequest(ctx, repo, { ...request, options }, target.kind === "npc"));
-		}
+		const events = await stageRuleOutputs(ctx, repo, rule, runtime, update, hidden);
 		events.push(...(await persistRuleMutations(ctx, repo, rule, runtime, update.mutations, hidden)));
 		await persistRuleState(ctx, repo, rule, update.ruleState, events);
 		return { events, replyPayload: update.replyPayload ?? { ok: true } };
 	}
+}
 
+async function stageRuleOutputs(
+	ctx: CommandHandlerContext,
+	repo: GameplayRepository,
+	rule: RuleSystem<unknown, unknown>,
+	runtime: RuleRuntime<unknown, unknown>,
+	update: RuleActionResult<unknown>,
+	hidden: boolean,
+) {
+	const events: ProducedEvent[] = [];
+	for (const request of update.checkRequests ?? []) {
+		const target = await runtime.findCharacter(request.characterId);
+		if (!target) throw new CharacterNotFoundError();
+		const options = await rule.validateCheckOptions(target, request.skillKey,
+			request.options === undefined ? undefined : { options: request.options },
+			{ ...runtime, requested: true });
+		events.push(await stageCheckRequest(ctx, repo, { ...request, hidden: request.hidden || hidden, options }, target.kind === "npc"));
+	}
+	for (const emitted of update.events ?? []) {
+		events.push(...(await buildRuleEvents(rule, runtime, emitted, hidden)));
+	}
+	return events;
 }
 
 /** 把规则描述的事件映射为带统一可见范围的 check:* / rule:event，暗骰追加封存提示 */
-async function buildRuleEvent(
+async function buildRuleEvents(
 	rule: RuleSystem<unknown, unknown>,
 	runtime: RuleRuntime<unknown, unknown>,
 	emitted: RuleEmittedEvent,
+	forceHidden = false,
 ): Promise<ProducedEvent[]> {
-	const hidden = emitted.hidden === true;
+	const hidden = forceHidden || emitted.hidden === true;
 	const character = emitted.characterId
 		? await runtime.findCharacter(emitted.characterId)
 		: null;
@@ -823,12 +835,6 @@ async function buildRuleEvent(
 		"check:resolved",
 		hidden,
 	);
-}
-
-async function buildRuleEvents(rule: RuleSystem<unknown, unknown>, runtime: RuleRuntime<unknown, unknown>, emitted: RuleEmittedEvent[] = [], hidden = false) {
-	const events: ProducedEvent[] = [];
-	for (const event of emitted) events.push(...await buildRuleEvent(rule, runtime, hidden ? { ...event, hidden: true } : event));
-	return events;
 }
 
 export function createGameplayCommandHandlers(

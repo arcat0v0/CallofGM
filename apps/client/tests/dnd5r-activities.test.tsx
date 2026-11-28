@@ -198,3 +198,37 @@ test("damage cards let the GM apply each target's critical damage band", () => {
 		},
 	]]);
 });
+
+test("the activity sheet explicitly confirms replacing concentration", () => {
+	const source = { packId: "dnd5r-srd", entryId: "fixture" };
+	const concentrator = {
+		...caster,
+		state: {
+			hp: 10, maxHp: 10, tempHp: 0, conditions: [], exhaustion: 0,
+			deathSaves: { successes: 0, failures: 0, stable: false, dead: false },
+			hitDice: 1, maxHitDice: 1, spellSlots: [1], maxSpellSlots: [1], resources: {},
+			concentration: { id: "prior", source, name: "Prior Ward" },
+		},
+	};
+	const catalog = dnd5r.createCatalog([{
+		...rows[0]!,
+		data: {
+			level: 1, school: "abjuration",
+			duration: { unit: "minute", value: 1, concentration: true },
+			activities: [{ id: "ward", type: "utility", target: { type: "self" },
+				consumption: [{ type: "spellSlot", amount: 1 }] }],
+		},
+	}]);
+	const view = render(<DndActivityPanel sheet={sheet} catalog={catalog}
+		context={{ target: concentrator, characters: [concentrator], canPerform: true }} />);
+	fireEvent.click(view.getByRole("button", { name: /Frost Burst/ }));
+	const dialog = view.getByRole("dialog");
+	const use = within(dialog).getByRole("button", { name: "使用活动" }) as HTMLButtonElement;
+	expect(use.disabled).toBe(true);
+	fireEvent.click(within(dialog).getByRole("checkbox", { name: /结束「Prior Ward」/ }));
+	expect(use.disabled).toBe(false);
+	fireEvent.click(use);
+	expect(sent).toMatchObject([["rule:action", {
+		action: "activity-use", input: { activityId: "ward", replaceConcentration: true },
+	}]]);
+});

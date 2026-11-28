@@ -24,6 +24,7 @@ import {
 	activation,
 	activities,
 	duration,
+	spellConcentration,
 	effects,
 	range,
 	target,
@@ -464,7 +465,7 @@ export function foundryEntry(
 	const converted = activities(system, spell, kind === "weapon");
 	const active = effects(
 		doc.effects,
-		record(system.duration).concentration === true,
+		spell && spellConcentration(system) === true,
 	);
 	const type = record(system.type);
 	const advancementData = () => advancement(system);
@@ -537,7 +538,7 @@ export function foundryEntry(
 				activation: activation(system.activation),
 				target: target(system.target),
 				range: range(system.range),
-				duration: duration(system.duration),
+				duration: duration(system.duration, spellConcentration(system)),
 				ritual: properties.includes("ritual") || bool(components.ritual),
 				components: {
 					verbal: properties.includes("vocal") || bool(components.vocal),

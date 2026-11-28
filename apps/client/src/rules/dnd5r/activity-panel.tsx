@@ -56,6 +56,7 @@ export function DndActivityPanel({
 	const [selected, select] = useState<dnd5r.ActivityChoice>();
 	const [manual, setManual] = useState<string[] | undefined>();
 	const [slot, setSlot] = useState<number>();
+	const [replaceConcentration, confirmReplacement] = useState(false);
 	const [overrideCosts, setOverrideCosts] = useState(false);
 	const [busy, setBusy] = useState(false);
 	const map = useActiveMapSession();
@@ -69,6 +70,8 @@ export function DndActivityPanel({
 	];
 	const template = selected && dnd5r.activityTemplate(selected.activity);
 	const state = dnd5r.SessionState.safeParse(context?.target.state).data;
+	const replaces = !!state?.concentration && selected?.spellLevel !== undefined
+		&& selected.activity.duration?.concentration === true;
 	const slots = (state?.spellSlots ?? []).flatMap((count, index) =>
 		count > 0 && index + 1 >= (selected?.spellLevel ?? 0) ? [index + 1] : [],
 	);
@@ -84,6 +87,7 @@ export function DndActivityPanel({
 	function open(choice: dnd5r.ActivityChoice) {
 		setManual(undefined);
 		setOverrideCosts(false);
+		confirmReplacement(false);
 		const level = choice.spellLevel ?? 0;
 		setSlot(
 			level > 0
@@ -145,6 +149,7 @@ export function DndActivityPanel({
 					slotLevel: slot,
 					templateId: templateId ?? undefined,
 					overrideCosts: overrideCosts || undefined,
+					replaceConcentration: replaceConcentration || undefined,
 				},
 			});
 			if (!sent) toast.error(t("chat.notConnected"));
@@ -242,6 +247,10 @@ export function DndActivityPanel({
 						{context && map && template ? (
 							<p>{t("dnd5r.activity.templateCenter")}</p>
 						) : null}
+						{replaces && <label className="flex items-center gap-2">
+							<input type="checkbox" checked={replaceConcentration} onChange={(event) => confirmReplacement(event.target.checked)} />
+							{t("dnd5r.concentration.replace", { spell: state?.concentration?.name ?? "" })}
+						</label>}
 						{context?.isGm && selected?.activity.consumption?.length ? (
 							<label className="flex items-center gap-2">
 								<input type="checkbox" checked={overrideCosts} onChange={(event) => setOverrideCosts(event.target.checked)} />
@@ -253,6 +262,7 @@ export function DndActivityPanel({
 								type="button"
 								disabled={
 									busy ||
+									(replaces && !replaceConcentration) ||
 									(needsTarget && !targets.length) ||
 									(requiresSlot && !slots.length && !overrideCosts)
 								}

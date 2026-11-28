@@ -97,13 +97,14 @@ test("a player-created 5R character joins by review and plays through rewind and
 				{ min: -99, max: 99 },
 			],
 		);
-		const base = dnd5r.createBlankSheet();
+		const base = { ...dnd5r.createBlankSheet(), spellSlotsOverride: [1] };
+		const spells = ["acid-splash", "dnd5r-srd/phbsplShieldofFa"];
 		const pc = CharacterDto.parse(
 			await request("/pl/characters", pcToken, "POST", {
 				name: "Rook",
 				ruleId: "dnd5r",
 				background: "Veteran scout from the northern border.",
-				sheetData: { ...base, spellIds: ["acid-splash"] },
+				sheetData: { ...base, spellIds: spells },
 			}),
 		);
 		expect(pc).toMatchObject({
@@ -555,7 +556,7 @@ test("a player-created 5R character joins by review and plays through rewind and
 		const updated = CharacterDto.parse(
 			await request(`/pl/characters/${pc.id}`, pcToken, "PATCH", {
 				expectedVersion: current.version,
-				sheetData: { ...base, level: 2, spellIds: ["acid-splash"] },
+				sheetData: { ...base, level: 2, spellIds: spells },
 			}),
 		);
 		const syncPath = `${endpoints}/characters/${pc.id}`;
@@ -674,7 +675,10 @@ test("a player-created 5R character joins by review and plays through rewind and
 			docs: [{ x: 0, y: 0, characterId: pc.id, name: "Rook" }],
 		});
 		const templatePlayer = await connect(pcToken);
-		await snapshot(templatePlayer);
+		const beforeCasting = await snapshot(templatePlayer);
+		const originalHp = dnd5r.SessionState.parse(beforeCasting.characters.find(
+			({ characterId }) => characterId === pc.id,
+		)?.state).hp;
 		const placed = await accepted(templatePlayer, "scene-doc:create", {
 			sceneId: map.sessionSceneId, collection: "templates",
 			docs: [{ x: 50, y: 50, shape: "circle", distance: 5 }],
@@ -688,6 +692,43 @@ test("a player-created 5R character joins by review and plays through rewind and
 			requests: [{ characterId: pc.id }],
 			rolls: [{ type: "acid", total: 4 }],
 		});
+		await accepted(templatePlayer, "rule:action", {
+			action: "activity-use", characterId: pc.id,
+			input: {
+				source: { packId: "dnd5r-srd", entryId: "phbsplShieldofFa" },
+				activityId: "dnd5eactivity000", targetIds: [pc.id],
+			},
+		});
+		const started = await templatePlayer.waitFor(
+			(item) => item.type === "rule:event" && item.payload.kind === "concentration-started",
+		);
+		expect(started.payload.payload.spell).toBe("Shield of Faith");
+		await accepted(rebootedGm, "rule:action", {
+			action: "apply-damage", characterId: pc.id,
+			input: { mode: "full", parts: [{ amount: 1, type: "fire" }] },
+		});
+		const applied = await rebootedGm.waitFor(
+			(item) => item.type === "rule:event" && item.payload.kind === "damage-applied",
+		);
+		const concentrationSave = await templatePlayer.waitFor(
+			(item) => item.type === "check:requested" && item.payload.request.skillKey === "save:con",
+		);
+		expect(concentrationSave.payload.request.options).toEqual({ dc: 10 });
+		random.push(1);
+		await accepted(templatePlayer, "check:respond", { requestId: concentrationSave.payload.request.id });
+		const ended = await templatePlayer.waitFor(
+			(item) => item.type === "rule:event" && item.payload.kind === "concentration-ended",
+		);
+		expect(ended.payload.payload.reason).toBe("failed-save");
+		const afterConcentration = await snapshot(await connect(pcToken));
+		expect(afterConcentration.characters.find(({ characterId }) => characterId === pc.id)?.state)
+			.toMatchObject({ hp: originalHp - 1, spellSlots: [0], effects: [] });
+		await accepted(rebootedGm, "history:rewind", { anchorEventId: applied.eventId });
+		const restoredConcentration = await snapshot(await connect(pcToken));
+		expect(restoredConcentration.characters.find(({ characterId }) => characterId === pc.id)?.state)
+			.toMatchObject({ hp: originalHp, concentration: { name: "Shield of Faith" } });
+		expect(restoredConcentration.pendingCheckRequests.some(({ id }) => id === concentrationSave.payload.request.id)).toBe(false);
+
 		await request(`${endpoints}/status`, gmToken, "POST", { status: "ended" });
 		const growth = await fetch(
 			`http://127.0.0.1:${server.server.port}/api/v1${endpoints}/growth/confirm`,

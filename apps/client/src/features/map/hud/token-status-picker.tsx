@@ -28,7 +28,7 @@ export function TokenStatusPicker({
 	}
 	return (
 		<div className="flex flex-wrap gap-1.5">
-			{effects.map((effect) => {
+			{effects.filter((effect) => !effect.stateOnly || stateIds.includes(effect.id)).map((effect) => {
 				const manual = manualIds.includes(effect.id);
 				const fromState = stateIds.includes(effect.id);
 				const Icon = effect.icon;
@@ -36,7 +36,7 @@ export function TokenStatusPicker({
 					<FilterChip
 						key={effect.id}
 						pressed={manual || fromState}
-						disabled={disabled || (fromState && !manual)}
+						disabled={disabled || effect.stateOnly || (fromState && !manual)}
 						title={fromState && !manual ? t("map.hud.statusFromState") : undefined}
 						onPressedChange={() => onToggle(effect.id)}
 						className="h-7 gap-1.5 px-2 text-label-medium"

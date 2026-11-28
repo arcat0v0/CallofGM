@@ -7,6 +7,7 @@ import {
 	EarOff,
 	EyeOff,
 	Ghost,
+	Focus,
 	Hand,
 	Heart,
 	Link,
@@ -22,6 +23,7 @@ import type {
 	RuleTokenBars,
 	RuleTokenBarValue,
 } from "../types";
+import { t } from "@/i18n";
 import { conditionLabel } from "./labels";
 
 function parseState(
@@ -83,12 +85,10 @@ const CONDITION_ICONS: Record<
 };
 
 export const dnd5rStatusEffects: RuleStatusEffects = {
-	list: () =>
-		dnd5r.CONDITIONS.map((id) => ({
-			id,
-			label: conditionLabel(id),
-			...CONDITION_ICONS[id],
-		})),
+	list: () => [
+		...dnd5r.CONDITIONS.map((id) => ({ id, label: conditionLabel(id), ...CONDITION_ICONS[id] })),
+		{ id: "concentration", label: t("dnd5r.concentration.badge"), icon: Focus, tone: "accent", stateOnly: true },
+	],
 	activeIds: (state) => {
 		const view = parseState(state);
 		if (!view) {
@@ -102,6 +102,8 @@ export const dnd5rStatusEffects: RuleStatusEffects = {
 		if ((view.exhaustion ?? 0) > 0) {
 			ids.add("exhaustion");
 		}
+		if (("concentrating" in view && view.concentrating) || ("concentration" in view && view.concentration))
+			ids.add("concentration");
 		return [...ids];
 	},
 };

@@ -24,7 +24,7 @@ The 5e-bits repository declares OGL 1.0a for the underlying material and does no
 | tool | 36 | 37 |
 | weapon | 87 | 74 |
 
-Pack size: 3095767 bytes of manifest and JSONL. Entries: 1614.
+Pack size: 3114422 bytes of manifest and JSONL. Entries: 1614.
 
 Modern Foundry documents: 1857; without 2024 CC-BY flags: 160; names absent from the PDF text: 87.
 Skipped auxiliary 5e-bits records: 498.

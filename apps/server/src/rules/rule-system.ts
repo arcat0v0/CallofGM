@@ -71,6 +71,7 @@ export interface RuleRuntime<TSheet, TState> {
 	sceneActivationId?(): string | null;
 	isGm: boolean;
 	requested: boolean;
+	resolvingRequestId?: string;
 	hidden: boolean;
 	random: RandomSource;
 	ruleState: unknown;
@@ -94,11 +95,9 @@ export interface RuleMutation<TState> extends StateMutationResult<TState> {
 	damageTaken?: number;
 }
 
-export interface RuleCheckResult<TState> {
+export interface RuleCheckResult<TState> extends Pick<RuleActionResult<TState>, "mutations" | "events" | "checkRequests"> {
 	result: unknown;
-	mutations?: RuleMutation<TState>[];
 	ruleState?: unknown;
-	events?: RuleEmittedEvent[];
 }
 
 /**
@@ -152,6 +151,10 @@ export function unsupportedRuleAction(): never {
 
 export abstract class RuleSystem<TSheet, TSessionState> {
 	readonly senses?: RuleSenses;
+	settleRuleMutations?(
+		mutations: RuleMutation<TSessionState>[],
+		runtime: RuleRuntime<TSheet, TSessionState>,
+	): Promise<RuleActionResult<TSessionState>>;
 	abstract readonly id: string;
 	abstract readonly metadata: RuleMetadata;
 	abstract readonly characterSheetSchema: z.ZodType<TSheet>;

@@ -109,6 +109,7 @@ export type RuleStatusEffect = {
 	label: string;
 	icon: LucideIcon;
 	tone: RuleTokenTone;
+	stateOnly?: boolean;
 };
 
 export type RuleStatusEffects = {

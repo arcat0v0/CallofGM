@@ -85,9 +85,11 @@ describe("dnd5r token hooks", () => {
 		expect(bars?.read("garbage", "hp")).toBeNull();
 	});
 
-	test("status effects map to every condition; exhaustion level activates it", () => {
+	test("status effects map to every condition and the read-only concentration badge", () => {
 		const ids = effects?.list().map((effect) => effect.id) ?? [];
-		expect(ids.sort()).toEqual([...dnd5r.CONDITIONS].sort());
+		expect(ids.sort()).toEqual([...dnd5r.CONDITIONS, "concentration"].sort());
+		expect(effects?.list().find(({ id }) => id === "concentration")?.stateOnly).toBe(true);
+		expect(effects?.activeIds({ conditions: [], concentrating: true })).toEqual(["concentration"]);
 		for (const effect of effects?.list() ?? []) {
 			expect(effect.label.length).toBeGreaterThan(0);
 		}

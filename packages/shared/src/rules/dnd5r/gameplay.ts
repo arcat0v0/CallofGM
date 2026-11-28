@@ -144,6 +144,7 @@ export type ItemRechargePeriod = z.infer<typeof ItemRechargePeriod>;
 export const DamageApplication = z.enum(["full", "half", "double", "heal", "temp-hp"]);
 const amount = z.number().int().min(1).max(9999);
 export const Action = z.discriminatedUnion("action", [
+	z.strictObject({ action: z.literal("concentration-end"), characterId }),
 	z.strictObject({
 		action: z.literal("apply-damage"), characterId,
 		input: z.strictObject({
@@ -207,6 +208,7 @@ export const Action = z.discriminatedUnion("action", [
 			activityId: z.string().min(1).max(512), targetIds: z.array(characterId).max(100).default([]),
 			slotLevel: z.number().int().min(1).max(9).optional(), templateId: characterId.optional(),
 			overrideCosts: z.boolean().optional(),
+			replaceConcentration: z.boolean().optional(),
 		}),
 	}),
 	z.strictObject({

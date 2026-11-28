@@ -186,7 +186,11 @@ export async function executeActivity(
 		target: Character | undefined,
 		ability: dnd5r.Ability,
 	) => dnd5r.RollMode,
-): Promise<RuleActionResult<State>> {
+): Promise<RuleActionResult<State> & {
+	choice: dnd5r.ActivityChoice;
+	targets: Character[];
+	card: dnd5r.ActivityCard;
+}> {
 	const { source, activityId, templateId } = action.input;
 	const choice = dnd5r
 		.sheetActivities(actor.sheet, catalog)
@@ -198,6 +202,9 @@ export async function executeActivity(
 		);
 	if (!choice) invalid("This activity does not belong to the character");
 	const { activity } = choice;
+	if (choice.spellLevel !== undefined && activity.duration?.concentration
+		&& actor.state.concentration && !action.input.replaceConcentration)
+		invalid("Confirm replacing the existing concentration");
 	if (activity.type === "summon")
 		invalid("Summoning requires manual resolution");
 	const profile = dnd5r.deriveCharacter(actor.sheet, catalog, actor.state);
@@ -462,6 +469,7 @@ export async function executeActivity(
 			...rollActivityFormula(activity.roll, runtime.random, variables),
 		});
 	return {
+		choice, targets, card,
 		checkRequests: notifications,
 		mutations: spent === actor.state ? undefined : [{ characterId: actor.id, state: spent, hints: [] }],
 		events: [

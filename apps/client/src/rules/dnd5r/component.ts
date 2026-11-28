@@ -231,7 +231,10 @@ export const dnd5rComponent: RuleComponent = {
 				groupedRequestIds: card.requests.map(({ id }) => id) } : null;
 		}
 		if (payload && typeof payload === "object") {
-			const { name, total, type, healing } = payload as Record<string, unknown>;
+			const { name, total, type, healing, spell, dc } = payload as Record<string, unknown>;
+			if ((kind === "concentration-started" || kind === "concentration-ended" || kind === "concentration-check")
+				&& typeof name === "string" && typeof spell === "string")
+				return { speaker: name, body: t("dnd5r.concentration." + kind, { spell, dc: Number(dc) || 0 }) };
 			if (kind === "damage-applied" && typeof name === "string" && typeof total === "number")
 				return { speaker: name, body: t("dnd5r.applyDamage.record", { total }) };
 			if (kind === "party-rest" && (type === "short" || type === "long"))
