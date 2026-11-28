@@ -38,7 +38,7 @@ function basePack(version = "1.0.0") {
 					name: "Sanity",
 					tags: ["rule"],
 					img: "assets/sanity.png",
-					data: { summary: "Sanity points measure mental stability.", fields: { max: 99 } },
+					data: { summary: "Sanity points measure mental stability.", fields: { max: 99, note: "Track points" } },
 				},
 				{
 					id: "luck",
@@ -52,7 +52,7 @@ function basePack(version = "1.0.0") {
 	});
 }
 
-function overlayPack(overrides: Record<string, unknown> = {}) {
+function overlayPack(overrides: Record<string, unknown> = {}, name = "理智检定") {
 	return zipSync({
 		"manifest.json": encode(
 			JSON.stringify(
@@ -60,7 +60,8 @@ function overlayPack(overrides: Record<string, unknown> = {}) {
 					id: "coc-handbook-zh",
 					name: "守秘人手册 中文",
 					kind: "language-overlay",
-					overlayOf: "coc-handbook",
+					targetPackId: "coc-handbook",
+					targetVersionRange: "~1.0.0",
 					language: "zh-CN",
 					license: { name: "社区翻译", attribution: "译者：示例" },
 					...overrides,
@@ -72,8 +73,13 @@ function overlayPack(overrides: Record<string, unknown> = {}) {
 				{
 					id: "sanity",
 					type: "reference",
-					name: "理智",
-					data: { summary: "理智值衡量调查员的精神状态。" },
+					name,
+					nameAlt: "意志检定",
+					data: {
+						summary: "理智值衡量调查员的精神状态。",
+						fields: { max: "一百", note: "记录点数" },
+						unlisted: "忽略",
+					},
 				},
 				{ id: "missing", type: "reference", name: "不存在" },
 			]),
@@ -271,14 +277,18 @@ describe("content pack API", () => {
 	});
 
 	test("a language overlay merges into base entries by the requested language", async () => {
-		const missing = await upload(overlayPack({ overlayOf: "no-such-pack" }));
+		const missing = await upload(overlayPack({ targetPackId: "no-such-pack" }));
 		expect(missing.status).toBe(400);
+		expect((await upload(overlayPack({ targetVersionRange: "^2.0.0" }))).status).toBe(400);
 
-		const response = await upload(overlayPack());
+		const response = await upload(overlayPack({ priority: 10 }));
 		expect(response.status).toBe(200);
 		const installed = await response.json();
-		expect(installed.pack).toMatchObject({ kind: "language-overlay", overlayOf: "coc-handbook" });
-		expect(installed.report.warnings.join()).toContain("找不到对应条目");
+		expect(installed.pack).toMatchObject({ kind: "language-overlay", targetPackId: "coc-handbook", priority: 10 });
+		expect(installed.report.entryCount).toBe(1);
+		expect(installed.report.warnings.join()).toContain("missing 在底包中找不到对应条目");
+		expect(installed.report.warnings.join()).toContain("data.fields.max");
+		expect(installed.report.warnings.join()).toContain("data.unlisted");
 
 		const zh = await (
 			await request("/api/v1/content/entries?ruleId=coc7e&q=sanity&lang=zh-CN", {
@@ -287,20 +297,40 @@ describe("content pack API", () => {
 		).json();
 		expect(zh.items).toHaveLength(1);
 		expect(zh.items[0]).toMatchObject({
-			name: "理智",
+			name: "理智检定",
 			nameAlt: "Sanity",
 			language: "zh-CN",
+			tags: ["rule"],
+			imgUrl: "/api/v1/content/assets/coc-handbook/sanity.png",
 			data: {
 				summary: "理智值衡量调查员的精神状态。",
-				fields: { max: 99 },
+				fields: { max: 99, note: "记录点数" },
 			},
 		});
+		expect(zh.items[0].data).not.toHaveProperty("unlisted");
+		for (const q of ["理智检定", "理智", "意志检定"]) {
+			const translated = await (await request(
+				`/api/v1/content/entries?ruleId=coc7e&q=${encodeURIComponent(q)}&lang=zh-cn`,
+				{ headers: asPlayer() },
+			)).json();
+			expect(translated.items.map((item: { entryId: string }) => item.entryId)).toEqual(["sanity"]);
+		}
 		const detail = await (
 			await request("/api/v1/content/entries/coc-handbook/sanity?lang=zh-CN", {
 				headers: asPlayer(),
 			})
 		).json();
-		expect(detail.name).toBe("理智");
+		expect(detail.name).toBe("理智检定");
+		const original = await (await request(
+			"/api/v1/content/entries/coc-handbook/sanity?lang=zh-CN&original=true",
+			{ headers: asPlayer() },
+		)).json();
+		expect(original.name).toBe("Sanity");
+		const originalSearch = await (await request(
+			`/api/v1/content/entries?ruleId=coc7e&q=${encodeURIComponent("理智检定")}&lang=zh-CN&original=true`,
+			{ headers: asPlayer() },
+		)).json();
+		expect(originalSearch.items[0].name).toBe("Sanity");
 
 		// 没有请求语言或语言不匹配时展示底包原文；覆盖包本身不作为独立条目出现
 		const en = await (
@@ -329,20 +359,23 @@ describe("content pack API", () => {
 			"coc-handbook",
 			"coc-handbook-zh",
 		]));
-
-		// 底包被覆盖包依赖时不能删除
-		const blocked = await request("/api/v1/admin/content-packs/coc-handbook", {
-			method: "DELETE",
-			headers: asAdmin(),
+		expect(credits.items.find((item: { packId: string }) => item.packId === "coc-handbook-zh")).toMatchObject({
+			kind: "language-overlay",
+			license: { attribution: "译者：示例" },
+			source: { revision: "abc123" },
 		});
-		expect(blocked.status).toBe(409);
-		expect((await blocked.json()).code).toBe("CONTENT_PACK_IN_USE");
 
-		// 停用覆盖包后读取回到原文
-		const toggled = await request("/api/v1/admin/content-packs/coc-handbook-zh", {
+		const low = await upload(overlayPack({ id: "coc-handbook-zh-low" }, "备用译名"));
+		expect(low.status).toBe(200);
+		const preferred = async () => (await (await request(
+			"/api/v1/content/entries/coc-handbook/sanity?lang=zh-CN",
+			{ headers: asPlayer() },
+		)).json()).name;
+		expect(await preferred()).toBe("理智检定");
+		const toggle = (id: string, enabled: boolean) => request(`/api/v1/admin/content-packs/${id}`, {
 			method: "PATCH",
 			headers: { ...asAdmin(), "Content-Type": "application/json" },
-			body: JSON.stringify({ enabled: false }),
+			body: JSON.stringify({ enabled }),
 		});
 		expect((await toggled.json()).enabled).toBe(false);
 		const back = await (

@@ -1,3 +1,4 @@
+import { satisfies, validRange } from "semver";
 import { z } from "zod";
 import { RuleId } from "./rules/rule-id";
 
@@ -46,6 +47,8 @@ export const ContentConversionCoverage = z.object({
 });
 export type ContentPackKind = z.infer<typeof ContentPackKind>;
 
+const ContentLanguage = z.string().max(63).regex(/^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/);
+
 export const ContentPackManifest = z
 	.object({
 		formatVersion: z.literal(CONTENT_PACK_FORMAT_VERSION),
@@ -54,35 +57,52 @@ export const ContentPackManifest = z
 		name: z.string().min(1).max(120),
 		version: z
 			.string()
-			.regex(/^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/, "version must be semver")
+			.regex(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/, "version must be semver")
 			.max(40),
 		description: z.string().max(2000).optional(),
 		kind: ContentPackKind,
-		/** 语言覆盖包覆盖的内容包 id */
+		targetPackId: ContentPackId.optional(),
+		targetVersionRange: z.string().trim().min(1).max(128)
+			.refine((range) => validRange(range) !== null, "invalid target semver range")
+			.optional(),
+		priority: z.number().int().min(-10000).max(10000).optional(),
+		/** P1 清单中的目标包字段 */
 		overlayOf: ContentPackId.optional(),
-		language: z.string().regex(/^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/),
+		language: ContentLanguage,
 		license: ContentLicense,
 		source: ContentSource.optional(),
 		conversion: ContentConversionCoverage.optional(),
 		entryTypes: z.array(ContentEntryType).min(1).max(64),
 	})
 	.superRefine((manifest, ctx) => {
-		if (manifest.kind === "language-overlay" && !manifest.overlayOf) {
-			ctx.addIssue({
-				code: "custom",
-				path: ["overlayOf"],
-				message: "language overlay packs must name the pack they overlay",
-			});
+		const issue = (path: string, message: string) =>
+			ctx.addIssue({ code: "custom", path: [path], message });
+		const { targetPackId, targetVersionRange, overlayOf, priority } = manifest;
+		if (manifest.kind === "content") {
+			if (targetPackId || overlayOf || targetVersionRange || priority !== undefined)
+				issue("kind", "only language overlays may set target and priority");
+			return;
 		}
-		if (manifest.kind === "content" && manifest.overlayOf) {
-			ctx.addIssue({
-				code: "custom",
-				path: ["overlayOf"],
-				message: "only language overlay packs may set overlayOf",
-			});
-		}
+		if (!targetPackId && !overlayOf) issue("targetPackId", "target pack is required");
+		if (targetPackId && overlayOf && targetPackId !== overlayOf)
+			issue("targetPackId", "targetPackId and overlayOf must match");
+		if ((targetPackId ?? overlayOf) === manifest.id)
+			issue("targetPackId", "language overlays cannot target themselves");
+		if (targetPackId && !targetVersionRange)
+			issue("targetVersionRange", "compatible target versions are required");
 	});
 export type ContentPackManifest = z.infer<typeof ContentPackManifest>;
+
+export function contentOverlayTarget(manifest: ContentPackManifest): string | undefined {
+	return manifest.targetPackId ?? manifest.overlayOf;
+}
+
+export function contentOverlaySupportsVersion(
+	manifest: ContentPackManifest,
+	version: string,
+): boolean {
+	return !manifest.targetVersionRange || satisfies(version, manifest.targetVersionRange);
+}
 
 const EntryId = z.string().min(1).max(128);
 const AssetPath = z
@@ -109,12 +129,13 @@ export const ContentEntry = z.object({
 export type ContentEntry = z.infer<typeof ContentEntry>;
 
 /** 语言覆盖包的条目：只含可翻译字段，读取时合并进底包同 id/type 条目 */
-export const ContentOverlayEntry = z.object({
+export const ContentOverlayEntry = z.strictObject({
 	id: EntryId,
 	type: ContentEntryType,
-	name: z.string().min(1).max(300),
+	name: z.string().min(1).max(300).optional(),
+	nameAlt: z.string().min(1).max(300).optional(),
 	data: z.record(z.string(), z.unknown()).optional(),
-});
+}).refine((entry) => entry.name || entry.nameAlt || entry.data, "overlay has no translated fields");
 export type ContentOverlayEntry = z.infer<typeof ContentOverlayEntry>;
 
 // ---------- DTO ----------
@@ -127,6 +148,9 @@ export const ContentPackDto = z.object({
 	description: z.string().nullable(),
 	kind: ContentPackKind,
 	overlayOf: ContentPackId.nullable(),
+	targetPackId: ContentPackId.nullable().optional(),
+	targetVersionRange: z.string().nullable().optional(),
+	priority: z.number().int().nullable().optional(),
 	language: z.string(),
 	license: ContentLicense,
 	source: ContentSource.nullable(),
@@ -209,11 +233,16 @@ export const ContentEntryDto = z.object({
 });
 export type ContentEntryDto = z.infer<typeof ContentEntryDto>;
 
-export const ContentEntryListQuery = z.object({
+export const ContentEntryReadQuery = z.object({
+	lang: ContentLanguage.optional(),
+	original: z.stringbool({ truthy: ["true", "1"], falsy: ["false", "0"] }).optional(),
+});
+export type ContentEntryReadQuery = z.infer<typeof ContentEntryReadQuery>;
+
+export const ContentEntryListQuery = ContentEntryReadQuery.extend({
 	ruleId: RuleId,
 	type: ContentEntryType.optional(),
 	q: z.string().trim().max(100).optional(),
-	lang: z.string().max(20).optional(),
 	limit: z.coerce.number().int().min(1).max(100).default(50),
 	cursor: z.string().min(1).max(500).optional(),
 });

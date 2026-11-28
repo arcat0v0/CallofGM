@@ -168,6 +168,8 @@ export abstract class RuleSystem<TSheet, TSessionState> {
 	 * 安装时逐条校验 `data`，任何一条失败整包拒绝。
 	 */
 	readonly contentEntrySchemas?: Readonly<Record<string, z.ZodType>>;
+	/** 相对于条目 data 的点分路径，* 匹配一个现有键或数组下标。 */
+	readonly contentTranslatablePaths?: Readonly<Record<string, readonly string[]>>;
 	/**
 	 * 地图测量策略（对角线计距、默认单位、模板覆盖判定）；未声明的规则在地图上使用中性的精确距离。
 	 * 通用地图代码只调用该接口，不判断具体规则。

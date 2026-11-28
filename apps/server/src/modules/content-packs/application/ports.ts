@@ -52,7 +52,11 @@ export interface ContentPackRepository {
 		language: string,
 		keys: ReadonlyArray<{ type: string; entryId: string }>,
 	): Promise<
-		Array<{ overlay: ContentPackRow; basePackId: string; entry: ContentEntryRow }>
+		Array<{
+			overlay: Pick<ContentPackRow, "id" | "manifest" | "installedAt">;
+			basePackId: string;
+			entry: ContentEntryRow;
+		}>
 	>;
 }
 

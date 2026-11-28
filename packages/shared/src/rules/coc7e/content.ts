@@ -19,3 +19,7 @@ export type ReferenceEntryData = z.infer<typeof ReferenceEntryData>;
 export const contentEntrySchemas = {
 	reference: ReferenceEntryData,
 } as const satisfies Record<string, z.ZodType>;
+
+export const contentTranslatablePaths = {
+	reference: ["summary", "body", "fields.*"],
+} as const;

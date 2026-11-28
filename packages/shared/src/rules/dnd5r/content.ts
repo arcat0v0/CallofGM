@@ -63,3 +63,7 @@ export const contentEntrySchemas = {
 	container: ContainerEntryData,
 	monster: MonsterEntryData,
 } as const satisfies Record<string, z.ZodType>;
+
+export const contentTranslatablePaths = {
+	reference: ["summary", "body", "fields.*"],
+} as const;

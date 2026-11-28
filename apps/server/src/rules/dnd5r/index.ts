@@ -173,6 +173,7 @@ export class Dnd5rRuleSystem extends RuleSystem<Sheet, State> {
 	});
 	readonly sessionStateSchema = dnd5r.SessionState;
 	readonly contentEntrySchemas = dnd5r.contentEntrySchemas;
+	readonly contentTranslatablePaths = dnd5r.contentTranslatablePaths;
 	readonly measurement = dnd5r.dnd5rMeasurementPolicy;
 	readonly publicStateFields = dnd5r.SESSION_PUBLIC_FIELDS;
 

@@ -130,6 +130,7 @@ export class Coc7eRuleSystem
 	readonly characterSheetSchema = coc7e.Coc7eCharacterSheet;
 	readonly sessionStateSchema = coc7e.CharacterSessionState;
 	readonly contentEntrySchemas = coc7e.contentEntrySchemas;
+	readonly contentTranslatablePaths = coc7e.contentTranslatablePaths;
 	readonly measurement = coc7e.coc7eMeasurementPolicy;
 	readonly publicStateFields = coc7e.CharacterPublicStateField.options;
 
