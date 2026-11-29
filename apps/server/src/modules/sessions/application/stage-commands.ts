@@ -4,7 +4,6 @@ import {
 	PortraitLayout,
 	PortraitScale,
 	SetExpressionCommand,
-	SwitchSceneCommand,
 	UpdateBgmCommand,
 	UpdateNpcStateVisibilityCommand,
 	UpdateSessionSettingsCommand,
@@ -23,12 +22,6 @@ import type { RuleRegistry } from "@/rules/registry";
 import { BgmPlayback } from "../domain/bgm-playback";
 import type { StageCommandRepositoryFactory } from "./stage-command-repository";
 
-class SceneNotFoundError extends AppError {
-	constructor(message = "Scene not found in this module") {
-		super("SCENE_NOT_FOUND", message, 404);
-	}
-}
-
 class TrackNotFoundError extends AppError {
 	constructor(message = "Track not found in this module") {
 		super("TRACK_NOT_FOUND", message, 404);
@@ -44,51 +37,6 @@ class AudioVersionConflictError extends AppError {
 class CharacterNotInSessionError extends AppError {
 	constructor(message = "Character is not participating in this session") {
 		super("CHARACTER_NOT_IN_SESSION", message, 404);
-	}
-}
-
-/** scene:switch — 切换当前场景（仅允许本模组场景） */
-export class SwitchSceneHandler implements CommandHandler {
-	readonly type = "scene:switch" as const;
-	readonly allowedStatuses = ["preparing", "active"] as const;
-
-	constructor(private readonly repoFactory: StageCommandRepositoryFactory) {}
-
-	async execute(
-		ctx: CommandHandlerContext,
-		payload: unknown,
-	): Promise<CommandHandlerResult> {
-		if (ctx.actor.type !== "user" || ctx.actor.role !== "gm") {
-			throw new ForbiddenError("Only the GM can switch scenes");
-		}
-		const parsed = SwitchSceneCommand.safeParse(payload);
-		if (!parsed.success) {
-			throw new AppError("VALIDATION_FAILED", parsed.error.message, 400);
-		}
-		const sceneId = parsed.data.sceneId;
-
-		const repo = this.repoFactory(ctx.tx);
-		const scene = await repo.findScene(sceneId);
-		if (!scene || scene.moduleId !== ctx.session.moduleId) {
-			throw new SceneNotFoundError();
-		}
-
-		await repo.updateCurrentScene(ctx.sessionId, sceneId);
-
-		return {
-			events: [
-				{
-					type: "scene:changed",
-					payload: {
-						sceneId: scene.id,
-						name: scene.name,
-						bgAssetId: scene.bgAssetId ?? null,
-					},
-					visibility: { type: "public" },
-				},
-			],
-			replyPayload: { sceneId },
-		};
 	}
 }
 
@@ -437,7 +385,7 @@ export class UpdateSessionSettingsHandler implements CommandHandler {
 	readonly type = "session:settings" as const;
 	readonly allowedStatuses = ["waiting", "preparing", "active"] as const;
 
-	constructor(private readonly repoFactory: StageCommandRepositoryFactory) {}
+	constructor(private readonly repoFactory: StageCommandRepositoryFactory, private readonly rules: RuleRegistry) {}
 
 	async execute(
 		ctx: CommandHandlerContext,
@@ -450,7 +398,11 @@ export class UpdateSessionSettingsHandler implements CommandHandler {
 		if (!parsed.success) {
 			throw new AppError("VALIDATION_FAILED", parsed.error.message, 400);
 		}
-		const settings = parsed.data;
+		const automationLevel = parsed.data.automationLevel ?? ctx.session.automationLevel ?? "off";
+		if (automationLevel !== "off" && !this.rules.get(ctx.session.ruleId).metadata.automationLevels?.some(({ id }) => id === automationLevel)) {
+			throw new AppError("VALIDATION_FAILED", "This ruleset does not support the requested automation level", 400);
+		}
+		const settings = { ...parsed.data, automationLevel };
 
 		await this.repoFactory(ctx.tx).updateSessionSettings(
 			ctx.sessionId,
@@ -560,12 +512,11 @@ export function createStageCommandHandlers(
 	repoFactory: StageCommandRepositoryFactory,
 ): CommandHandler[] {
 	return [
-		new SwitchSceneHandler(repoFactory),
 		new SetExpressionHandler(repoFactory),
 		new UpdateStageLayoutHandler(repoFactory),
 		new UpdateBgmHandler(repoFactory),
 		new PlaySeHandler(repoFactory),
-		new UpdateSessionSettingsHandler(repoFactory),
+		new UpdateSessionSettingsHandler(repoFactory, ruleRegistry),
 		new UpdateNpcStateVisibilityHandler(ruleRegistry, repoFactory),
 	];
 }

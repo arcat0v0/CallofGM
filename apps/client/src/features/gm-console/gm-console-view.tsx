@@ -1,14 +1,22 @@
 import type { CatalogHandoutDto, SceneDto, TrackDto } from "@cogm/shared";
 import { useParams } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { SchemeIsland } from "@/components/shared/scheme-island";
 import { useDiceEventStore } from "@/features/dice-animation/dice-event-store";
 import { GmHistoryOverlay } from "@/features/history/gm-history-overlay";
+import {
+	gmViewport,
+	selectMapLayoutMode,
+} from "@/features/map/layout/map-layout";
+import { MapStage } from "@/features/map/layout/map-stage";
 import { ConnectionBanner } from "@/features/play/connection-banner";
 import { SessionTerminalOverlay } from "@/features/play/session-terminal-overlay";
+import { DialogueBox } from "@/features/session-stage/dialogue-box";
 import { SessionLoadingTransition } from "@/features/session-stage/session-loading-transition";
 import { t, useI18nVersion } from "@/i18n";
 import { fetchAllPages, mediaUrl } from "@/lib/api";
 import { usePlayAudio } from "@/lib/bgm";
+import { useMediaQuery } from "@/lib/use-media-query";
 import { useSessionConnection } from "@/lib/use-session-connection";
 import { usePlayStore } from "@/stores/play-store";
 import { GmThemeScope } from "@/themes/runtime/gm-theme-scope";
@@ -38,6 +46,41 @@ function GmFloatingBridge({ children }: { children: React.ReactNode }) {
 	);
 }
 
+function GmStageArea({
+	mapLayout,
+}: {
+	mapLayout: ReturnType<typeof selectMapLayoutMode>;
+}) {
+	const { isPlayerPreview } = useGmStage();
+
+	if (mapLayout === "stage" || isPlayerPreview) {
+		return (
+			<SchemeIsland>
+				<GmWorkbenchStage />
+			</SchemeIsland>
+		);
+	}
+
+	return (
+		<div className="relative size-full">
+			<MapStage
+				layout={mapLayout}
+				portraitVariant="gm"
+				showNameplate={false}
+				renderDialogue={(message) => (
+					<DialogueBox
+						speaker={message.speakerName}
+						roleLabel={message.speakerRoleLabel || undefined}
+						expressionLabel={message.expressionLabel}
+						text={message.body}
+						size={mapLayout === "map-compact" ? "sm" : "md"}
+					/>
+				)}
+			/>
+		</div>
+	);
+}
+
 function GmConsoleView() {
 	useI18nVersion();
 	const { sessionId } = useParams({ from: "/gm/session/$sessionId" });
@@ -49,6 +92,13 @@ function GmConsoleView() {
 	usePlayAudio();
 	const status = usePlayStore((state) => state.status);
 	const scene = usePlayStore((state) => state.scene);
+	const isMapScene = usePlayStore((state) => state.mapScene !== null);
+	// 与布局的 lg 断点一致：桌面地图嵌在两侧面板之间，其余地图铺满当前页签
+	const isDesktop = useMediaQuery("(min-width: 1024px)", true);
+	const layoutMode = selectMapLayoutMode({
+		isMapScene,
+		viewport: gmViewport(isDesktop),
+	});
 	const moduleId = usePlayStore((state) => state.moduleId);
 	const snapshotReady = usePlayStore((state) => state.snapshotReady);
 	const storeSessionId = usePlayStore((state) => state.sessionId);
@@ -99,8 +149,8 @@ function GmConsoleView() {
 		};
 	}, [catalogRevision, moduleId, setCatalog, setCatalogStatus]);
 
-	const sceneBgUrl = mediaUrl(scene?.bgAssetId);
-
+	// Map backgrounds load through the map engine.
+	const sceneBgUrl = isMapScene ? null : mediaUrl(scene?.bgAssetId);
 	const terminalOverlay = (
 		<SessionTerminalOverlay sessionId={sessionId} onRetry={retry} />
 	);
@@ -127,7 +177,7 @@ function GmConsoleView() {
 										nodes: {
 											topbar: <GmTopBar />,
 											controls: <GmPanel />,
-											stage: <GmWorkbenchStage />,
+											stage: <GmStageArea mapLayout={layoutMode} />,
 											chat: (
 												<GmChatPanel
 													onOpenHistory={() => setHistoryOpen(true)}
@@ -138,7 +188,7 @@ function GmConsoleView() {
 											connection: <ConnectionBanner />,
 											endedBanner: null,
 										},
-										view: { sessionId, status },
+										view: { sessionId, status, mapMode: isMapScene },
 									}}
 								/>
 								<GmHistoryOverlay

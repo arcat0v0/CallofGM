@@ -5,10 +5,13 @@ import { ZodError } from "zod";
 import type { Container } from "./bootstrap/container";
 import { createAdminRoutes, createTrashRoutes } from "./modules/admin";
 import { createCatalogRoutes } from "./modules/catalog";
+import { createMapRoutes } from "./modules/maps";
+import { createContentPackRoutes } from "./modules/content-packs";
 import { createCharactersRoutes } from "./modules/characters";
 import { createIdentityRoutes } from "./modules/identity";
 import { createMediaRoutes } from "./modules/media";
 import { createMusicRoutes } from "./modules/music";
+import { createPreferencesRoutes } from "./modules/preferences";
 import { createRealtimeRoutes } from "./modules/realtime";
 import { createRulesRoutes } from "./modules/rules";
 import { createSessionsRoutes } from "./modules/sessions";
@@ -331,15 +334,18 @@ export function createApp(
 		.use(createMediaRoutes(container))
 		.use(createMusicRoutes(container))
 		.use(createCatalogRoutes(container))
+		.use(createMapRoutes(container))
 		.use(createCharactersRoutes(container))
 		.use(createSessionsRoutes(container))
 		.use(createRealtimeRoutes(container))
 		.use(createThemeRoutes(container))
+		.use(createContentPackRoutes(container))
 		.use(createAdminRoutes(container))
 		.use(createTrashRoutes(container))
 		.use(createRulesRoutes(container))
 		.use(createTemplatesRoutes(container))
 		.use(createUiSettingsRoutes(container))
+		.use(createPreferencesRoutes(container))
 		.use(createSiteSettingsRoutes(container, { serverBuildInfo }))
 		.get("/api/version", ({ set }) => {
 			set.headers["Cache-Control"] = "no-store";

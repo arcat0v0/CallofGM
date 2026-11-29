@@ -1,11 +1,18 @@
 import { z } from "zod";
+import { MapConfig } from "./map/config";
 import { TrackSource } from "./music";
 
 // ---------- commands ----------
 
-export const SwitchSceneCommand = z.object({
-	sceneId: z.string().min(1),
-});
+/** 切换场景：模组场景（舞台或地图模板）或团内已有的地图实例，二选一 */
+export const SwitchSceneCommand = z
+	.object({
+		sceneId: z.string().min(1).optional(),
+		sessionSceneId: z.string().min(1).optional(),
+	})
+	.refine((value) => (value.sceneId ? 1 : 0) + (value.sessionSceneId ? 1 : 0) === 1, {
+		message: "Exactly one of sceneId or sessionSceneId is required",
+	});
 export type SwitchSceneCommand = z.infer<typeof SwitchSceneCommand>;
 
 export const SetExpressionCommand = z.object({
@@ -153,9 +160,14 @@ export type PlaySeCommand = z.infer<typeof PlaySeCommand>;
 
 /** Event payload: scene:changed */
 export const SceneChangedEvent = z.object({
+	/** 舞台场景为模组场景 id；地图场景为模组模板 id（有则）或团内实例 id */
 	sceneId: z.string(),
 	name: z.string(),
 	bgAssetId: z.string().nullable(),
+	kind: z.enum(["stage", "map"]).default("stage"),
+	/** 地图实例 id（地图场景必有），scene-doc 命令以此为准 */
+	sessionSceneId: z.string().nullable().default(null),
+	map: MapConfig.nullable().default(null),
 });
 export type SceneChangedEvent = z.infer<typeof SceneChangedEvent>;
 

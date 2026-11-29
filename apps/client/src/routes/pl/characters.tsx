@@ -30,7 +30,7 @@ import { api, fetchAllPages, isApiError } from "@/lib/api";
 import { errorText } from "@/lib/errors";
 import { initialsOf } from "@/lib/format";
 import { requireAccount } from "@/lib/identity";
-import { FALLBACK_RULE_ID, getRuleComponent } from "@/rules/registry";
+import { getRuleComponent } from "@/rules/registry";
 
 export const Route = createFileRoute("/pl/characters")({
 	beforeLoad: () => requireAccount(["pl"]),
@@ -124,7 +124,7 @@ function PlCharactersPage() {
 						{characters.map((character) => {
 							const rule = getRuleComponent(character.ruleId);
 							const detailedBackground = (
-								rule.capabilities?.sheetBackground?.extractDetailedBackground?.(
+								rule?.capabilities?.sheetBackground?.extractDetailedBackground?.(
 									null,
 									character.background ?? "",
 								) ??
@@ -185,7 +185,7 @@ function PlCharactersPage() {
 											<Pencil className="size-3.5" />
 											{t("common.edit")}
 										</Button>
-										{rule.capabilities?.excelImport ? (
+										{rule?.capabilities?.excelImport ? (
 											<Button
 												type="button"
 												variant="ghost"
@@ -226,7 +226,7 @@ function PlCharactersPage() {
 						setImportTarget(null);
 					}
 				}}
-				ruleId={importTarget?.ruleId ?? FALLBACK_RULE_ID}
+				ruleId={importTarget?.ruleId}
 				scope="pl"
 				updateCharacterId={importTarget?.id ?? null}
 				expectedVersion={importTarget?.version}

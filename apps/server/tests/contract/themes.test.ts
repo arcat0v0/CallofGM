@@ -17,6 +17,7 @@ function buildArchive(
 		bundle?: string;
 		bundleHash?: string;
 		extraFiles?: Record<string, Uint8Array>;
+		manifestExtras?: Partial<ThemeManifest>;
 	} = {},
 ): { archive: Uint8Array; manifest: ThemeManifest } {
 	const id = input.id ?? "arcat.test";
@@ -38,6 +39,7 @@ function buildArchive(
 		locales: [],
 		bundleHash: input.bundleHash ?? `sha256:${sha256(bundle)}`,
 		signature: null,
+		...input.manifestExtras,
 	};
 	const files: Record<string, Uint8Array> = {
 		"theme.json": new TextEncoder().encode(JSON.stringify(manifest)),
@@ -86,6 +88,68 @@ describe("Theme registry and API contract tests", () => {
 			new Request("http://localhost/api/v1/admin/themes"),
 		);
 		expect(res.status).toBe(403);
+	});
+
+	test("reports supported color schemes for flat and light/dark token manifests", async () => {
+		const colorSchemesOf = async (id: string): Promise<string[]> => {
+			const list = (await (
+				await ctx.app.handle(
+					new Request("http://localhost/api/v1/admin/themes", {
+						headers: authHeaders(),
+					}),
+				)
+			).json()) as { items: Array<{ id: string; colorSchemes: string[] }> };
+			return list.items.find((item) => item.id === id)?.colorSchemes ?? [];
+		};
+
+		const legacy = buildArchive({
+			id: "arcat.scheme-legacy",
+			manifestExtras: { tokens: { "md-primary": "#123456" } },
+		});
+		expect((await upload(legacy.archive)).status).toBe(200);
+		expect(await colorSchemesOf("arcat.scheme-legacy")).toEqual(["dark"]);
+
+		const both = buildArchive({
+			id: "arcat.scheme-both",
+			manifestExtras: {
+				tokens: {
+					light: { "md-primary": "#111111" },
+					dark: { "md-primary": "#eeeeee" },
+				},
+			},
+		});
+		expect((await upload(both.archive)).status).toBe(200);
+		expect(await colorSchemesOf("arcat.scheme-both")).toEqual([
+			"light",
+			"dark",
+		]);
+
+		const lightOnly = buildArchive({
+			id: "arcat.scheme-light",
+			manifestExtras: { tokens: { light: { "md-primary": "#111111" } } },
+		});
+		expect((await upload(lightOnly.archive)).status).toBe(200);
+		expect(await colorSchemesOf("arcat.scheme-light")).toEqual(["light"]);
+
+		const unsafe = buildArchive({
+			id: "arcat.scheme-unsafe",
+			manifestExtras: { tokens: { "md-primary": "red;}body{display:none" } },
+		});
+		expect((await upload(unsafe.archive)).status).toBe(400);
+
+		for (const id of [
+			"arcat.scheme-legacy",
+			"arcat.scheme-both",
+			"arcat.scheme-light",
+		]) {
+			const removed = await ctx.app.handle(
+				new Request(`http://localhost/api/v1/admin/themes/${id}`, {
+					method: "DELETE",
+					headers: authHeaders(),
+				}),
+			);
+			expect(removed.status).toBe(200);
+		}
 	});
 
 	test("installs a valid theme and serves manifest and bundle", async () => {

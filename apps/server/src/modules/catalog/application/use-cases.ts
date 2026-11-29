@@ -1,4 +1,4 @@
-import type { CreateTrackRequest } from "@cogm/shared";
+import { type CreateTrackRequest, MapConfig } from "@cogm/shared";
 import type { MusicService } from "@/modules/music";
 import type { Clock, IdGenerator } from "@/platform/ports";
 import {
@@ -28,6 +28,25 @@ async function requireImageAsset(
 	}
 	if (!asset.mimeType.startsWith("image/")) {
 		throw new MediaAssetInvalidError();
+	}
+}
+
+/** 地图底图 / 前景：素材必须存在，且媒体类别与声明的 kind 一致（图片或视频） */
+async function requireMapMedia(
+	repo: CatalogRepository,
+	map: MapConfig,
+): Promise<void> {
+	for (const layer of [map.background, map.foreground, ...map.levels.map(({ background }) => background)]) {
+		if (!layer) {
+			continue;
+		}
+		const asset = await repo.findMediaAsset(layer.assetId);
+		if (!asset) {
+			throw new MediaAssetNotFoundError();
+		}
+		if (!asset.mimeType.startsWith(`${layer.kind}/`)) {
+			throw new MediaAssetInvalidError();
+		}
 	}
 }
 
@@ -106,6 +125,8 @@ export class CreateSceneUseCase {
 		name: string;
 		sortOrder: number;
 		bgAssetId?: string | null;
+		kind?: "stage" | "map";
+		map?: MapConfig;
 	}): Promise<CatalogScene> {
 		const moduleExists = await this.repo.findModuleById(input.moduleId);
 		if (!moduleExists) {
@@ -114,14 +135,26 @@ export class CreateSceneUseCase {
 		if (input.bgAssetId) {
 			await requireImageAsset(this.repo, input.bgAssetId);
 		}
+		if (input.kind === "map" && input.map) {
+			await requireMapMedia(this.repo, input.map);
+		}
 		const scene: CatalogScene = {
 			id: this.idGenerator.nextId(),
 			moduleId: input.moduleId,
 			name: input.name,
 			sortOrder: input.sortOrder,
 			bgAssetId: input.bgAssetId || null,
+			kind: input.kind ?? "stage",
+			mapJson:
+				input.kind === "map"
+					? JSON.stringify(input.map ?? MapConfig.parse({}))
+					: null,
 			createdAt: this.clock.nowEpochMs(),
 		};
+		if (scene.kind === "map" && !scene.bgAssetId) {
+			const background = (input.map ?? MapConfig.parse({})).background;
+			scene.bgAssetId = background?.kind === "image" ? background.assetId : null;
+		}
 		await this.repo.saveScene(scene);
 		return scene;
 	}
@@ -132,16 +165,29 @@ export class UpdateSceneUseCase {
 
 	async execute(
 		id: string,
-		updates: Partial<Omit<CatalogScene, "id" | "moduleId" | "createdAt">>,
+		updates: Partial<Omit<CatalogScene, "id" | "moduleId" | "createdAt">> & {
+			map?: MapConfig;
+		},
 	): Promise<CatalogScene> {
 		const scene = await this.repo.findSceneById(id);
 		if (!scene) {
 			throw new SceneNotFoundError();
 		}
-		if (updates.bgAssetId) {
-			await requireImageAsset(this.repo, updates.bgAssetId);
+		const { map, ...rest } = updates;
+		if (rest.bgAssetId) {
+			await requireImageAsset(this.repo, rest.bgAssetId);
 		}
-		return this.repo.updateScene(id, updates);
+		if (map && scene.kind === "map") {
+			await requireMapMedia(this.repo, map);
+			rest.mapJson = JSON.stringify(map);
+			// 地图卡片预览：底图为图片时同步封面
+			rest.bgAssetId = map.background?.kind === "image" ? map.background.assetId : null;
+		}
+		// 舞台场景收到只含 map 的请求时没有任何可写字段：原样返回，避免空 UPDATE
+		if (Object.keys(rest).length === 0) {
+			return scene;
+		}
+		return this.repo.updateScene(id, rest);
 	}
 }
 

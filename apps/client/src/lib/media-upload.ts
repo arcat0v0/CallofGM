@@ -1,4 +1,7 @@
-import type { PresignMediaUploadResponse } from "@cogm/shared";
+import {
+	MAX_MAP_UPLOAD_BYTES,
+	type PresignMediaUploadResponse,
+} from "@cogm/shared";
 import { ApiError, api, type UploadProgress } from "@/lib/api";
 import { useRuntimeConfigStore } from "@/stores/runtime-config-store";
 
@@ -8,9 +11,17 @@ export type UploadMediaOptions = {
 	signal?: AbortSignal;
 };
 
-/** 校验媒体文件大小是否不超过当前运行期上传上限。 */
-export function assertMediaFileSize(file: Pick<Blob, "size">): void {
-	const maxBytes = useRuntimeConfigStore.getState().maxMediaUploadBytes;
+/**
+ * 校验媒体文件大小是否不超过当前运行期上传上限。
+ * 地图底图（`map`）与服务端一致：上限至少放宽到 `MAX_MAP_UPLOAD_BYTES`（大图与视频地图）。
+ */
+export function assertMediaFileSize(
+	file: Pick<Blob, "size">,
+	purpose?: string,
+): void {
+	const siteMax = useRuntimeConfigStore.getState().maxMediaUploadBytes;
+	const maxBytes =
+		purpose === "map" ? Math.max(siteMax, MAX_MAP_UPLOAD_BYTES) : siteMax;
 	if (file.size > maxBytes) {
 		const maxMb = Math.max(1, Math.round(maxBytes / (1024 * 1024)));
 		throw new ApiError(
@@ -200,7 +211,7 @@ export async function uploadMediaAsset(
 	purpose: string,
 	options: UploadMediaOptions = {},
 ): Promise<string> {
-	assertMediaFileSize(file);
+	assertMediaFileSize(file, purpose);
 	const filename =
 		options.filename ?? (file instanceof File ? file.name : "file");
 

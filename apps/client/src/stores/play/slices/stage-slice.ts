@@ -5,6 +5,7 @@ import {
 	type StageComposition,
 	StageLayoutChangedEvent,
 	type StagePresetDto,
+	TurnTrackerView,
 } from "@cogm/shared";
 import { toast } from "sonner";
 import { stageCompositionsEqual } from "@/features/session-stage/portrait-layout";
@@ -24,6 +25,8 @@ export type StageSliceData = {
 	stageLiveSync: boolean;
 	characters: SnapshotCharacter[];
 	ruleState: unknown;
+	/** 规则回合/战斗顺序的通用视图（服务端已按观察者过滤） */
+	turnTracker: TurnTrackerView | null;
 	scene: { id: string; name: string; bgAssetId: string | null } | null;
 };
 
@@ -49,6 +52,7 @@ export const stageDefaults: StageSliceData = {
 	stageLiveSync: false,
 	characters: [],
 	ruleState: null,
+	turnTracker: null,
 	scene: null,
 };
 
@@ -271,7 +275,11 @@ export function reduceRuleState(
 	_state: PlayState,
 	payload: Record<string, unknown>,
 ): Partial<StageSliceData> {
-	return { ruleState: payload.state ?? null };
+	const turnTracker = TurnTrackerView.safeParse(payload.turnTracker);
+	return {
+		ruleState: payload.state ?? null,
+		turnTracker: turnTracker.success ? turnTracker.data : null,
+	};
 }
 
 export function reduceStateHint(

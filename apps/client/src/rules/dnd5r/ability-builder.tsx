@@ -1,3 +1,4 @@
+import { getDndCatalog } from "./content-catalog";
 import { dnd5r } from "@cogm/shared";
 import { Check, RotateCcw } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -142,7 +143,7 @@ export function DndAbilityBuilder({
 	const [attempted, setAttempted] = useState(false);
 	const [appliedSignature, setAppliedSignature] = useState<string | null>(null);
 	const [touched, setTouched] = useState(false);
-	const background = dnd5r.BACKGROUNDS[sheet.backgroundId];
+	const background = getDndCatalog().backgrounds[sheet.backgroundId];
 	const allowed = background?.abilities ?? ABILITIES;
 	const preview = useMemo(
 		() => previewAbilityScores(base, boosts),

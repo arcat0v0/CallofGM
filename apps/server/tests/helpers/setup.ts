@@ -8,14 +8,17 @@ import { Container } from "@/bootstrap/container";
 import { buildCommandHandlers } from "@/bootstrap/handlers";
 import { createAdminRoutes, createTrashRoutes } from "@/modules/admin";
 import { createCatalogRoutes } from "@/modules/catalog/transport/routes";
+import { createContentPackRoutes } from "@/modules/content-packs";
 import { createCharactersRoutes } from "@/modules/characters/transport/routes";
 import {
 	CreateUserUseCase,
 	DrizzleIdentityRepository,
 } from "@/modules/identity";
 import { createIdentityRoutes } from "@/modules/identity/transport/routes";
-import { createMediaRoutes } from "@/modules/media";
+import { createMapRoutes } from "@/modules/maps";
+import { createMediaRoutes, type MediaImageProcessor } from "@/modules/media";
 import { createMusicRoutes, type MusicService } from "@/modules/music";
+import { createPreferencesRoutes } from "@/modules/preferences";
 import type { CommandHandler } from "@/modules/realtime";
 import { routes as realtimeRoutes } from "@/modules/realtime";
 import { createRulesRoutes } from "@/modules/rules";
@@ -217,9 +220,11 @@ export interface TestContext {
 	plTokens: Map<string, string>;
 	plIds: Map<string, string>;
 	themesDir: string;
+	contentPacksDir: string;
 }
 
 export interface TestSetupOptions {
+	ruleId?: string;
 	gmPassword?: string;
 	extraHandlers?: CommandHandler[];
 	randomSource?: RandomSource;
@@ -237,7 +242,10 @@ export interface TestSetupOptions {
 	/** 需要创建 PL 账号的玩家名；每个名字会得到一个账号与其 token */
 	plAccounts?: string[];
 	themesDir?: string;
+	contentPacksDir?: string;
 	musicService?: MusicService;
+	/** 替换图片处理实现（例如收紧像素上限以测试解压炸弹防护） */
+	mediaImageProcessor?: MediaImageProcessor;
 }
 
 export function testAppConfig(
@@ -392,9 +400,13 @@ export async function setupTestApp(
 	const gmPassword = options.gmPassword ?? "test-gm-password";
 	const themesDir =
 		options.themesDir ?? (await mkdtemp(join(tmpdir(), "cogm-themes-")));
+	const contentPacksDir =
+		options.contentPacksDir ??
+		(await mkdtemp(join(tmpdir(), "cogm-content-packs-")));
 	const config = testAppConfig({
 		databaseUrl: options.databaseUrl ?? ":memory:",
 		themesDir,
+		contentPacksDir,
 		...(options.mediaDir ? { mediaDir: options.mediaDir } : {}),
 	});
 
@@ -402,6 +414,7 @@ export async function setupTestApp(
 		config,
 		randomSource: options.randomSource,
 		musicService: options.musicService,
+		mediaImageProcessor: options.mediaImageProcessor,
 	});
 	await container.startupService.startup();
 	const seeded = await seedAccounts(container.db, gmPassword);
@@ -438,8 +451,11 @@ export async function setupTestApp(
 		.use(createMediaRoutes(container))
 		.use(createMusicRoutes(container))
 		.use(createCatalogRoutes(container))
+		.use(createMapRoutes(container))
 		.use(createThemeRoutes(container))
+		.use(createContentPackRoutes(container))
 		.use(createUiSettingsRoutes(container))
+		.use(createPreferencesRoutes(container))
 		.use(createSiteSettingsRoutes(container))
 		.use(createAdminRoutes(container))
 		.use(createTrashRoutes(container))
@@ -467,7 +483,7 @@ export async function setupTestApp(
 		ownerId: seeded.gmUserId,
 		name: "Test Module",
 		description: "",
-		ruleId: "coc7e",
+		ruleId: options.ruleId ?? "coc7e",
 		themeId: null,
 		sourceTemplateId: null,
 		sourceTemplateVersion: null,
@@ -499,7 +515,7 @@ export async function setupTestApp(
 			name: char.name,
 			background: "",
 			kind: char.kind,
-			ruleId: "coc7e",
+			ruleId: options.ruleId ?? "coc7e",
 			sheetJson: JSON.stringify(char.sheet ?? defaultSheet),
 			sheetVersion: 1,
 			profileVersion: 1,
@@ -672,6 +688,7 @@ export async function setupTestApp(
 		plTokens,
 		plIds,
 		themesDir,
+		contentPacksDir,
 	};
 }
 

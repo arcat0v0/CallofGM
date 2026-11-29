@@ -1,26 +1,53 @@
-import { dnd5r } from "@cogm/shared";
+import { concentrationDC, concentrationDuration } from "./concentration";
+import { executeActivity, recoverItemUses } from "./activities";
+import { findShieldReaction, liveReactionCharacter, shieldState, SHIELD_WINDOW_KIND } from "./reactions";
+import {
+	AUTOMATION_PROMPT_MS, dnd5r, type AutomationWindow,
+	type RegionTriggerAction,
+	type RuleActionCommand,
+	type TurnTrackerView,
+} from "@cogm/shared";
 import { AppError } from "@/platform/errors/app-error";
 import { validationFailed } from "@/platform/errors/validation";
 import type { RandomSource } from "@/platform/ports";
 import {
+	activeCombatant,
+	addCombatant,
+	advanceTurn,
+	encounterForPlayers,
+	encounterTurnView,
+	patchCombatant,
+	removeCombatants,
+	resumeCombatant,
+	setInitiative,
+	sortCombatants,
+} from "./encounter";
+import {
 	type CheckInput,
 	type PermanentFieldEditInput,
 	RULE_API_VERSION,
+	type RuleActionResult,
 	type RuleCheckResult,
 	type RuleRuntime,
+	type RuleMutation,
 	RuleSystem,
 	type RuntimeCharacter,
 	type SessionStateContext,
 	unsupportedRuleAction,
 } from "../rule-system";
 
-const { deriveCharacter } = dnd5r;
 type Sheet = dnd5r.CharacterSheet;
 type State = dnd5r.SessionState;
 type Character = RuntimeCharacter<Sheet, State>;
 type Runtime = RuleRuntime<Sheet, State>;
 type Derived = dnd5r.DerivedCharacter;
 const deathSaves = { successes: 0, failures: 0, stable: false, dead: false };
+
+type EncounterAction = Extract<dnd5r.Action, { action: `encounter-${string}` }>;
+
+function isEncounterAction(action: dnd5r.Action): action is EncounterAction {
+	return action.action.startsWith("encounter-");
+}
 
 function ruleError(message: string): never {
 	throw new AppError("VALIDATION_FAILED", message, 400);
@@ -38,7 +65,15 @@ function cleanDeathState(state: State, hp: number): State {
 	};
 }
 
+function typedDamage(profile: Derived, amount: number, type?: dnd5r.DamageType) {
+	if (!type) return amount;
+	if (profile.immunities.includes(type)) return 0;
+	if (profile.resistances.includes(type)) amount = Math.floor(amount / 2);
+	return profile.vulnerabilities.includes(type) ? amount * 2 : amount;
+}
+
 function damageCharacter(
+	catalog: dnd5r.DndCatalog,
 	character: Character,
 	amount: number,
 	type?: dnd5r.DamageType,
@@ -46,12 +81,8 @@ function damageCharacter(
 ): State {
 	const { state, sheet } = character;
 	if (state.deathSaves.dead || amount === 0) return state;
-	if (type) {
-		const profile = deriveCharacter(sheet);
-		if (profile.immunities.includes(type)) return state;
-		if (profile.resistances.includes(type)) amount = Math.floor(amount / 2);
-		if (profile.vulnerabilities.includes(type)) amount *= 2;
-	}
+	if (type) amount = typedDamage(dnd5r.deriveCharacter(sheet, catalog, state), amount, type);
+	if (!amount) return state;
 	const harm = Math.max(0, amount - state.tempHp);
 	const tempHp = Math.max(0, state.tempHp - amount);
 	if (harm === 0 || state.hp > harm)
@@ -97,39 +128,20 @@ function checkMode(
 	target?: Character,
 	heavy = false,
 ): dnd5r.RollMode {
-	const { conditions } = character.state;
+	const { conditions } = profile;
 	const attacking = key.startsWith("attack:");
-	const abilityCheck =
-		key.startsWith("ability:") ||
-		key.startsWith("skill:") ||
-		key === "initiative";
-	const targetConditions = target?.state.conditions ?? [];
+	const targetConditions = target ? dnd5r.activeConditions(target.state).conditions : [];
+	const flags = profile.rollFlags[attacking ? "attack" : key.startsWith("save:") ? "save" : "check"];
 	const advantage =
-		supplied === "advantage" ||
-		(attacking &&
-			(conditions.includes("invisible") ||
-				targetConditions.some(
-					(condition) =>
-						condition === "blinded" ||
-						condition === "restrained" ||
-						condition === "paralyzed" ||
-						condition === "stunned" ||
-						condition === "unconscious",
-				)));
+		flags.advantage || supplied === "advantage" ||
+		(attacking && targetConditions.some((condition) =>
+			["blinded", "restrained", "paralyzed", "stunned", "unconscious"].includes(condition),
+		));
 	const disadvantage =
-		supplied === "disadvantage" ||
-		heavy ||
+		flags.disadvantage || supplied === "disadvantage" || heavy ||
 		(!profile.armorTrained && (ability === "str" || ability === "dex")) ||
 		(key === "skill:stealth" && profile.stealthDisadvantage) ||
-		((attacking || abilityCheck) && conditions.includes("poisoned")) ||
-		(attacking &&
-			(conditions.some(
-				(condition) =>
-					condition === "blinded" ||
-					condition === "restrained" ||
-					condition === "prone",
-			) ||
-				targetConditions.includes("invisible"))) ||
+		(attacking && targetConditions.includes("invisible")) ||
 		(key === "save:dex" && conditions.includes("restrained"));
 	return advantage === disadvantage
 		? "normal"
@@ -139,10 +151,12 @@ function checkMode(
 }
 
 export class Dnd5rRuleSystem extends RuleSystem<Sheet, State> {
+	readonly senses = dnd5r.senses;
 	readonly id = "dnd5r";
 	readonly metadata = {
 		id: this.id,
-		name: "D&D 5e (2024)",
+		name: "D&D 5e（2024）",
+		automationLevels: dnd5r.automationLevels,
 		version: "1.0.0",
 		apiVersion: RULE_API_VERSION,
 		description: "2024 fifth-edition compatibility based on SRD 5.2.1",
@@ -151,16 +165,91 @@ export class Dnd5rRuleSystem extends RuleSystem<Sheet, State> {
 		),
 		permanentFieldRange: { min: 1, max: 30 },
 	};
-	readonly characterSheetSchema = dnd5r.CharacterSheet;
+	readonly characterSheetSchema = dnd5r.CharacterSheet.superRefine((sheet, ctx) => {
+		for (const message of dnd5r.multiclassIssues(sheet, this.catalog))
+			ctx.addIssue({ code: "custom", path: ["classLevels"], message });
+		const skills = this.deriveCharacter(sheet).skillProficiencies;
+		if (sheet.expertise.some((skill) => !skills.includes(skill))) {
+			ctx.addIssue({ code: "custom", path: ["expertise"], message: "Expertise requires skill proficiency" });
+		}
+	});
 	readonly sessionStateSchema = dnd5r.SessionState;
+	readonly contentEntrySchemas = dnd5r.contentEntrySchemas;
+	readonly contentTranslatablePaths = dnd5r.contentTranslatablePaths;
+	readonly measurement = dnd5r.dnd5rMeasurementPolicy;
 	readonly publicStateFields = dnd5r.SESSION_PUBLIC_FIELDS;
+
+	constructor(private catalog = dnd5r.emptyCatalog) {
+		super();
+	}
+
+	loadCatalog(rows: readonly dnd5r.CatalogRow[]) {
+		this.catalog = dnd5r.createCatalog(rows);
+	}
+
+	private deriveCharacter(sheet: Sheet, state?: State) {
+		return dnd5r.deriveCharacter(sheet, this.catalog, state);
+	}
 
 	createEmptySheet() {
 		return dnd5r.createBlankSheet();
 	}
 
+	parseCreationOptions(input: unknown) {
+		const parsed = dnd5r.CreationRollOptions.safeParse(input);
+		if (!parsed.success) throw validationFailed(parsed.error);
+		return parsed.data;
+	}
+
+	rollCreation(options: unknown, random: RandomSource) {
+		this.parseCreationOptions(options);
+		const dice = Array.from({ length: 6 }, () => Array.from({ length: 4 }, () => random.randomInt(1, 6)));
+		const scores = dice.map((roll) => roll.reduce((sum, value) => sum + value, 0) - Math.min(...roll));
+		return { dice, scores };
+	}
+
+	creationChoiceCount() { return 1; }
+
+	validateNewSheet(sheet: Sheet, roll?: unknown) {
+		if (sheet.levelHistory?.length) ruleError("New sheets cannot contain level history");
+		const plan = sheet.creationPlan;
+		if (!plan) return;
+		if (plan.method === "rolled") {
+			const result = dnd5r.CreationRollResult.safeParse(roll).data;
+			if (!result || [...result.scores].sort().join() !== Object.values(plan.scores).sort().join())
+				ruleError("Use the recorded creation roll scores");
+		}
+		try {
+			const expected = dnd5r.buildGuidedSheet(plan, this.catalog);
+			for (const key of ["level", "classLevels", "abilities", "skills", "languages", "feats", "inventory", "gold", "resistances", "catalogRefs"] as const)
+				if (JSON.stringify(sheet[key]) !== JSON.stringify(expected[key])) ruleError("Sheet values do not match the creation choices");
+		} catch (error) {
+			ruleError(error instanceof Error ? error.message : "Invalid creation choices");
+		}
+	}
+
+	validateSheetUpdate(before: Sheet, after: Sheet) {
+		const guided = before.creationPlan || before.classLevels || before.levelHistory?.length;
+		if (guided && (before.level !== after.level || JSON.stringify(before.classLevels) !== JSON.stringify(after.classLevels)))
+			ruleError("Use guided advancement to change class levels");
+		if (JSON.stringify(before.levelHistory ?? []) !== JSON.stringify(after.levelHistory ?? []))
+			ruleError("Level history is managed by guided advancement");
+	}
+
+	applySheetAction(sheet: Sheet, input: unknown, random: RandomSource) {
+		const parsed = dnd5r.AdvancementAction.safeParse(input);
+		if (!parsed.success) throw validationFailed(parsed.error);
+		try {
+			const next = parsed.data.action === "undo-level" ? dnd5r.undoLevel(sheet)
+				: dnd5r.advanceLevel(sheet, parsed.data, this.catalog, (faces) => random.randomInt(1, faces));
+			return this.characterSheetSchema.parse(next);
+		} catch (error) {
+			ruleError(error instanceof Error ? error.message : "Invalid advancement choices");
+		}
+	}
+
 	initializeSessionState(sheet: Sheet, context?: SessionStateContext): State {
-		const derived = deriveCharacter(sheet);
+		const derived = this.deriveCharacter(sheet);
 		return {
 			hp: derived.maxHp,
 			maxHp: derived.maxHp,
@@ -170,6 +259,8 @@ export class Dnd5rRuleSystem extends RuleSystem<Sheet, State> {
 			deathSaves,
 			hitDice: derived.maxHitDice,
 			maxHitDice: derived.maxHitDice,
+			...(sheet.classLevels ? { hitDicePools: derived.hitDicePools, maxHitDicePools: derived.hitDicePools } : {}),
+			...(sheet.classLevels && derived.pactSlots.length ? { pactSlots: [...derived.pactSlots], maxPactSlots: [...derived.pactSlots] } : {}),
 			spellSlots: [...derived.spellSlots],
 			maxSpellSlots: [...derived.spellSlots],
 			resources: Object.fromEntries(
@@ -188,17 +279,32 @@ export class Dnd5rRuleSystem extends RuleSystem<Sheet, State> {
 	}
 
 	recalculateStateOnSync(state: State, newSheet: Sheet): State {
-		const next = this.initializeSessionState(newSheet);
+		const next = { ...this.initializeSessionState(newSheet), maxHp: this.deriveCharacter(newSheet, state).maxHp };
 		const preserveSpent = (max: number, oldMax: number, current: number) =>
 			Math.max(0, Math.min(max, max - (oldMax - current)));
 		const pactSlot =
 			newSheet.classId === "warlock" &&
+			!state.maxPactSlots &&
 			!newSheet.creatureId &&
 			!newSheet.spellSlotsOverride
 				? state.maxSpellSlots.findIndex((max) => max > 0)
 				: -1;
+		const maxHitDicePools = next.maxHitDicePools;
+		const hitDicePools = maxHitDicePools && Object.fromEntries(Object.entries(maxHitDicePools).map(([die, max]) => {
+			const key = die as keyof NonNullable<State["hitDicePools"]>;
+			const oldMax = state.maxHitDicePools?.[key] ?? (Number(die) === this.deriveCharacter(newSheet).hitDie ? state.maxHitDice : 0);
+			const current = state.hitDicePools?.[key] ?? (oldMax && !state.hitDicePools ? state.hitDice : 0);
+			return [die, preserveSpent(max, oldMax, current)];
+		}));
+		const previousPactMax = state.maxPactSlots ?? (pactSlot >= 0 ? state.maxSpellSlots : []);
+		const previousPact = state.pactSlots ?? (pactSlot >= 0 ? state.spellSlots : []);
+		const oldRank = previousPactMax.findIndex((value) => value > 0);
 		return {
 			...state,
+			hitDicePools,
+			maxHitDicePools,
+			pactSlots: next.maxPactSlots?.map((value) => preserveSpent(value, previousPactMax[oldRank] ?? 0, previousPact[oldRank] ?? 0)),
+			maxPactSlots: next.maxPactSlots,
 			hp: Math.min(state.hp, next.maxHp),
 			maxHp: next.maxHp,
 			hitDice: preserveSpent(next.maxHitDice, state.maxHitDice, state.hitDice),
@@ -253,7 +359,7 @@ export class Dnd5rRuleSystem extends RuleSystem<Sheet, State> {
 			...(fields.includes("hp") ? { hp: state.hp, maxHp: state.maxHp } : {}),
 			...(fields.includes("tempHp") ? { tempHp: state.tempHp } : {}),
 			...(fields.includes("conditions")
-				? { conditions: state.conditions, exhaustion: state.exhaustion }
+				? { ...dnd5r.activeConditions(state), ...(state.concentration ? { concentrating: true } : {}) }
 				: {}),
 		};
 	}
@@ -276,9 +382,12 @@ export class Dnd5rRuleSystem extends RuleSystem<Sheet, State> {
 		});
 	}
 
-	applyGmStateEdit(state: State, edit: Record<string, unknown>) {
+	applyGmStateEdit(state: State, rawEdit: Record<string, unknown>) {
+		const parsed = dnd5r.StateEditInput.safeParse(rawEdit);
+		if (!parsed.success) throw validationFailed(parsed.error);
+		const edit = parsed.data;
 		const hp =
-			typeof edit.hp === "number" ? Math.min(state.maxHp, edit.hp) : state.hp;
+			edit.hp !== undefined ? Math.min(state.maxHp, edit.hp) : state.hp;
 		if (hp === state.hp) unsupportedRuleAction();
 		if (hp > 0) return { state: cleanDeathState(state, hp), hints: [] };
 		return {
@@ -306,7 +415,7 @@ export class Dnd5rRuleSystem extends RuleSystem<Sheet, State> {
 		if (!parsed.success) throw validationFailed(parsed.error);
 		const input = parsed.data;
 		const [kind, key, trailing] = skillKey.split(":");
-		const profile = deriveCharacter(character.sheet);
+		const profile = this.deriveCharacter(character.sheet, character.state);
 		if (
 			trailing !== undefined ||
 			(kind === "ability" || kind === "save"
@@ -352,7 +461,8 @@ export class Dnd5rRuleSystem extends RuleSystem<Sheet, State> {
 				!runtime.requested &&
 				(!encounter.success ||
 					!encounter.data.combatants.some(
-						({ characterId }) => characterId === input.targetId,
+						({ characterId, hidden }) =>
+							characterId === input.targetId && !hidden,
 					) ||
 					!encounter.data.combatants.some(
 						({ characterId }) => characterId === character.id,
@@ -388,14 +498,14 @@ export class Dnd5rRuleSystem extends RuleSystem<Sheet, State> {
 		];
 		const { random } = runtime;
 		const { state } = character;
-		const profile = deriveCharacter(character.sheet);
-		if (state.deathSaves.dead) ruleError("A dead character cannot roll tests");
+		const profile = this.deriveCharacter(character.sheet, character.state);
+		if (state.deathSaves.dead || profile.exhaustionPenalty === -12) ruleError("A dead character cannot roll tests");
 		if (kind === "death") {
 			if (state.hp !== 0 || state.deathSaves.stable || character.kind !== "pc")
 				ruleError("Only a dying player character makes death saves");
 			const mode = input.mode ?? "normal";
 			const dice = rollD20(random, mode);
-			const modifier = -2 * state.exhaustion;
+			const modifier = profile.exhaustionPenalty;
 			const total = dice.roll + modifier;
 			const success = dice.roll === 20 || (dice.roll !== 1 && total >= 10);
 			const saves = {
@@ -444,9 +554,8 @@ export class Dnd5rRuleSystem extends RuleSystem<Sheet, State> {
 				mutations: [{ characterId: character.id, state: next, hints: [] }],
 			};
 		}
-		const target = input.targetId
-			? ((await runtime.findCharacter(input.targetId)) ?? undefined)
-			: undefined;
+		const selectedTarget = input.targetId ? await runtime.findCharacter(input.targetId) : null;
+		const target = selectedTarget ? liveReactionCharacter(selectedTarget, runtime) : undefined;
 		const attack =
 			kind === "attack"
 				? profile.attacks.find(({ id }) => id === key)
@@ -468,7 +577,7 @@ export class Dnd5rRuleSystem extends RuleSystem<Sheet, State> {
 		if (
 			attack &&
 			(state.hp === 0 ||
-				state.conditions.some((condition) =>
+				profile.conditions.some((condition) =>
 					[
 						"incapacitated",
 						"paralyzed",
@@ -479,6 +588,9 @@ export class Dnd5rRuleSystem extends RuleSystem<Sheet, State> {
 				))
 		)
 			ruleError("An incapacitated character cannot attack");
+		if (attack && target && state.effects?.some((effect) => effect.originActorId === target.id && effect.statuses?.includes("charmed"))) {
+			ruleError("A charmed character cannot attack its charmer");
+		}
 		const supplied = input.mode ?? "normal";
 		const heavy =
 			attack?.weapon?.properties.includes("heavy") &&
@@ -506,16 +618,16 @@ export class Dnd5rRuleSystem extends RuleSystem<Sheet, State> {
 						? profile.savingThrows[key as dnd5r.Ability]
 						: kind === "initiative"
 							? profile.initiative
-							: profile.abilityModifiers[ability]) -
-			2 * state.exhaustion;
+							: profile.abilityModifiers[ability]) +
+			profile.exhaustionPenalty;
 		const total = dice.roll + modifier;
 		const dc = target
-			? deriveCharacter(target.sheet).armorClass
+			? this.deriveCharacter(target.sheet, target.state).armorClass
 			: (input.dc ?? null);
 		const incapacitatedSave =
 			kind === "save" &&
 			(ability === "str" || ability === "dex") &&
-			state.conditions.some((condition) =>
+			profile.conditions.some((condition) =>
 				["paralyzed", "petrified", "stunned", "unconscious"].includes(
 					condition,
 				),
@@ -562,6 +674,8 @@ export class Dnd5rRuleSystem extends RuleSystem<Sheet, State> {
 			success,
 			...(target ? { targetId: target.id } : {}),
 		};
+		if (kind === "save" && runtime.resolvingRequestId)
+			return { result, ...await this.settleConcentrationSave(character, runtime, success === true) };
 		if (!attack || success === false) return { result };
 		const sides = input.twoHanded
 			? (attack.weapon?.versatileDie ?? attack.damage.sides)
@@ -583,73 +697,95 @@ export class Dnd5rRuleSystem extends RuleSystem<Sheet, State> {
 			total: damage,
 		};
 		if (!target || !success) return { result };
+		if (runtime.automationLevel === "full" && damage > 0) {
+			const hit = { characterId: target.id, name: target.name, rolls: dice.rolls, total, hit: true, critical };
+			const window = this.shieldWindow(target, hit, {
+				actor: character.name, entry: attack.name, activity: "attack", type: "attack",
+				automated: true, attacks: [hit], rolls: [{ type: attack.damage.type, dice: rolls, total: damage, critical }], requests: [],
+			}, runtime, character.id);
+			if (window) return { result, automationWindows: [window] };
+		}
 		return {
 			result,
 			mutations: [
 				{
 					characterId: target.id,
-					state: damageCharacter(target, damage, attack.damage.type, critical),
+					state: damageCharacter(this.catalog, target, damage, attack.damage.type, critical),
+					damageTaken: target.state.deathSaves.dead ? 0 : typedDamage(
+						this.deriveCharacter(target.sheet, target.state), damage, attack.damage.type,
+					),
 					hints: [],
 				},
 			],
 		};
 	}
 
-	async applyRuleAction(command: unknown, runtime: Runtime) {
+	regionAction(action: Extract<RegionTriggerAction, { type: "ruleAction" | "damage" | "status" }>, characterId: string | undefined): RuleActionCommand | undefined {
+		if (!characterId) return undefined;
+		const command = action.type === "damage"
+			? { action: "damage", characterId, input: { amount: action.amount, type: action.damageType } }
+			: action.type === "status"
+				? { action: "condition", characterId, input: { condition: action.statusId, active: action.operation === "add" } }
+				: action.actionId === "long-rest" ? { action: "long-rest", characterId } : undefined;
+		const parsed = dnd5r.Action.safeParse(command);
+		return parsed.success ? parsed.data : undefined;
+	}
+
+	ruleActionPolicy({ action }: RuleActionCommand) {
+		return { ignorePhase: action === "concentration-end" || action === "rest-confirm" };
+	}
+
+	async applyRuleAction(
+		command: RuleActionCommand,
+		runtime: Runtime,
+	): Promise<RuleActionResult<State>> {
+		if (!dnd5r.ACTION_NAMES.includes(command.action)) unsupportedRuleAction();
 		const parsed = dnd5r.Action.safeParse(command);
 		if (!parsed.success) throw validationFailed(parsed.error);
 		const action = parsed.data;
-		const encounter = dnd5r.EncounterState.safeParse(runtime.ruleState);
-		if (!("characterId" in action)) {
-			if (!runtime.isGm)
-				throw new AppError(
-					"FORBIDDEN",
-					"Only the GM can manage an encounter",
-					403,
-				);
-			if (action.action === "encounter-end") return { ruleState: null };
-			if (action.action === "encounter-next") {
-				if (!encounter.success) ruleError("There is no active encounter");
-				const active = encounter.data;
-				const turnIndex = (active.turnIndex + 1) % active.combatants.length;
-				return {
-					ruleState: {
-						...active,
-						turnIndex,
-						round: active.round + (turnIndex === 0 ? 1 : 0),
-					},
-				};
-			}
-			const ids = [...new Set(action.input.characterIds)];
-			const combatants: dnd5r.EncounterState["combatants"] = [];
-			for (const characterId of ids) {
-				const character = await runtime.findCharacter(characterId);
-				if (!character) ruleError("Encounter character is unavailable");
-				const profile = deriveCharacter(character.sheet);
-				const initiative =
-					action.input.initiatives?.[characterId] ??
-					runtime.random.randomInt(1, 20) +
-						profile.initiative -
-						character.state.exhaustion * 2;
-				combatants.push({
-					characterId,
-					name: character.name,
-					kind: character.kind,
-					initiative,
-				});
-			}
-			combatants.sort((a, b) => b.initiative - a.initiative);
-			return {
-				ruleState: {
-					round: 1,
-					turnIndex: 0,
-					combatants,
-				} satisfies dnd5r.EncounterState,
-			};
+		if (isEncounterAction(action)) {
+			const result = await this.applyEncounterAction(action, runtime);
+			return this.expireEncounterEffects(runtime, action.action, result);
 		}
+		if (action.action === "party-rest") {
+			if (!runtime.isGm) throw new AppError("FORBIDDEN", "Only the GM can initiate a party rest", 403);
+			const result: RuleActionResult<State> = { mutations: [], events: [{
+				kind: "rule", ruleKind: "party-rest", payload: { type: action.input.type },
+			}] };
+			for (const id of await runtime.listCharacterIds?.() ?? []) {
+				const member = await runtime.findCharacter(id);
+				if (!member || member.kind !== "pc" || !member.state.hp || member.state.deathSaves.dead) continue;
+				if (action.input.type === "short") {
+					result.mutations!.push({ characterId: id, state: { ...member.state, pendingRest: "short" }, hints: [] });
+				} else {
+					const update = await this.applyRuleAction({ action: "long-rest", characterId: id, input: { recoverHalfHitDice: action.input.recoverHalfHitDice } }, runtime);
+					result.mutations!.push(...update.mutations ?? []);
+					result.events!.push(...update.events ?? []);
+				}
+			}
+			return result;
+		}
+		if (!("characterId" in action)) unsupportedRuleAction();
 		const character = await runtime.findCharacter(action.characterId);
 		if (!character) ruleError("Character is unavailable in this session");
 		const { state } = character;
+		if (action.action === "activity-use") {
+			const profile = this.deriveCharacter(character.sheet, state);
+			const { choice, targets, card, ...result } = await executeActivity(action, character, runtime, this.catalog,
+				(target, ability) => checkMode(character, "attack:activity", "normal", profile, ability, target));
+			if (runtime.automationLevel === "full") await this.automateActivity(card, targets, result, runtime, choice);
+			if (choice.spellLevel !== undefined && choice.activity.duration?.concentration)
+				await this.beginConcentration(character, choice, targets, card, result, runtime);
+			return result;
+		}
+		if (action.action === "concentration-end") {
+			if (!state.concentration) ruleError("This character is not concentrating");
+			return this.endConcentration(character, state, runtime, "manual");
+		}
+		if (action.action === "rest-confirm") {
+			if (state.pendingRest !== "short") ruleError("No short rest is pending");
+			return this.applyRuleAction({ action: "short-rest", characterId: character.id, input: action.input }, { ...runtime, isGm: true });
+		}
 		if (
 			!runtime.isGm &&
 			!(action.action === "spell-slot" && !action.input.restore) &&
@@ -662,15 +798,55 @@ export class Dnd5rRuleSystem extends RuleSystem<Sheet, State> {
 			);
 		if (state.deathSaves.dead && action.action !== "condition")
 			ruleError("A dead character cannot use this action");
+		if (action.action === "effect-apply" || action.action === "effect-remove") {
+			const effects = state.effects ?? [];
+			if (action.action === "effect-remove") {
+				return this.updateEffects(character, state, effects.filter(({ id }) => id !== action.input.effectId), "effect-removed");
+			}
+			const { source, originActorId, effectId, concentrationId } = action.input;
+			const origin = await runtime.findCharacter(originActorId);
+			if (!origin) ruleError("Effect origin is unavailable");
+			if (concentrationId && origin.state.concentration?.id !== concentrationId)
+				ruleError("Effect concentration link is unavailable");
+			const entry = this.catalog.entries.get(source.packId + "/" + source.entryId);
+			const definition = dnd5r.ActiveEffect.array().safeParse((entry?.data as { effects?: unknown } | undefined)?.effects);
+			const effect = definition.success ? definition.data.find(({ id }) => id === effectId) : undefined;
+			if (!effect) ruleError("Effect definition is unavailable");
+			const encounter = dnd5r.EncounterState.safeParse(runtime.ruleState).data;
+			const instance = dnd5r.RuntimeEffect.parse({
+				...effect, id: runtime.newId?.() ?? crypto.randomUUID(), origin: source, originActorId,
+				concentrationId, startedAt: runtime.now ?? Date.now(), startRound: encounter?.round,
+				startTurn: encounter?.turnIndex, startTick: encounter ? encounter.turnTick ?? 0 : undefined,
+			});
+			if (effects.length >= 100) ruleError("Effect limit reached");
+			return this.updateEffects(character, state, [...effects, instance], "effect-applied");
+		}
 		let next: State;
+		let outcome: Record<string, unknown> | undefined;
+		let damageTaken = 0;
 		switch (action.action) {
+			case "apply-damage": {
+				const { mode, parts, critical } = action.input;
+				const profile = this.deriveCharacter(character.sheet, state);
+				const subtotals = new Map<dnd5r.DamageType | undefined, number>();
+				for (const { amount, type } of parts) subtotals.set(type, (subtotals.get(type) ?? 0) + amount);
+				const total = [...subtotals].reduce((sum, [type, base]) => {
+					if (mode === "heal" || mode === "temp-hp") return sum + base;
+					const amount = mode === "half" ? Math.floor(base / 2) : mode === "double" ? base * 2 : base;
+					return sum + typedDamage(profile, amount, type);
+				}, 0);
+				if (mode === "heal") next = cleanDeathState(state, Math.min(state.maxHp, state.hp + total));
+				else if (mode === "temp-hp") next = { ...state, tempHp: Math.min(9999, Math.max(state.tempHp, total)) };
+				else {
+					damageTaken = total;
+					next = damageCharacter(this.catalog, character, total, undefined, critical);
+				}
+				outcome = { mode, total, hp: next.hp, tempHp: next.tempHp };
+				break;
+			}
 			case "damage":
-				next = damageCharacter(
-					character,
-					action.input.amount,
-					action.input.type,
-					action.input.critical,
-				);
+				damageTaken = typedDamage(this.deriveCharacter(character.sheet, state), action.input.amount, action.input.type);
+				next = damageCharacter(this.catalog, character, damageTaken, undefined, action.input.critical);
 				break;
 			case "heal":
 				next = cleanDeathState(
@@ -715,6 +891,12 @@ export class Dnd5rRuleSystem extends RuleSystem<Sheet, State> {
 								deathSaves: { ...deathSaves, dead: true },
 							}
 						: { ...state, exhaustion, conditions };
+				const id = "condition-" + condition;
+				next.effects = (state.effects ?? []).filter((effect) => effect.id !== id);
+				if (active) next.effects.push({
+					id, name: condition, changes: [], statuses: [condition], originActorId: character.id,
+					startedAt: runtime.now ?? Date.now(), conditionLevel: condition === "exhaustion" ? exhaustion : undefined,
+				});
 				break;
 			}
 			case "spell-slot": {
@@ -725,7 +907,7 @@ export class Dnd5rRuleSystem extends RuleSystem<Sheet, State> {
 					ruleError("No available slot of that level");
 				if (
 					!action.input.restore &&
-					!deriveCharacter(character.sheet).armorTrained
+					!this.deriveCharacter(character.sheet, character.state).armorTrained
 				)
 					ruleError("Spellcasting requires armor training");
 				const spellSlots = state.spellSlots.slice();
@@ -753,6 +935,11 @@ export class Dnd5rRuleSystem extends RuleSystem<Sheet, State> {
 				};
 				break;
 			}
+			case "item-recharge":
+				next = state.itemUses ? {
+					...state, itemUses: recoverItemUses(character, this.catalog, runtime.random, action.input.period),
+				} : state;
+				break;
 			case "short-rest":
 			case "long-rest": {
 				if (state.hp === 0) ruleError("Rest requires at least 1 HP");
@@ -761,14 +948,30 @@ export class Dnd5rRuleSystem extends RuleSystem<Sheet, State> {
 					action.action === "short-rest" ? (action.input?.hitDice ?? 0) : 0;
 				if (dice > state.hitDice)
 					ruleError("There are not enough unspent Hit Point Dice");
-				const profile = deriveCharacter(character.sheet);
-				let healing = 0;
-				for (let i = 0; i < dice; i++)
-					healing += Math.max(
-						0,
-						runtime.random.randomInt(1, profile.hitDie) +
-							profile.abilityModifiers.con,
-					);
+				const profile = this.deriveCharacter(character.sheet, character.state);
+				const pools = state.hitDicePools && { ...state.hitDicePools };
+				const maxima = state.maxHitDicePools;
+				const explicit = action.action === "short-rest" ? action.input?.dice : undefined;
+				const faces = explicit ?? Array.from({ length: dice }, () => profile.hitDie);
+				if (!long && (faces.length !== dice || (explicit && !pools))) ruleError("Invalid Hit Dice selection");
+				if (pools && maxima) {
+					if (long) {
+						let recover = action.input?.recoverHalfHitDice ? Math.max(1, Math.floor(state.maxHitDice / 2)) : state.maxHitDice;
+						for (const die of [12, 10, 8, 6] as const) {
+							const amount = Math.min(recover, (maxima[die] ?? 0) - (pools[die] ?? 0));
+							if (amount > 0) pools[die] = (pools[die] ?? 0) + amount;
+							recover -= Math.max(0, amount);
+						}
+					} else {
+						for (const die of faces) {
+							if (!(pools[die] ?? 0)) ruleError("That Hit Die is unavailable");
+							pools[die] = pools[die]! - 1;
+						}
+					}
+				}
+				const rolls = faces.map((die) => runtime.random.randomInt(1, die));
+				const healing = rolls.reduce((sum, value) => sum + Math.max(0, value + profile.abilityModifiers.con), 0);
+				outcome = { type: long ? "long" : "short", rolls, healing };
 				const resources = Object.fromEntries(
 					Object.entries(state.resources).map(([id, resource]) => {
 						let current = resource.current;
@@ -794,9 +997,17 @@ export class Dnd5rRuleSystem extends RuleSystem<Sheet, State> {
 					...state,
 					hp: long ? state.maxHp : Math.min(state.maxHp, state.hp + healing),
 					tempHp: long ? 0 : state.tempHp,
-					hitDice: long ? state.maxHitDice : state.hitDice - dice,
+					...(pools ? { hitDicePools: pools } : {}),
+					...(state.maxPactSlots ? { pactSlots: state.maxPactSlots.slice() } : {}),
+					hitDice: pools ? Object.values(pools).reduce((sum, value) => sum + value, 0)
+						: !long ? state.hitDice - dice
+						: action.input?.recoverHalfHitDice
+							? Math.min(state.maxHitDice, state.hitDice + Math.max(1, Math.floor(state.maxHitDice / 2)))
+							: state.maxHitDice,
+					...(state.pendingRest ? { pendingRest: undefined } : {}),
+					...(state.itemUses ? { itemUses: recoverItemUses(character, this.catalog, runtime.random, long ? "longRest" : "shortRest") } : {}),
 					spellSlots:
-						long || profile.pactMagic
+						long || (profile.pactMagic && !state.maxPactSlots)
 							? state.maxSpellSlots.slice()
 							: state.spellSlots,
 					resources,
@@ -810,9 +1021,454 @@ export class Dnd5rRuleSystem extends RuleSystem<Sheet, State> {
 				break;
 			}
 		}
+		const now = runtime.now ?? Date.now();
+		let effects = next.effects ?? [];
+		if (action.action === "long-rest") {
+			effects = effects.flatMap((effect) => {
+				if (!effect.statuses?.includes("exhaustion")) return [effect];
+				const level = effect.id === "condition-exhaustion" ? next.exhaustion : (effect.conditionLevel ?? 1) - 1;
+				if (level > 0) return [{ ...effect, conditionLevel: level }];
+				const statuses = effect.statuses.filter((condition) => condition !== "exhaustion");
+				return statuses.length || effect.changes.length ? [{ ...effect, statuses, conditionLevel: undefined }] : [];
+			});
+		}
+		if (action.action === "short-rest" || action.action === "long-rest") {
+			effects = effects.filter((effect) => !dnd5r.effectExpired(effect, character.id, { now, special: "shortRest" })
+				&& (action.action !== "long-rest" || !dnd5r.effectExpired(effect, character.id, { now, special: "longRest" })));
+		}
+		effects = effects.filter((effect) => !dnd5r.effectExpired(effect, character.id, { now }));
+		const update = this.updateEffects(character, next, effects,
+			action.action === "condition" ? (action.input.active ? "effect-applied" : "effect-removed") : "effect-expired");
+		if (damageTaken && update.mutations?.[0]) update.mutations[0].damageTaken = damageTaken;
+		if (outcome) update.events?.push({
+			kind: "rule", ruleKind: action.action === "apply-damage" ? "damage-applied" : "rest-resolved",
+			characterId: character.id, payload: { name: character.name, ...outcome },
+		});
+		return update;
+	}
+
+	private async automateActivity(
+		card: dnd5r.ActivityCard, targets: Character[], result: RuleActionResult<State>,
+		runtime: Runtime, choice: dnd5r.ActivityChoice,
+	) {
+		if (!["attack", "damage", "save"].includes(card.type)) return;
+		card.automated = true;
+		card.resolved = [];
+		for (const target of targets) {
+			const state = result.mutations?.find(({ characterId }) => characterId === target.id)?.state ?? target.state;
+			const character = { ...target, state };
+			if (state.deathSaves.dead) continue;
+			const outcome: NonNullable<dnd5r.ActivityCard["resolved"]>[number] = { characterId: target.id, name: target.name };
+			card.resolved.push(outcome);
+			const attack = card.attacks.find(({ characterId }) => characterId === target.id);
+			if (attack?.hit === false) continue;
+			const save = card.type === "save" ? card.requests.find(({ characterId }) => characterId === target.id) : undefined;
+			if (save) {
+				const check = await this.resolveCheck(character, save.skillKey, { options: { dc: save.dc } },
+					{ ...runtime, requested: true, resolvingRequestId: undefined });
+				const rolled = check.result as dnd5r.CheckResult;
+				outcome.save = { total: rolled.total, success: rolled.success === true, dc: save.dc };
+			}
+			const factor = outcome.save?.success ? card.onSave === "half" ? 0.5 : card.onSave === "full" ? 1 : 0 : 1;
+			const parts = this.activityDamageParts(card, !!attack?.critical, factor);
+			const window = attack && parts.length && !choice.activity.duration?.concentration
+				? this.shieldWindow(character, attack, card, runtime, result.events?.[0]?.characterId)
+				: undefined;
+			if (window) {
+				outcome.pending = true;
+				(result.automationWindows ??= []).push(window);
+				continue;
+			}
+			const mutation = this.automatedDamage(character, parts, !!attack?.critical);
+			outcome.damage = mutation.damageTaken ?? 0;
+			this.mergeRuleUpdates(result, { mutations: [mutation] });
+		}
+		if (card.type === "save") {
+			result.checkRequests = [];
+			card.requests = [];
+		}
+	}
+
+	private shieldWindow(
+		character: Character, attack: dnd5r.ActivityCard["attacks"][number], card: dnd5r.ActivityCard,
+		runtime: Runtime, attackerId?: string,
+	): AutomationWindow | undefined {
+		if (runtime.hidden || !attack.hit || attack.critical) return;
+		const shield = findShieldReaction(character, this.catalog, attack.total, runtime);
+		if (!shield) return;
+		return {
+			id: runtime.newId?.() ?? crypto.randomUUID(), characterId: character.id, kind: SHIELD_WINDOW_KIND,
+			label: shield.label, expiresAt: (runtime.now ?? Date.now()) + AUTOMATION_PROMPT_MS,
+			data: JSON.parse(JSON.stringify({ card: {
+				...card, targets: [{ id: character.id, name: character.name }], attacks: [attack],
+				rolls: card.rolls.filter((roll) => !!roll.critical === !!attack.critical),
+				requests: [], resolved: [],
+			}, attackerId })),
+		};
+	}
+
+	private activityDamageParts(card: dnd5r.ActivityCard, critical: boolean, factor: number) {
+		const parts = new Map<dnd5r.DamageType, number>();
+		for (const roll of card.rolls) {
+			const type = dnd5r.DamageType.safeParse(roll.type).data;
+			if (type && !!roll.critical === critical) parts.set(type, (parts.get(type) ?? 0) + roll.total);
+		}
+		return [...parts].map(([type, amount]) => ({ type, amount: Math.floor(amount * factor) }));
+	}
+
+	private automatedDamage(target: Character, parts: { type: dnd5r.DamageType; amount: number }[], critical: boolean): RuleMutation<State> {
+		const profile = this.deriveCharacter(target.sheet, target.state);
+		const total = target.state.deathSaves.dead ? 0 : parts.reduce((sum, { amount, type }) => sum + typedDamage(profile, amount, type), 0);
+		return { characterId: target.id, state: damageCharacter(this.catalog, target, total, undefined, critical), damageTaken: total, hints: [] };
+	}
+
+	async resolveAutomationWindow(window: AutomationWindow, accepted: boolean, runtime: Runtime): Promise<RuleActionResult<State>> {
+		if (window.kind !== SHIELD_WINDOW_KIND) return {};
+		const stored = window.data as { card?: unknown; attackerId?: string };
+		const card = dnd5r.ActivityCard.parse(stored.card);
+		const attack = card.attacks[0];
+		const receiver = await runtime.findCharacter(window.characterId);
+		const target = receiver ? liveReactionCharacter(receiver, runtime) : null;
+		if (!target || !attack || target.state.deathSaves.dead) return {};
+		const reaction = accepted ? findShieldReaction(target, this.catalog, attack.total, runtime) : undefined;
+		const state = reaction ? shieldState(target, reaction, runtime) : target.state;
+		if (!attack.critical) attack.hit = attack.total >= this.deriveCharacter(target.sheet, state).armorClass;
+		const mutation = this.automatedDamage({ ...target, state },
+			attack.hit ? this.activityDamageParts(card, attack.critical, 1) : [], attack.critical);
+		card.resolved = [{ characterId: target.id, name: target.name, damage: mutation.damageTaken, reaction: reaction?.label }];
+		return { mutations: [mutation], events: [{ kind: "rule", ruleKind: "activity-used", characterId: stored.attackerId, payload: card }] };
+	}
+
+	async settleRuleMutations(mutations: RuleMutation<State>[], runtime: Runtime): Promise<RuleActionResult<State>> {
+		const result: Required<Pick<RuleActionResult<State>, "mutations" | "events" | "checkRequests">> = {
+			mutations: [...mutations], events: [], checkRequests: [],
+		};
+		for (const mutation of mutations) {
+			const caster = await runtime.findCharacter(mutation.characterId);
+			const state = result.mutations.find(({ characterId }) => characterId === mutation.characterId)?.state;
+			const concentration = state?.concentration;
+			if (!caster || !state || !concentration) continue;
+			const inactive = !state.hp || state.deathSaves.dead
+				|| dnd5r.activeConditions(state).conditions.includes("incapacitated");
+			const root = state.effects?.find(({ id }) => id === concentration.id);
+			const expired = !root || dnd5r.effectExpired(root, caster.id, { now: runtime.now ?? Date.now() });
+			if (inactive || expired) {
+				this.mergeRuleUpdates(result, await this.endConcentration(caster, state, runtime,
+					inactive ? "incapacitated" : "expired", result.mutations));
+			} else if (mutation.damageTaken && runtime.automationLevel === "full") {
+				const dc = concentrationDC(mutation.damageTaken);
+				const check = await this.resolveCheck({ ...caster, state }, "save:con", { options: { dc } },
+					{ ...runtime, requested: true, resolvingRequestId: undefined });
+				const rolled = check.result as dnd5r.CheckResult;
+				result.events.push({ kind: "check", characterId: caster.id, skillKey: "save:con", result: rolled });
+				if (!rolled.success) this.mergeRuleUpdates(result,
+					await this.endConcentration(caster, state, runtime, "failed-save", result.mutations));
+			} else if (mutation.damageTaken) {
+				const id = runtime.newId?.() ?? crypto.randomUUID();
+				const dc = concentrationDC(mutation.damageTaken);
+				result.mutations = result.mutations.map((current) => current.characterId === caster.id
+					? { ...current, state: { ...state, concentration: {
+						...concentration, saves: [...concentration.saves ?? [], id],
+					} } } : current);
+				result.checkRequests.push({ id, characterId: caster.id, skillKey: "save:con", options: { dc } });
+				result.events.push({ kind: "rule", ruleKind: "concentration-check", characterId: caster.id,
+					payload: { name: caster.name, spell: concentration.name, dc } });
+			}
+		}
+		return result;
+	}
+
+	private mergeRuleUpdates(result: RuleActionResult<State>, update: RuleActionResult<State>) {
+		const byActor = new Map(result.mutations?.map((mutation) => [mutation.characterId, mutation]));
+		for (const mutation of update.mutations ?? []) {
+			const existing = byActor.get(mutation.characterId);
+			byActor.set(mutation.characterId, {
+				...existing, ...mutation, hints: [...(existing?.hints ?? []), ...mutation.hints],
+			});
+		}
+		result.mutations = [...byActor.values()];
+		result.events = [...result.events ?? [], ...update.events ?? []];
+	}
+
+	private async beginConcentration(caster: Character, choice: dnd5r.ActivityChoice, targets: Character[],
+		card: dnd5r.ActivityCard, result: RuleActionResult<State>, runtime: Runtime) {
+		const duration = choice.activity.duration;
+		if (!duration) return;
+		const state = result.mutations?.find(({ characterId }) => characterId === caster.id)?.state ?? caster.state;
+		if (state.concentration) this.mergeRuleUpdates(result,
+			await this.endConcentration(caster, state, runtime, "replaced", result.mutations));
+		const draft = (actor: Character) => result.mutations?.find(({ characterId }) => characterId === actor.id)?.state ?? actor.state;
+		const source = { packId: choice.row.packId, entryId: choice.row.entryId };
+		const encounter = dnd5r.EncounterState.safeParse(runtime.ruleState).data;
+		const nextId = () => runtime.newId?.() ?? crypto.randomUUID();
+		const id = nextId();
+		const clock = {
+			origin: source, originActorId: caster.id, concentrationId: id,
+			startedAt: runtime.now ?? Date.now(), startRound: encounter?.round,
+			startTurn: encounter?.turnIndex, startTick: encounter ? encounter.turnTick ?? 0 : undefined,
+		};
+		const root: dnd5r.RuntimeEffect = {
+			...clock, id, name: choice.row.name, changes: [], concentration: true,
+			duration: concentrationDuration(duration),
+		};
+		const definitions = dnd5r.ActiveEffect.array().safeParse((choice.row.data as { effects?: unknown }).effects).data ?? [];
+		const applied = definitions.filter((effect) =>
+			choice.activity.effectIds?.includes(effect.id) ?? effect.concentration === true);
+		const affected = targets.length ? targets : [caster];
+		const pendingEffects: NonNullable<NonNullable<State["concentration"]>["pendingEffects"]> = [];
+		for (const target of affected) {
+			if (card.attacks.some((attack) => attack.characterId === target.id && attack.hit === false) ||
+				card.resolved?.some(({ characterId, save }) => characterId === target.id && save?.success)) continue;
+			const effects = applied.map((effect) => ({ ...effect, ...clock, id: nextId() }));
+			if (!effects.length) continue;
+			const request = choice.activity.type === "save" && card.requests.find(({ characterId }) => characterId === target.id);
+			if (request) {
+				pendingEffects.push({ requestId: request.id, targetId: target.id, instances: effects });
+			} else {
+				const current = draft(target);
+				this.mergeRuleUpdates(result, this.updateEffects(target, current, [...current.effects ?? [], ...effects], "effect-applied"));
+			}
+		}
+		const current = draft(caster);
+		const next = { ...current, concentration: {
+			id, source, name: choice.row.name, ...(pendingEffects.length ? { pendingEffects } : {}),
+		} };
+		this.mergeRuleUpdates(result, this.updateEffects(caster, next, [...current.effects ?? [], root], "effect-applied"));
+		result.events?.push({ kind: "rule", ruleKind: "concentration-started", characterId: caster.id,
+			payload: { name: caster.name, spell: choice.row.name, id } });
+	}
+
+	private async endConcentration(caster: Character, state: State, runtime: Runtime, reason: string,
+		drafts: RuleMutation<State>[] = []): Promise<RuleActionResult<State>> {
+		const concentration = state.concentration;
+		if (!concentration) return {};
+		const ids = new Set([caster.id, ...(await runtime.listCharacterIds?.() ?? []), ...drafts.map(({ characterId }) => characterId)]);
+		const result: RuleActionResult<State> = {};
+		for (const id of ids) {
+			const target = id === caster.id ? caster : await runtime.findCharacter(id);
+			if (!target) continue;
+			const draft = id === caster.id ? state : drafts.find(({ characterId }) => characterId === id)?.state ?? target.state;
+			const effects = (draft.effects ?? []).filter((effect) =>
+				effect.concentrationId !== concentration.id || effect.originActorId !== caster.id);
+			if (id === caster.id || effects.length !== (draft.effects?.length ?? 0))
+				this.mergeRuleUpdates(result, this.updateEffects(target,
+					id === caster.id ? { ...draft, concentration: undefined } : draft, effects, "effect-removed"));
+		}
+		result.events?.push({ kind: "rule", ruleKind: "concentration-ended", characterId: caster.id,
+			payload: { name: caster.name, spell: concentration.name, reason } });
+		return result;
+	}
+
+	private async settleConcentrationSave(target: Character, runtime: Runtime, success: boolean): Promise<RuleActionResult<State>> {
+		const requestId = runtime.resolvingRequestId;
+		if (!requestId) return {};
+		const result: RuleActionResult<State> = {};
+		const { concentration } = target.state;
+		if (concentration?.saves?.includes(requestId)) {
+			if (!success) return this.endConcentration(target, target.state, runtime, "failed-save");
+			return { mutations: [{ characterId: target.id, hints: [], state: { ...target.state,
+				concentration: { ...concentration, saves: concentration.saves.filter((id) => id !== requestId) },
+			} }] };
+		}
+		for (const id of new Set([target.id, ...(await runtime.listCharacterIds?.() ?? [])])) {
+			const caster = id === target.id ? target : await runtime.findCharacter(id);
+			const spell = caster?.state.concentration;
+			const effect = spell?.pendingEffects?.find((pending) => pending.requestId === requestId && pending.targetId === target.id);
+			if (!caster || !spell || !effect) continue;
+			const casterState = { ...caster.state, concentration: { ...spell,
+				pendingEffects: spell.pendingEffects?.filter((pending) => pending !== effect),
+			} };
+			result.mutations = [{ characterId: id, state: casterState, hints: [] }];
+			if (!success) {
+				const targetState = caster.id === target.id ? casterState : target.state;
+				this.mergeRuleUpdates(result, this.updateEffects(target, targetState,
+					[...targetState.effects ?? [], ...effect.instances], "effect-applied"));
+			}
+			break;
+		}
+		return result;
+	}
+
+	private updateEffects(character: Character, state: State, effects: dnd5r.RuntimeEffect[], kind: string): RuleActionResult<State> {
+		if (effects.length > 100) ruleError("Effect limit reached");
+		const before = character.state.effects ?? [];
+		const removed = before.filter(({ id }) => !effects.some((effect) => effect.id === id));
+		const added = effects.filter(({ id }) => !before.some((effect) => effect.id === id));
+		const changed = kind === "effect-applied" ? added : removed;
+		const next = { ...state, ...(state.effects || effects.length ? { effects } : {}) };
+		const derived = this.deriveCharacter(character.sheet, next);
+		if (before.length || effects.length) {
+			next.maxHp = derived.maxHp;
+			next.hp = Math.min(next.hp, next.maxHp);
+		}
+		if (derived.exhaustionPenalty === -12) {
+			next.hp = 0;
+			next.deathSaves = { ...deathSaves, dead: true };
+		}
 		return {
 			mutations: [{ characterId: character.id, state: next, hints: [] }],
+			events: changed.length ? [{
+				kind: "rule", ruleKind: kind, characterId: character.id,
+				payload: { name: character.name, effectIds: changed.map(({ id }) => id), effects: changed.map(({ name }) => name) },
+			}] : [],
 		};
+	}
+
+	private async expireEncounterEffects(runtime: Runtime, action: string, result: RuleActionResult<State>) {
+		if (!["encounter-next", "encounter-delay", "encounter-remove", "encounter-end"].includes(action)) return result;
+		const before = dnd5r.EncounterState.safeParse(runtime.ruleState).data;
+		const next = dnd5r.EncounterState.safeParse(result.ruleState).data;
+		if (!before) return result;
+		const previousActor = activeCombatant(before)?.characterId;
+		const nextActor = next && activeCombatant(next)?.characterId;
+		if (next && action === "encounter-remove") {
+			if (previousActor === nextActor) return result;
+			next.turnTick = (before.turnTick ?? 0) + 1;
+			result.ruleState = next;
+		}
+		const now = runtime.now ?? Date.now();
+		const boundaries: dnd5r.EffectBoundary[] = [
+			{ now, actorId: previousActor, phase: "end" },
+			next ? { now, actorId: nextActor, phase: "start", round: next.round, tick: next.turnTick ?? 0 }
+				: { now, special: "combatEnd" },
+		];
+		for (const id of await (runtime.listCharacterIds?.() ?? Promise.resolve(before.combatants.map(({ characterId }) => characterId)))) {
+			const target = await runtime.findCharacter(id);
+			if (!target?.state.effects?.length) continue;
+			const remaining = target.state.effects.filter((effect) => !boundaries.some((boundary) => dnd5r.effectExpired(effect, id, boundary)));
+			if (remaining.length === target.state.effects.length) continue;
+			const update = this.updateEffects(target, target.state, remaining, "effect-expired");
+			(result.mutations ??= []).push(...update.mutations ?? []);
+			(result.events ??= []).push(...update.events ?? []);
+		}
+		return result;
+	}
+
+	/** 创建参战者；先攻值缺省由服务端掷出（d20 + 先攻调整 - 力竭惩罚） */
+	private async rollCombatant(
+		runtime: Runtime,
+		characterId: string,
+		options: { initiative?: number; hidden?: boolean },
+	): Promise<dnd5r.EncounterCombatant> {
+		const character = await runtime.findCharacter(characterId);
+		if (!character) ruleError("Encounter character is unavailable");
+		const profile = this.deriveCharacter(character.sheet, character.state);
+		const initiative =
+			options.initiative ??
+			runtime.random.randomInt(1, 20) +
+				profile.initiative +
+				profile.exhaustionPenalty;
+		return {
+			characterId,
+			name: character.name,
+			kind: character.kind,
+			initiative,
+			dex: profile.abilities.dex,
+			hidden: options.hidden === true,
+			delayed: false,
+		};
+	}
+
+	/** 遭遇管理（开始、推进、结束、增删、重排、隐藏、延迟）：仅 GM，结果写入团规则运行态 */
+	private async applyEncounterAction(
+		action: EncounterAction,
+		runtime: Runtime,
+	): Promise<RuleActionResult<State>> {
+		if (!runtime.isGm)
+			throw new AppError(
+				"FORBIDDEN",
+				"Only the GM can manage an encounter",
+				403,
+			);
+		if (action.action === "encounter-start") {
+			const ids = [...new Set(action.input.characterIds)];
+			const hiddenIds = new Set(action.input.hiddenCharacterIds ?? []);
+			const combatants: dnd5r.EncounterCombatant[] = [];
+			for (const characterId of ids) {
+				combatants.push(
+					await this.rollCombatant(runtime, characterId, {
+						initiative: action.input.initiatives?.[characterId],
+						hidden: hiddenIds.has(characterId),
+					}),
+				);
+			}
+			return {
+				ruleState: {
+					round: 1,
+					turnIndex: 0,
+					combatants: sortCombatants(combatants),
+				} satisfies dnd5r.EncounterState,
+			};
+		}
+		if (action.action === "encounter-end") return { ruleState: null };
+		const parsed = dnd5r.EncounterState.safeParse(runtime.ruleState);
+		if (!parsed.success) ruleError("There is no active encounter");
+		const encounter = parsed.data;
+		const present = (characterId: string) =>
+			encounter.combatants.find((item) => item.characterId === characterId);
+		switch (action.action) {
+			case "encounter-next": {
+				const next = advanceTurn(encounter);
+				if (!next) ruleError("There is no combatant able to act");
+				return { ruleState: next };
+			}
+			case "encounter-add": {
+				if (present(action.characterId))
+					ruleError("The character is already in the encounter");
+				const combatant = await this.rollCombatant(
+					runtime,
+					action.characterId,
+					action.input ?? {},
+				);
+				return { ruleState: addCombatant(encounter, combatant) };
+			}
+			case "encounter-remove": {
+				if (!present(action.characterId))
+					ruleError("The character is not in the encounter");
+				return {
+					ruleState: removeCombatants(
+						encounter,
+						({ characterId }) => characterId === action.characterId,
+					),
+				};
+			}
+			case "encounter-set-order": {
+				if (!present(action.characterId))
+					ruleError("The character is not in the encounter");
+				return {
+					ruleState: setInitiative(
+						encounter,
+						action.characterId,
+						action.input.initiative,
+					),
+				};
+			}
+			case "encounter-hide": {
+				if (!present(action.characterId))
+					ruleError("The character is not in the encounter");
+				return {
+					ruleState: patchCombatant(encounter, action.characterId, {
+						hidden: action.input.hidden,
+					}),
+				};
+			}
+			case "encounter-delay": {
+				if (activeCombatant(encounter)?.characterId !== action.characterId)
+					ruleError("Only the acting combatant can delay");
+				const delayed = patchCombatant(encounter, action.characterId, {
+					delayed: true,
+				});
+				const next = advanceTurn(delayed);
+				if (!next || next.turnIndex === encounter.turnIndex)
+					ruleError("There is no other combatant able to act");
+				return { ruleState: next };
+			}
+			case "encounter-resume": {
+				if (!present(action.characterId)?.delayed)
+					ruleError("The combatant is not delayed");
+				return { ruleState: resumeCombatant(encounter, action.characterId) };
+			}
+		}
 	}
 
 	reconcileRuleState(
@@ -821,45 +1477,28 @@ export class Dnd5rRuleSystem extends RuleSystem<Sheet, State> {
 	) {
 		const parsed = dnd5r.EncounterState.safeParse(state);
 		if (!parsed.success) return null;
-		const { combatants, round, turnIndex } = parsed.data;
-		const remaining: typeof combatants = [];
-		let nextTurn: number | undefined;
-		for (const [index, combatant] of combatants.entries()) {
-			if (!isEnrolled(combatant.characterId)) continue;
-			if (index >= turnIndex) nextTurn ??= remaining.length;
-			remaining.push(combatant);
-		}
-		if (remaining.length === combatants.length) return state;
-		if (remaining.length === 0) return null;
-		return {
-			combatants: remaining,
-			round: nextTurn === undefined ? round + 1 : round,
-			turnIndex: nextTurn ?? 0,
-		} satisfies dnd5r.EncounterState;
+		const reconciled = removeCombatants(
+			parsed.data,
+			({ characterId }) => !isEnrolled(characterId),
+		);
+		return reconciled === parsed.data ? state : reconciled;
 	}
 
+	/** 非 GM 看到去掉隐藏参战者的遭遇状态；GM 看到完整状态 */
 	viewRuleState(
 		state: unknown,
 		viewer: { isGm: boolean; characterIds: readonly string[] },
 	) {
 		const parsed = dnd5r.EncounterState.safeParse(state);
 		if (!parsed.success) return null;
-		if (viewer.isGm) return parsed.data;
-		const { combatants, turnIndex } = parsed.data;
-		const active = combatants[turnIndex];
-		const visible = combatants.filter(({ characterId }) =>
-			viewer.characterIds.includes(characterId),
-		);
-		if (!visible.length) return null;
-		return {
-			...parsed.data,
-			combatants: visible,
-			turnIndex: Math.max(
-				0,
-				visible.findIndex(
-					({ characterId }) => characterId === active?.characterId,
-				),
-			),
-		};
+		return viewer.isGm ? parsed.data : encounterForPlayers(parsed.data);
+	}
+
+	viewTurnTracker(
+		state: unknown,
+		viewer: { isGm: boolean; characterIds: readonly string[] },
+	): TurnTrackerView | null {
+		const parsed = dnd5r.EncounterState.safeParse(state);
+		return parsed.success ? encounterTurnView(parsed.data, viewer.isGm) : null;
 	}
 }

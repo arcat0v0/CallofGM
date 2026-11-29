@@ -47,11 +47,7 @@ export const checkRequests = sqliteTable("check_requests", {
 		.notNull()
 		.references(() => characters.id),
 	skillKey: text("skill_key").notNull(),
-	difficulty: text("difficulty").notNull(),
-	bonusDice: integer("bonus_dice").notNull().default(0),
-	penaltyDice: integer("penalty_dice").notNull().default(0),
 	hidden: integer("hidden").notNull().default(0),
-	sanLossExpression: text("san_loss_expression"),
 	optionsJson: text("options_json"),
 	status: text("status").notNull().default("pending"),
 	resolvedCheckResultJson: text("resolved_check_result_json"),
@@ -110,7 +106,6 @@ export const handoutReads = sqliteTable(
 			.where(sql`${table.userId} is not null`),
 	],
 );
-
 
 export const diceScriptScopes = sqliteTable(
 	"dice_script_scopes",

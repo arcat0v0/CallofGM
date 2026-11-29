@@ -1,16 +1,21 @@
-import { and, eq, isNull, lte } from "drizzle-orm";
+import { and, eq, inArray, isNull, lte, sql } from "drizzle-orm";
 import { type ActorContext, holderOfActor } from "@/modules/identity";
 import type { DbClient } from "@/platform/db/client";
 import {
 	characterPortraits,
+	characters,
 	handoutGrantRecipients,
 	handoutGrants,
 	handouts,
 	mediaAssets,
 	pendingMediaUploads,
+	sceneAmbientSounds,
+	sceneTiles,
+	sceneTokens,
 	scenes,
 	sessionCharacters,
 	sessionClaims,
+	sessionScenes,
 	sessions,
 	tracks,
 } from "@/platform/db/schema";
@@ -19,6 +24,8 @@ import type {
 	MediaRepository,
 	PendingMediaUpload,
 } from "../application/ports";
+
+type SeatHolder = ReturnType<typeof holderOfActor>;
 
 export class DrizzleMediaRepository implements MediaRepository {
 	constructor(private readonly db: DbClient) {}
@@ -187,6 +194,11 @@ export class DrizzleMediaRepository implements MediaRepository {
 			return true;
 		}
 
+		// 战斗地图素材：当前实例引用的底图/前景和可见文档的素材。
+		if (await this.checkCurrentMapAccess(holder, assetId)) {
+			return true;
+		}
+
 		// 情报图片：只对「可见该情报发放记录」的玩家可读。
 		// 公开情报：玩家在同团有有效 claim；秘密情报：玩家认领的 PC 在可见名单中。
 		// 未发放或对其不可见的情报图片一律拒绝（防止秘密情报经可猜 URL 泄漏）。
@@ -242,5 +254,126 @@ export class DrizzleMediaRepository implements MediaRepository {
 		}
 
 		return false;
+	}
+
+	/**
+	 * 持座者（有效 claim，含 OB）可读其所在团「当前地图实例」引用的素材：
+	 * - 实例 `map_json` 的底图 / 前景与楼层底图；
+	 * - 实例内**非隐藏**、未删除的 token / tile（`img`）与环境音（`assetId`）；
+	 * - 实例内非隐藏的关联 token（`linked`）在自身没有 `img` 时回退展示的人物原型 token 图。
+	 *
+	 * 不经模组模板（`module_scene_id` 文档）授权，也不看非当前实例；隐藏文档不授权，
+	 * 否则 GM 才可见的内容会经可猜 URL 泄漏。note 的 `icon` 是内置图标枚举，不引用素材；
+	 * note 关联的情报图片仍走情报发放规则。
+	 * 文档表的 `*_session_scene_idx` 先按当前实例收窄，再对 `data_json` 做 `json_extract`。
+	 */
+	private async checkCurrentMapAccess(
+		holder: SeatHolder,
+		assetId: string,
+	): Promise<boolean> {
+		const db = this.db;
+		const instances = await db
+			.select({
+				id: sessionScenes.id,
+				inMapConfig: sql<number | null>`(json_extract(${sessionScenes.mapJson}, '$.background.assetId') = ${assetId} or json_extract(${sessionScenes.mapJson}, '$.foreground.assetId') = ${assetId}
+					or exists (select 1 from json_each(${sessionScenes.mapJson}, '$.levels') as level
+						where json_extract(level.value, '$.background.assetId') = ${assetId}))`,
+			})
+			.from(sessionClaims)
+			.innerJoin(sessions, eq(sessions.id, sessionClaims.sessionId))
+			.innerJoin(
+				sessionScenes,
+				and(
+					eq(sessionScenes.id, sessions.currentSessionSceneId),
+					eq(sessionScenes.sessionId, sessions.id),
+					isNull(sessionScenes.deletedAt),
+				),
+			)
+			.where(
+				and(
+					holder.holderKind === "user"
+						? eq(sessionClaims.userId, holder.userId!)
+						: eq(sessionClaims.playerId, holder.playerId!),
+					isNull(sessionClaims.releasedAt),
+					isNull(sessions.deletedAt),
+				),
+			);
+		if (instances.length === 0) {
+			return false;
+		}
+		if (instances.some((instance) => instance.inMapConfig === 1)) {
+			return true;
+		}
+
+		const sceneIds = instances.map((instance) => instance.id);
+		for (const table of [sceneTokens, sceneTiles]) {
+			const [doc] = await db
+				.select({ id: table.id })
+				.from(table)
+				.where(
+					and(
+						inArray(table.sessionSceneId, sceneIds),
+						isNull(table.deletedAt),
+						eq(table.hidden, 0),
+						sql`json_extract(${table.dataJson}, '$.img') = ${assetId}`,
+					),
+				)
+				.limit(1);
+			if (doc) {
+				return true;
+			}
+		}
+
+		const [sound] = await db
+			.select({ id: sceneAmbientSounds.id })
+			.from(sceneAmbientSounds)
+			.innerJoin(mediaAssets, eq(mediaAssets.id, assetId))
+			.where(and(
+				inArray(sceneAmbientSounds.sessionSceneId, sceneIds),
+				isNull(sceneAmbientSounds.deletedAt),
+				eq(sceneAmbientSounds.hidden, 0),
+				eq(mediaAssets.purpose, "audio"),
+				sql`json_extract(${sceneAmbientSounds.dataJson}, '$.assetId') = ${assetId}`,
+			))
+			.limit(1);
+		if (sound) return true;
+
+		const [prototype] = await db
+			.select({ id: sceneTokens.id })
+			.from(sceneTokens)
+			.innerJoin(
+				sessionScenes,
+				eq(sessionScenes.id, sceneTokens.sessionSceneId),
+			)
+			.innerJoin(
+				sessionCharacters,
+				and(
+					eq(sessionCharacters.sessionId, sessionScenes.sessionId),
+					eq(
+						sessionCharacters.characterId,
+						sql`json_extract(${sceneTokens.dataJson}, '$.characterId')`,
+					),
+					isNull(sessionCharacters.deletedAt),
+				),
+			)
+			.innerJoin(
+				characters,
+				and(
+					eq(characters.id, sessionCharacters.characterId),
+					isNull(characters.deletedAt),
+				),
+			)
+			.where(
+				and(
+					inArray(sceneTokens.sessionSceneId, sceneIds),
+					isNull(sceneTokens.deletedAt),
+					eq(sceneTokens.hidden, 0),
+					sql`json_extract(${sceneTokens.dataJson}, '$.linked') = 1`,
+					sql`json_extract(${sceneTokens.dataJson}, '$.img') is null`,
+					sql`json_extract(${characters.prototypeTokenJson}, '$.img') = ${assetId}`,
+				),
+			)
+			.limit(1);
+		return prototype !== undefined;
 	}
 }

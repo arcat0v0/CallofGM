@@ -1,4 +1,6 @@
-import { describe, expect, test } from "bun:test";
+import { dndCatalogResponse, dndCatalogUrl } from "./dnd-catalog-fixture";
+import { getDndCatalog, loadDndCatalog } from "../src/rules/dnd5r/content-catalog";
+import { beforeAll, describe, expect, spyOn, test } from "bun:test";
 import type { SnapshotCharacter } from "@cogm/shared";
 import { dnd5r } from "@cogm/shared";
 import { fireEvent, render, waitFor } from "@testing-library/react";
@@ -13,6 +15,14 @@ import { DndCharacterCreationEditor } from "../src/rules/dnd5r/character-creatio
 import { dnd5rComponent } from "../src/rules/dnd5r/component";
 import { creatureItems } from "../src/rules/dnd5r/reference-data";
 import { DndSessionSheet } from "../src/rules/dnd5r/session-sheet";
+
+beforeAll(async () => {
+	const fetcher = spyOn(globalThis, "fetch").mockImplementation(Object.assign(
+		async (url: RequestInfo | URL) => String(url).endsWith(dndCatalogUrl) ? Response.json(dndCatalogResponse) : new Response(null, { status: 404 }),
+		{ preconnect: fetch.preconnect },
+	));
+	try { await loadDndCatalog(); } finally { fetcher.mockRestore(); }
+});
 
 const base: AbilityScores = {
 	str: 15,
@@ -198,8 +208,8 @@ describe("D&D attack controls", () => {
 	});
 });
 
-test("searches the creature index and distinguishes the 13 importable presets", () => {
-	expect(creatureItems().filter((item) => !item.disabled)).toHaveLength(13);
+test("searches installed creature cards and distinguishes summon templates", () => {
+	expect(creatureItems(getDndCatalog()).filter((item) => !item.disabled).length).toBeGreaterThan(300);
 	const view = render(
 		<DndCharacterCreationEditor
 			sheet={dnd5r.createBlankSheet()}
@@ -214,9 +224,9 @@ test("searches the creature index and distinguishes the 13 importable presets", 
 	});
 	fireEvent.change(search, { target: { value: "Aboleth" } });
 	expect(
-		(view.getByRole("button", { name: /Aboleth.*仅索引/ }) as HTMLButtonElement)
+		(view.getByRole("button", { name: /Aboleth.*可导入/ }) as HTMLButtonElement)
 			.disabled,
-	).toBe(true);
+	).toBe(false);
 	fireEvent.change(search, { target: { value: "Goblin Warrior" } });
 	expect(
 		(

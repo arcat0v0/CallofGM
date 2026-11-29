@@ -62,3 +62,11 @@ export class StorageUnavailableError extends AppError {
 		super("STORAGE_UNAVAILABLE", message, 502);
 	}
 }
+
+export class ImageDimensionsExceededError extends AppError {
+	constructor(
+		message = "Image dimensions exceed the maximum supported pixel count",
+	) {
+		super("IMAGE_DIMENSIONS_EXCEEDED", message, 400);
+	}
+}

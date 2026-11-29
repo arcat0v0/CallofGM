@@ -179,9 +179,9 @@ function PortraitLayer({
 					(character.publicState !== undefined || publicNpcStateOnly)
 						? (character.publicState ?? null)
 						: character.state;
-				const bars = ruleComponent.stateBars(stateSource);
+				const bars = ruleComponent?.stateBars(stateSource) ?? [];
 				const statusLabels = stateSource
-					? ruleComponent.statusLabelsOfState(stateSource)
+					? (ruleComponent?.statusLabelsOfState(stateSource) ?? [])
 					: [];
 				const speaking = !emphasizeSpeaker || character.name === latestSpeaker;
 				const isSelected = interactive?.selectedId === character.characterId;

@@ -25,11 +25,18 @@ export const sessions = sqliteTable(
 		status: text("status").notNull(),
 		phase: text("phase").notNull(),
 		currentSceneId: text("current_scene_id").references(() => scenes.id),
+		/** 当前地图实例（session_scenes.id）；舞台场景为 NULL。不设外键以避免与 maps 表循环引用 */
+		currentSessionSceneId: text("current_session_scene_id"),
 		lastEventId: integer("last_event_id").notNull().default(0),
 		ruleStateJson: text("rule_state_json"),
 		sharePcSheets: integer("share_pc_sheets").notNull().default(1),
 		obSeePcState: integer("ob_see_pc_state").notNull().default(1),
 		diceSkin: text("dice_skin").notNull().default("olive"),
+		allowPlayerDrawings: integer("allow_player_drawings").notNull().default(1),
+		shareCursors: integer("share_cursors").notNull().default(1),
+		automationWindowsJson: text("automation_windows_json").notNull().default("[]"),
+		automationLevel: text("automation_level").notNull().default("off"),
+		showMapPortraits: integer("show_map_portraits").notNull().default(0),
 		portraitLayout: text("portrait_layout").notNull().default("auto"),
 		portraitScale: text("portrait_scale").notNull().default("md"),
 		stageCompositionJson: text("stage_composition_json"),
@@ -67,6 +74,8 @@ export const sessionCharacters = sqliteTable(
 		publicStateFieldsJson: text("public_state_fields_json")
 			.notNull()
 			.default("[]"),
+		/** 1 表示由地图 token 生成的怪物/NPC 独立实例，随 token 删除一并移除 */
+		tokenInstance: integer("token_instance").notNull().default(0),
 		deletedAt: integer("deleted_at"),
 		createdAt: integer("created_at").notNull(),
 	},

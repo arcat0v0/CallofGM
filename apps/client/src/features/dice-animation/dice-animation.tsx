@@ -4,6 +4,9 @@ import {
 	Box3,
 	DirectionalLight,
 	Group,
+	type Material,
+	Mesh,
+	MeshStandardMaterial,
 	type Object3D,
 	PerspectiveCamera,
 	Quaternion,
@@ -192,10 +195,21 @@ function instantiateNormalizedDie(
 	template: CachedModelTemplate,
 	die: DiceAnimationDie,
 	index: number,
+	color: string,
+	materials: Material[],
 ): Group {
 	const wrapper = new Group();
 	const normalized = new Group();
 	const clone = template.scene.clone(true);
+	if (color) {
+		clone.traverse((object) => {
+			if (!(object instanceof Mesh) || !(object.material instanceof MeshStandardMaterial)) return;
+			const material = object.material.clone();
+			material.color.set(color);
+			object.material = material;
+			materials.push(material);
+		});
+	}
 	clone.position.copy(template.center).multiplyScalar(-1);
 	normalized.scale.setScalar(1 / template.diameter);
 	normalized.add(clone);
@@ -289,6 +303,7 @@ function DiceAnimationStage({
 		host.replaceChildren(renderer.domElement);
 
 		const group = new Group();
+		const tintedMaterials: Material[] = [];
 		scene.add(group);
 
 		let disposed = false;
@@ -349,7 +364,8 @@ function DiceAnimationStage({
 						: Promise.resolve(undefined),
 				]);
 				if (disposed) return null;
-				const model = instantiateNormalizedDie(template, die, index);
+				const color = die.colorToken ? getComputedStyle(host).getPropertyValue(die.colorToken).trim() : "";
+				const model = instantiateNormalizedDie(template, die, index, color, tintedMaterials);
 				const from = randomQuaternion();
 				const to = targetQuaternion(die, map);
 				model.quaternion.copy(reducedMotion ? to : from);
@@ -443,6 +459,7 @@ function DiceAnimationStage({
 			if (loadSafetyTimer) clearTimeout(loadSafetyTimer);
 			observer.disconnect();
 			group.clear();
+			for (const material of tintedMaterials) material.dispose();
 			renderer.dispose();
 			renderer.forceContextLoss();
 			renderer.domElement.remove();
@@ -502,7 +519,7 @@ function DiceAnimationStage({
 					{label}
 				</p>
 				{request.caption ? (
-					<p className="text-center font-mono text-label-small text-[var(--paper-ink-2)]">
+					<p className="text-center font-mono text-label-small text-paper-ink-2">
 						{request.caption}
 					</p>
 				) : null}

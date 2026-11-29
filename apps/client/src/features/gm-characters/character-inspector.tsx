@@ -1,3 +1,4 @@
+import { useRuleContent } from "@/rules/use-rule-content";
 import type {
 	CharacterDetailDto,
 	GmCharacterLibraryItemDto,
@@ -38,6 +39,7 @@ import { api, mediaUrl } from "@/lib/api";
 import { errorText } from "@/lib/errors";
 import { expressionLabel } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { UnsupportedRule } from "@/components/shared/unsupported-rule";
 import { getRuleComponent } from "@/rules/registry";
 import { PortraitFrame } from "./portrait-frame";
 
@@ -94,6 +96,7 @@ export function CharacterInspector({
 	const [deleteOpen, setDeleteOpen] = useState(false);
 	const [linking, setLinking] = useState<string | null>(null);
 	const rule = getRuleComponent(item.ruleId);
+	const catalogReady = useRuleContent(rule);
 	const editable = item.ownedByMe;
 
 	const reloadDetail = useMemo(
@@ -128,14 +131,14 @@ export function CharacterInspector({
 		: mediaUrl(item.portraitAssetId);
 
 	const summary = useMemo(() => {
-		if (!detail) return [];
+		if (!detail || !rule || !catalogReady) return [];
 		const sheet = rule.parseSheetJson(detail.sheetJson);
 		if (!sheet) return [];
 		return [
 			...rule.sheetOverview(sheet),
 			...rule.summaryMetrics(sheet).map(({ label, value }) => ({ label, value })),
 		];
-	}, [detail, rule]);
+	}, [detail, rule, catalogReady]);
 
 	const linkedIds = new Set(item.modules.map((module) => module.id));
 	const ruleModules = facets?.modules ?? [];
@@ -306,7 +309,7 @@ export function CharacterInspector({
 								</Button>
 							</DropdownMenuTrigger>
 							<DropdownMenuContent align="end">
-								{rule.capabilities?.excelImport ? (
+								{rule?.capabilities?.excelImport ? (
 									<DropdownMenuItem onClick={() => onImportUpdate(item.id)}>
 										<FileSpreadsheet />
 										{t("gm.library.importUpdate")}
@@ -418,6 +421,8 @@ export function CharacterInspector({
 						<p className="text-body-medium text-md-error">
 							{t("gm.library.detailFailed")}
 						</p>
+					) : !rule ? (
+						<UnsupportedRule ruleId={item.ruleId} />
 					) : !detail ? (
 						<div className="grid grid-cols-2 gap-x-6 gap-y-3" aria-busy>
 							{[0, 1, 2, 3].map((index) => (

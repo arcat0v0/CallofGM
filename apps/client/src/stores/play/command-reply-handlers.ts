@@ -16,6 +16,7 @@ import {
 	mapHistoryItems,
 	mergeMessages,
 } from "./slices/chat-slice";
+import { settleMapCommand } from "./slices/map-slice";
 import {
 	isEventPayload,
 	type PlayGet,
@@ -77,6 +78,11 @@ export function applyCommandReply(
 			code === "INVALID_DICE_EXPRESSION" && detail
 				? detail.slice(0, 320)
 				: errorCopy({ code });
+		settleMapCommand(commandId, {
+			ok: false,
+			code,
+			message: errorMsg,
+		});
 		showCommandError(errorMsg);
 		set((state) => ({
 			lastRejection: { commandId, message: errorMsg },
@@ -85,6 +91,7 @@ export function applyCommandReply(
 		return;
 	}
 
+	settleMapCommand(commandId, { ok: true, payload });
 	const historyReply = HistoryPageReply.safeParse(message.payload);
 	if (historyReply.success) {
 		set((state) => {
@@ -97,6 +104,7 @@ export function applyCommandReply(
 					state.messages,
 					mapHistoryItems(page.items, state.characters, {
 						isGm: state.viewer.isGm,
+						ruleId: state.ruleId,
 					}),
 				),
 				historyBeforeEventId: page.beforeEventId,
@@ -190,7 +198,8 @@ export function applyCommandReply(
 		? get().pendingChecks.find((item) => item.id === requestId)
 		: undefined;
 	const skillKey = pending
-		? getRuleComponent(get().ruleId).skillLabel(pending.skillKey)
+		? (getRuleComponent(get().ruleId)?.skillLabel(pending.skillKey) ??
+			pending.skillKey)
 		: t("chat.role.check");
 	const hiddenRolled = payload.rolled === true && payload.hidden === true;
 	if (requestId && hiddenRolled) {

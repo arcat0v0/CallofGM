@@ -156,6 +156,8 @@ beforeEach(() => {
 				id: "sc-1",
 				moduleId: "m-float",
 				name: "午夜书房",
+				kind: "stage",
+				map: null,
 				bgAssetId: null,
 				sortOrder: 0,
 				createdAt: 1,

@@ -97,7 +97,7 @@ describe("History visibility contract", () => {
 
 		await execute(ctx, "chat:send", { channel: "ooc", content: "开场" });
 		await execute(ctx, "dice:roll", { expression: "1d100" });
-		await execute(ctx, "state:edit", { characterId: "char-pc1", hp: 5 });
+		await execute(ctx, "state:edit", { characterId: "char-pc1", edit: { hp: 5 } });
 		await execute(ctx, "scene:switch", { sceneId: "scene-1" });
 		await execute(ctx, "expression:set", {
 			characterId: "char-pc1",

@@ -82,6 +82,12 @@ export const scenes = sqliteTable(
 		name: text("name").notNull(),
 		sortOrder: integer("sort_order").notNull(),
 		bgAssetId: text("bg_asset_id").references(() => mediaAssets.id),
+		/** `stage`（DOM 舞台）或 `map`（PixiJS 战斗地图模板） */
+		kind: text("kind", { enum: ["stage", "map"] })
+			.notNull()
+			.default("stage"),
+		/** 地图场景的 MapConfig JSON；舞台场景为 NULL */
+		mapJson: text("map_json"),
 		deletedAt: integer("deleted_at"),
 		createdAt: integer("created_at").notNull(),
 	},

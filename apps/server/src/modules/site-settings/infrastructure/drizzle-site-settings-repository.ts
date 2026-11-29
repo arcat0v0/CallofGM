@@ -53,6 +53,7 @@ export class DrizzleSiteSettingsRepository
 				filename: mediaAssets.filename,
 				mimeType: mediaAssets.mimeType,
 				size: mediaAssets.size,
+				metadataJson: mediaAssets.metadataJson,
 			})
 			.from(mediaAssets)
 			.where(eq(mediaAssets.storageProvider, "local"));

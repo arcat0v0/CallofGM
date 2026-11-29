@@ -1,4 +1,4 @@
-import { FALLBACK_RULE_ID, getRuleComponent } from "@/rules/registry";
+import { getRuleComponent, listRuleComponents } from "@/rules/registry";
 
 export type CharacterCreationDraft = {
 	version: 1;
@@ -17,7 +17,7 @@ const DRAFT_VERSION = 1;
 const KEY_PREFIX = "cogm.character-creation-draft.v1";
 
 export function createEmptyCharacterSheet(ruleId?: string): unknown {
-	return getRuleComponent(ruleId).createEmptySheet();
+	return getRuleComponent(ruleId)?.createEmptySheet() ?? null;
 }
 export function parseCharacterCreationDraft(
 	input: unknown,
@@ -36,10 +36,14 @@ export function parseCharacterCreationDraft(
 	}
 	let sheet: unknown = null;
 	if (value.ruleId) {
-		sheet = getRuleComponent(value.ruleId).parseSheet(value.sheet);
+		// 本客户端不支持的规则：草稿视为无效，不再套用任何具体规则解析
+		sheet = getRuleComponent(value.ruleId)?.parseSheet(value.sheet) ?? null;
 		if (!sheet) return null;
 	} else if (value.sheet !== null) {
-		sheet = getRuleComponent(FALLBACK_RULE_ID).parseSheet(value.sheet);
+		// 尚未选择规则时保存的草稿：只要任一已注册规则能解析该人物卡即视为有效
+		sheet = listRuleComponents().some((rule) => rule.parseSheet(value.sheet))
+			? value.sheet
+			: null;
 		if (!sheet) return null;
 	}
 	return {

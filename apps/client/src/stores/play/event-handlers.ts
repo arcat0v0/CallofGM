@@ -1,12 +1,16 @@
 import {
+	AUTOMATION_RESPONSE_ACTION, AutomationWindowPrompt, RuleEvent,
 	type ChatMessageDto,
 	type CheckRequestDto,
 	DiceSealedEvent,
 	type DirectControlMessageType,
+	type MapTempMessageType,
 	RewindEvent,
+	RegionSceneRequestedEvent,
 	SessionSettingsChangedEvent,
 } from "@cogm/shared";
 import { toast } from "sonner";
+import { sendSessionCommand } from "@/lib/session-socket";
 import { t } from "@/i18n";
 import {
 	mapActivityEvent,
@@ -26,6 +30,15 @@ import {
 	applyHandoutOverview,
 	reduceHandoutGrant,
 } from "./slices/handouts-slice";
+import {
+	applyFogExplorationReset,
+	applyMapTemp,
+	reduceMapConfigUpdated,
+	reduceMapSceneChanged,
+	reduceSceneDocSnapshot,
+	reduceSceneDocsDeleted,
+	reduceSceneDocsUpserted,
+} from "./slices/map-slice";
 import { applyKick, applyPresence } from "./slices/presence-slice";
 import {
 	characterStatePatch,
@@ -47,14 +60,20 @@ type EventType =
 	| "session:status-changed"
 	| "session:settings-changed"
 	| "session:phase-changed"
+	| "region:scene-requested"
 	| "scene:changed"
+	| "scene:map-updated"
+	| "scene-doc:snapshot"
+	| "scene-doc:created"
+	| "scene-doc:updated"
+	| "scene-doc:deleted"
 	| "stage:layout-changed"
 	| "expression:changed"
 	| "audio:bgm"
 	| "handout:granted"
 	| "check:requested"
 	| "state:changed"
-	| "luck:recovered"
+	| "rule:event"
 	| "state:public-changed"
 	| "npc:state-visibility-changed"
 	| "rule:state-changed"
@@ -91,7 +110,7 @@ const reduceRollActivity: EventReducer = (
 		eventId ?? Date.now(),
 		occurredAt,
 		state.characters,
-		{ isGm: state.viewer.isGm },
+		{ isGm: state.viewer.isGm, ruleId: state.ruleId },
 	);
 	const patch: Partial<PlayState> = {
 		messages: appendMessage(state.messages, next),
@@ -166,7 +185,15 @@ const eventHandlers: Record<EventType, EventReducer> = {
 		}
 		return {};
 	},
-	"scene:changed": reduceScene,
+	"scene:changed": (state, payload, type, eventId, occurredAt) => ({
+		...reduceScene(state, payload, type, eventId, occurredAt),
+		...reduceMapSceneChanged(state, payload),
+	}),
+	"scene:map-updated": reduceMapConfigUpdated,
+	"scene-doc:snapshot": reduceSceneDocSnapshot,
+	"scene-doc:created": reduceSceneDocsUpserted,
+	"scene-doc:updated": reduceSceneDocsUpserted,
+	"scene-doc:deleted": reduceSceneDocsDeleted,
 	"stage:layout-changed": reduceLayout,
 	"expression:changed": reduceExpression,
 	"audio:bgm": reduceBgm,
@@ -182,10 +209,39 @@ const eventHandlers: Record<EventType, EventReducer> = {
 		return { pendingChecks: [...state.pendingChecks, request] };
 	},
 	"state:changed": reduceCharacterActivity,
-	"luck:recovered": (state, payload, type, eventId, occurredAt) => {
+	"rule:event": (state, payload, type, eventId, occurredAt) => {
+		const event = RuleEvent.safeParse(payload).data;
+		if (event?.kind === "automation-window") {
+			const prompt = AutomationWindowPrompt.safeParse(event.payload).data;
+			if (prompt && prompt.expiresAt > Date.now()) {
+				const id = "automation:" + prompt.id;
+				const reply = (accept: boolean) => sendSessionCommand("rule:action", {
+					action: AUTOMATION_RESPONSE_ACTION, characterId: prompt.characterId, input: { id: prompt.id, accept },
+				});
+				toast.message(prompt.label, {
+					id, duration: prompt.expiresAt - Date.now(),
+					action: { label: t("automation.accept"), onClick: () => reply(true) },
+					cancel: { label: t("automation.skip"), onClick: () => reply(false) },
+				});
+			}
+		} else if (event?.kind === "automation-window-closed") {
+			const id = (event.payload as { id?: string } | null)?.id;
+			if (id) toast.dismiss("automation:" + id);
+		}
 		return withActivityMessage(state, type, payload, eventId, occurredAt, {});
 	},
 	"rule:state-changed": reduceRuleState,
+	"region:scene-requested": (_state, payload, _type, eventId) => {
+		const parsed = RegionSceneRequestedEvent.safeParse(payload);
+		if (parsed.success) {
+			const { sceneId, name } = parsed.data;
+			toast.message(`区域触发切换场景：${name}`, {
+				id: `region-scene-${eventId}`,
+				action: { label: "确认切换", onClick: () => sendSessionCommand("scene:switch", { sceneId }) },
+			});
+		}
+		return {};
+	},
 	"state:hint": reduceStateHint,
 	"session:rewound": (_state, payload, _type, eventId, occurredAt) => {
 		const rewind = RewindEvent.safeParse(payload);
@@ -235,7 +291,8 @@ type DirectEventType =
 			(typeof DirectControlMessageType.options)[number],
 			"session:refresh"
 	  >
-	| "audio:se";
+	| "audio:se"
+	| MapTempMessageType;
 
 const directEventHandlers: Record<
 	DirectEventType,
@@ -247,9 +304,14 @@ const directEventHandlers: Record<
 	"handout:grants": applyHandoutOverview,
 	"presence:updated": applyPresence,
 	"session:kicked": applyKick,
+	"fog-exploration:reset": applyFogExplorationReset,
 	"audio:se": (set, payload) => {
 		set(() => reduceSeCue(payload));
 	},
+	"map:cursor": applyMapTemp,
+	"map:ping": applyMapTemp,
+	"map:ruler": applyMapTemp,
+	"map:drag-preview": applyMapTemp,
 };
 
 export function applyDirectEvent(

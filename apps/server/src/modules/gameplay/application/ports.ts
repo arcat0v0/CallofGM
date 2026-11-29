@@ -19,11 +19,7 @@ export interface CheckRequestRecord {
 	sessionId: string;
 	characterId: string;
 	skillKey: string;
-	difficulty: string;
-	bonusDice: number;
-	penaltyDice: number;
 	hidden: number;
-	sanLossExpression: string | null;
 	optionsJson: string | null;
 	status: string;
 	resolvedCheckResultJson: string | null;
@@ -41,7 +37,11 @@ export interface GameplayRepository {
 	readDiceScriptScope(sessionId: string, actorKey: string): Promise<string | null>;
 	writeDiceScriptScope(sessionId: string, actorKey: string, scopeJson: string): Promise<void>;
 
+	findSceneActivationEventId?(sessionId: string): number | undefined;
+	listPlayerCharacterIds?(sessionId: string): Promise<string[]>;
+	findContentEntry?(ruleId: string, packId: string, entryId: string, type: string): Promise<unknown>;
 	findCharacter(characterId: string): Promise<CharacterSummary | null>;
+	listSessionCharacterIds(sessionId: string): Promise<string[]>;
 	findSessionCharacter(
 		sessionId: string,
 		characterId: string,
@@ -51,6 +51,7 @@ export interface GameplayRepository {
 		characterId: string,
 		stateJson: string,
 	): Promise<void>;
+	updateAutomationWindows?(sessionId: string, json: string): Promise<void>;
 	updateSessionRuleState(
 		sessionId: string,
 		ruleStateJson: string | null,
@@ -60,11 +61,7 @@ export interface GameplayRepository {
 		sessionId: string;
 		characterId: string;
 		skillKey: string;
-		difficulty: string;
-		bonusDice: number;
-		penaltyDice: number;
 		hidden: number;
-		sanLossExpression: string | null;
 		optionsJson?: string | null;
 		status: string;
 		resolvedCheckResultJson: string | null;

@@ -32,12 +32,12 @@ function DiceAnimationHost({ result }: { result?: ReactNode }) {
 		const incoming = diceAnimationFromMessage(message, skin);
 		if (!incoming || seenRef.current.has(incoming.id)) return;
 		seenRef.current.add(incoming.id);
-		queueRef.current = [...queueRef.current, incoming];
-		setCurrent((active) => {
-			if (active) return active;
+		const idle = queueRef.current.length === 0;
+		queueRef.current.push(incoming);
+		if (idle) {
 			setActive(incoming.eventId);
-			return incoming;
-		});
+			setCurrent(incoming);
+		}
 	}, [message, skin, setActive]);
 
 	const settle = useCallback(() => {

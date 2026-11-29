@@ -1,4 +1,5 @@
 import { MAX_MEDIA_UPLOAD_BYTES, type SceneDto } from "@cogm/shared";
+import { useNavigate } from "@tanstack/react-router";
 import {
 	ArrowDown,
 	ArrowUp,
@@ -7,6 +8,7 @@ import {
 	Expand,
 	ImageOff,
 	ImagePlus,
+	Map as MapIcon,
 	Pencil,
 	Plus,
 	Search,
@@ -47,6 +49,7 @@ import { t } from "@/i18n";
 import { api, mediaUrl, type UploadProgress } from "@/lib/api";
 import { errorText } from "@/lib/errors";
 import { uploadMediaAsset } from "@/lib/media-upload";
+import { MapSceneWizard } from "./map-wizard/map-scene-wizard";
 
 function padOrder(index: number) {
 	return String(index + 1).padStart(2, "0");
@@ -58,6 +61,7 @@ function SceneTile({
 	total,
 	isCover,
 	onPreview,
+	onEditMap,
 	onReload,
 	onRequestDelete,
 	onMove,
@@ -68,6 +72,8 @@ function SceneTile({
 	total: number;
 	isCover: boolean;
 	onPreview: () => void;
+	/** 打开地图模板编辑器（仅地图场景） */
+	onEditMap: () => void;
 	onReload: () => Promise<void>;
 	onRequestDelete: () => void;
 	onMove: (delta: -1 | 1) => Promise<void>;
@@ -86,6 +92,7 @@ function SceneTile({
 	}, [scene.name]);
 
 	const src = scene.bgAssetId ? mediaUrl(scene.bgAssetId) : null;
+	const isMap = scene.kind === "map";
 
 	async function commitRename() {
 		const trimmed = draftName.trim();
@@ -165,7 +172,31 @@ function SceneTile({
 			/>
 
 			<div className="relative aspect-[16/9] w-full overflow-hidden border-b border-md-outline-variant/65 bg-md-surface-container-lowest after:pointer-events-none after:absolute after:inset-0 after:ring-1 after:ring-inset after:ring-md-on-surface/8">
-				{src ? (
+				{isMap ? (
+					<button
+						type="button"
+						onClick={onEditMap}
+						aria-label={t("gm.module.mapEditAria", { name: scene.name })}
+						className="relative block size-full cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus-ring"
+					>
+						{src ? (
+							<img
+								src={src}
+								alt=""
+								loading="lazy"
+								decoding="async"
+								className="size-full object-cover transition-transform duration-500 ease-standard-default-spatial group-hover:scale-[1.03]"
+							/>
+						) : (
+							<span className="grid size-full place-items-center bg-md-surface-container-lowest text-md-on-surface-variant">
+								<MapIcon className="size-8" aria-hidden />
+							</span>
+						)}
+						<span className="bg-md-scrim/60 text-md-on-surface absolute right-2.5 bottom-2.5 grid size-8 place-items-center rounded-sm opacity-0 backdrop-blur-sm transition-opacity group-hover:opacity-100">
+							<Pencil className="size-4" aria-hidden />
+						</span>
+					</button>
+				) : src ? (
 					<button
 						type="button"
 						onClick={onPreview}
@@ -210,6 +241,13 @@ function SceneTile({
 				<div className="pointer-events-none absolute top-2.5 left-2.5 flex items-center gap-1.5">
 					<span className="rounded-xs border border-md-outline-variant/60 bg-md-surface-container-lowest/85 px-1.5 py-0.5 font-mono text-label-small tabular-nums text-md-on-surface backdrop-blur-sm">
 						#{padOrder(index)}
+					</span>
+					<span
+						data-scene-kind={scene.kind}
+						className="inline-flex items-center gap-1 rounded-xs border border-md-outline-variant/60 bg-md-surface-container-lowest/85 px-1.5 py-0.5 text-label-small text-md-on-surface backdrop-blur-sm"
+					>
+						{isMap ? <MapIcon className="size-3" aria-hidden /> : null}
+						{isMap ? t("gm.module.sceneKindMap") : t("gm.module.sceneKindStage")}
 					</span>
 					{isCover ? (
 						<span className="rounded-xs border border-accent/45 bg-md-surface-container-lowest/85 px-1.5 py-0.5 text-label-small text-accent backdrop-blur-sm">
@@ -300,23 +338,31 @@ function SceneTile({
 								</Button>
 							</DropdownMenuTrigger>
 							<DropdownMenuContent align="end">
+								{isMap ? (
+									<DropdownMenuItem onClick={onEditMap}>
+										<MapIcon />
+										{t("gm.module.mapEdit")}
+									</DropdownMenuItem>
+								) : null}
 								<DropdownMenuItem onClick={() => setRenaming(true)}>
 									<Pencil />
 									{t("gm.module.rename")}
 								</DropdownMenuItem>
-								<DropdownMenuItem onClick={() => fileInputRef.current?.click()}>
-									<Upload />
-									{src
-										? t("gm.module.replaceSceneBg")
-										: t("gm.module.addSceneBg")}
-								</DropdownMenuItem>
+								{isMap ? null : (
+									<DropdownMenuItem onClick={() => fileInputRef.current?.click()}>
+										<Upload />
+										{src
+											? t("gm.module.replaceSceneBg")
+											: t("gm.module.addSceneBg")}
+									</DropdownMenuItem>
+								)}
 								{src && !isCover ? (
 									<DropdownMenuItem onClick={() => void onSetCover()}>
 										<Star />
 										{t("gm.module.setAsCover")}
 									</DropdownMenuItem>
 								) : null}
-								{src ? (
+								{src && !isMap ? (
 									<DropdownMenuItem onClick={() => void clearImage()}>
 										<ImageOff />
 										{t("gm.module.removeSceneBg")}
@@ -360,15 +406,23 @@ function SceneTile({
 
 export function ModuleScenesTab({
 	moduleId,
+	ruleId,
+	from,
 	scenes,
 	onReload,
 }: {
 	moduleId: string;
+	/** 本模组规则：地图向导的默认网格取自它的测量策略 */
+	ruleId: string | null;
+	/** 当前页面地址：地图编辑器的「返回」回到这里 */
+	from?: string;
 	scenes: SceneDto[];
 	onReload: () => Promise<void>;
 }) {
+	const navigate = useNavigate();
 	const [query, setQuery] = useState("");
 	const [createOpen, setCreateOpen] = useState(false);
+	const [wizardOpen, setWizardOpen] = useState(false);
 	const [newName, setNewName] = useState("");
 	const [newFile, setNewFile] = useState<File | null>(null);
 	const [newPreviewUrl, setNewPreviewUrl] = useState<string | null>(null);
@@ -427,6 +481,14 @@ export function ModuleScenesTab({
 		}
 	}
 
+	function editMap(scene: SceneDto) {
+		void navigate({
+			to: "/gm/module/$moduleId/map/$sceneId",
+			params: { moduleId, sceneId: scene.id },
+			search: { from },
+		});
+	}
+
 	async function moveScene(index: number, delta: -1 | 1) {
 		const targetIndex = index + delta;
 		const current = scenes[index];
@@ -474,7 +536,7 @@ export function ModuleScenesTab({
 	return (
 		<div className="flex flex-col gap-5">
 			<div className="flex flex-wrap items-center justify-between gap-3">
-				<div className="flex min-w-0 flex-1 items-center gap-3">
+				<div className="flex min-w-0 basis-full items-center gap-3 sm:flex-1">
 					{scenes.length > 0 ? (
 						<InputGroup className="h-10 max-w-xs min-w-0 flex-1 rounded-full border-md-outline-variant/80 px-4">
 							<InputGroupAddon className="text-md-on-surface-variant">
@@ -490,15 +552,26 @@ export function ModuleScenesTab({
 						</InputGroup>
 					) : null}
 				</div>
-				<Button
-					type="button"
-					variant="primary"
-					size="sm"
-					onClick={() => setCreateOpen(true)}
-				>
-					<Plus />
-					{t("gm.module.createScene")}
-				</Button>
+				<div className="flex shrink-0 flex-wrap items-center gap-2">
+					<Button
+						type="button"
+						variant="tonal"
+						size="sm"
+						onClick={() => setWizardOpen(true)}
+					>
+						<MapIcon />
+						{t("gm.module.createMapScene")}
+					</Button>
+					<Button
+						type="button"
+						variant="primary"
+						size="sm"
+						onClick={() => setCreateOpen(true)}
+					>
+						<Plus />
+						{t("gm.module.createScene")}
+					</Button>
+				</div>
 			</div>
 
 			{scenes.length === 0 ? (
@@ -507,15 +580,26 @@ export function ModuleScenesTab({
 					title={t("gm.module.emptyScenes")}
 					description={t("gm.module.emptyScenesNewHint")}
 					action={
-						<Button
-							type="button"
-							variant="primary"
-							size="sm"
-							onClick={() => setCreateOpen(true)}
-						>
-							<Plus />
-							{t("gm.module.createScene")}
-						</Button>
+						<div className="flex flex-wrap items-center justify-center gap-2">
+							<Button
+								type="button"
+								variant="tonal"
+								size="sm"
+								onClick={() => setWizardOpen(true)}
+							>
+								<MapIcon />
+								{t("gm.module.createMapScene")}
+							</Button>
+							<Button
+								type="button"
+								variant="primary"
+								size="sm"
+								onClick={() => setCreateOpen(true)}
+							>
+								<Plus />
+								{t("gm.module.createScene")}
+							</Button>
+						</div>
 					}
 					className="rounded-lg border border-dashed border-md-outline-variant/60 bg-transparent py-14"
 				/>
@@ -547,6 +631,7 @@ export function ModuleScenesTab({
 								total={scenes.length}
 								isCover={scene.id === coverSceneId}
 								onPreview={() => setPreviewScene(scene)}
+								onEditMap={() => editMap(scene)}
 								onReload={onReload}
 								onRequestDelete={() => setDeleteTarget(scene)}
 								onMove={(delta) => moveScene(index, delta)}
@@ -556,6 +641,25 @@ export function ModuleScenesTab({
 					})}
 				</div>
 			)}
+
+			{/* 新建地图场景向导 */}
+			{wizardOpen ? (
+				<MapSceneWizard
+					moduleId={moduleId}
+					ruleId={ruleId}
+					scenes={scenes}
+					onOpenChange={setWizardOpen}
+					onCreated={async (scene, edit) => {
+						setWizardOpen(false);
+						toast.success(t("gm.module.mapWizard.created", { name: scene.name }));
+						if (edit) {
+							editMap(scene);
+						} else {
+							await onReload();
+						}
+					}}
+				/>
+			) : null}
 
 			{/* 新建场景弹窗 */}
 			<Dialog

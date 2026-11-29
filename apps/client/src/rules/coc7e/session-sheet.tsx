@@ -93,17 +93,17 @@ export function CocSessionSheet({
 				variant="tertiary"
 				className="bg-md-surface-container flex h-auto w-full items-stretch justify-between gap-4 px-4 py-3 text-left"
 				disabled={!canPerform}
-				onClick={() => onPerform("luck", undefined, t("sheet.luckCheck"))}
+				onClick={() => onPerform("luck", undefined, t("coc7e.sheet.luckCheck"))}
 			>
 				<span className="flex flex-col gap-0.5">
 					<span className="text-foreground-secondary text-label-small tracking-[0.14em]">
-						{t("sheet.luck")}
+						{t("coc7e.sheet.luck")}
 					</span>
 					<span className="text-title-large-emph text-foreground font-serif tabular-nums">
 						{canPerform ? (state?.luck ?? derived.luck) : derived.luck}
 					</span>
 					<span className="text-foreground-tertiary text-label-small">
-						{canPerform ? t("sheet.currentLuck") : t("sheet.initialLuck")}
+						{canPerform ? t("coc7e.sheet.currentLuck") : t("coc7e.sheet.initialLuck")}
 					</span>
 				</span>
 				<span className="grid grid-cols-2 gap-2 self-center text-right">
@@ -137,10 +137,10 @@ export function CocSessionSheet({
 				<TabsContent value="stats" className="flex flex-col gap-3">
 					<div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl bg-md-surface-container-high sm:grid-cols-3">
 						{[
-							[t("sheet.maxHp"), derived.hp.max],
+							[t("coc7e.sheet.maxHp"), derived.hp.max],
 							[t("sheet.maxMp"), derived.mp.max],
-							[t("sheet.initialSan"), derived.san.current],
-							[t("sheet.maxSan"), derived.san.max],
+							[t("coc7e.sheet.initialSan"), derived.san.current],
+							[t("coc7e.sheet.maxSan"), derived.san.max],
 							[t("sheet.mov"), derived.mov],
 							[t("sheet.damageBonus"), derived.damageBonus ?? "—"],
 							[t("sheet.build"), derived.build ?? "—"],
@@ -206,7 +206,7 @@ export function CocSessionSheet({
 					) : null}
 					{state && state.growthMarks.length > 0 ? (
 						<p className="text-foreground-tertiary text-label-small select-text">
-							{t("sheet.growthMarks", {
+							{t("coc7e.sheet.growthMarks", {
 								marks: state.growthMarks
 									.map((key) => coc7e.coc7eSkillLabel(key))
 									.join(t("common.listSeparator")),

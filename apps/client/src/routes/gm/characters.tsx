@@ -265,7 +265,7 @@ function GmCharactersPage() {
 		});
 	};
 
-	const canImport = Boolean(rule.capabilities?.excelImport);
+	const canImport = Boolean(rule?.capabilities?.excelImport);
 	const resultProps = {
 		items,
 		selectedId,

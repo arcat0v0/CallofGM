@@ -1,3 +1,5 @@
+import { DndActivityPanel } from "./activity-panel";
+import { useDndCatalog } from "./content-catalog";
 import { dnd5r } from "@cogm/shared";
 import { Search } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -14,6 +16,8 @@ import type { RuleSessionSheetProps } from "../types";
 import { DndSourceCredit } from "./catalog-picker";
 import { DndDerivedGrid, namedRecordRows } from "./editor-controls";
 import {
+	spellDetails,
+	unavailableEntry,
 	ABILITIES,
 	abilityLabel,
 	backgroundLabel,
@@ -25,7 +29,7 @@ import {
 	skillLabel,
 	speciesLabel,
 } from "./labels";
-import { DndEncounterPanel, DndStateActions } from "./runtime-actions";
+import { DndStateActions, sendDndAction } from "./runtime-actions";
 
 export function DndSessionSheet({
 	target,
@@ -35,10 +39,11 @@ export function DndSessionSheet({
 	canPerform,
 	onPerform,
 }: RuleSessionSheetProps) {
+	const { catalog, status } = useDndCatalog();
 	const parsed = dnd5r.CharacterSheet.safeParse(target.sheet);
 	const stateParsed = dnd5r.SessionState.safeParse(target.state);
 	const [search, setSearch] = useState("");
-	const derived = parsed.success ? dnd5r.deriveCharacter(parsed.data) : null;
+	const derived = parsed.success ? dnd5r.deriveCharacter(parsed.data, catalog, stateParsed.data) : null;
 	const visibleSkills = useMemo(() => {
 		const keyword = search.trim().toLocaleLowerCase();
 		return SKILLS.filter(
@@ -48,6 +53,8 @@ export function DndSessionSheet({
 		);
 	}, [search]);
 
+	if (status === "loading") return <p role="status">{t("dnd5r.catalog.loading")}</p>;
+	if (status === "error") return <p role="alert">{t("dnd5r.catalog.failed")}</p>;
 	if (!parsed.success || !derived) {
 		return (
 			<p className="text-body-medium text-foreground-secondary">
@@ -61,6 +68,17 @@ export function DndSessionSheet({
 	return (
 		<div className="flex flex-col gap-4">
 			<div className="flex flex-wrap gap-2">
+				{(state?.concentration || dnd5r.PublicSessionState.safeParse(target.publicState).data?.concentrating) && (
+					<Badge variant="soft" tone="accent">
+						{t("dnd5r.concentration.badge")}{state?.concentration ? " · " + state.concentration.name : ""}
+					</Badge>
+				)}
+				{canPerform && state?.concentration && (
+					<Button type="button" variant="outline" size="sm"
+						onClick={() => sendDndAction({ action: "concentration-end", characterId: target.characterId })}>
+						{t("dnd5r.concentration.end")}
+					</Button>
+				)}
 				<Badge variant="soft" tone="accent">
 					{classLabel(sheet)} · {t("dnd5r.concept.level")} {sheet.level}
 				</Badge>
@@ -272,11 +290,7 @@ export function DndSessionSheet({
 					</div>
 				</TabsContent>
 				<TabsContent value="actions" className="flex flex-col gap-4">
-					<DndEncounterPanel
-						characters={characters}
-						isGm={isGm}
-						ruleState={ruleState}
-					/>
+					<DndActivityPanel sheet={sheet} catalog={catalog} context={{ target, characters: characters ?? [target], canPerform, isGm }} />
 					{state && canPerform ? (
 						<DndStateActions character={target} state={state} gm={isGm} />
 					) : (
@@ -302,14 +316,9 @@ export function DndSessionSheet({
 										className="rounded-xl bg-md-surface-container p-3"
 									>
 										<p className="text-label-large-emph">
-											{dnd5r.SPELLS[id]?.name ?? id}
+											{catalog.spells[id]?.name ?? unavailableEntry()}
 										</p>
-										<p className="text-body-small text-foreground-secondary">
-											{t("dnd5r.spells.level", {
-												level: dnd5r.SPELLS[id]?.level ?? 0,
-											})}{" "}
-											· {dnd5r.SPELLS[id]?.school}
-										</p>
+										<p className="text-body-small text-foreground-secondary">{spellDetails(catalog.spells[id])}</p>
 									</div>
 								))}
 								{sheet.customSpells.map((spell) => (
@@ -331,7 +340,7 @@ export function DndSessionSheet({
 							{t("dnd5r.tabs.equipment")}
 						</h3>
 						<div className="grid gap-2 sm:grid-cols-2">
-							{namedRecordRows(sheet.inventory).map(({ item, key }) => (
+							{namedRecordRows(dnd5r.remainingInventory(sheet, catalog, state?.ammoSpent)).map(({ item, key }) => (
 								<div
 									key={key}
 									className="rounded-xl bg-md-surface-container p-3"
@@ -347,8 +356,8 @@ export function DndSessionSheet({
 						</h3>
 						<div className="flex flex-wrap gap-2">
 							{sheet.feats.map((feat) => (
-								<Badge key={feat} variant="soft" tone="default">
-									{feat}
+								<Badge key={catalog.feats.find((entry) => entry.originalName === feat)?.name ?? feat} variant="soft" tone="default">
+									{catalog.feats.find((entry) => entry.originalName === feat)?.name ?? feat}
 								</Badge>
 							))}
 						</div>

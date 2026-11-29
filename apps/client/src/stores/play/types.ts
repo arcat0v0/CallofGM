@@ -6,6 +6,7 @@ import type { ChatSlice } from "./slices/chat-slice";
 import type { ChecksSlice } from "./slices/checks-slice";
 import type { HandoutsSlice } from "./slices/handouts-slice";
 import type { HistorySlice } from "./slices/history-slice";
+import type { MapSlice } from "./slices/map-slice";
 import type { PresenceSlice } from "./slices/presence-slice";
 import type { SessionSlice } from "./slices/session-slice";
 import type { StageSlice } from "./slices/stage-slice";
@@ -27,6 +28,7 @@ export type PlayState = SessionSlice &
 	ChecksSlice &
 	HistorySlice &
 	CatalogSlice &
+	MapSlice &
 	CoordinatorSlice;
 
 export type PlaySliceCreator<Slice> = StateCreator<PlayState, [], [], Slice>;

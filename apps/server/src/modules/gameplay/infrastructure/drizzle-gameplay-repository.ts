@@ -4,6 +4,8 @@ import {
 	characters,
 	checkRequests,
 	diceScriptScopes,
+	contentEntries,
+	contentPacks,
 	sessionCharacters,
 	sessionHistoryEvents,
 	sessions,
@@ -29,12 +31,42 @@ export class DrizzleGameplayRepository implements GameplayRepository {
 			});
 	}
 
+	findSceneActivationEventId(sessionId: string) {
+		return this.db.select({ id: sessionHistoryEvents.eventId }).from(sessionHistoryEvents)
+			.where(and(eq(sessionHistoryEvents.sessionId, sessionId), eq(sessionHistoryEvents.type, "scene:changed"),
+				isNull(sessionHistoryEvents.archivedAt))).orderBy(desc(sessionHistoryEvents.eventId)).limit(1).get()?.id;
+	}
+
+	async listPlayerCharacterIds(sessionId: string) {
+		const rows = await this.db.select({ id: sessionCharacters.characterId }).from(sessionCharacters)
+			.where(and(eq(sessionCharacters.sessionId, sessionId), eq(sessionCharacters.kind, "pc"),
+				eq(sessionCharacters.tokenInstance, 0), isNull(sessionCharacters.deletedAt)))
+			.orderBy(sessionCharacters.characterId);
+		return rows.map(({ id }) => id);
+	}
+
+	async findContentEntry(ruleId: string, packId: string, entryId: string, type: string) {
+		const [row] = await this.db.select({ data: contentEntries.dataJson })
+			.from(contentEntries)
+			.innerJoin(contentPacks, eq(contentPacks.id, contentEntries.packId))
+			.where(and(eq(contentEntries.packId, packId), eq(contentEntries.entryId, entryId),
+				eq(contentEntries.type, type), eq(contentPacks.ruleId, ruleId), eq(contentPacks.enabled, 1)));
+		return row ? JSON.parse(row.data) : null;
+	}
+
 	async findCharacter(characterId: string) {
 		const rows = await this.db
 			.select()
 			.from(characters)
 			.where(eq(characters.id, characterId));
 		return rows[0] ?? null;
+	}
+
+	async listSessionCharacterIds(sessionId: string) {
+		const rows = await this.db.select({ id: sessionCharacters.characterId }).from(sessionCharacters)
+			.where(and(eq(sessionCharacters.sessionId, sessionId), isNull(sessionCharacters.deletedAt)))
+			.orderBy(sessionCharacters.characterId);
+		return rows.map(({ id }) => id);
 	}
 
 	async findSessionCharacter(sessionId: string, characterId: string) {
@@ -55,6 +87,10 @@ export class DrizzleGameplayRepository implements GameplayRepository {
 				),
 			);
 		return rows[0] ?? null;
+	}
+
+	async updateAutomationWindows(sessionId: string, automationWindowsJson: string): Promise<void> {
+		await this.db.update(sessions).set({ automationWindowsJson }).where(eq(sessions.id, sessionId));
 	}
 
 	async updateSessionRuleState(

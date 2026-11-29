@@ -12,7 +12,7 @@ CallofGM/
 ├── apps/
 │   ├── client/           # React 19 + Vite + TanStack Router + Zustand + Tailwind v4 + shadcn/ui
 │   └── server/           # Elysia + Drizzle + bun:sqlite
-├── data/                 # 运行时数据（SQLite、上传媒体、已安装主题），本地默认位于 apps/server/data/，不入库存磁盘
+├── data/                 # 运行时数据（SQLite、上传媒体、已安装主题与内容包），本地默认位于 apps/server/data/，不入库存磁盘
 └── docs/                 # 本目录
 ```
 
@@ -28,6 +28,20 @@ CallofGM/
 - **严格版本**：`apiVersion` 必须等于核心 `THEME_API_VERSION`（当前 1）；同一 id 只能安装更高 semver 版本，保留最近 2 个版本，静态文件按 `/themes/:id/versions/:version/*` 长期缓存。
 - **文案单一来源**：核心 UI 文案集中在 `apps/client/src/i18n/messages/zh-CN.ts`，主题可通过 `messages` 按 key 覆盖；系统消息使用稳定 `ChatMessage.isSystem` 字段，禁止文案匹配。
 - **安全边界**：主题 bundle 是完整权限的浏览器代码，仅 admin 可上传且需同源校验；安装时校验哈希、路径白名单、大小/条目限制并原子落盘。不引入签名校验，admin 上传等同安装可信插件。
+
+## 配色方案与深色孤岛
+
+站点支持 浅色 / 深色 / 跟随系统。偏好与产品规则见 `docs/product.md`「UI · 明暗模式」，主题包的双配色与锁定见 `docs/theme-system.md`「明暗与配色锁定」；本节记录实现约束。
+
+- **Token 切换**：`apps/client/src/styles/theme.css` 的 `@theme` 默认值即深色（零回归）；紧随其后的 `:root[data-scheme="light"]` 只重定义 `--color-md-*` 角色、`dossier-*`、`sealed-*`、`field-highlight` 等随明暗变化的 token。`accent`、`surface`、`field` 等语义别名与 `@theme` 同在 `:root`，经 `var()` 自动跟随，不在浅色块重复。全部 token 仍只定义在 `theme.css`。`@custom-variant dark` 让 shadcn 残留的 `dark:` 类按实际明暗（含孤岛）生效。
+- **解析与落地**：`index.html` 内联首帧脚本读 localStorage 缓存与 `prefers-color-scheme`，在样式加载前写 `<html data-scheme>`、`color-scheme` 与 `theme-color`；`apps/client/src/stores/color-scheme-store.ts` 持有偏好、系统明暗与主题锁定，按「主题锁定 > 用户偏好（system 跟随系统）」解析并写回 `<html>`。`<html data-scheme>` 是明暗的唯一事实来源，不能只靠 CSS token 的第三方组件（如 sonner）经 `useDocumentScheme()` 订阅它。
+- **服务端**：`user_preferences(user_id PK, color_scheme, updated_at)`，`GET/PUT /api/v1/me/preferences`（`packages/shared/src/preferences.ts`），仅登录账号可用，PUT 校验 Origin；无记录时返回 `system`。客户端在登录与账号校验后拉取并回写缓存，切换时本地立即生效再写服务端。
+- **深色孤岛**：舞台（玩家端、GM 控制台与玩家视图预览的 `play.stage` / `gm-console.stage` 槽位外层，由 `SchemeIsland` 包裹，对自定义主题同样生效）、阶段横幅与 GM 浮动卡的根节点带 `data-scheme-island="dark"`，子树内颜色角色回到深色值，并设置 `color-scheme: dark` 与默认文字色。
+  - **别名必须在孤岛上重声明**：自定义属性里的 `var()` 在声明它的元素上就已求值，仅重定义 `--color-md-*` 不会让继承自 `:root` 的 `--color-accent` 等别名变回深色。因此 `theme.css` 的 `[data-scheme-island="dark"]` 块镜像了 `@theme` 中全部引用颜色角色的 token（深色值），浅色块里重定义过的 token 也在其中回到深色值。`apps/client/tests/theme-tokens.test.ts` 校验两者同步：修改 `@theme` 的角色或别名后须同步该块。
+  - 孤岛的限制：Radix 的 Popover / Select / Dialog 等渲染到 `document.body` 的内容不在孤岛子树内，随站点明暗显示。
+  - 窄屏 GM 控制台不显示舞台，GM 浮动卡的毛玻璃后面是页面底色，故在 `< lg` 用不透明的等效深色（`stage-glass-solid`）替代。
+- **阴影**：Tailwind 的 `shadow-*` 工具类会内联阴影值，不会随 CSS 变量变化；需要随明暗变化的内高光改用颜色 token（`inset-shadow-2xs inset-shadow-field-highlight`）。
+- **纸张**：`paper-*`、`ink-*`、`phase-*` token 是实体隐喻，不随明暗变化；骰票、鉴定单、阶段横幅不再在组件里写内联 CSS 变量或颜色字面量。
 
 ## 服务端权威原则
 
@@ -80,30 +94,105 @@ CallofGM/
 
 ## 规则系统抽象
 
-已注册 CoC 7e（`coc7e`）与 D&D 第五版 2024（`dnd5r`）。**所有规则相关逻辑必须通过统一的规则系统接口接入，通用业务代码禁止硬编码任何具体规则的判定**（见 `AGENTS.md`）。
+已注册 CoC 7e（`coc7e`）、D&D 第五版 2024（`dnd5r`）、匕首之心（`daggerheart`）和 D&D 第五版 2014（`dnd5e`）。**所有规则相关逻辑必须通过统一的规则系统接口接入，通用业务代码禁止硬编码任何具体规则的判定**（见 `AGENTS.md`）。
 
 - 服务端以面向对象组织：`RuleSystem` 抽象类 + 每种规则一个实现类（`apps/server/src/rules/{ruleId}/`）。职责边界：
   - 不可变元数据：`id`、`name`、实现 `version`、核心兼容 `apiVersion`、`description`、`permanentSheetFields`、可选的 `permanentFieldRange`（`{ min, max }`）
   - 人物卡 schema、空卡构造、Excel 解析器与导入器
   - 必须实现鉴定选项校验、掷骰判定与同步预览投影。规则使用注入的 `RandomSource` 生成骰点，并返回鉴定引起的状态变更。
-  - 理智、幸运与技能成长是独立的可选能力。既有 v1 命令调用对应能力，由规则实现决定鉴定与成长细则。
+  - 通用层不含任何具体规则的概念。理智检定、幸运花费与恢复属于 CoC 7e 自己的规则动作，经通用 `rule:action` 提交；技能成长（`SkillGrowthCapability`）与车卡属性生成（`CharacterCreationCapability`）是可选能力，团后成长确认路由只在规则具备成长能力时可用，规则不具备时返回 `RULE_ACTION_UNSUPPORTED`。
+  - 可选的回合追踪：`viewTurnTracker(ruleState, viewer)` 把规则运行态投影为通用 `TurnTrackerView`（见「回合追踪」）。可选的内容包条目 schema：`contentEntrySchemas`（见「内容包」）。
+  - 规则动作返回 `RuleActionResult`：状态变更、规则运行态、要广播的事件（`check` 或 `rule` 两类描述，由通用层统一分配 eventId 并按「暗骰 / NPC」裁定可见范围，暗骰追加 `dice:sealed`）、回执载荷；`ruleActionPolicy` 声明动作是否在团结束后仍可用、玩家发起时是否免阶段限制。
   - 车卡属性生成（`CharacterCreationCapability`）是可选能力：规则校验 GM 在提交链接上设定的生成方式（`parseCreationOptions`），用注入的 `RandomSource` 一次性掷出结果（`rollCreation`），并声明可选候选项数（`creationChoiceCount`，CoC 7e 的天命改购点占一个候选项）。通用层只保存与转发不透明 JSON，并在提交人物时锁定选择；CoC 7e 的“天命 N（可改购点）”与“购点 + 骰幸运”schema 在 `packages/shared/src/rules/coc7e/generation.ts`。客户端对应 `RuleComponent.capabilities.characterCreation`（链接设定编辑器、链接标签、审核比对），车卡编辑器经 `RuleCreationEditorProps.creation` 取得掷骰上下文。
   - 团内状态的 schema 定义与初始化由规则拥有。初始化接收人物卡及团和人物标识。
   - 允许扩展项声明：CoC 允许自定义技能（名称/基础值/当前值），不允许自定义属性、公式、成功等级或特殊检定
-  - 供结构化 UI 调用的规则动作定义（技能鉴定、理智检定等）；不解析聊天文本命令
+  - `RuleComponent.parseDiceCommand` 在客户端将规则骰点命令转换为结构化鉴定或规则动作。匕首之心提供 `/dh`、`/rx` 和 `/dmg`，服务端统一按团规则校验结构化载荷。
 - 服务端维护规则注册表 `ruleId → RuleSystem 实例`；模组、团、人物、模板各自记录 `ruleId`，创建时必须显式提交，创建后不可切换。服务端不提供默认规则。
 - `GET /api/v1/rules` 暴露已注册且 `apiVersion` 兼容的元数据；前端选择器只消费该接口，不硬编码规则列表。
 - 客户端由 `apps/client/src/rules/registry.ts` 按 `ruleId` 查找 `RuleComponent`。每个规则负责其人物卡、检定、状态编辑与事件展示，幸运和 Excel 导入等可选能力由组件声明。运行时界面通过注册表取用实现，默认主题通过现有主题 SDK 插槽属性取用数据。
 - 通用层只保留规则无关能力：普通骰点表达式、事件广播与可见性、演绎队列、团状态机。
 - `packages/shared` 按规则命名空间组织：通用 schema 在 `src/` 顶层，规则专属 schema 在 `src/rules/{ruleId}/` 下，以 `coc7e`、`dnd5r` 等命名空间导出。`RuleId` 协议为受限字符串，具体合法性由服务端注册表校验。
 - 快照、日志与 WS 规则相关 payload 携带 `ruleId`，由对应规则模块的 zod schema 校验。
-- 骰点与鉴定入口统一使用 `packages/shared` 定义的结构化 WS command：普通骰点由骰点面板提交表达式，玩家自主鉴定由人物卡提交技能标识，GM 鉴定请求由控制台创建并由目标玩家确认响应。聊天消息只承载文本，不参与规则动作解析。
-- v1 鉴定信封须区分显式 `options` 和顶层难度、奖励骰、惩罚骰。CoC 7e 沿用顶层字段并拒绝显式 `options`，待响应请求继续只保存顶层选项。D&D 使用 `options` 并忽略这三个顶层字段。
+- 骰点与鉴定入口统一使用 `packages/shared` 定义的结构化 WS command：普通骰点由骰点面板提交表达式，玩家自主鉴定由人物卡提交技能标识，GM 鉴定请求由控制台创建并由目标玩家确认响应。聊天消息作为文本存储，骰点输入先由客户端路由到结构化命令。
+- 鉴定信封只有 `{ characterId, skillKey, hidden?, options? }`：难度、奖惩骰、优劣势等规则参数一律放在 `options`，由所属规则的 zod schema 校验（CoC 7e 为 `{ difficulty, bonusDice, penaltyDice }`，缺省值由规则补全）。`check_requests.options_json` 保存规则校验后的选项，`CheckRequestDto` 不再有顶层难度字段。迁移 `0016_check_request_options` 先把旧的难度/奖惩骰列回填进 `options_json` 再删除这些列；回溯恢复旧检查点时由 `parseRuntimeSnapshot` 把旧形态折叠进 `options`。
+- GM 状态编辑 `state:edit` 的载荷为 `{ characterId, edit }`，`edit` 对通用层不透明，字段与范围由规则的 `applyGmStateEdit` 校验（类型错误为 `VALIDATION_FAILED`，CoC 7e 超过 0–99 上限为 `STATE_EDIT_OUT_OF_RANGE`）。
+- `check:resolved` / `check:amended` 事件载荷携带 `ruleId`（团的规则），客户端据此选择规则组件；旧事件没有该字段时，客户端依次回退到结果内的 `ruleId`、角色所属规则与团规则，仍无法识别则不渲染。
 - D&D 按 `packages/shared/src/rules/dnd5r/` 定义的人物卡、目录和规则指令运行，服务端实现位于 `apps/server/src/rules/dnd5r/`。普通鉴定沿用 `check:perform` / `check:request` / `check:respond`。可选 `options` 交规则校验，`check_requests.options_json` 保存已校验的请求选项以供重连和回溯。攻击会读取目标团内人物卡，结果省略目标 AC。
-- `rule:action` 封装规则专属动作，由团所属 `RuleSystem` 校验和执行。通用层核验团状态、角色席位和阶段并持久化变更。D&D 用该指令处理遭遇、伤害、治疗、状态、资源和休整。遭遇写入 `sessions.rule_state_json`，以 `rule:state-changed` 广播，在快照携带 `ruleState`。迁移 `0008_rule_runtime` 添加这两个可空 JSON 列。
+- `rule:action` 封装规则专属动作，由团所属 `RuleSystem` 校验和执行。通用层核验团状态、角色席位和阶段并持久化变更；未识别的动作名返回 `RULE_ACTION_UNSUPPORTED`。D&D 用该指令处理遭遇、伤害、治疗、状态、资源和休整；CoC 7e 用它处理 `san-check`、`spend-luck`、`recover-luck` 与 DEX 顺序遭遇。规则运行态（遭遇）写入 `sessions.rule_state_json`。迁移 `0008_rule_runtime` 添加这两个可空 JSON 列。
+- D&D 2024 的效果变更按显式优先级排序，缺省为 FVTT 模式编号乘以 10。同优先级保留输入顺序。白名单内的 custom 模式按字面值赋值，不执行脚本。
+- D&D 长休默认恢复所有已消耗的生命骰。GM 可为本次长休启用团规，仅恢复一半生命骰（向下取整，至少一枚）。
+- `rule:event` 是通用的规则结算事件 `{ ruleId, kind, characterId?, payload }`（如 CoC 幸运恢复 `kind: "luck-recovered"`），随历史与运行检查点保存；客户端由对应 `RuleComponent.formatRuleEvent` 渲染。历史中旧版 `luck:recovered` 事件不再产生，但仍可回放，由 `RuleComponent.formatLegacyEvent` 渲染。
+- `RuleRuntime.findContentEntry` 通过当前事务的资料库仓储查找已启用包内的指定类型条目。鉴定和规则动作可读取武器、领域卡、敌人等条目。
+- `resolveCheck` 的可选 `ruleState` 与人物变更及鉴定事件在同一指令事务中写入。匕首之心可在行动检定中更新恐惧、聚光灯和动态倒计时。快照、实时更新与历史补发使用 `viewRuleState` 的可见性投影，GM 专属的恐惧池和倒计时从玩家视图移除。
+- `validateNewCharacter` 与 `validateCharacterUpdate` 是可选的人物生命周期钩子，用于校验建卡资料引用并对已存人物执行进阶或撤销。
 - 游戏指令通过绑定到当前指令事务的 `GameplayRepository` 读写团规则状态及角色团内状态。NPC 状态事件在写入后通过同一仓储读取公开字段配置。
 
 - 客户端实时状态保留 `usePlayStore` 作为公开入口。`apps/client/src/stores/play/` 下的 Zustand 切片管理各业务状态，快照协调器和事件处理器负责路由 WebSocket 更新。页面继续使用现有选择器与 Store 方法，默认主题消费插槽属性。
+
+### D&D 2024 资料与团内结算
+
+- 内置 SRD 5.2.1 内容包在启动时安装或升级。人物卡以 `packId/entryId` 引用职业、背景、物种、法术和装备，旧目录 ID 在读卡时映射，未知 ID 保留为自定义内容。
+- 活动从内容条目读取。地图模板按规则距离投影，服务端重新核对覆盖与目标可见性。攻击与伤害骰由服务端生成，豁免请求发给目标持有者或 GM。GM 在卡片或 token 面板应用伤害，按各伤害类型处理免疫、抗性和易伤，再扣除临时生命值。
+- 效果实例记录来源、持续时间和专注关联。专注豁免失败、失能或手动结束时清除同源的关联效果。伤害、资源消耗和休息变更进入团内检查点，可随历史回溯。
+- 多职业按总等级确定熟练，按职业确定生命骰、特性与准备法术。常规法术位和契约位分开扣除和恢复。主卡以受版本保护的人物卡动作写入升级选择与生命骰结果，可撤销最近一级。团内仍由 GM 显式同步新卡。
+
+## 回合追踪
+
+通用层只管「谁在场、谁在行动」的展示与同步，判定与状态推进由规则实现，各规则允许重复代码。
+
+- `packages/shared/src/turn-tracker.ts` 定义 `TurnTrackerView { mode, round, active, combatants[] }`；参战者含稳定 `id`、`characterId`、`tokenId`（规则可选填写；客户端未填时按 `characterId` 关联地图 token）、`kind`、`hidden`、`acting`、`order` 与规则提供的 `badges`。
+- `RuleSystem.viewTurnTracker(ruleState, viewer)`：对 GM 返回完整视图（隐藏者带 `hidden` 标记，便于取消隐藏）；对其他人必须在服务端滤掉 `hidden` 的参战者，当前行动者是隐藏者时玩家看不到谁在行动。动作仍走 `rule:action`（`encounter-start` / `next` / `end` / `add` / `remove` / `set-order` / `hide` 等，均为 GM 专属）。
+- 同步：快照携带按请求者投影的 `ruleState` 与 `turnTracker`；一次规则状态变更拆成两条 `rule:state-changed` 事件——`gmOnly` 带完整状态与 GM 视图，`playerOnly` 带经 `viewRuleState` 过滤的状态与玩家视图，隐藏的参战者不会出现在任何下发给非 GM 的载荷里。规则运行态在检查点内，回溯自动恢复，无需额外处理。
+- dnd5r：先攻排序按先攻值、DEX、名字；支持延迟行动（轮转跳过，恢复后紧排在当前行动者之后）、中途加入与移除、重设先攻、隐藏。旧遭遇状态缺少 `dex` / `hidden` / `delayed` 时由 schema 默认值补全。
+- daggerheart：`mode: "spotlight"` 可同时标记多个行动者。恐惧结果将聚光灯交给 GM，地图按当前行动者高亮关联 token。
+- coc7e：`mode: "dex-order"`，按 DEX 降序，持枪就绪者按 DEX+50；支持增删、切换持枪就绪与隐藏；轮次推进同 dnd5r。
+- 客户端：通用 `TurnTrackerPanel`（`features/turn-tracker/`）渲染视图，规则经 `RuleComponent.turnTrackerControls` 提供操作区；入口为玩家工具栏（桌面气泡 / 移动弹窗，仅在有进行中的回合时出现）与 GM 工具坞「战斗顺序」。
+
+## 内容包（`.cogmpack`）
+
+- 规则代码只负责机制，职业、法术、怪物等数据以内容包安装。包为 zip：`manifest.json` + `entries/<type>.jsonl`（每行一个条目）+ 可选 `assets/`；协议在 `packages/shared/src/content-packs.ts`，清单区分 `kind: "content" | "language-overlay"`，含授权署名（`license`）与来源（`source`）。
+- 每个规则在 `packages/shared/src/rules/{ruleId}/content.ts` 导出 `contentEntrySchemas`（按条目 type 索引），服务端 `RuleSystem.contentEntrySchemas` 声明后该规则才接受内容包。安装整包校验：清单、条目类型、逐条 `data`、包内 id 唯一、图片引用、语言覆盖包的底包存在；任何一条失败整包拒绝（不做部分安装），错误响应的 `metadata.report` 列出失败条目与行号。同 id 只能以更高 semver 升级并保留启用状态。
+- 存储：迁移 `0017_content_packs` 新增 `content_packs`、`content_entries` 与 FTS5 虚表 `content_entries_fts`（trigram 分词，中日韩文本可按 ≥3 字符子串命中，更短的查询退回 LIKE；虚表由仓储在安装/删除时维护，不在 Drizzle 模型内）。图片存于配置 `[contentPacks] dir`（默认 `data/content-packs/<packId>/assets/…`），经 `GET /api/v1/content/assets/:packId/*` 提供，路径防逃逸且只允许位图格式。
+- API：管理员 `POST/GET /api/v1/admin/content-packs`、`PATCH/DELETE :id`、`GET /api/v1/admin/content-importers`；登录用户 `GET /api/v1/content/entries`（`ruleId`、`type`、`q`、`lang`、`limit`、`cursor`，键集分页）、`/entries/:packId/:entryId`、`/assets/:packId/*`；公开 `GET /api/v1/content/attributions`。停用的包对用户接口与资源不可见。
+- 语言覆盖包清单声明 `targetPackId`、semver 范围 `targetVersionRange`、`language` 与可选整数 `priority`（默认为 0）。P1 的 `overlayOf` 继续可读。底包被覆盖包依赖时不可删除，版本不匹配的覆盖包不会参与读取或搜索。
+- 覆盖条目由 `id` 和 `type` 定位，可设 `name`、用于检索的 `nameAlt` 和嵌套文本补丁 `data`。规则通过 `RuleSystem.contentTranslatablePaths` 按条目类型声明相对于 `data` 的点分路径，`*` 匹配一个已存在的键或数组下标。安装报告列出找不到的条目、未声明路径和无效文本，相关补丁跳过。资料库通过 `lang` 请求对应语言，列表与详情通过 `original=true` 返回底包原文。读取时逐字段叠加，优先数值较大者，同优先级按安装时间及包 ID 确定顺序。改名时 DTO 的 `nameAlt` 保留底包原名；检索将底包及所有生效覆盖包的名称和别名归并到同一底包条目。
+- 两个 D&D 底包分别为 `dnd5r-srd`（2024，SRD 5.2.1）与 `dnd5e-srd`（2014，SRD 5.1）。各自声明可译路径，覆盖包通过目标包和版本独立应用。补译脚本 `bun apps/server/scripts/translate-dnd5r-srd.ts --target <pack-id>` 按相应规则生成 `<pack-id>-zh-llm`，2024 目标还需传入锁定的塞壬舵 ZIP 以跳过已有译文。2014 目标从底包英文直接翻译。生成后，服务重启时会将译包列为可选内置包，管理员可从内容包页面安装。
+- 导入器框架：`ContentImporter { id, ruleId, label, remoteSource?, accepts, convert }`，注册表按 ruleId 分组（规则专属优先，`*` 为通用）；原生 `.cogmpack` 导入器逐行解析 JSONL。声明 `remoteSource` 后，管理员可调用 `POST /api/v1/admin/content-importers/:id/install`，由服务端下载注册的固定来源。匕首之心导入器校验锁定归档内的中英文 Markdown 摘要，远程安装和离线上传经同一转换路径生成条目和覆盖报告。
+- 导入器框架：`ContentImporter { id, ruleId, label, remoteSource?, accepts, convert }`，注册表按 ruleId 分组（规则专属优先，`*` 为通用）；原生 `.cogmpack` 导入器校验路径与大小并逐行读取 JSONL。D&D 2024 导入器支持 Foundry VTT 的 YAML、JSON 和 LevelDB 提取的 JSONL，以及 5e-bits 的 2024 JSON。可一次选择多个文件，职业表和等级表需一并上传。
+- 内置 `dnd5r-srd` 位于 `apps/server/content/dnd5r-srd/`。服务端启动迁移完成后自动安装或升级该包，沿用整包校验、版本检查和署名接口。内置基础包保持启用，以便历史人物卡能解析引用。构建内容包使用 `bun apps/server/scripts/generate-dnd5r-srd.ts`，需要网络、`tar` 与 `pdftotext`。覆盖报告随包提交。加上 `--archive /tmp/dnd5r-srd.cogmpack` 可离线打包供原生导入器上传。
+- 塞壬舵导入器的在线和离线路径接受同一 SHA-256 的固定源码 ZIP，按 GB18030 解码 HTML。译名以分类目录及双语标题匹配底包英文名；可提取的法术正文须与两个官方 SRD 版本的对应章节核对。英文文本指纹由 `apps/server/scripts/verify-dnd5r-chm-fields.ts` 从官方 PDF 和底包数据生成。
+- 内置目录端点 `GET /api/v1/content/packs/:packId/entries` 也接受 `lang` 和 `original`。客户端保留底包及本地化目录，使用底包名称维持旧卡引用和衍生属性，活动事件携带条目和活动引用供展示时选译文。旧事件继续使用已存内容。覆盖优先级可用管理员 PATCH 接口更新。
+- D&D 2024 人物卡在规则解析时将旧目录 ID 升级为 `{ packId, entryId }`，未知旧 ID 保留在卡内的 `customId` 中。旧角色版本和团快照继续按同一规则解析，保存新版时写出引用。服务端从已安装包读取衍生数据，客户端经内容包接口加载建卡、怪物与法术目录。
+- D&D 2024 的效果实例随团内人物状态存储。规则动作 `effect-apply` 和 `effect-remove` 由主持人管理，回合推进与休息可产生 `effect-expired`。效果变更仅接受规则定义的数值与布尔键。活动动作 `activity-use` 校验角色所属条目和可用资源，产生 `activity-used` 卡片并关联标准检定请求。团内地图从已保存的模板坐标与可见 token 在服务端重算覆盖，卡片提供骰点、命中与豁免结果供裁定。
+- 客户端：管理后台 `/admin/content-packs`、通用资料库 `ContentLibrary`（搜索 + 类型筛选 + 列表 + 详情抽屉，条目详情由 `RuleComponent.contentEntryView` 渲染，缺省为字段表；入口为 GM 工具坞与人物卡页）、公开页 `/credits`。
+
+## 战斗地图（P2）
+
+场景分舞台（`kind = stage`，DOM 立绘舞台，见「渲染与部署」）与地图（`kind = map`）。地图的数据、权限与可见性全部服务端权威，客户端只负责渲染与交互。
+
+- **数据模型**：`scenes.kind/map_json`；模组内的地图场景即地图模板。团内实例表 `session_scenes`：GM 首次切到某模组地图时按模板整体复制（copy-on-first-use，文档换新 id），团内新建的地图只有实例（`module_scene_id` 为空）；团内修改不回写模组，舞台场景不复制。`MapConfig`（`packages/shared/src/map/config.ts`）含网格（方格、四种六角偏移、无网格；size/distance/units/颜色/透明度/偏移）、底图与前景（图片或视频，带尺寸）、`padding`、`initialView`、`backgroundColor`、规则可读的 `measurement` 覆盖项与 `fog.enabled`（缺省关闭）；P4 字段预留为可选。
+- **文档集合**：`tokens`、`tiles`、`drawings`、`templates`、`notes`、`fogReveals`、`walls`、`lights`、`regions`、`ambientSounds` 各一张表，共用信封（`id`、`scene_ref` 二选一指向实例或模板、`data_json`、`sort`、`hidden`、`created_by`、时间戳），各集合一份 zod schema（`packages/shared/src/map/docs.ts`）。模板文档与实例文档同 schema。
+- **Token 与角色**：PC token `linked`，指向 `session_characters`，地图上改状态即改角色；NPC/怪物 token 默认不关联，放置时（`TokenSpawn`）为每只生成一个 `session_characters` 实例（标记 `tokenInstance`），复用全部规则状态机制，删除 token 时一并删除。人物卡的 `prototypeToken` 作为放置默认值。
+- **协议**：`scene-map:create | update`（团内新建地图 / 改地图配置）、`scene:switch`（支持地图实例，切换时下发 `scene-doc:snapshot`）、`scene-doc:create | update | delete`（`{ sceneId, collection, docs }`，单次最多 200 条）。权限矩阵在 `packages/shared/src/map/permissions.ts`，两端共用：GM 全部；玩家只能移动/旋转自己拥有的 token（`ownerUserIds`，PC token 默认为其玩家），创建/修改/删除自己的 templates，团设置 `allowPlayerDrawings`（默认开）时创建/删除自己的 drawings；玩家不能改 `hidden`、tiles、notes、fogReveals。玩家提交移动时校验所有权、场景边界与 token 中心路径的墙体碰撞。PC 可用 `door:toggle` 开关当前地图的普通门，GM 可操作秘密门并上锁或解锁；门的变更以 `scene-doc:updated` 同步。
+- **可见性**：`hidden` 文档只发 GM（快照、事件、补发统一经服务端过滤）；关联情报的 note 只发给持有该情报发放记录的玩家，发放/追加情报时补发（`note-reveal`）；未关联情报且未隐藏的 note 对所有人可见。普通地图文档通过客户端视野与迷雾遮挡。密门对玩家投影为墙，隐藏实际门类型与状态。保密内容使用服务端的 `hidden` 权限。地图素材的读取授权见下文素材链路中的「地图素材可见性」（`checkMediaAccess`）。
+- **临时通道**（`DirectControlMessage`，不分配 eventId、不进日志、不补发）：`map:cursor`（团设置 `shareCursors` 可关）、`map:ping`（`ping | alert | pull`，`pull` 拉动所有人视角，仅 GM，服务端丢弃玩家的 pull）、`map:ruler`（含中途点，`gmOnly` 私下测量）、`map:drag-preview`（限频 15Hz，松手后由 `scene-doc:update` 提交；隐藏 token 的预览只发 GM）。服务端转发时附发送者名与座位色（`holderColor`，两端共用）。
+- **历史与回滚**：tokens 与 templates 随回溯恢复（含 token 实例角色）；tiles、drawings、notes、fogReveals、地图配置不回滚。检查点记录各实例的 tokens/templates，超过 `MAPS_DELTA_THRESHOLD`（6000 字节）时改存相对上一检查点的差量。门仅记录 `ds`，回滚时写回仍存在的门。
+- **探索迷雾**：`MapConfig.fogExploration` 启用后，登录账号通过 `/api/v1/sessions/:sessionId/scenes/:sceneId/fog-exploration` 访问自己的按地图实例存储的位图。GET 返回 `{width,height,revision,bitmap}`，空图的 `bitmap` 为 null。PUT 提交 `{width,height,revision,format:"rle-v1",runs}` 替换位图，两次成功上传至少相隔 10 秒。尺寸以底图或画布为基准，每 8 场景像素采样一格，长边封顶 512 格，等比缩小后向上取整。RLE 从左上按行连续编码，交替为未探索、已探索格数，只有第一段可以是零，格数总和必须等于位图面积，最多 262145 段。GM 用 DELETE 重置全员，或带 `?userId=...` 重置指定账号。服务器更新版本号并直发 `fog-exploration:reset`（`{sceneId}`）通知相关连接。客户端重置或重连时重新 GET，旧版本上传收到 409；该存储独立于运行历史。
+- **棋子视野**：`tokenVision` 启用时，玩家使用选中的首个己方棋子视角，未选中己方棋子时使用全部己方棋子的视野并集。GM 可在显示与画质面板选择任意棋子。视野渲染器按配置和墙体快照复用四叉树，按每个棋子的中心、旋转、范围与角度缓存多边形。高、中、低画质以场景分辨率的 1、1/2、1/4 倍绘制可见范围和迷雾，长边受 GPU 与 4096 像素上限约束。可见纹理遮罩地图文档层，迷雾纹理在手动迷雾下方覆盖底图。探索使用单独的高分辨率纹理累积视野多边形，只在存储时降采样成 RLE 位图。重载时用服务器位图恢复柔化边缘；同一标签页暂存限频中的进度。
+- **动态照明**：场景光源与 token 的原型发光参数共用亮光、昏暗光半径及色彩 schema。光源按墙体的 `light` 感官规则裁剪多边形。WebGL 在正、负两张发光纹理分别叠加由亮光内圈向昏暗边缘衰减的能量，再将颜色与场景环境亮度合成，乘到地图内容上。启用全局光照且低于黑暗阈值时，或场景黑暗为零时，基础照明覆盖全图。基础视野的零范围棋子只看到墙内被照亮的区域，正数范围保留个人近距感知。黑暗源从局部与全局光照中扣除照亮区域，并压暗画面。可见性由静态光照覆盖决定，动画仅影响外观。高、中、低画质分别以全、半、四分之一分辨率绘制。只有可见动画光源在前台获得持续帧，系统减少动态效果时暂停动画。
+- **共享几何与规则感知**：`packages/shared/src/map/geometry` 提供墙体包围盒四叉树、顺时针可见域、移动碰撞和区域线段交点。感知通过 `RuleSystem.senses` 与 `RuleComponent.senses` 读规则定义。视觉模式影响视野遮罩与照明合成。检测模式在独立控件层画棋子提示，不扩大视野或探索范围。
+- **区域**：提交移动后按路径交点顺序处理进入和离开，回合追踪视图的行动者变更触发回合开始和结束。`RuleComponent.regionActions` 和 `RuleSystem.regionAction` 提供规则动作、伤害和状态适配。`MeasurementPolicy.movementCost` 应用困难地形，`suppressWeatherAt` 提供天气查询。历史记录 `region:triggered`，需要 GM 确认的切场景发 `region:scene-requested`。棋子与规则状态随历史回滚，区域及光源、环境音和墙体配置保留。
+- **环境音**：客户端以己方选中棋子、所有己方棋子或 GM 视口为听者，按范围、黑暗区间及 `sound` 墙体裁剪计算增益。复用 Howler、广播音量和本地静音，并加独立环境音音量。配置、听者或场景变化才重新计算；离场释放声道。
+- **网格与测量**（`packages/shared/src/map/grid/`、`template.ts`，纯 TS 两端共用）：统一网格接口（`getOffset`、`getCenter`、`getNeighbors`、`getDirectPath`、`snap`、`measurePath`，六角内部用 cube 坐标）；测量模板覆盖计算。测量策略是规则职责：`packages/shared/src/rules/{ruleId}/measurement.ts` 导出 `MeasurementPolicy`（`diagonals` 取值与 FVTT v12 对齐、默认单位与格距、可选 `rangeBand`、`templateCoverage`），客户端经 `RuleComponent.measurementPolicy` 读取；dnd5r 每格 5 尺 equidistant，coc7e 米制 exact。通用代码不判断 `ruleId`。
+- **前端引擎**（`apps/client/src/features/map/`）：命令式 `MapEngine`（PixiJS v8 + pixi-viewport），图层自下而上 background → grid → tilesBelow → drawings → templates → tokens → tilesOverhead（含前景）→ lighting → vision → fog → notes → controls；各功能以渲染器（`registerRenderer`，一文档一显示对象的 `DocLayerRenderer`）与工具（`MapTool`，按 `select | ruler | template | drawing | tile | note | fog | wall | light | sound | region` 模式切换，另有 Ctrl 组合键临时工具）接入。React 只做 HUD、面板与菜单（shadcn），经引擎事件通信。颜色经 `MapColorResolver` 从 CSS 变量解析（`--color-map-*`，跟随明暗与深色孤岛）。画质分 `low | medium | high`（按设备自动，可手动，存本地），影响分辨率、抗锯齿、帧率上限与底图来源：完整图、2048 预览、或预览 + 按视口加载的 4096 瓦片（LRU）；`/meta` 不可用时回退原图。视频底图用静音循环的 `HTMLVideoElement` 纹理。
+- **按需绘制**：静止的图片地图停止地图实例的 ticker。文档修改、交互和异步纹理就绪会唤醒绘制，惯性、ping、屋顶淡出及视频播放在需要时持续绘制。视口与 Pixi 资源维护使用实例 ticker，合成指针事件的系统监听只在地图醒着且拥有事件系统时挂接。
+- **文档存储**：`SceneDocStore` 接口两种实现——团内 `SessionSceneDocStore`（play store 的 `map-slice`，从快照与 `scene-doc:*` 事件归约，命令走 WS，带临时通道）与模组编辑器的 `ModuleSceneDocStore`（REST `/api/v1/gm/scenes/:id/docs`，无临时通道）；两者共用纯归约函数，同一套地图组件用于团前准备和团内。
+- **模组地图编辑器**：路由 `/gm/module/:moduleId/map/:sceneId`，与团内共用 `MapCanvas` 与 `MapToolbar`，差异经宿主适配器（`features/map/host/`：`MapHost` / `MapEnvironment`，团内与模组两种实现）注入——放置面板列本模组 NPC 与 GM 人物库、笔记的情报选择器列本模组情报、迷雾开关与网格设置经模组 REST 保存，无临时通道。新建地图向导选底图（`map` 用途上传或复用模组场景底图）→ 经 `/meta` 读尺寸（失败时浏览器解码）→ 设网格（默认格距与单位取规则 `MeasurementPolicy`，支持方格两交点、六角两格心的两点对齐 `alignGrid`）→ 创建。模组 token 引用 GM 人物库 NPC（校验归属、规则与 NPC 类型并套用 `prototypeToken`）；copy-on-first-use 时为每个预置 token 创建团内实例并改指向新实例，清空玩家所有者，来源失效时退化为保留名称与图片的普通 token。创建/更新地图场景时校验底图与前景素材存在且与声明的图片/视频类型一致。
+- **Token 显示与规则钩子**：资源条与状态图标经 `RuleComponent.tokenBars`（可选字段与当前/最大值，支持公开投影状态）与 `RuleComponent.statusEffects`（图标、标签、当前生效项）提供，coc7e 为 HP/MP/SAN 与 6 种状态，dnd5r 为 HP/临时 HP 与 15 种状态；名牌六档显示模式、性情边框、目标标记（目标仅本地，不广播）。
+- **天气与楼层**：绘制顺序为贴图 → 光照 → 天气 → 视野 → 手动迷雾 → 笔记与交互。天气与棋子共用玩家视野蒙版，粒子中心经楼层变换后查询 `suppressWeatherAt`。天气使用按需帧申请，在标签页隐藏或系统减少动态效果时释放。场景 JSON 存有序 `levels`，文档可选 `levelId`，空值为地面。楼层视图统一投影环境对象，服务端按照棋子楼层处理墙体、区域和测量模板覆盖。探索迷雾按场景、用户、楼层隔离，模组实例化保留楼层 ID。
+- **战斗自动化能力**：`RuleSystem.metadata.automationLevels` 声明规则可用的 `{id,label,description}`，团设置 `automationLevel` 默认 `off`。规则返回带期限的 `AutomationWindow`，通用层只保存不透明的规则数据、向 GM 和目标投递提示并验证响应者与期限。提交后定时器把默认响应加入相同的团命令队列，重启恢复未结窗口，历史回溯清空活动窗口。命中、豁免、减伤、专注和反应资源均由规则执行，结果走同一状态与历史路径。
+
+- **团内布局**：`selectMapLayoutMode` 在地图场景下切到 `map-sidebar`（桌面与手机横屏：地图占主区，聊天/掷骰/回合追踪在侧栏）或 `map-compact`（手机竖屏：地图铺满，聊天收进可折叠底部面板）；`MapStage` 以 `--map-stage-inset` 让画布避开侧栏。主题插槽 `PlayLayoutCtx.view.mapMode?` / `GmConsoleLayoutCtx.view.mapMode?` 为可选新增字段，旧主题不受影响。演绎发言在地图底部以浮动对话框显示（深色孤岛）；立绘默认隐藏，团设置 `showMapPortraits` 打开。统一工具栏 `MapToolbar`（桌面竖条 / 移动底部抽屉，按权限与 `capabilities` 过滤工具与面板）。回合追踪按 `characterId`（规则给出 `tokenId` 时优先）关联 token：当前行动者高亮，点击参战者平移到其 token。
 
 ## 掷骰与鉴定引擎
 
@@ -113,7 +202,7 @@ CallofGM/
 - 判级规则（大成功/极难/困难/常规/失败/大失败、奖励惩罚骰取十位、难度阈值）由 CoC 7e 规则模块实现为纯函数（见"规则系统抽象"），类型定义在 `packages/shared` 的 `rules/coc7e/`，用 `bun test` 全覆盖。
 - **暗骰**复用秘密情报的定向推送机制：结果事件进事件日志但可见范围 = 仅 GM，断线补发按同一套过滤；玩家响应暗骰鉴定请求时仅收到"已掷出"回执。
 - **鉴定请求**：GM 创建请求（目标 PC、`skillKey`、规则专属选项、是否暗骰）→ 定向推送目标玩家 → 玩家确认后服务端校验存在待响应请求再掷骰。待响应请求随快照下发，重连不丢。
-- **理智检定**：GM 发起时附损失表达式 `成功/失败`（如 `1/1d6`），服务端判定后自动掷损失、经统一的状态变更入口扣减团内 SAN，检定结果与状态变更作为两个事件先后广播。
+- **理智检定**：属于 CoC 7e 的 `rule:action`（`san-check`），GM 发起时附损失表达式 `成功/失败`（如 `1/1d6`），服务端判定后自动掷损失、经统一的状态变更入口扣减团内 SAN，检定结果与状态变更作为两个事件先后广播。幸运花费（`spend-luck`，玩家修正自己最近一次检定）与幸运恢复（`recover-luck`，GM，结团后仍可用）同样走 `rule:action`。
 - 阶段权限复用消息裁决逻辑：玩家自主掷骰按"场外发言"规则判允许与否；响应鉴定请求不受阶段限制。
 
 ## 角色团内状态
@@ -175,6 +264,8 @@ BgmState = { trackId, playing, volume, mode: off|single|list|shuffle, seekOffset
 - 网易云歌单通过官方 `v6/playlist/detail` 的完整 `trackIds` 与每页 `song/detail` 分块获取，按 ID 列表重排；QQ 音乐通过官方 `CgiGetDiss` 的 `song_begin/song_num` 分块获取。客户端可按 `nextOffset` 串行连续加载并跨页保留选择；整份导入必须加载至 `nextOffset=null` 且选择全部，部分导入只能包含当前已加载并勾选的歌曲且须明确标示范围，不能只导入第一页却宣称完整。客户端先在所选歌曲内按官方歌曲 ID 去重，再按模组内 `provider + externalId` 去重，最后逐首调用现有 `POST /api/v1/gm/modules/:id/tracks`，以获得真实进度与部分失败；没有歌单持久化实体、持续同步或批量长事务，数据库结构不变。
 - 曲库列表：`GET /api/v1/gm/modules/:id/tracks`（单个模组）与 `GET /api/v1/gm/modules/tracks`（当前 GM 所有未删除模组的曲目，游标分页，项为 `GmTrackLibraryItemDto = TrackDto + moduleName`）。两者都不返回已软删除曲目；`DELETE /api/v1/gm/modules/tracks/:id` 只写 `deleted_at`（已被团引用的历史保持不变），之后该曲目对列表、模组 `trackCount`、单曲查询/修改/重复删除（404）与音频流代理均不可见。
 - 媒体下载 `GET /api/v1/media/:id` 支持单段 `Range: bytes=a-b`（含 `a-`、`-n`）：返回 `206` 与 `Content-Range`，越界 `416`，其余写法忽略并返回整文件；所有响应带 `Accept-Ranges: bytes`。浏览器 `<audio>` 跳转到未缓冲位置（GM 试听进度条、BGM 进度同步）依赖这一点。
+- 素材链路（地图用）：`MediaPurpose` 含 `map | token | tile`。`map` 上限 200MB（管理员把全站上限调得更高时随之放宽）、允许 png/jpeg/webp/gif/webm/mp4；`token`/`tile` 沿用全站上限且仅允许四种位图；其余用途不变。上限与 MIME 白名单在本地上传、`presign`（声明类型明确且不在白名单时直接拒绝）与 `complete`（魔数嗅探后复核）三处一致生效。位图（`audio` 用途除外）上传后由 sharp 读尺寸（已应用 EXIF 方向）并生成 512px 缩略图、宽高大于 2048px 时的 2048px 预览、宽或高大于 4096px 时的 4096 webp 瓦片（动图只出缩略图），登记进 `media_assets.metadata_json`（`MediaAssetMetadata`）；视频只解析容器头（MP4 `tkhd`、WebM `PixelWidth/Height`，OSS 直传按 Range 读取，不整文件下载）记录尺寸，超过 4096 写入 `warnings`，解析失败仅记 `kind`。派生文件与原图同后端，键为原图 `storageKey` 追加 `.thumb.webp`、`.preview.webp`、`.tile-<col>-<row>.webp`；存储迁移到 OSS 时随原图一起搬运，`MediaFileCleaner` 在彻底清除资产时连同派生文件一并删除（软删除仍保留文件）。读取：`GET /api/v1/media/:id/meta`（`MediaAssetMetadata`）、`GET /api/v1/media/:id?variant=thumb|preview`（无派生时回退原图）、`GET /api/v1/media/:id/tiles/:col/:row`（越界 404），三者与原图共用同一套可见性校验，OSS 模式同样 `302` + `Cache-Control: private, no-store`。失败策略：像素数超过 16384×16384（防解压炸弹）一律以 `IMAGE_DIMENSIONS_EXCEEDED` 拒绝；`map/token/tile` 的位图无法解码或派生文件写入失败则整体失败（不留文件）；其余用途保留原图、不带派生图并记 warn 日志。
+- 地图素材可见性（`checkMediaAccess`，`/api/v1/media/:id`、`/meta`、`?variant=`、`/tiles/:col/:row` 共用）：持有效（未释放）claim 的玩家/OB 可读其所在团**当前地图实例**（`sessions.current_session_scene_id` 指向的 `session_scenes`）引用的素材——`map_json` 的底图与前景 `assetId`，实例内**未隐藏、未删除**的 token 与 tile 的 `img`，以及未隐藏的关联 token（`linked`）在自身没有 `img` 时回退展示的人物 `prototypeToken.img`。`hidden` 文档、非当前实例、模组模板（`module_scene_id` 文档）、已删除文档都不授权，避免 GM 可见的内容经可猜 URL 泄漏；note 的 `icon` 是内置图标枚举、不引用素材，note 关联的情报图片仍按情报发放规则授权。GM 通过所有权读取自己上传的素材（本期只有 GM 能在文档里放素材引用，玩家只能改自己 token 的 `x/y/rotation`，也没有协同 GM）。查询经文档表的 `*_session_scene_idx` 先按当前实例收窄，再对 `data_json` 做 `json_extract`，不新增索引。
 - `TrackDto` 增加 `source`、`externalId`、`artists`、`album`、`sourceUrl`，`audioAssetId` 对平台曲目为 null。BGM 快照/事件与 SE 事件增加内部 `playbackUrl`：上传曲目为 `/api/v1/media/:assetId`，平台曲目为 `/api/v1/music/tracks/:trackId/stream`。客户端不接触临时官方直链。
 - 平台流接口仅允许曲目所属模组的 GM 或在该模组团内持有效席位的玩家/OB 读取，其他 GM 的资源统一 404。接口接受单个 `Range: bytes=start-end`（也支持开放尾部/后缀范围），转发官方 200/206、Content-Length、Content-Range 与 Accept-Ranges；多重 Range 返回 416。
 - 代理只从代码内官方端点构造目标：网易云 `music.163.com` 与 `*.music.126.net`，QQ 音乐 `*.stream.qqmusic.qq.com` / `aqqmusic.tc.qq.com`。每次重定向重新校验 hostname，禁止凭据、端口、非 HTTPS 与非白名单目标；官方返回的 HTTP CDN 地址仅升级 HTTPS 后读取。没有任意 URL 代理入口。
@@ -231,6 +322,7 @@ BgmState = { trackId, playing, volume, mode: off|single|list|shuffle, seekOffset
 - 踢出 = 团内禁入：`player:kick` 写入 `session_kicks`（按 `sessionId × 持有者`，`lifted_at` 为空即生效）并关闭该席位在本团的连接；生效期间认领返回 `SESSION_KICKED`（403），WS 握手直接下发 `session:kicked` 后以 4000 关闭。禁入只作用于该团。
 - 拉黑 = 指纹写入黑名单表（含过期时间，NULL 为永久），HTTP 与 WS 握手均校验；无 Origin/Referer 的非浏览器客户端按现有来源策略处理。已通过账号会话鉴权的请求优先于指纹黑名单。
 - 所有写接口（`/api/v1/{gm,pl,admin}/*` 的 POST/PATCH/PUT/DELETE）校验 Origin/Referer；GET 不受影响。
+- 个人偏好：`user_preferences` 以 `user_id` 为主键存放账号级偏好（当前仅 `color_scheme`），`/api/v1/me/preferences` 只服务登录账号本人，匿名 OB 的偏好只存浏览器。
 
 ## 人物版本、提交与团内快照
 
@@ -256,7 +348,8 @@ BgmState = { trackId, playing, volume, mode: off|single|list|shuffle, seekOffset
 | ------------------------ | ------------------------------------------------------------------------------------ |
 | `/`                      | 入口：输入/选择团号或链接；已登录按角色进入对应工作台                                |
 | `/login`                 | 统一登录（admin / gm / pl），成功后按角色跳转                                        |
-| `/admin`                 | admin 控制台：账号、主题包、实例设置                                                 |
+| `/admin`                 | admin 控制台：账号、主题包、内容包、实例设置                                         |
+| `/credits`               | 公开授权与署名页：项目内置 SRD 署名与已安装内容包的授权署名                          |
 | `/pl`                    | PL 工作台：我的人物、参与的团、提交记录、回收站、账号设置                            |
 | `/submit/$token`         | 玩家注册或登录后建卡或选择已有角色，可返回个人工作台                                 |
 | `/join/$sessionId`       | 玩家进团：自动进入已确定的角色，其他玩家选择角色或观战，未登录玩家先登录              |
@@ -273,9 +366,9 @@ GM 后台与 PL 工作台上传 `.xlsx` → 服务端 SheetJS 解析 → 按 `pa
 
 ## 渲染与部署
 
-- 场景画面用 DOM + CSS 实现（绝对定位立绘 + transition 切换表情/转场），不引入 Canvas/PixiJS；需要更复杂动画时再加 GSAP。
+- 舞台场景用 DOM + CSS 实现（绝对定位立绘 + transition 切换表情/转场）；地图场景用 PixiJS v8（WebGL，见「战斗地图」），引擎代码按需懒加载，不进首屏包。需要更复杂的舞台动画时再加 GSAP。
 - 生产部署：`vite build` 产物由 Elysia 静态托管，单 Bun 进程提供 HTTP + WS，支持基于 `oven/bun` 的 Docker 部署或直接由 `systemd`（`deploy/systemd/cogm.service`）托管。
-- 已安装主题属于运行时数据，位于应用配置的 `[themes] dir`（本地默认 `data/themes`，容器 `/app/data/themes`，systemd 默认 `/opt/cogm/data/themes`），与数据库、上传媒资一并持久化；不进入镜像。
+- 已安装主题属于运行时数据，位于应用配置的 `[themes] dir`（本地默认 `data/themes`，容器 `/app/data/themes`，systemd 默认 `/opt/cogm/data/themes`），与数据库、上传媒资一并持久化；不进入镜像。内容包资源位于 `[contentPacks] dir`（默认 `data/content-packs`，容器 `/app/data/content-packs`，systemd 默认 `/opt/cogm/data/content-packs`），同样需要持久化。
 
 ## 全站配置与对象存储（S3 兼容 OSS）
 

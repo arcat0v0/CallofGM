@@ -213,7 +213,7 @@ async function buildTimeline(): Promise<TimelineScenario> {
 		}),
 	);
 	accepted(
-		await execute(ctx, "state:edit", { characterId: "char-pc1", san: 30 }),
+		await execute(ctx, "state:edit", { characterId: "char-pc1", edit: { san: 30 } }),
 	);
 	const requestId = String(
 		accepted(
@@ -256,7 +256,7 @@ async function buildTimeline(): Promise<TimelineScenario> {
 		}),
 	);
 	accepted(
-		await execute(ctx, "state:edit", { characterId: "char-pc1", san: 40 }),
+		await execute(ctx, "state:edit", { characterId: "char-pc1", edit: { san: 40 } }),
 	);
 	accepted(await execute(ctx, "check:respond", { requestId }));
 	const request2Id = String(

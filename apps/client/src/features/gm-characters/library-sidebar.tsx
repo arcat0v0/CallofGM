@@ -41,8 +41,12 @@ export function LibraryRulePicker({
 	const searchable = rules.length > SEARCH_THRESHOLD;
 
 	const needle = query.trim().toLowerCase();
+	// 客户端没有对应规则实现的规则不可选
 	const matches = rules
-		.map((rule) => ({ ...rule, component: getRuleComponent(rule.id) }))
+		.flatMap((rule) => {
+			const component = getRuleComponent(rule.id);
+			return component ? [{ ...rule, component }] : [];
+		})
 		.filter(
 			({ id, component }) =>
 				!needle ||

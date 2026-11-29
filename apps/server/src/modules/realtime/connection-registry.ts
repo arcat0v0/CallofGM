@@ -225,6 +225,36 @@ export class ConnectionRegistry {
 		}
 	}
 
+	/** 向团内除指定连接外的所有连接发送；gmOnly 时只发 GM 连接（地图临时通道用） */
+	sendToSessionExcept(
+		sessionId: string,
+		exceptConnectionId: string,
+		message: { type: string; payload: unknown },
+		options: { gmOnly?: boolean } = {},
+	): void {
+		const serialized = JSON.stringify({
+			protocolVersion: 1,
+			type: message.type,
+			payload: message.payload,
+		});
+		for (const conn of this.getConnectionsBySession(sessionId)) {
+			if (conn.connectionId === exceptConnectionId || conn.state !== "active") {
+				continue;
+			}
+			if (
+				options.gmOnly &&
+				(conn.actor.type !== "user" || conn.actor.role !== "gm")
+			) {
+				continue;
+			}
+			try {
+				conn.ws.send(serialized);
+			} catch {
+				// 发送失败的连接由 close 流程回收
+			}
+		}
+	}
+
 	/** 仅向某玩家在本团的连接发送 DirectControlMessage */
 	sendToPlayer(
 		sessionId: string,

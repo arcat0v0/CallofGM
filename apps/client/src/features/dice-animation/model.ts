@@ -6,6 +6,8 @@ export type DiceRollAnimation = {
 	total: number;
 	rolls: number[];
 	groups?: DiceRollGroup[];
+	/** Optional per-die CSS color tokens supplied by the rule. */
+	colorTokens?: readonly string[];
 };
 
 export type CheckAnimation = {
@@ -30,6 +32,7 @@ export type DiceAnimationDie = {
 	asset: string;
 	value: string;
 	orientationHint?: string;
+	colorToken?: string;
 };
 
 export const DICE_RESULT_HOLD_MS = 1600;
@@ -218,9 +221,10 @@ export function buildDiceAnimationDice(
 		20: "d20",
 	};
 	const orientationName = orientationNameByFaces[request.faces];
-	return request.rolls.map((roll) => ({
-		asset,
+	return request.rolls.map((roll, index) => ({
+		asset: request.colorTokens?.[index] && orientationName ? diceAsset("bone", orientationName, baseUrl) : asset,
 		value: String(normalizeRollValue(request.faces, roll)),
+		...(request.colorTokens?.[index] ? { colorToken: request.colorTokens[index] } : {}),
 		...(orientationName
 			? { orientationHint: orientationFor(orientationName) }
 			: {}),

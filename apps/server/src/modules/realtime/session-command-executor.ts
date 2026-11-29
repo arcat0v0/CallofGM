@@ -1,3 +1,4 @@
+import { AUTOMATION_RESPONSE_ACTION, AutomationWindow, type AutomationWindowPrompt } from "@cogm/shared";
 import type {
 	ClientCommand,
 	ClientCommandType,
@@ -211,8 +212,12 @@ export class SessionCommandExecutor {
 				},
 			};
 
+			if (result.automationOwnerId) {
+				for (const window of result.automationTimeouts ?? []) this.scheduleAutomationTimeout(sessionId, result.automationOwnerId, window);
+			}
 			try {
 				await this.afterCommit(sessionId, staged, result);
+
 			} catch (err) {
 				logger.error("afterCommit failed after command commit", {
 					sessionId,
@@ -226,6 +231,30 @@ export class SessionCommandExecutor {
 		} catch (err) {
 			return this.reject(command, err);
 		}
+	}
+
+	async restoreAutomationTimeouts(): Promise<void> {
+		const rows = await this.db.select({
+			id: sessions.id, ownerId: sessions.ownerId, windows: sessions.automationWindowsJson,
+		}).from(sessions).where(and(eq(sessions.status, "active"), isNull(sessions.deletedAt)));
+		for (const row of rows) {
+			const windows = AutomationWindow.array().safeParse(JSON.parse(row.windows));
+			if (!windows.success) continue;
+			for (const window of windows.data) this.scheduleAutomationTimeout(row.id, row.ownerId, window);
+		}
+	}
+
+	private scheduleAutomationTimeout(sessionId: string, ownerId: string, window: AutomationWindowPrompt): void {
+		const timer = setTimeout(() => {
+			void this.execute(sessionId, {
+				type: "user", role: "gm", userId: ownerId, username: "", loginSessionId: "automation",
+			}, {
+				type: "rule:action", protocolVersion: 1, commandId: "automation:" + window.id,
+				payload: { action: AUTOMATION_RESPONSE_ACTION, characterId: window.characterId,
+					input: { id: window.id, accept: false } },
+			}, "automation");
+		}, Math.max(0, window.expiresAt - this.clock.nowEpochMs()));
+		timer.unref();
 	}
 
 	private async resolveSeat(

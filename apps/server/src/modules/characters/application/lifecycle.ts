@@ -385,9 +385,10 @@ export class SubmitCharacterUseCase {
 				);
 			}
 			const ruleSystem = this.ruleRegistry.get(targetRuleId);
-			const sheet = ruleSystem.characterSheetSchema.parse(
+			let sheet = ruleSystem.characterSheetSchema.parse(
 				input.sheetData ?? ruleSystem.createEmptySheet(),
 			);
+			if (ruleSystem.validateNewCharacter) sheet = await ruleSystem.validateNewCharacter(sheet);
 			const sheetJson = JSON.stringify(sheet);
 			let creationRollId: string | undefined;
 			if (invite.creationOptionsJson !== null) {
@@ -395,7 +396,10 @@ export class SubmitCharacterUseCase {
 				if (!roll || roll.chosenIndex === null) {
 					throw new CreationRollRequiredError();
 				}
+				ruleSystem.validateNewSheet?.(sheet, JSON.parse(roll.resultJson));
 				creationRollId = roll.id;
+			} else {
+				ruleSystem.validateNewSheet?.(sheet);
 			}
 			characterId = this.idGenerator.nextId();
 			version = 1;

@@ -12,6 +12,7 @@ import { useGmTool } from "./gm-tool-context";
 
 function GmPanel({ className }: { className?: string }) {
 	const ended = usePlayStore((state) => state.status === "ended");
+	const isMapScene = usePlayStore((state) => state.mapScene !== null);
 	const { activeTool } = useGmTool();
 	const floating = useOptionalGmFloating();
 	const desktopFloating = Boolean(floating?.isDesktop && floating.portalHost);
@@ -19,7 +20,7 @@ function GmPanel({ className }: { className?: string }) {
 	if (desktopFloating) {
 		return (
 			<>
-				<GmStageComposerWindow />
+				{isMapScene ? null : <GmStageComposerWindow />}
 				<PhaseCard />
 				<QueueCard />
 				<CharacterStateCard />

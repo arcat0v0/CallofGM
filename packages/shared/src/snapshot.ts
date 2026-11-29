@@ -3,6 +3,8 @@ import { ChatMessageDto } from "./chat";
 import { CheckRequestDto } from "./gameplay";
 import { GrantedHandoutDto, HandoutGrantDetailDto } from "./handouts";
 import { HistoryCursor, HistoryItem, SnapshotRewindNotice } from "./history";
+import { SceneDocsSnapshot } from "./map/docs";
+import { MapConfig } from "./map/config";
 import {
 	KickedPlayerDto,
 	OnlinePlayerDto,
@@ -22,6 +24,7 @@ import {
 	StagePresetDto,
 } from "./stage";
 
+import { TurnTrackerView } from "./turn-tracker";
 export const SnapshotPortrait = z.object({
 	expressionKey: z.string(),
 	portraitAssetId: z.string(),
@@ -78,8 +81,23 @@ export const SessionSnapshotPayload = z.object({
 			id: z.string(),
 			name: z.string(),
 			bgAssetId: z.string().nullable(),
+			kind: z.enum(["stage", "map"]).default("stage"),
+			sessionSceneId: z.string().nullable().default(null),
+			map: MapConfig.nullable().default(null),
 		})
 		.nullable(),
+	/** 当前地图场景的全部文档（按请求者可见性过滤）；舞台场景为 null */
+	sceneDocs: SceneDocsSnapshot.nullable().optional(),
+	/** GM：团内全部地图实例，供切换 */
+	sessionMaps: z
+		.array(
+			z.object({
+				id: z.string(),
+				name: z.string(),
+				moduleSceneId: z.string().nullable(),
+			}),
+		)
+		.optional(),
 	viewer: z.object({
 		isGm: z.boolean(),
 		seatRole: SeatRole.nullable(),
@@ -88,6 +106,8 @@ export const SessionSnapshotPayload = z.object({
 	}),
 	characters: z.array(SnapshotCharacter),
 	ruleState: z.unknown().nullable().optional(),
+	/** 规则回合/战斗顺序的通用视图（按请求者过滤；无进行中的回合时为 null） */
+	turnTracker: TurnTrackerView.nullable().optional(),
 	bgm: BgmState.nullable(),
 	recentHistory: z.array(HistoryItem),
 	history: HistoryCursor,

@@ -7,6 +7,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- 切换到标尺等地图工具时收起 token 操作面板，回到选择工具后仍保留选区。
+- 修复视频地图的底图空白问题，解码后初始化 Pixi 纹理并在移除时结束更新。
+
+### Added
+
+- D&D 5e（2014，`dnd5e`）：独立 SRD 5.1 规则与自动安装内容包，支持种族属性加值、六级力竭、先攻、地图模板、活动消耗、伤害与专注结算，以及引导建卡和可撤销的兼职升级。
+- 战斗地图（P7）：新增六种天气、视野和区域天气屏蔽、按画质分档的粒子密度。支持楼层底图与逐层视野、探索和碰撞，GM 可在模组与团内编辑楼层，棋子可通过楼梯或传送跨层。迁移 `0021_p7_scene_levels`。
+- 团设置新增规则声明的战斗自动化开关。D&D 5e（2014 与 2024）可代掷豁免、应用伤害、处理专注与护盾术反应。匕首之心可应用命中伤害并提示目标使用护甲。超时按略过处理，默认关闭。迁移 `0022_p7_automation`。
+- D&D 2024 中文覆盖包支持安装锁定版塞壬舵 ZIP、按优先级叠加、中英检索、原文切换和公开署名。版本无法核对的字段保留 SRD 英文。
+- D&D 2014 的 SRD 5.1 内容包支持独立的语言覆盖，通用资料库可中英检索并切换原文。补译脚本可选择两版 SRD，实际译包待使用 API 密钥生成。
+
+- D&D 5e（2024）：自动安装 SRD 5.2.1 内容包并保留旧人物卡引用，支持导入 Foundry VTT 和 5e-bits 条目。新增引导式建卡、兼职与可撤销升级、模板选目标、活动消耗、伤害与专注结算、组队休息。
+
+- 新增匕首之心（`daggerheart`）规则。支持引导建卡与升级、希望与恐惧双骰、资源轨、聚光灯、倒计时、休息、敌人和地图距离档位。管理员可从锁定版本安装双语 SRD，或上传对应 ZIP。授权与安装覆盖报告显示于内容包详情。
+
+- 战斗地图（P4）：新增墙体与门、服务端移动碰撞、动态光照、规则感知、按账号保存的探索迷雾、区域触发器和位置环境音。桌面和手机共用编辑工具，模组支持预置。门的开关随历史回溯，探索由 GM 独立重置。迁移 `0019_p4_scene_docs` 与 `0020_p4_fog_exploration`。
+- 战斗地图（P2）：场景新增「地图」类型（方格、四种六角、无网格；图片或视频底图），模组内准备地图模板、开团首次使用时复制为团内实例；token（PC 关联人物、NPC/怪物每只独立实例、资源条与状态图标由规则提供）、选择/框选/拖动（他人可见虚影）、Token HUD 与手机长按环形菜单；中途点标尺与圆/锥/线/矩形测量模板（覆盖高亮、自动选目标，距离按规则测量策略）；绘图、贴图（屋顶淡出）、笔记（按情报发放可见）、手动迷雾、ping（GM 可拉视角）与共享光标；地图模式布局（侧栏 / 手机底部面板）、浮动对话框、立绘开关、战斗顺序与 token 联动。协议新增 `scene-map:create|update`、`scene-doc:create|update|delete` 与临时通道 `map:cursor|ping|ruler|drag-preview`；token 与测量模板随溯洄恢复。迁移 `0018_p2_map_core`。
+- 素材链路：`MediaPurpose` 新增 `map`（200MB，可传 webm/mp4）、`token`、`tile`；上传位图后由 sharp 生成缩略图、2048 预览与 4096 瓦片（`GET /api/v1/media/:id/meta`、`?variant=thumb|preview`、`/tiles/:col/:row`），视频读取尺寸；玩家可读当前地图实例引用的素材（隐藏文档与模组模板不授权）。
+- 团设置新增「允许玩家绘图」「共享光标」「地图模式下显示立绘」。
+
+- 内容包（`.cogmpack`）：规则可声明条目 schema，管理员在「内容包」后台上传安装（整包校验，失败时逐条列出原因）、启用/停用、删除；语言覆盖包按界面语言叠加译文；检索基于 SQLite FTS5（trigram，支持中文子串）。新增通用资料库（GM 工具坞与人物卡页）与公开授权署名页 `/credits`。迁移 `0017_content_packs`，配置新增 `[contentPacks] dir`。
+- 回合追踪通用接口：规则经 `viewTurnTracker` 提供 `TurnTrackerView`，通用 `TurnTrackerPanel` 在玩家工具栏与 GM 工具坞展示战斗顺序；GM 可隐藏参战者，隐藏者不会下发给玩家。D&D 遭遇补齐同值先攻按 DEX 再按名字、延迟行动、中途加入/移除与重设先攻；CoC 7e 新增 DEX 顺序遭遇（持枪就绪者按 DEX+50）。
+- 通用 `rule:event` 规则结算事件与 `RuleComponent.formatRuleEvent` / `formatLegacyEvent`。
+
+- 新增浅色「和纸」配色与「浅色 / 深色 / 跟随系统」三档切换（默认跟随系统）。入口在 GM 后台、PL 工作台、admin 控制台的用户菜单，以及玩家「界面显示」浮层与 GM「团设置」弹窗；登录账号的偏好存服务端（`user_preferences` 表、`GET/PUT /api/v1/me/preferences`），未登录存浏览器本地。首帧脚本避免明暗闪烁，同步 `color-scheme` 与浏览器主题色。
+- 沉浸舞台、阶段横幅与 GM 浮动卡通过深色孤岛（`data-scheme-island="dark"`）在浅色下保持深色；骰票与鉴定单的纸张配色迁为 `paper-*` 等 token，不随明暗变化。
+- 主题包 `tokens` 支持 `{ light, dark }` 双配色（旧的扁平 tokens 视为仅适用于 `colorScheme`，缺省深色）；只支持一种配色的主题会锁定明暗开关。`ThemeSummaryDto` 新增 `colorSchemes`，GM 导航槽位新增可选 `accountMenu` 节点。
+
+### Changed
+
+- **协议（不兼容）**：`check:san`、`check:spend-luck`、`luck:recover` 三个命令改为 CoC 7e 的 `rule:action`（`san-check` / `spend-luck` / `recover-luck`）；`check:perform` / `check:request` 去掉顶层难度与奖惩骰，统一放入 `options`；`state:edit` 载荷改为 `{ characterId, edit }`；`luck:recovered` 事件改为 `rule:event`（旧事件仍可在历史中回放）。`CheckRequestDto` 去掉 `difficulty` / `bonusDice` / `penaltyDice` / `sanLossExpression`；`check:resolved` / `check:amended` 事件新增 `ruleId`。部署时前后端须同时更新。
+- 迁移 `0016_check_request_options`：把 `check_requests` 的难度/奖惩骰回填进 `options_json` 后删除这些规则专属列；旧运行检查点回溯时自动折叠旧形态。更新前请备份 `data/db.sqlite`。
+- 通用层去 CoC 化：团后成长确认只在规则具备 `SkillGrowthCapability` 时可用；客户端不再对未知规则静默回退到 CoC（改为显示「不支持的规则」占位）；CoC 专属文案迁入 `coc7e.*` 键；`RuleComponent` 新增 `capabilities.sanity` / `capabilities.growth`。
+- GM 控制台工具坞新增「战斗顺序」「资料库」，工具坞在 1800px 以下落到第二行以免遮挡右上角控件。
+- 主题 token 改为注入 `<style data-cogm-theme-tokens>`，不再写 `:root` 内联样式；token 值拒绝可跳出声明块的字符。
+- `sonner` 通知的明暗改为跟随站点当前配色；硬编码的 `rgba(...)` / 十六进制颜色与内高光阴影全部迁入 `theme.css` token。
+
 ## [0.4.1] - 2026-11-26
 
 发布验证与 systemd 部署使用 Bun `1.4.4`。Docker 构建与运行使用 Bun `1.3.14`。

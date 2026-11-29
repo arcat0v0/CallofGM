@@ -226,11 +226,11 @@ describe("Gameplay contract tests", () => {
 		await closeAll(gm, pc1, pc2);
 	});
 
-	test("CoC checks reject supplied options before looking up the skill", async () => {
+	test("CoC checks validate options before looking up the skill", async () => {
 		const { gm, pc1, pc2 } = await openAll();
 		for (const [type, options] of [
-			["check:perform", null],
-			["check:request", {}],
+			["check:perform", { difficulty: "legendary" }],
+			["check:request", { bonusDice: 3 }],
 		] as const) {
 			sendCommand(
 				gm,
@@ -240,7 +240,23 @@ describe("Gameplay contract tests", () => {
 			);
 			const reply = await gm.waitFor((message) => message.commandId === type);
 			expect(reply.type).toBe("command:rejected");
-			expect(reply.payload.code).toBe("RULE_ACTION_UNSUPPORTED");
+			expect(reply.payload.code).toBe("VALIDATION_FAILED");
+		}
+		// 合法选项（含缺省）通过选项校验，再因技能不存在被拒
+		for (const [type, options] of [
+			["check:perform", null],
+			["check:request", {}],
+		] as const) {
+			const commandId = `${type}-ok-options`;
+			sendCommand(
+				gm,
+				type,
+				{ characterId: "char-pc1", skillKey: "不存在的技能", options },
+				commandId,
+			);
+			const reply = await gm.waitFor((message) => message.commandId === commandId);
+			expect(reply.type).toBe("command:rejected");
+			expect(reply.payload.code).toBe("SKILL_NOT_FOUND");
 		}
 		await closeAll(gm, pc1, pc2);
 	});
@@ -339,19 +355,20 @@ describe("Gameplay contract tests", () => {
 			{
 				characterId: "char-pc1",
 				skillKey: "图书馆",
-				difficulty: "hard",
-				penaltyDice: 1,
+				options: { difficulty: "hard", penaltyDice: 1 },
 			},
 			"r-1",
 		);
 		const requested = await pc1.waitFor((m) => m.type === "check:requested");
 		const requestId = requested.payload.request.id;
 		expect(requested.payload.request.characterId).toBe("char-pc1");
-		expect(requested.payload.request).toMatchObject({
+		expect(requested.payload.request.options).toEqual({
 			difficulty: "hard",
+			bonusDice: 0,
 			penaltyDice: 1,
 		});
-		expect(requested.payload.request).not.toHaveProperty("options");
+		expect(requested.payload.request).not.toHaveProperty("difficulty");
+		expect(requested.payload.request).not.toHaveProperty("penaltyDice");
 
 		// 非目标玩家收不到请求
 		await new Promise((r) => setTimeout(r, 200));
@@ -381,7 +398,11 @@ describe("Gameplay contract tests", () => {
 			.from(checkRequests)
 			.where(eq(checkRequests.id, requestId));
 		expect(rows[0]?.status).toBe("resolved");
-		expect(rows[0]?.optionsJson).toBeNull();
+		expect(JSON.parse(rows[0]?.optionsJson ?? "null")).toEqual({
+			difficulty: "hard",
+			bonusDice: 0,
+			penaltyDice: 1,
+		});
 		expect(rows[0]?.resolvedCheckResultJson).toBeTruthy();
 
 		await closeAll(gm, pc1, pc2);
@@ -441,8 +462,12 @@ describe("Gameplay contract tests", () => {
 		random.push(80, 6);
 		sendCommand(
 			gm,
-			"check:san",
-			{ characterId: "char-pc1", sanLossExpression: "1d3/1d6" },
+			"rule:action",
+			{
+				action: "san-check",
+				characterId: "char-pc1",
+				input: { sanLossExpression: "1d3/1d6" },
+			},
 			"s-1",
 		);
 		const resolved = await gm.waitFor(
@@ -545,7 +570,7 @@ describe("Gameplay contract tests", () => {
 		sendCommand(
 			gm,
 			"state:edit",
-			{ characterId: "char-pc1", hpDelta: -7 },
+			{ characterId: "char-pc1", edit: { hpDelta: -7 } },
 			"e-1",
 		);
 		const pcState = await pc2.waitFor(
@@ -566,7 +591,7 @@ describe("Gameplay contract tests", () => {
 		sendCommand(
 			gm,
 			"state:edit",
-			{ characterId: "char-npc1", hpDelta: -3 },
+			{ characterId: "char-npc1", edit: { hpDelta: -3 } },
 			"e-2",
 		);
 		await gm.waitFor(
@@ -587,11 +612,22 @@ describe("Gameplay contract tests", () => {
 			),
 		).toBe(false);
 
+		// 旧版平铺字段（无 edit）不再被接受
+		sendCommand(
+			gm,
+			"state:edit",
+			{ characterId: "char-pc1", hpDelta: 1 },
+			"e-flat",
+		);
+		const flat = await gm.waitFor((m) => m.commandId === "e-flat");
+		expect(flat.type).toBe("command:rejected");
+		expect(flat.payload.code).toBe("VALIDATION_FAILED");
+
 		// 玩家没有编辑入口
 		sendCommand(
 			pc1,
 			"state:edit",
-			{ characterId: "char-pc1", hpDelta: 1 },
+			{ characterId: "char-pc1", edit: { hpDelta: 1 } },
 			"e-3",
 		);
 		const reply = await pc1.waitFor((m) => m.commandId === "e-3");
@@ -614,7 +650,7 @@ describe("Gameplay contract tests", () => {
 		sendCommand(
 			gm,
 			"state:edit",
-			{ characterId: "char-npc1", sanDelta: -5 },
+			{ characterId: "char-npc1", edit: { sanDelta: -5 } },
 			"snap-e-1",
 		);
 		await gm.waitFor(
@@ -671,20 +707,38 @@ describe("Gameplay contract tests", () => {
 			],
 		});
 
+		sendCommand(pc1, "check:perform", {
+			characterId: "char-pc1",
+			skillKey: "san",
+			options: { sanLossExpression: "0/2" },
+		}, "self-san-with-loss");
+		const denied = await pc1.waitFor((m) => m.commandId === "self-san-with-loss");
+		expect(denied.type).toBe("command:rejected");
+		expect(denied.payload.code).toBe("FORBIDDEN");
+
+		random.push(100);
+		sendCommand(pc1, "check:perform", {
+			characterId: "char-pc1",
+			skillKey: "san",
+			options: { sanLossExpression: "0/0" },
+		}, "self-san");
+		const selfCheck = await gm.waitFor((m) => m.type === "check:resolved" && m.payload.skillKey === "san");
+		expect(selfCheck.payload.result.loss).toBe(0);
+
 		sendCommand(
 			gm,
 			"check:request",
 			{
 				characterId: "char-pc1",
 				skillKey: "san",
-				sanLossExpression: "0/2",
+				options: { sanLossExpression: "0/2" },
 			},
 			"request-san",
 		);
 		const {
 			payload: { request },
 		} = await pc1.waitFor((m) => m.type === "check:requested");
-		expect(request.sanLossExpression).toBe("0/2");
+		expect(request.options).toEqual({ sanLossExpression: "0/2" });
 
 		sendCommand(
 			pc2,
@@ -764,8 +818,12 @@ describe("Gameplay contract tests", () => {
 
 		sendCommand(
 			gm,
-			"check:san",
-			{ characterId: "char-pc1", sanLossExpression: "1/51d6" },
+			"rule:action",
+			{
+				action: "san-check",
+				characterId: "char-pc1",
+				input: { sanLossExpression: "1/51d6" },
+			},
 			"san-oor",
 		);
 		const sanReply = await gm.waitFor((m) => m.commandId === "san-oor");

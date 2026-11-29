@@ -1,3 +1,4 @@
+import type { MediaVariant } from "@cogm/shared";
 import { errorCopy } from "./error-copy";
 import { getFingerprint } from "./fingerprint";
 
@@ -6,6 +7,8 @@ export class ApiError extends Error {
 		readonly status: number,
 		readonly code: string,
 		readonly serverMessage: string,
+		/** 服务端错误携带的结构化明细（如内容包安装失败报告） */
+		readonly metadata: unknown = undefined,
 	) {
 		super(errorCopy({ code, status }));
 		this.name = "ApiError";
@@ -21,6 +24,20 @@ export function mediaUrl(assetId: string | null | undefined): string | null {
 		return null;
 	}
 	return `/api/v1/media/${encodeURIComponent(assetId)}`;
+}
+
+/** 派生图（缩略图 / 2048 预览）；服务端无对应派生时回退原图 */
+export function mediaVariantUrl(assetId: string, variant: MediaVariant): string {
+	return `/api/v1/media/${encodeURIComponent(assetId)}?variant=${variant}`;
+}
+
+/** 大图切片（webp）；最后一行/列可能小于 tileSize */
+export function mediaTileUrl(assetId: string, col: number, row: number): string {
+	return `/api/v1/media/${encodeURIComponent(assetId)}/tiles/${col}/${row}`;
+}
+
+export function mediaMetaUrl(assetId: string): string {
+	return `/api/v1/media/${encodeURIComponent(assetId)}/meta`;
 }
 
 export function unwrapItems<T>(value: unknown): T[] {
@@ -44,11 +61,16 @@ export type CursorPage<T> = {
 
 async function parseError(response: Response): Promise<ApiError> {
 	try {
-		const body = (await response.json()) as { code?: string; message?: string };
+		const body = (await response.json()) as {
+			code?: string;
+			message?: string;
+			metadata?: unknown;
+		};
 		return new ApiError(
 			response.status,
 			body.code ?? "ERROR",
 			body.message ?? response.statusText,
+			body.metadata,
 		);
 	} catch {
 		return new ApiError(response.status, "ERROR", response.statusText);

@@ -1,3 +1,5 @@
+import { DndActivityPanel } from "./activity-panel";
+import { useDndCatalog } from "./content-catalog";
 import { dnd5r } from "@cogm/shared";
 import {
 	Backpack,
@@ -23,6 +25,8 @@ import type { RuleSheetViewerProps } from "../types";
 import { DndSourceCredit } from "./catalog-picker";
 import { namedRecordRows } from "./editor-controls";
 import {
+	spellDetails,
+	unavailableEntry,
 	ABILITIES,
 	abilityLabel,
 	backgroundLabel,
@@ -40,15 +44,18 @@ export function DndSheetViewer({
 	background,
 	history,
 }: RuleSheetViewerProps) {
+	const { catalog, status } = useDndCatalog();
 	const parsed = dnd5r.CharacterSheet.safeParse(rawSheet);
 	const [skillFilter, setSkillFilter] = useState<"proficient" | "all">("all");
 	const [skillSearch, setSkillSearch] = useState("");
 
 	const derived = useMemo(
-		() => (parsed.success ? dnd5r.deriveCharacter(parsed.data) : null),
-		[parsed],
+		() => (parsed.success ? dnd5r.deriveCharacter(parsed.data, catalog) : null),
+		[parsed, catalog],
 	);
 
+	if (status === "loading") return <p role="status">{t("dnd5r.catalog.loading")}</p>;
+	if (status === "error") return <p role="alert">{t("dnd5r.catalog.failed")}</p>;
 	if (!parsed.success || !derived) {
 		return (
 			<p className="text-foreground-tertiary text-body-medium">
@@ -61,7 +68,7 @@ export function DndSheetViewer({
 	const saveProfSet = new Set(derived.saveProficiencies);
 	const skillProfSet = new Set(derived.skillProficiencies);
 	const expertiseSet = new Set(sheet.expertise);
-	const armorEntry = sheet.armorId ? dnd5r.ARMORS[sheet.armorId] : null;
+	const armorEntry = sheet.armorId ? catalog.armors[sheet.armorId] : null;
 	const activeSpellSlots = derived.spellSlots
 		.map((count, index) => ({ level: index + 1, count }))
 		.filter((slot) => slot.count > 0);
@@ -86,6 +93,7 @@ export function DndSheetViewer({
 
 	return (
 		<div className="flex flex-col gap-5">
+			<DndActivityPanel sheet={sheet} catalog={catalog} />
 			<SheetSection
 				title="核心概念与衍生数值"
 				description="展示职业、起源、战斗基础数值与伤害抗性。"
@@ -390,7 +398,7 @@ export function DndSheetViewer({
 										className="flex items-center justify-between gap-2 rounded-xl bg-md-surface-container-high/60 px-3 py-2 text-body-small"
 									>
 										<span className="text-foreground truncate select-text">
-											{item.name}
+											{catalog.gear.find((entry) => entry.originalName === item.name)?.name ?? item.name}
 										</span>
 										<span className="text-foreground-secondary shrink-0 tabular-nums">
 											× {item.quantity}
@@ -444,16 +452,9 @@ export function DndSheetViewer({
 										className="rounded-xl bg-md-surface-container px-3.5 py-2.5"
 									>
 										<p className="text-foreground text-label-large-emph select-text">
-											{dnd5r.SPELLS[id]?.name ?? id}
+											{catalog.spells[id]?.name ?? unavailableEntry()}
 										</p>
-										<p className="text-foreground-secondary text-body-small">
-											{t("dnd5r.spells.level", {
-												level: dnd5r.SPELLS[id]?.level ?? 0,
-											})}
-											{dnd5r.SPELLS[id]?.school
-												? ` · ${dnd5r.SPELLS[id]?.school}`
-												: ""}
-										</p>
+										<p className="text-foreground-secondary text-body-small">{spellDetails(catalog.spells[id])}</p>
 									</div>
 								))}
 								{namedRecordRows(sheet.customSpells).map(
@@ -512,8 +513,8 @@ export function DndSheetViewer({
 						) : (
 							<div className="flex flex-wrap gap-1.5">
 								{sheet.feats.map((feat) => (
-									<Badge key={feat} variant="soft" tone="default" size="sm">
-										{feat}
+									<Badge key={catalog.feats.find((entry) => entry.originalName === feat)?.name ?? feat} variant="soft" tone="default" size="sm">
+										{catalog.feats.find((entry) => entry.originalName === feat)?.name ?? feat}
 									</Badge>
 								))}
 							</div>

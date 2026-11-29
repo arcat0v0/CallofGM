@@ -168,6 +168,7 @@ eval "$(
 		const dbDir = dbPath ? dirname(dbPath) : "";
 		const mediaDir = resolve(c.mediaDir);
 		const themesDir = resolve(c.themesDir);
+		const contentPacksDir = resolve(c.contentPacksDir);
 		const backupDir = c.backupDir ? resolve(c.backupDir) : (dbDir ? `${dbDir}/backups` : "");
 		console.log(`CFG_PORT=${q(String(c.port))}`);
 		console.log(`CFG_HOST=${q(c.host ?? "127.0.0.1")}`);
@@ -175,13 +176,14 @@ eval "$(
 		console.log(`CFG_DB_DIR=${q(dbDir)}`);
 		console.log(`CFG_MEDIA_DIR=${q(mediaDir)}`);
 		console.log(`CFG_THEMES_DIR=${q(themesDir)}`);
+		console.log(`CFG_CONTENT_PACKS_DIR=${q(contentPacksDir)}`);
 		console.log(`CFG_BACKUP_DIR=${q(backupDir)}`);
 	'
 )"
 
 declare -A seen_dirs=()
 DATA_DIRS=()
-for d in "$APP_DIR/data" "$CFG_DB_DIR" "$CFG_MEDIA_DIR" "$CFG_THEMES_DIR" "$CFG_BACKUP_DIR"; do
+for d in "$APP_DIR/data" "$CFG_DB_DIR" "$CFG_MEDIA_DIR" "$CFG_THEMES_DIR" "$CFG_CONTENT_PACKS_DIR" "$CFG_BACKUP_DIR"; do
 	if [[ -n "$d" && -z "${seen_dirs[$d]:-}" ]]; then
 		seen_dirs["$d"]=1
 		DATA_DIRS+=("$d")

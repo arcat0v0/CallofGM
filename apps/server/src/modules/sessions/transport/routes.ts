@@ -42,6 +42,7 @@ import {
 import { AppError } from "@/platform/errors/app-error";
 import { validationFailed } from "@/platform/errors/validation";
 import { assertTrustedOrigin } from "@/platform/security/origin";
+import { requireSkillGrowthCapability } from "@/rules/capabilities";
 import { clientIp } from "@/platform/security/request-ip";
 import {
 	AddSessionCharacterUseCase,
@@ -557,6 +558,8 @@ export function createSessionsRoutes(container: Container) {
 				if (!session || session.ownerId !== gm.userId) {
 					throw new SessionNotFoundError();
 				}
+				// 成长是规则可选能力：团所属规则不具备时整条路由不可用
+				requireSkillGrowthCapability(container.ruleRegistry.get(session.ruleId));
 				new SessionLifecycle(session).assertCanConfirmGrowth(
 					session.growthConfirmedAt,
 				);

@@ -17,6 +17,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { ImageCropDialog } from "@/components/shared/image-crop-dialog";
+import { UnsupportedRule } from "@/components/shared/unsupported-rule";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -282,7 +283,7 @@ export function CharacterCreationPageView({
 			: null;
 
 	const rule = getRuleComponent(ruleId || undefined);
-	const CreationEditor = rule.creationEditor;
+	const CreationEditor = rule?.creationEditor;
 	const nameError = name.trim() === "" || hasUnsafeSingleLineChars(name);
 	const backgroundError =
 		background.trim() === "" || hasUnsafeMultiLineChars(background);
@@ -335,11 +336,21 @@ export function CharacterCreationPageView({
 		}
 		setShowValidation(true);
 		if (!valid || inviteLoading || inviteError) {
-			setErrorMessage(t("characterCreation.validationSummary"));
+			const invalidFields = [
+				...(nameError ? [t("characterCreation.name")] : []),
+				...(backgroundError ? [t("characterProfile.detailedBackground")] : []),
+			];
+			setErrorMessage(rule?.unfinishedCreationText
+				? [
+					...invalidFields.length ? [t("characterCreation.invalidFields", { fields: invalidFields.join("、") })] : [],
+					...ruleValid ? [] : [rule.unfinishedCreationText()],
+					...inviteLoading || inviteError ? [t("characterCreation.inviteInvalid")] : [],
+				].join(" ")
+				: t("characterCreation.validationSummary"));
 			return;
 		}
-		const parsed = rule.parseSheet(sheet);
-		if (!parsed) {
+		const parsed = rule?.parseSheet(sheet);
+		if (!rule || !parsed) {
 			setErrorMessage(t("characterCreation.ruleValidationSummary"));
 			return;
 		}
@@ -415,6 +426,7 @@ export function CharacterCreationPageView({
 		setSheet(nextRuleId ? createEmptyCharacterSheet(nextRuleId) : null);
 		clearPendingPortrait();
 		setShowValidation(false);
+		setErrorMessage("");
 		setRestoredNotice(false);
 		setDraftSaved(false);
 		dirty.current = false;
@@ -485,7 +497,7 @@ export function CharacterCreationPageView({
 				<Label>{t("rules.label")}</Label>
 				<div className="flex h-10 items-center rounded-md border border-field-border bg-field px-3.5">
 					<Badge variant="soft" tone="default" size="sm">
-						{ruleId || invite?.ruleId}
+						{rule?.shortName ?? t("common.unknown")}
 					</Badge>
 				</div>
 				<p className="text-body-small text-foreground-tertiary">
@@ -520,10 +532,12 @@ export function CharacterCreationPageView({
 					<div className="flex min-w-0 flex-1 flex-col">
 						<h1 className="truncate font-sans text-title-medium-emph text-foreground">
 							{ruleId
-								? (rule.creationTitle?.() ??
-									t("characterCreation.pageTitleForRule", {
-										rule: rule.metadata.name,
-									}))
+								? rule
+									? (rule.creationTitle?.() ??
+										t("characterCreation.pageTitleForRule", {
+											rule: rule.metadata.name,
+										}))
+									: t("rules.unsupported")
 								: t("characterCreation.pageTitleUnselected")}
 						</h1>
 						<p className="text-label-small text-foreground-tertiary">
@@ -573,7 +587,7 @@ export function CharacterCreationPageView({
 				{invite ? (
 					<p className="text-body-medium text-foreground-secondary">
 						{t("characterCreation.inviteTarget", { name: invite.targetName })} ·{" "}
-						{invite.ruleId}
+						{getRuleComponent(invite.ruleId)?.shortName ?? t("common.unknown")}
 					</p>
 				) : null}
 				{restoredNotice ? (
@@ -600,8 +614,12 @@ export function CharacterCreationPageView({
 					</p>
 				) : null}
 
-				{ruleId && sheet !== null ? (
+				{ruleId && !rule ? (
+					<UnsupportedRule ruleId={ruleId} />
+				) : ruleId && sheet !== null && CreationEditor ? (
 					<CreationEditor
+						guidedCreation
+						onDraftInteraction={() => { setShowValidation(false); setErrorMessage(""); }}
 						creation={creation}
 						sheet={sheet}
 						onChange={updateSheet}

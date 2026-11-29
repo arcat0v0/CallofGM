@@ -1,5 +1,11 @@
 import type { GmConsoleLayoutCtx } from "@cogm/theme-sdk";
-import { type CSSProperties, useLayoutEffect, useRef, useState } from "react";
+import {
+	type CSSProperties,
+	useEffect,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
 import { SegmentedControl } from "@/components/shared/segmented-control";
 import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
@@ -106,8 +112,17 @@ function findDockToolbar(dockEl: HTMLElement): HTMLElement | null {
 	);
 }
 
-export function GmConsoleLayout({ nodes }: GmConsoleLayoutCtx) {
-	const [mobilePane, setMobilePane] = useState<MobilePane>("chat");
+export function GmConsoleLayout({ nodes, view }: GmConsoleLayoutCtx) {
+	const mapMode = view.mapMode === true;
+	const [mobilePane, setMobilePane] = useState<MobilePane>(
+		mapMode ? "stage" : "chat",
+	);
+	// 切到地图场景时，手机上直接看地图
+	useEffect(() => {
+		if (mapMode) {
+			setMobilePane("stage");
+		}
+	}, [mapMode]);
 	const containerRef = useRef<HTMLDivElement>(null);
 	const topbarRef = useRef<HTMLDivElement>(null);
 	const dockRef = useRef<HTMLDivElement>(null);
@@ -220,6 +235,13 @@ export function GmConsoleLayout({ nodes }: GmConsoleLayoutCtx) {
 					"--gm-stage-top-inset": placement.stacked ? "156px" : "96px",
 				} as CSSProperties);
 
+	// 地图嵌在两侧圆钮和工具坞之间。
+	const mapStyle = mapMode
+		? ({
+				"--map-stage-inset": `${placement.stacked === false ? "6.5rem" : "9.75rem"} 4.75rem 1.5rem`,
+			} as CSSProperties)
+		: undefined;
+
 	return (
 		<div
 			ref={containerRef}
@@ -235,10 +257,13 @@ export function GmConsoleLayout({ nodes }: GmConsoleLayoutCtx) {
 					"order-3 z-0 min-h-0 flex-1 overflow-y-auto [--play-chat-inset:0px] [--play-stage-left-inset:0px] [--stage-inset-bottom:0px] [--stage-inset-top:0px] lg:absolute lg:inset-0 lg:overflow-hidden lg:[--play-chat-inset:32px] lg:[--play-stage-left-inset:32px] lg:[--stage-inset-top:var(--gm-stage-top-inset)]",
 					mobilePane === "stage" ? "relative" : "max-lg:hidden",
 				)}
+				style={mapStyle}
 			>
 				{nodes.stage}
 			</div>
-			<div className="pointer-events-none absolute inset-x-0 top-0 z-10 hidden h-24 bg-linear-to-b from-md-surface-container-lowest/90 via-md-surface-container-lowest/35 to-transparent lg:block" />
+			{mapMode ? null : (
+				<div className="pointer-events-none absolute inset-x-0 top-0 z-10 hidden h-24 bg-linear-to-b from-md-surface-container-lowest/90 via-md-surface-container-lowest/35 to-transparent lg:block" />
+			)}
 			<div
 				ref={topbarRef}
 				className="relative z-30 order-1 shrink-0 px-3 pt-2 lg:absolute lg:inset-x-5 lg:top-5 lg:h-16 lg:px-0 lg:pt-0"

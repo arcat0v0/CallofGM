@@ -53,6 +53,13 @@ export const SessionSettings = z.object({
 	sharePcSheets: z.boolean(),
 	obSeePcState: z.boolean(),
 	diceSkin: DiceSkin.default("olive"),
+	/** 地图：允许玩家在地图上绘图 */
+	allowPlayerDrawings: z.boolean().default(true),
+	/** 地图：共享光标位置 */
+	shareCursors: z.boolean().default(true),
+	/** 地图模式下是否显示立绘 */
+	showMapPortraits: z.boolean().default(false),
+	automationLevel: z.string().regex(/^[a-z0-9][a-z0-9-]{0,49}$/).optional(),
 });
 export type SessionSettings = z.output<typeof SessionSettings>;
 
@@ -60,6 +67,10 @@ export const SessionSettingsDefaults: SessionSettings = {
 	sharePcSheets: true,
 	obSeePcState: true,
 	diceSkin: "olive",
+	allowPlayerDrawings: true,
+	shareCursors: true,
+	showMapPortraits: false,
+	automationLevel: "off",
 };
 
 export const CreateSessionRequest = z.object({

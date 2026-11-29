@@ -1,10 +1,12 @@
 import type { LucideIcon } from "lucide-react";
 import {
+	BookOpen,
 	Dices,
 	Headphones,
 	Image as ImageIcon,
 	Music2,
 	ScrollText,
+	Swords,
 	Users,
 } from "lucide-react";
 import { useEffect, useSyncExternalStore } from "react";
@@ -13,7 +15,10 @@ import { ToolDock, ToolDockButton } from "@/components/shared/tool-dock";
 import type { VoiceController } from "@/features/voice/voice-controller";
 import { VoicePanelBody } from "@/features/voice/voice-panel";
 import { VoiceSpeakerOverlay } from "@/features/voice/voice-speaker-overlay";
+import { ContentLibrary } from "@/features/content-library/content-library";
+import { TurnTrackerPanel } from "@/features/turn-tracker/turn-tracker-panel";
 import { t } from "@/i18n";
+import { getRuleComponent } from "@/rules/registry";
 import { usePlayStore } from "@/stores/play-store";
 import { AudioPanel } from "./audio-panel";
 import { CharactersPanel } from "./characters-panel";
@@ -64,6 +69,19 @@ const TOOLS: Array<{
 		icon: Dices,
 	},
 	{
+		id: "turn",
+		labelKey: "turnTracker.title",
+		titleKey: "turnTracker.title",
+		icon: Swords,
+	},
+	{
+		id: "library",
+		labelKey: "contentLibrary.title",
+		titleKey: "contentLibrary.title",
+		icon: BookOpen,
+		wide: true,
+	},
+	{
 		id: "audio",
 		labelKey: "gm.workbench.toolAudio",
 		titleKey: "gm.workbench.audioTitle",
@@ -89,7 +107,14 @@ function GmToolDock({ voice }: { voice: VoiceController }) {
 		voice.getSnapshot,
 	);
 	const voiceJoined = voiceSnapshot.member !== null;
-	const activeMeta = TOOLS.find((item) => item.id === activeTool) ?? null;
+	const ruleId = usePlayStore((state) => state.ruleId);
+	const supportsTurnTracker = Boolean(
+		getRuleComponent(ruleId)?.turnTrackerControls,
+	);
+	const tools = TOOLS.filter(
+		(tool) => tool.id !== "turn" || supportsTurnTracker,
+	);
+	const activeMeta = tools.find((item) => item.id === activeTool) ?? null;
 	const desktopFloating = Boolean(floating?.isDesktop && floating.portalHost);
 
 	useEffect(() => {
@@ -127,6 +152,22 @@ function GmToolDock({ voice }: { voice: VoiceController }) {
 			<HandoutPanel onClose={closeTool} />
 		) : activeTool === "check" ? (
 			<CheckPanel onClose={closeTool} />
+		) : activeTool === "turn" ? (
+			<GmPanelShell
+				title={t("turnTracker.title")}
+				subtitle={t("turnTracker.description")}
+				onClose={closeTool}
+			>
+				<TurnTrackerPanel onFocusToken={closeTool} />
+			</GmPanelShell>
+		) : activeTool === "library" && ruleId ? (
+			<GmPanelShell
+				title={t("contentLibrary.title")}
+				subtitle={t("contentLibrary.description")}
+				onClose={closeTool}
+			>
+				<ContentLibrary ruleId={ruleId} />
+			</GmPanelShell>
 		) : activeTool === "audio" ? (
 			<AudioPanel onClose={closeTool} />
 		) : activeTool === "voice" ? (
@@ -163,7 +204,7 @@ function GmToolDock({ voice }: { voice: VoiceController }) {
 						label={t("gm.workbench.tools")}
 						className="shadow-overlay max-w-full gap-0.5 overflow-x-auto p-1 [scrollbar-width:none]"
 					>
-						{TOOLS.map((tool) => {
+						{tools.map((tool) => {
 							const active =
 								activeTool === tool.id || (tool.id === "voice" && voiceJoined);
 							const label = t(tool.labelKey);

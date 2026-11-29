@@ -21,13 +21,16 @@ export const ClientCommandType = z.enum([
 	"check:perform",
 	"check:request",
 	"check:respond",
-	"check:san",
-	"check:spend-luck",
-	"luck:recover",
 	"rule:action",
 	"state:edit",
 	"npc:state-visibility",
 	"scene:switch",
+	"scene-map:create",
+	"scene-map:update",
+	"scene-doc:create",
+	"scene-doc:update",
+	"scene-doc:delete",
+	"door:toggle",
 	"stage:layout",
 	"expression:set",
 	"audio:bgm",
@@ -92,6 +95,7 @@ export const DirectControlMessageType = z.enum([
 	"presence:updated",
 	"session:kicked",
 	"session:refresh",
+	"fog-exploration:reset",
 ]);
 
 export const DirectControlMessage = z.object({

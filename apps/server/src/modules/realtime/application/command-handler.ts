@@ -1,3 +1,4 @@
+import type { AutomationWindowPrompt } from "@cogm/shared";
 import type { ClientCommandType } from "@cogm/shared";
 import type { ActorContext } from "@/modules/identity";
 import type { SessionRecord } from "@/modules/sessions";
@@ -28,6 +29,8 @@ export interface CommandHandlerContext {
 }
 
 export interface CommandHandlerResult {
+	automationTimeouts?: AutomationWindowPrompt[];
+	automationOwnerId?: string;
 	/** 需要分配 eventId 并广播的团事件 */
 	events?: ProducedEvent[];
 	/** 仅发送给 GM 连接的 DirectControlMessage（无 eventId，不进事件日志） */

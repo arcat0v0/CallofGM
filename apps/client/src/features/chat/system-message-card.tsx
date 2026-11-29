@@ -1,3 +1,7 @@
+import { AUTOMATION_RESPONSE_ACTION, AutomationWindowPrompt } from "@cogm/shared";
+import { useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { sendSessionCommand } from "@/lib/session-socket";
 import type { SnapshotCharacter } from "@cogm/shared";
 import type {
 	ChatCheckView,
@@ -8,7 +12,7 @@ import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { getRuleComponent } from "@/rules/registry";
 import { usePlayStore } from "@/stores/play-store";
-import { PAPER_VARS, PaperSheet as Sheet } from "./paper-sheet";
+import { PaperSheet as Sheet } from "./paper-sheet";
 
 type SystemMessageView = Omit<ChatMessage, "sortKey"> & {
 	sortKey?: number;
@@ -67,38 +71,38 @@ function PhaseDivider({
 	return (
 		<div
 			className={cn(
-				"flex w-full flex-col items-center gap-2 rounded-xl border border-[#c9b98f]/35 bg-[#15130f]/78 px-3 py-4 shadow-[0_8px_24px_rgba(0,0,0,.35)] backdrop-blur-sm",
+				"flex w-full flex-col items-center gap-2 rounded-xl border border-paper-edge/35 bg-phase-card/78 px-3 py-4 text-phase-olive shadow-phase-card backdrop-blur-sm",
 				className,
 			)}
-			style={{ ...PAPER_VARS, color: "var(--phase-olive)" }}
+			data-scheme-island="dark"
 		>
 			<span
 				aria-hidden="true"
 				data-phase-ornament="sigil"
-				className="block size-11 bg-[var(--phase-olive)] opacity-90"
+				className="block size-11 bg-phase-olive opacity-90"
 				style={ornamentMask("/cthulhu/sigil.svg")}
 			/>
-			<div className="flex w-full items-center gap-2 text-[var(--phase-ink-2)]">
+			<div className="flex w-full items-center gap-2 text-phase-ink-2">
 				<span
 					aria-hidden="true"
 					data-phase-ornament="divider"
-					className="block h-3 min-w-0 flex-1 bg-[var(--phase-ink-2)] opacity-90"
+					className="block h-3 min-w-0 flex-1 bg-phase-ink-2 opacity-90"
 					style={ornamentMask("/cthulhu/divider-ornament.svg")}
 				/>
-				<span className="shrink-0 rounded-full border border-[#c9b98f]/45 bg-[#211d15]/90 px-2.5 py-1 font-mono text-label-small font-semibold tracking-[0.14em] text-[var(--phase-ink)] shadow-[0_1px_0_rgba(255,255,255,.08)]">
+				<span className="shrink-0 rounded-full border border-paper-edge/45 bg-phase-chip/90 px-2.5 py-1 font-mono text-label-small font-semibold tracking-[0.14em] text-phase-ink shadow-phase-chip">
 					{t("chat.phaseRecord")}
 				</span>
 				<span
 					aria-hidden="true"
 					data-phase-ornament="divider"
-					className="block h-3 min-w-0 flex-1 bg-[var(--phase-ink-2)] opacity-90"
+					className="block h-3 min-w-0 flex-1 bg-phase-ink-2 opacity-90"
 					style={ornamentMask("/cthulhu/divider-ornament.svg")}
 				/>
 			</div>
-			<h2 className="text-center font-serif text-headline-small-emph tracking-[0.22em] text-[var(--phase-olive)] drop-shadow-[0_1px_6px_rgba(0,0,0,.65)]">
+			<h2 className="text-center font-serif text-headline-small-emph tracking-[0.22em] text-phase-olive drop-shadow-phase-title">
 				{message.phase?.label ?? message.body}
 			</h2>
-			<p className="font-mono text-label-small text-[var(--phase-ink-2)]">
+			<p className="font-mono text-label-small text-phase-ink-2">
 				{message.time}
 			</p>
 		</div>
@@ -141,14 +145,14 @@ function DiceTicket({
 	return (
 		<Sheet>
 			<div className={cn("relative z-1 flex flex-col gap-2", className)}>
-				<div className="flex items-center gap-2 border-b border-[var(--paper-line)] pb-2">
+				<div className="flex items-center gap-2 border-b border-paper-line pb-2">
 					<span className="truncate font-mono text-label-large-emph">
 						{message.speakerName}
 					</span>
-					<span className="font-mono text-label-small text-[var(--paper-ink-2)]">
+					<span className="font-mono text-label-small text-paper-ink-2">
 						{message.hidden ? t("chat.rollPrivate") : t("chat.rollPublic")}
 					</span>
-					<span className="ml-auto shrink-0 font-mono text-label-small text-[var(--paper-ink-2)]">
+					<span className="ml-auto shrink-0 font-mono text-label-small text-paper-ink-2">
 						{message.time}
 					</span>
 				</div>
@@ -167,13 +171,13 @@ function DiceTicket({
 						{roll.resultText ?? roll.total}
 					</span>
 					{roll.resultText === undefined && !roll.detail ? (
-						<span className="-rotate-3 border border-[var(--paper-line)] px-1.5 py-0.5 font-serif text-body-medium text-[var(--paper-ink-2)]">
+						<span className="-rotate-3 border border-paper-line px-1.5 py-0.5 font-serif text-body-medium text-paper-ink-2">
 							{dieLabel}
 						</span>
 					) : null}
 				</div>
 				{roll.detail ? (
-					<p className="break-all font-mono text-label-small text-[var(--paper-ink-2)]">
+					<p className="break-all font-mono text-label-small text-paper-ink-2">
 						{roll.detail}
 					</p>
 				) : roll.resultText === undefined ? (
@@ -181,7 +185,7 @@ function DiceTicket({
 						{chips.map((chip) => (
 							<span
 								key={chip.key}
-								className="border border-[var(--paper-line)] bg-[rgba(255,250,235,.32)] px-2 py-0.5 font-mono text-label-small text-[var(--paper-ink-2)]"
+								className="border border-paper-line bg-paper-sheen/32 px-2 py-0.5 font-mono text-label-small text-paper-ink-2"
 							>
 								{chip.label}
 							</span>
@@ -189,11 +193,11 @@ function DiceTicket({
 					</div>
 				) : null}
 				{roll.comment ? (
-					<p className="break-words font-mono text-label-small text-[var(--paper-ink-2)]">
+					<p className="break-words font-mono text-label-small text-paper-ink-2">
 						{roll.comment}
 					</p>
 				) : null}
-				<span className="-rotate-3 self-end border border-[var(--ink-olive)] px-2 py-0.5 font-mono text-label-small text-[var(--ink-olive)] opacity-80">
+				<span className="-rotate-3 self-end border border-ink-olive px-2 py-0.5 font-mono text-label-small text-ink-olive opacity-80">
 					{message.hidden ? t("chat.private") : t("chat.public")}
 				</span>
 			</div>
@@ -223,11 +227,11 @@ function CheckVerdict({
 	const rule = getRuleComponent(
 		message.ruleId ?? target?.ruleId ?? sessionRuleId,
 	);
-	const CheckCard = rule.renderCheckCardExtra;
+	const CheckCard = rule?.renderCheckCardExtra;
 	let luckCharacter: SnapshotCharacter | undefined;
 	if (
 		allowLuckSpend &&
-		rule.capabilities?.luck &&
+		rule?.capabilities?.luck &&
 		check.characterId &&
 		target?.claim?.role === "pc" &&
 		target.claim.holderKind === viewer.holderKind &&
@@ -266,10 +270,9 @@ function Sealed({
 	return (
 		<div
 			className={cn(
-				"flex w-full min-w-0 items-center gap-3 rounded-md border-[1.5px] border-dashed border-[rgba(214,220,196,.35)] bg-[rgba(214,220,196,.03)] px-3 py-2.5",
+				"flex w-full min-w-0 items-center gap-3 rounded-md border-[1.5px] border-dashed border-sealed-line bg-sealed-fill px-3 py-2.5 text-ink-red",
 				className,
 			)}
-			style={{ ...PAPER_VARS, color: "var(--ink-red)" }}
 		>
 			<img
 				src="/cthulhu/wax-seal.svg"
@@ -328,6 +331,52 @@ function LegacySystemMessage({
 	);
 }
 
+function AutomationPromptCard({ prompt }: { prompt: AutomationWindowPrompt }) {
+	const [remaining, setRemaining] = useState(() => prompt.expiresAt - Date.now());
+	const [sent, setSent] = useState(false);
+	const closed = usePlayStore((state) => state.messages.some(({ ruleEvent }) =>
+		ruleEvent?.kind === "automation-window-closed" &&
+		(ruleEvent.payload as { id?: string } | null)?.id === prompt.id));
+	useEffect(() => {
+		if (closed || sent) return;
+		const refresh = () => setRemaining(prompt.expiresAt - Date.now());
+		refresh();
+		const timer = setInterval(refresh, 250);
+		const timeout = setTimeout(() => clearInterval(timer), Math.max(0, prompt.expiresAt - Date.now()) + 300);
+		return () => { clearInterval(timer); clearTimeout(timeout); };
+	}, [prompt.expiresAt, closed, sent]);
+	function respond(accept: boolean) {
+		if (sendSessionCommand("rule:action", {
+			action: AUTOMATION_RESPONSE_ACTION, characterId: prompt.characterId, input: { id: prompt.id, accept },
+		})) setSent(true);
+	}
+	return <article className="flex flex-wrap items-center gap-2 rounded-xl bg-md-surface-container p-3 text-body-medium">
+		<strong>{prompt.label}</strong>
+		{remaining > 0 && !closed && !sent ? <>
+			<span>{Math.ceil(remaining / 1000)} s</span>
+			<Button type="button" size="sm" onClick={() => respond(true)}>{t("automation.accept")}</Button>
+			<Button type="button" size="sm" variant="outline" onClick={() => respond(false)}>{t("automation.skip")}</Button>
+		</> : <span>{t("automation.closed")}</span>}
+	</article>;
+}
+
+function RuleCardMessage({ event }: { event: NonNullable<ChatMessage["ruleEvent"]> }) {
+	const isGm = usePlayStore((state) => state.viewer.isGm);
+	const messages = usePlayStore((state) => state.messages);
+	const pending = usePlayStore((state) => state.pendingChecks);
+	if (event.kind === "automation-window-closed") return null;
+	if (event.kind === "automation-window") {
+		const prompt = AutomationWindowPrompt.safeParse(event.payload);
+		return prompt.success ? <AutomationPromptCard prompt={prompt.data} /> : null;
+	}
+	const Card = getRuleComponent(event.ruleId)?.ruleEventCard;
+	if (!Card) return null;
+	const results = new Map(messages.flatMap((message) => message.requestId
+		? [[message.requestId, message.body] as const] : []));
+	return <Card event={event} isGm={isGm} results={results} pendingIds={new Set(pending.map(({ id }) => id))}
+		respond={(requestId) => { sendSessionCommand("check:respond", { requestId }); }} />;
+}
+
 function SystemMessageCard({
 	message,
 	compact = false,
@@ -339,8 +388,13 @@ function SystemMessageCard({
 	allowLuckSpend?: boolean;
 	className?: string;
 }) {
+	const ruleEvent = usePlayStore((state) =>
+		message.ruleEvent ?? (message.eventId === undefined ? undefined
+			: state.messages.find(({ eventId }) => eventId === message.eventId)?.ruleEvent),
+	);
 	if (message.hidden && !message.gmVisible)
 		return <Sealed message={message} className={className} />;
+	if (ruleEvent) return <RuleCardMessage event={ruleEvent} />;
 	if (message.phase)
 		return (
 			<PhaseDivider message={message} compact={compact} className={className} />

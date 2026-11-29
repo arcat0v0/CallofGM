@@ -13,16 +13,30 @@ import {
 	outcomeLabel,
 } from "./sheet-data";
 
+/**
+ * 读取鉴定请求的 CoC 选项。新请求在 options 内；迁移前产生的旧请求把 difficulty
+ * 放在顶层（仍可能出现在断线前缓存的事件或旧检查点中），这里兼容读取。
+ */
+export function coc7eRequestOptions(
+	request: CheckRequestDto,
+): coc7e.Coc7eCheckOptions {
+	const current = coc7e.Coc7eCheckOptions.safeParse(request.options ?? {});
+	if (current.success && request.options !== undefined) return current.data;
+	const legacy = coc7e.Coc7eCheckOptions.safeParse(request);
+	return legacy.success
+		? legacy.data
+		: coc7e.Coc7eCheckOptions.parse({});
+}
+
 export function formatCheckRequest(request: CheckRequestDto): string {
-	if (
-		request.sanLossExpression !== null &&
-		request.sanLossExpression !== undefined
-	) {
-		return request.hidden
-			? t("gm.workbench.sanCheck")
-			: t("check.sanRequest", { loss: request.sanLossExpression });
+	if (request.skillKey === "san") {
+		const options = coc7e.Coc7eSanCheckOptions.safeParse(request.options ?? request);
+		return !request.hidden && options.success
+			? t("check.sanRequest", { loss: options.data.sanLossExpression })
+			: t("coc7e.workbench.sanCheck");
 	}
-	return `${coc7e.coc7eSkillLabel(request.skillKey)} · ${difficultyLabel(request.difficulty)}`;
+	const { difficulty } = coc7eRequestOptions(request);
+	return `${coc7e.coc7eSkillLabel(request.skillKey)} · ${difficultyLabel(difficulty)}`;
 }
 
 export function formatCheckEvent({
@@ -32,7 +46,7 @@ export function formatCheckEvent({
 }: RuleCheckEvent): RuleCheckEventView {
 	const skill =
 		skillKey === "luck"
-			? t("chat.luckCheck")
+			? t("coc7e.chat.luckCheck")
 			: skillKey
 				? coc7e.coc7eSkillLabel(skillKey)
 				: t("chat.role.check");
@@ -59,8 +73,8 @@ export function formatCheckEvent({
 				? t("message.outcome.success")
 				: t("message.outcome.failure");
 		return {
-			roleLabel: t("chat.role.san"),
-			summaryText: t("message.sanCheck", {
+			roleLabel: t("coc7e.chat.roleSan"),
+			summaryText: t("coc7e.message.sanCheck", {
 				roll: String(rollValue),
 				outcome: ok,
 				loss: String(lossValue),
@@ -111,7 +125,7 @@ export function formatCheckEvent({
 			baseTarget: targetValue,
 			skillNote:
 				skillKey === "luck"
-					? t("chat.luckCheckValue", {
+					? t("coc7e.chat.luckCheckValue", {
 							roll: String(roll ?? 0),
 							target: String(targetValue),
 						})
@@ -177,13 +191,13 @@ export function formatRecovery(payload: Record<string, unknown>): string {
 		typeof payload.luckAfter === "number" ? payload.luckAfter : before;
 	const gain = typeof payload.gain === "number" ? payload.gain : 0;
 	return gain > 0
-		? t("message.luckRecovered", {
+		? t("coc7e.message.luckRecovered", {
 				roll: String(roll),
 				before: String(before),
 				gain: String(gain),
 				after: String(after),
 			})
-		: t("message.luckRecoveryNoGain", {
+		: t("coc7e.message.luckRecoveryNoGain", {
 				roll: String(roll),
 				before: String(before),
 			});

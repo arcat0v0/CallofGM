@@ -1,3 +1,4 @@
+import { useRuleContent } from "@/rules/use-rule-content";
 import {
 	type CharacterDetailDto,
 	type CharacterDto,
@@ -6,24 +7,28 @@ import {
 	hasUnsafeMultiLineChars,
 	hasUnsafeSingleLineChars,
 } from "@cogm/shared";
-import { ChevronLeft, Save, UserRound } from "lucide-react";
+import { BookOpen, ChevronLeft, Save, UserRound } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { SheetSection, TextField } from "@/components/shared/creation-form";
 import { EmptyState, ListSkeleton } from "@/components/shared/empty-state";
+import { UnsupportedRule } from "@/components/shared/unsupported-rule";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ContentLibraryDialog } from "@/features/content-library/content-library-dialog";
 import { CharacterBackgroundSummary } from "@/features/characters/character-background-summary";
 import type { PortraitBasePath } from "@/features/characters/expression-manager";
 import { ExpressionManager } from "@/features/characters/expression-manager";
 import { PortraitGalleryReadOnly } from "@/features/characters/portrait-gallery-readonly";
 import { SheetFullEditor } from "@/features/characters/sheet-full-editor";
 import { SheetFullViewer } from "@/features/characters/sheet-full-viewer";
+import { PrototypeSensesFields, usePrototypeSenses } from "./prototype-senses";
 import { t, useI18nVersion } from "@/i18n";
 import { api, mediaUrl } from "@/lib/api";
 import { errorText } from "@/lib/errors";
 import { getRuleComponent } from "@/rules/registry";
+import type { RuleComponent } from "@/rules/types";
 
 export function CharacterSheetPage({
 	scope,
@@ -103,22 +108,40 @@ export function CharacterSheetPage({
 	);
 }
 
-function CharacterSheetView({
-	scope,
-	basePath,
-	character,
-	backLabel,
-	onCharacterChange,
-	onBack,
-}: {
+type CharacterSheetViewProps = {
 	scope: "pl" | "gm";
 	basePath: PortraitBasePath;
 	character: CharacterDetailDto;
 	backLabel?: string;
 	onCharacterChange: (character: CharacterDetailDto) => void;
 	onBack: () => void;
-}) {
-	const rule = getRuleComponent(character.ruleId);
+};
+
+function CharacterSheetView(props: CharacterSheetViewProps) {
+	const rule = getRuleComponent(props.character.ruleId);
+	if (!rule) {
+		return (
+			<main className="mx-auto flex w-full max-w-xl flex-col gap-4 px-4 py-8">
+				<UnsupportedRule ruleId={props.character.ruleId} />
+				<Button type="button" variant="outline" onClick={props.onBack}>
+					{props.backLabel ?? t("characterCreation.back")}
+				</Button>
+			</main>
+		);
+	}
+	return <CharacterSheetViewContent {...props} rule={rule} />;
+}
+
+function CharacterSheetViewContent({
+	scope,
+	basePath,
+	character,
+	backLabel,
+	onCharacterChange,
+	onBack,
+	rule,
+}: CharacterSheetViewProps & { rule: RuleComponent }) {
+	const catalogReady = useRuleContent(rule);
 	const canEditCharacter = scope === "pl" || character.ownerKind === "gm";
 	const backgroundRequired = scope === "pl";
 	const extractDetailedBackground = useCallback(
@@ -131,6 +154,8 @@ function CharacterSheetView({
 			"",
 		[rule],
 	);
+	const prototypeEditable = scope === "gm" && canEditCharacter;
+	const prototype = usePrototypeSenses(character);
 	const [name, setName] = useState(character.name);
 	const [fullSheet, setFullSheet] = useState<unknown>(
 		() => rule.parseSheetJson(character.sheetJson) ?? rule.createEmptySheet(),
@@ -148,6 +173,7 @@ function CharacterSheetView({
 	const [saving, setSaving] = useState(false);
 	const [sheetContext, setSheetContext] =
 		useState<CharacterSheetContextResponse | null>(null);
+	const [libraryOpen, setLibraryOpen] = useState(false);
 	const [history, setHistory] = useState<CharacterHistoryResponse | null>(null);
 
 	useEffect(() => {
@@ -199,7 +225,7 @@ function CharacterSheetView({
 		};
 	}, [basePath, character.id]);
 
-	const overview = rule.sheetOverview(fullSheet);
+	const overview = catalogReady ? rule.sheetOverview(fullSheet) : [];
 	const defaultPortrait =
 		character.portraits.find((portrait) => portrait.isDefault === 1) ??
 		character.portraits[0];
@@ -207,6 +233,15 @@ function CharacterSheetView({
 	const hasStructuredBackground = Boolean(
 		rule.capabilities?.sheetBackground?.renderSummary,
 	);
+
+	async function applySheetAction(sheetAction: unknown) {
+		const next = await api<CharacterDto>(`${basePath}/${encodeURIComponent(character.id)}`, {
+			method: "PATCH", body: JSON.stringify({ sheetAction, expectedVersion: version }),
+		});
+		setVersion(next.version);
+		setFullSheet(rule.parseSheetJson(next.sheetJson) ?? rule.createEmptySheet());
+		onCharacterChange({ ...character, ...next });
+	}
 
 	async function save() {
 		if (saving || !canEditCharacter) {
@@ -239,6 +274,11 @@ function CharacterSheetView({
 			toast.error(t("characterCreation.ruleValidationSummary"));
 			return;
 		}
+		const parsedPrototype = prototype.patch();
+		if (prototypeEditable && !parsedPrototype.success) {
+			toast.error("请检查原型棋子的视野及光照属性");
+			return;
+		}
 		setSaving(true);
 		try {
 			const next = await api<CharacterDto>(
@@ -250,6 +290,7 @@ function CharacterSheetView({
 						background: background.trim(),
 						...(sheetData === undefined ? {} : { sheetData }),
 						expectedVersion: version,
+						...(prototypeEditable ? { prototypeToken: parsedPrototype.data } : {}),
 					}),
 				},
 			);
@@ -277,18 +318,19 @@ function CharacterSheetView({
 	return (
 		<>
 			<header className="border-separator-secondary/60 bg-background sticky top-0 z-10 border-b">
-				<div className="mx-auto flex w-full max-w-[1080px] items-center gap-3 px-4 py-3 md:px-6">
+				<div className="mx-auto flex w-full max-w-[1080px] items-center gap-2 px-4 sm:gap-3 py-3 md:px-6">
 					<Button
 						type="button"
 						variant="ghost"
 						size="sm"
 						className="shrink-0"
+						aria-label={backLabel ?? t("characterSheet.back")}
 						onClick={onBack}
 					>
 						<ChevronLeft />
-						{backLabel ?? t("characterSheet.back")}
+						<span className="max-sm:sr-only">{backLabel ?? t("characterSheet.back")}</span>
 					</Button>
-					<div className="bg-surface-tertiary size-14 shrink-0 overflow-hidden rounded-t-full rounded-b-xl">
+					<div className="bg-surface-tertiary size-9 shrink-0 overflow-hidden rounded-t-full rounded-b-xl sm:size-14">
 						{portraitUrl ? (
 							<img
 								src={portraitUrl}
@@ -302,12 +344,12 @@ function CharacterSheetView({
 						)}
 					</div>
 					<div className="flex min-w-0 flex-1 flex-col gap-1">
-						<h1 className="truncate font-sans text-title-large-emph text-foreground">
+						<h1 className="truncate font-sans text-title-medium-emph text-foreground sm:text-title-large-emph">
 							{character.name}
 						</h1>
-						<div className="flex flex-wrap items-center gap-1.5">
+						<div className="hidden flex-wrap items-center gap-1.5 sm:flex">
 							<Badge variant="soft" tone="accent" size="sm">
-								{character.ruleId}
+								{rule.shortName}
 							</Badge>
 							<Badge variant="soft" tone="default" size="sm">
 								{t(character.kind === "npc" ? "common.npc" : "common.pc")}
@@ -322,20 +364,37 @@ function CharacterSheetView({
 							</span>
 						</div>
 					</div>
+					<Button
+						type="button"
+						variant="ghost"
+						size="icon-sm"
+						className="shrink-0"
+						aria-label={t("contentLibrary.title")}
+						title={t("contentLibrary.title")}
+						onClick={() => setLibraryOpen(true)}
+					>
+						<BookOpen />
+					</Button>
 					{canEditCharacter ? (
 						<Button
 							type="button"
 							variant="primary"
-							className="shrink-0"
+							className="size-11 shrink-0 px-0 sm:h-auto sm:w-auto sm:px-5"
+							aria-label={t("common.save")}
 							disabled={saving || !name.trim()}
 							onClick={() => void save()}
 						>
 							<Save />
-							{t("common.save")}
+							<span className="hidden sm:inline">{t("common.save")}</span>
 						</Button>
 					) : null}
 				</div>
 			</header>
+			<ContentLibraryDialog
+				ruleId={character.ruleId}
+				open={libraryOpen}
+				onOpenChange={setLibraryOpen}
+			/>
 
 			<div className="mx-auto flex w-full max-w-[1080px] flex-col gap-5 px-4 py-6 md:px-6 lg:py-8">
 				{canEditCharacter ? null : (
@@ -359,6 +418,7 @@ function CharacterSheetView({
 							<TabsTrigger value="profile">
 								{t("characterProfile.profileTab")}
 							</TabsTrigger>
+						{prototypeEditable ? <TabsTrigger value="token">原型棋子</TabsTrigger> : null}
 						</TabsList>
 						{activeMainTab === "sheet" ? (
 							<p className="text-body-small text-foreground-tertiary">
@@ -368,12 +428,18 @@ function CharacterSheetView({
 							</p>
 						) : null}
 					</div>
+					{prototypeEditable ? (
+						<TabsContent value="token" className="flex flex-col gap-3">
+							<PrototypeSensesFields editor={prototype} senses={rule.senses} />
+						</TabsContent>
+					) : null}
 					<TabsContent value="sheet">
 						{canEditCharacter ? (
 							<SheetFullEditor
 								ruleId={character.ruleId}
 								sheet={fullSheet}
 								onChange={setFullSheet}
+								onSheetAction={applySheetAction}
 								background={background}
 								onBackgroundChange={setBackground}
 								backgroundRequired={backgroundRequired}
@@ -424,7 +490,7 @@ function CharacterSheetView({
 									</span>
 									<div>
 										<Badge variant="soft" tone="accent">
-											{character.ruleId}
+											{rule.shortName}
 										</Badge>
 									</div>
 								</div>

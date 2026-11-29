@@ -54,11 +54,11 @@ README.md           # 说明（可选）
 | `styles` | string[] | 相对路径 CSS，最多 12 个 |
 | `defaultLocale` | string | 默认语言，缺省 `zh-CN` |
 | `locales` | string[] | 声明支持的语言 |
-| `colorScheme` | `"dark" \| "light"` | 应用到根元素 `color-scheme` |
+| `colorScheme` | `"dark" \| "light"` | 扁平 `tokens`（或无 `tokens`）时主题适用的配色方案，缺省 `dark`；`tokens` 为 `{ light, dark }` 时以其中出现的键为准、本字段不再参与 |
 | `themeColor` | `#rrggbb` | 浏览器地址栏颜色 |
 | `icon` | string | favicon 相对路径（通常 `assets/icon.png`，需在允许的图片扩展名内） |
 | `slots` | string[] | 声明覆盖的插槽（仅元数据） |
-| `tokens` | Record<string, string> | CSS 颜色 token 覆盖，键写入 `--color-<key>` |
+| `tokens` | Record<string, string> \| `{ light?, dark? }` | CSS 颜色 token 覆盖，键写入 `--color-<key>`。扁平 record 为旧格式，仅适用于 `colorScheme`（缺省 `dark`）；`{ light?, dark? }` 按明暗分别声明，值为扁平 record（可为空 `{}` 以声明支持但不覆盖）。token 值不得含 `;{}<>\@` 与 `/*` |
 | `bundleHash` | `sha256:<64 hex>` | `bundle.js` 哈希，安装时校验 |
 | `signature` | string \| null | 预留字段，v1 不校验 |
 
@@ -126,17 +126,25 @@ export default defineTheme({
 | `join.layout` | `JoinLayoutCtx` | 进团页整体布局；`nodes.header/notice/seats/spectator/action`、`view`（含 `sessionName`/`ended`/`loadError`）、`actions.join` |
 | `join.header` | `JoinHeaderCtx` | 团名、模组名、状态，以及加载中 / 已结团 / 链接错误状态 |
 | `join.seat-card` | `JoinSeatCardCtx` | PC/OB 座位卡；`seat`、`selected`、`disabled`、`onSelect`、`variant` |
-| `play.layout` | `PlayLayoutCtx` | 玩家沉浸视图布局；`nodes.stage/chat/composer/dock/overlays/connection`、`viewport`、聊天开关（`view.chatOpen` / `actions.setChatOpen`；`dock`、`chatOpen` 为可选） |
+| `play.layout` | `PlayLayoutCtx` | 玩家沉浸视图布局；`nodes.stage/chat/composer/dock/overlays/connection`、`viewport`、聊天开关（`view.chatOpen` / `actions.setChatOpen`；`dock`、`chatOpen` 为可选）；`view.mapMode`（可选）：当前场景是地图场景，见下「地图模式」 |
 | `play.stage` | `PlayStageCtx` | 舞台外壳；`nodes.sceneInfo/portrait/dialogue/audio`、场景视图数据 |
 | `play.scene-info` | `PlaySceneInfoCtx` | 左上场景/阶段信息；由核心渲染（主题通常只调整外观） |
 | `play.dialogue` | `PlayDialogueCtx` | 当前演绎对话框；`speaker`、`roleLabel`、`expressionLabel`、`text`、`size` |
 | `play.chat-panel` | `PlayChatPanelCtx` | 聊天面板；`messages: ChatMessageView[]`、`compact`、`onCollapse` |
 | `play.chat-message` | `PlayChatMessageCtx` | 单条聊天消息气泡；`message`、`variant` |
 | `play.history` | `PlayHistoryCtx` | 玩家历史覆盖层；`open`、`onClose`、`messages`、`selfName`、`hasOlder`、`loadingOlder`、`onLoadOlder`；默认主题提供视觉小说式全屏实现 |
-| `gm-console.layout` | `GmConsoleLayoutCtx` | GM 控制台全屏布局；`nodes.topbar/controls/stage/chat/dock/overlays/connection/endedBanner`（`topbar`/`dock` 为新增可选节点） |
+| `gm-console.layout` | `GmConsoleLayoutCtx` | GM 控制台全屏布局；`nodes.topbar/controls/stage/chat/dock/overlays/connection/endedBanner`（`topbar`/`dock` 为新增可选节点）；`view.mapMode`（可选）：当前场景是地图场景，见下「地图模式」 |
 | `gm-console.stage` | `GmConsoleStageCtx` | 控制台舞台外壳；默认实现复用 `play.stage` 的桌面视口布局，使立绘与玩家端一致 |
 | `gm-admin.shell` | `GmAdminShellCtx` | GM 后台外壳；`nodes.nav/content` |
-| `gm-admin.nav` | `GmAdminNavCtx` | 导航栏；`items`（含 label/icon/to/active）、`onNavigate`、`onLogout` |
+| `gm-admin.nav` | `GmAdminNavCtx` | 导航栏；`items`（含 label/icon/to/active）、`onNavigate`、`onLogout`、可选 `accountMenu`（核心渲染的用户菜单，含配色切换；主题应放在导航的账号区） |
+
+### 地图模式
+
+场景类型为地图（`scene.kind = map`）时，核心把铺满的战斗地图（PixiJS 画布 + 工具栏 + 浮动对话框）放进 `stage` 节点，**不经过** `play.stage` / `gm-console.stage` 插槽，并向布局插槽传 `view.mapMode = true`。该字段可选、向后兼容：不认识它的主题布局照常摆放 `stage`，只是地图会铺满 `stage` 所在的区域。
+
+布局通过 CSS 变量告诉地图要避开哪些区域：在 `stage` 节点的祖先上设置 `--map-stage-inset`（`padding` 简写，上 右 下 左，如 `1rem 25rem 1rem 1rem`），地图画布就缩进成嵌在主区域里的圆角卡片，HUD 与面板因此不会被侧栏盖住；变量缺省为 `0`（铺满）。默认主题的做法：桌面 / 手机横屏把骰子、回合追踪 dock 收进右侧聊天栏，地图避开它；GM 控制台避开两侧面板、顶栏与工具 dock；手机竖屏不设变量，地图铺满布局给的区域，聊天记录收进底部面板（`play.layout` 默认实现可展开 / 收起）。
+
+演绎发言在地图模式下以浮动对话框显示在地图底部（沿用 `play.dialogue` 插槽，深色孤岛内），立绘默认隐藏，团设置 `showMapPortraits` 打开后叠在地图上。
 
 `ChatMessageView.isSystem` 是稳定字段：系统消息（骰点结果、状态提示等）由服务端/核心标记，主题应据此渲染，不得通过匹配文案判断。`speakerRoleLabel`、`roleLabel` 等展示文案已由核心本地化；`expressionLabel` 为该条发言使用的表情标签。`hidden`、`outcome`、`pending`、`rejected`、`rejectionReason` 为可选的展示状态字段，主题可据此渲染暗骰、成功/失败、待审查与拒绝理由。`eventId` 与 `anchorable` 用于历史覆盖层标识可回溯条目。
 
@@ -168,16 +176,29 @@ export default defineTheme({
 
 1. `ThemeScope` 按作用域拿到 themeId（`null` 表示默认），请求最新 manifest。
 2. 校验清单、`apiVersion === 1`、id 一致；动态 `import()` 版本化 `bundle.js`（URL 含版本，天然破缓存）。
-3. 校验默认导出结构、插槽名与组件类型、`messages` 类型；成功后应用 token、样式、`color-scheme`、favicon、theme-color，并把 React/ReactDOM/JSX/SDK 注入 `globalThis.__COGM_THEME_SDK__`。
+3. 校验默认导出结构、插槽名与组件类型、`messages` 类型；成功后应用 token、样式、favicon、theme-color 与明暗锁定，并把 React/ReactDOM/JSX/SDK 注入 `globalThis.__COGM_THEME_SDK__`。
 4. 每个 `ThemeSlot` 独立错误边界：主题插槽抛错时渲染默认主题同类插槽；默认插槽也抛错时渲染页面提供的兜底（通常为 `null`）。主题整体加载失败时记录控制台错误并回退默认主题，页面不白屏。
 5. `?theme=default` 强制走默认主题，并跳过所有主题 DOM 覆盖。
-6. 主题切换/卸载时恢复基线 favicon 与 theme-color，移除注入的 token 与样式链接。
+6. 主题切换/卸载时恢复基线 favicon，theme-color 回到当前配色的 surface 色，移除注入的 token `<style>` 与样式链接，并解除明暗锁定。
 
 ## 与设计 token 的关系
 
 - 核心页面仍遵守 `docs/DESIGN.md`：所有设计 token 定义在 `apps/client/src/styles/theme.css` 的 `@theme`。
-- 主题 CSS 是文档化例外：它通过 `--color-md-*` 等 token 覆盖与自身 `.cogm-*` 类实现视觉，不写回核心 `theme.css`；`manifest.tokens` 只允许颜色键，运行时写入 `:root` 的内联自定义属性。
+- 主题 CSS 是文档化例外：它通过 `--color-md-*` 等 token 覆盖与自身 `.cogm-*` 类实现视觉，不写回核心 `theme.css`；`manifest.tokens` 只允许颜色键，运行时由 `theme-dom` 注入一个 `<style data-cogm-theme-tokens>`（见下节「明暗与配色锁定」），不再写 `:root` 内联样式。
 - 内置 `default` 主题的插槽实现位于 `apps/client/src/themes/default/slots/`，是主题作者最直接的参考。
+
+## 明暗与配色锁定
+
+站点支持 浅色 / 深色 / 跟随系统（见 `docs/product.md`「明暗模式」）。核心在 `<html>` 上维护 `data-scheme="light|dark"`；`theme.css` 的 `@theme` 默认值是深色，`:root[data-scheme="light"]` 重定义浅色角色；舞台等美术层通过 `[data-scheme-island="dark"]` 在浅色下仍保持深色（见 `docs/architecture.md`「配色方案与深色孤岛」）。
+
+主题与明暗的关系：
+
+- **支持的配色方案**由清单推导（`themeColorSchemes`，服务端经 `ThemeSummaryDto.colorSchemes` 返回）：`tokens` 为 `{ light?, dark? }` 时取出现的键（空 record 也算声明）；否则只有 `colorScheme`（缺省 `dark`）一种。现有已安装主题没有声明，一律视为仅深色。
+- **锁定**：只支持一种配色的主题生效时，`theme-dom` 把该配色写入 `color-scheme` store 的 `themeLock`，`data-scheme` 被强制为该方案，用户的明暗开关禁用并提示「当前主题仅支持深色/浅色」，用户偏好本身不改变；主题卸载后锁定解除，回到用户偏好。声明了两种配色的主题不锁定，随用户选择切换。
+- **token 注入**：`theme-dom` 注入 `<style data-cogm-theme-tokens>`，不再写 `:root` 内联样式（内联会压过明暗规则与深色孤岛）。浅色 token 写入 `:root[data-cogm-theme][data-scheme="light"]`；深色 token 写入 `:root[data-cogm-theme][data-scheme="dark"], :root[data-cogm-theme] [data-scheme-island="dark"]`，所以舞台等深色孤岛始终取主题的深色 token。选择器带 `[data-cogm-theme]`，特异性高于核心浅色块与孤岛块，无需 `!important`。
+- **旧格式兼容**：扁平 `tokens` 视为仅适用于其 `colorScheme`（缺省 `dark`），深色下表现与此前完全一致（包含深色孤岛）。
+- 主题 CSS 里写自己的明暗规则时，用 `:root[data-scheme="light"]` / `[data-scheme="dark"]`，不要用 `prefers-color-scheme`；孤岛内用 `[data-scheme-island="dark"]`。
+- `manifest.themeColor` 显式声明时优先于配色切换写入 `<meta name="theme-color">`；未声明则取当前配色的 `--color-md-surface`。
 
 ## 验证
 

@@ -1,22 +1,25 @@
-import { coc7e, PerformCheckCommand, type RuleMetadata } from "@cogm/shared";
+import {
+	coc7e,
+	type RegionTriggerAction,
+	type RuleActionCommand,
+	type RuleMetadata,
+	type TurnTrackerView,
+} from "@cogm/shared";
 import { AppError } from "@/platform/errors/app-error";
 import { validationFailed } from "@/platform/errors/validation";
 import type { RandomSource } from "@/platform/ports";
 import type {
 	CharacterCreationCapability,
-	LuckCapability,
-	LuckRecoveryResult,
-	LuckSpendResult,
-	SanCheckInput,
-	SanityCheckCapability,
 	SkillGrowthCapability,
 } from "@/rules/capabilities";
-import { evaluateLossExpression } from "@/rules/dice-engine";
+import { evaluateLossExpression, parseDiceExpression } from "@/rules/dice-engine";
 import {
 	type CharacterSheetPreview,
 	type CheckInput,
 	type PermanentFieldEditInput,
 	RULE_API_VERSION,
+	type RuleActionPolicy,
+	type RuleActionResult,
 	type RuleCheckResult,
 	type RuleRuntime,
 	RuleSystem,
@@ -25,8 +28,58 @@ import {
 	type StateMutationResult,
 	unsupportedRuleAction,
 } from "@/rules/rule-system";
+import type {
+	LuckCapability,
+	LuckRecoveryResult,
+	LuckSpendResult,
+	SanCheckInput,
+	SanityCheckCapability,
+} from "./capabilities";
+import {
+	InvalidSanLossExpressionError,
+	LuckSpendAlreadyUsedError,
+	LuckSpendInsufficientError,
+	LuckSpendInvalidPointsError,
+	LuckSpendNotAllowedError,
+	LuckSpendNotLatestError,
+} from "./errors";
+import {
+	addCombatant,
+	advanceTurn,
+	encounterForPlayers,
+	encounterTurnView,
+	removeCombatants,
+	setFirearmReady,
+	setHidden,
+	sortCombatants,
+} from "./encounter";
 import { parseCoc7eCharacterSheet } from "./excel-parser";
 import { mergeCoc7eSheetPatch } from "./merge-patch";
+
+/** 解析 "成功损失/失败损失"（如 1/1d6）；每段须为整数或合法骰点表达式 */
+function parseSanLossExpression(expression: string): {
+	successLoss: string;
+	failureLoss: string;
+} {
+	const parts = expression.split("/");
+	if (parts.length !== 2 || !parts[0] || !parts[1]) {
+		throw new InvalidSanLossExpressionError();
+	}
+	for (const part of parts) {
+		if (!/^\d+$/.test(part.trim())) {
+			try {
+				parseDiceExpression(part);
+			} catch {
+				throw new InvalidSanLossExpressionError();
+			}
+		}
+	}
+	return { successLoss: parts[0].trim(), failureLoss: parts[1].trim() };
+}
+
+function forbidden(message: string): never {
+	throw new AppError("FORBIDDEN", message, 403);
+}
 
 const COC7E_PERMANENT_FIELDS = [
 	"str",
@@ -40,15 +93,7 @@ const COC7E_PERMANENT_FIELDS = [
 	"luck",
 ] as const;
 
-const LegacyCheckOptions = PerformCheckCommand.pick({
-	difficulty: true,
-	bonusDice: true,
-	penaltyDice: true,
-});
-type SkillCheckInput = Pick<
-	PerformCheckCommand,
-	"difficulty" | "bonusDice" | "penaltyDice"
-> & {
+type SkillCheckInput = coc7e.Coc7eCheckOptions & {
 	characterId: string;
 	skillKey: string;
 	targetValue: number;
@@ -70,6 +115,7 @@ export class Coc7eRuleSystem
 		SkillGrowthCapability<coc7e.Coc7eCharacterSheet>,
 		CharacterCreationCapability
 {
+	readonly senses = coc7e.senses;
 	readonly id = "coc7e";
 	readonly metadata: RuleMetadata = {
 		id: "coc7e",
@@ -83,6 +129,9 @@ export class Coc7eRuleSystem
 	};
 	readonly characterSheetSchema = coc7e.Coc7eCharacterSheet;
 	readonly sessionStateSchema = coc7e.CharacterSessionState;
+	readonly contentEntrySchemas = coc7e.contentEntrySchemas;
+	readonly contentTranslatablePaths = coc7e.contentTranslatablePaths;
+	readonly measurement = coc7e.coc7eMeasurementPolicy;
 	readonly publicStateFields = coc7e.CharacterPublicStateField.options;
 
 	createEmptySheet(): coc7e.Coc7eCharacterSheet {
@@ -164,6 +213,348 @@ export class Coc7eRuleSystem
 		});
 	}
 
+	ruleActionPolicy(command: RuleActionCommand): RuleActionPolicy {
+		switch (command.action) {
+			// 幸运恢复：团进行中或团后均可由 GM 发起
+			case "recover-luck":
+				return { allowWhenEnded: true };
+			// 花费幸运不受发言阶段限制（原 check:spend-luck 语义）
+			case "spend-luck":
+				return { ignorePhase: true };
+			default:
+				return {};
+		}
+	}
+
+	regionAction(action: Extract<RegionTriggerAction, { type: "ruleAction" | "damage" | "status" }>, characterId: string | undefined): RuleActionCommand | undefined {
+		if (!characterId) return undefined;
+		const command = action.type === "damage"
+			? { action: "region-damage", characterId, input: { amount: Math.min(99, Math.floor(action.amount)) } }
+			: action.type === "status"
+				? { action: "region-status", characterId, input: { status: action.statusId, active: action.operation === "add" } }
+				: action.actionId === "recover-luck" ? { action: "recover-luck", characterId } : undefined;
+		const parsed = coc7e.Coc7eRuleAction.safeParse(command);
+		return parsed.success ? parsed.data : undefined;
+	}
+
+	async applyRuleAction(
+		command: RuleActionCommand,
+		runtime: Runtime,
+	): Promise<RuleActionResult<coc7e.CharacterSessionState>> {
+		if (!coc7e.COC7E_ACTION_NAMES.includes(command.action))
+			unsupportedRuleAction();
+		const parsed = coc7e.Coc7eRuleAction.safeParse(command);
+		if (!parsed.success) throw validationFailed(parsed.error);
+		const action = parsed.data;
+		switch (action.action) {
+			case "san-check":
+				return this.runSanCheck(action, runtime);
+			case "spend-luck":
+				return this.runSpendLuck(action, runtime);
+			case "recover-luck":
+				return this.runRecoverLuck(action, runtime);
+			case "region-damage":
+			case "region-status": {
+				if (!runtime.isGm) forbidden("Only the GM can apply region effects");
+				const character = await this.requireCharacter(runtime, action.characterId);
+				const edit = action.action === "region-damage" ? { hpDelta: -action.input.amount }
+					: { [action.input.active ? "addStatuses" : "removeStatuses"]: [action.input.status] };
+				return { mutations: [{ characterId: character.id, ...this.applyGmStateEdit(character.state, edit) }] };
+			}
+			default:
+				return this.applyEncounterAction(action, runtime);
+		}
+	}
+
+	/** 读取参战者的 DEX 并构造遭遇成员 */
+	private async buildCombatant(
+		runtime: Runtime,
+		characterId: string,
+		options: { firearmReady?: boolean; hidden?: boolean },
+	): Promise<coc7e.Coc7eCombatant> {
+		const character = await this.requireCharacter(runtime, characterId);
+		return {
+			characterId,
+			name: character.name,
+			kind: character.kind,
+			dex: character.sheet.attributes.dex,
+			firearmReady: options.firearmReady === true,
+			hidden: options.hidden === true,
+		};
+	}
+
+	/** DEX 顺序遭遇管理：仅 GM；结果写入团规则运行态并由通用层广播 */
+	private async applyEncounterAction(
+		action: Extract<coc7e.Coc7eRuleAction, { action: `encounter-${string}` }>,
+		runtime: Runtime,
+	): Promise<RuleActionResult<coc7e.CharacterSessionState>> {
+		if (!runtime.isGm) forbidden("Only the GM can manage an encounter");
+		if (action.action === "encounter-start") {
+			const firearms = new Set(action.input.readiedFirearmIds ?? []);
+			const hidden = new Set(action.input.hiddenCharacterIds ?? []);
+			const combatants: coc7e.Coc7eCombatant[] = [];
+			for (const characterId of new Set(action.input.characterIds)) {
+				combatants.push(
+					await this.buildCombatant(runtime, characterId, {
+						firearmReady: firearms.has(characterId),
+						hidden: hidden.has(characterId),
+					}),
+				);
+			}
+			return {
+				ruleState: {
+					round: 1,
+					turnIndex: 0,
+					combatants: sortCombatants(combatants),
+				} satisfies coc7e.Coc7eEncounterState,
+			};
+		}
+		if (action.action === "encounter-end") return { ruleState: null };
+		const parsed = coc7e.Coc7eEncounterState.safeParse(runtime.ruleState);
+		if (!parsed.success)
+			throw new AppError("VALIDATION_FAILED", "There is no active encounter", 400);
+		const encounter = parsed.data;
+		const present = (characterId: string) =>
+			encounter.combatants.some((item) => item.characterId === characterId);
+		const invalid = (message: string): never => {
+			throw new AppError("VALIDATION_FAILED", message, 400);
+		};
+		switch (action.action) {
+			case "encounter-next":
+				return { ruleState: advanceTurn(encounter) };
+			case "encounter-add": {
+				if (present(action.characterId))
+					invalid("The character is already in the encounter");
+				const combatant = await this.buildCombatant(
+					runtime,
+					action.characterId,
+					action.input ?? {},
+				);
+				return { ruleState: addCombatant(encounter, combatant) };
+			}
+			case "encounter-remove": {
+				if (!present(action.characterId))
+					invalid("The character is not in the encounter");
+				return {
+					ruleState: removeCombatants(
+						encounter,
+						({ characterId }) => characterId === action.characterId,
+					),
+				};
+			}
+			case "encounter-set-firearm": {
+				if (!present(action.characterId))
+					invalid("The character is not in the encounter");
+				return {
+					ruleState: setFirearmReady(
+						encounter,
+						action.characterId,
+						action.input.ready,
+					),
+				};
+			}
+			case "encounter-hide": {
+				if (!present(action.characterId))
+					invalid("The character is not in the encounter");
+				return {
+					ruleState: setHidden(
+						encounter,
+						action.characterId,
+						action.input.hidden,
+					),
+				};
+			}
+			default:
+				return unsupportedRuleAction();
+		}
+	}
+
+	reconcileRuleState(
+		state: unknown,
+		isEnrolled: (characterId: string) => boolean,
+	) {
+		const parsed = coc7e.Coc7eEncounterState.safeParse(state);
+		if (!parsed.success) return null;
+		const reconciled = removeCombatants(
+			parsed.data,
+			({ characterId }) => !isEnrolled(characterId),
+		);
+		return reconciled === parsed.data ? state : reconciled;
+	}
+
+	/** 非 GM 看到去掉隐藏参战者的遭遇状态；GM 看到完整状态 */
+	viewRuleState(
+		state: unknown,
+		viewer: { isGm: boolean; characterIds: readonly string[] },
+	) {
+		const parsed = coc7e.Coc7eEncounterState.safeParse(state);
+		if (!parsed.success) return null;
+		return viewer.isGm ? parsed.data : encounterForPlayers(parsed.data);
+	}
+
+	viewTurnTracker(
+		state: unknown,
+		viewer: { isGm: boolean; characterIds: readonly string[] },
+	): TurnTrackerView | null {
+		const parsed = coc7e.Coc7eEncounterState.safeParse(state);
+		return parsed.success ? encounterTurnView(parsed.data, viewer.isGm) : null;
+	}
+
+	/** GM 发起理智检定：立即判定、扣 SAN。暗骰时结果与随之的状态变更都只发 GM。 */
+	private async runSanCheck(
+		action: Extract<coc7e.Coc7eRuleAction, { action: "san-check" }>,
+		runtime: Runtime,
+	): Promise<RuleActionResult<coc7e.CharacterSessionState>> {
+		if (!runtime.isGm) forbidden("Only the GM can perform SAN checks");
+		const hidden = action.input.hidden === true;
+		const character = await this.requireCharacter(runtime, action.characterId);
+		const { result, mutations } = this.resolveSanCheck(
+			character,
+			action.input.sanLossExpression,
+			runtime,
+		);
+		return {
+			hidden,
+			events: [
+				{
+					kind: "check",
+					characterId: character.id,
+					skillKey: "san",
+					result,
+					hidden,
+				},
+			],
+			mutations,
+			replyPayload: { rolled: true, hidden },
+		};
+	}
+
+	/** 玩家花费自己的幸运，修正最近一次自己的检定结果。 */
+	private async runSpendLuck(
+		action: Extract<coc7e.Coc7eRuleAction, { action: "spend-luck" }>,
+		runtime: Runtime,
+	): Promise<RuleActionResult<coc7e.CharacterSessionState>> {
+		if (runtime.isGm) forbidden("The GM cannot spend a player's luck");
+		const { eventId, points } = action.input;
+		const character = await this.requireCharacter(runtime, action.characterId);
+		if (character.kind !== "pc") {
+			throw new LuckSpendNotAllowedError(
+				"Only player character checks can be amended",
+			);
+		}
+
+		const entries = await runtime.recentCheckEvents(200);
+		const latest = entries.find(
+			(entry) =>
+				entry.type === "check:resolved" &&
+				entry.payload.characterId === action.characterId,
+		);
+		if (!latest || latest.eventId !== eventId) {
+			throw new LuckSpendNotLatestError();
+		}
+		if (latest.payload.hidden === true) {
+			throw new LuckSpendNotAllowedError(
+				"Hidden checks cannot be amended by players",
+			);
+		}
+		const alreadyAmended = entries.some(
+			(entry) =>
+				entry.type === "check:amended" &&
+				entry.payload.amendsEventId === eventId,
+		);
+		if (alreadyAmended) {
+			throw new LuckSpendAlreadyUsedError();
+		}
+
+		if (points > this.getLuckCurrent(character.state)) {
+			throw new LuckSpendInsufficientError();
+		}
+		const mutated = this.spendLuckOnCheck(
+			character.state,
+			latest.payload.result,
+			points,
+		);
+		const amended = mutated.result;
+		if (amended.luckSpent !== points || typeof amended.luckAfter !== "number") {
+			throw new LuckSpendInvalidPointsError();
+		}
+		return {
+			events: [
+				{
+					kind: "check",
+					characterId: character.id,
+					skillKey:
+						typeof latest.payload.skillKey === "string"
+							? latest.payload.skillKey
+							: "",
+					result: mutated.result,
+					amendsEventId: eventId,
+					hidden: false,
+				},
+			],
+			mutations: [
+				{ characterId: character.id, state: mutated.state, hints: [] },
+			],
+			replyPayload: {
+				ok: true,
+				luckSpent: amended.luckSpent,
+				luckAfter: amended.luckAfter,
+			},
+		};
+	}
+
+	/** GM 手动发起幸运恢复检定。 */
+	private async runRecoverLuck(
+		action: Extract<coc7e.Coc7eRuleAction, { action: "recover-luck" }>,
+		runtime: Runtime,
+	): Promise<RuleActionResult<coc7e.CharacterSessionState>> {
+		if (!runtime.isGm) forbidden("Only the GM can recover luck");
+		const character = await this.requireCharacter(runtime, action.characterId);
+		if (character.kind !== "pc") {
+			throw new AppError(
+				"VALIDATION_FAILED",
+				"Luck recovery only applies to player characters",
+				400,
+			);
+		}
+		const recovered = this.recoverLuck(character.state, runtime.random);
+		return {
+			events: [
+				{
+					kind: "rule",
+					ruleKind: coc7e.LUCK_RECOVERED_EVENT_KIND,
+					characterId: character.id,
+					payload: {
+						characterName: character.name,
+						roll: recovered.roll,
+						luckBefore: recovered.before,
+						luckAfter: recovered.after,
+						gain: recovered.gain,
+					} satisfies coc7e.LuckRecoveredPayload,
+				},
+			],
+			mutations: [
+				{ characterId: character.id, state: recovered.state, hints: [] },
+			],
+			replyPayload: {
+				ok: true,
+				roll: recovered.roll,
+				gain: recovered.gain,
+				luckAfter: recovered.after,
+			},
+		};
+	}
+
+	private async requireCharacter(
+		runtime: Runtime,
+		characterId: string,
+	): Promise<Character> {
+		const character = await runtime.findCharacter(characterId);
+		if (!character)
+			throw new AppError("CHARACTER_NOT_FOUND", "Character not found", 404);
+		return character;
+	}
+
 	applySkillGrowthBatch(
 		sheet: coc7e.Coc7eCharacterSheet,
 		gains: readonly { skillKey: string; delta: number }[],
@@ -228,8 +619,7 @@ export class Coc7eRuleSystem
 		skillKey: string,
 		input: CheckInput,
 	): SkillCheckInput {
-		if (input && "options" in input) unsupportedRuleAction();
-		const options = LegacyCheckOptions.safeParse(input ? input.legacy : {});
+		const options = coc7e.Coc7eCheckOptions.safeParse(input?.options ?? {});
 		if (!options.success) throw validationFailed(options.error);
 		const targetValue = this.getSkillTargetValue(character.sheet, skillKey);
 		if (targetValue === null)
@@ -250,9 +640,49 @@ export class Coc7eRuleSystem
 		character: Character,
 		skillKey: string,
 		input: CheckInput,
-	): Promise<undefined> {
-		this.readCheckInput(character, skillKey, input);
-		return undefined;
+	): Promise<coc7e.Coc7eCheckOptions | coc7e.Coc7eSanCheckOptions> {
+		if (skillKey === "san") {
+			const options = this.readSanCheckOptions(input);
+			parseSanLossExpression(options.sanLossExpression);
+			return options;
+		}
+		const { difficulty, bonusDice, penaltyDice } = this.readCheckInput(
+			character,
+			skillKey,
+			input,
+		);
+		return { difficulty, bonusDice, penaltyDice };
+	}
+
+	private readSanCheckOptions(input: CheckInput): coc7e.Coc7eSanCheckOptions {
+		const options = coc7e.Coc7eSanCheckOptions.safeParse(input?.options ?? {});
+		if (!options.success) throw validationFailed(options.error);
+		return options.data;
+	}
+
+	private resolveSanCheck(
+		character: Character,
+		expression: string,
+		runtime: Runtime,
+	) {
+		const canApplyLoss = runtime.isGm || runtime.requested;
+		if (!canApplyLoss && expression !== "0/0") {
+			forbidden("Only the GM can set SAN loss");
+		}
+		const { successLoss, failureLoss } = parseSanLossExpression(expression);
+		const result = this.evaluateSanCheck(
+			{
+				characterId: character.id,
+				sanCurrent: this.getSanCurrent(character.state),
+				successLoss,
+				failureLoss,
+			},
+			runtime.random,
+		);
+		const mutations = canApplyLoss
+			? [{ characterId: character.id, ...this.applySanLoss(character.state, result.loss) }]
+			: [];
+		return { result, mutations };
 	}
 
 	async resolveCheck(
@@ -261,6 +691,13 @@ export class Coc7eRuleSystem
 		input: CheckInput,
 		runtime: Runtime,
 	): Promise<RuleCheckResult<coc7e.CharacterSessionState>> {
+		if (skillKey === "san") {
+			return this.resolveSanCheck(
+				character,
+				this.readSanCheckOptions(input).sanLossExpression,
+				runtime,
+			);
+		}
 		const result = this.evaluateSkillCheck(
 			this.readCheckInput(character, skillKey, input),
 			runtime.random,
@@ -381,7 +818,11 @@ export class Coc7eRuleSystem
 
 		const parsedEdit = coc7e.Coc7eStateEditInput.safeParse(edit);
 		if (!parsedEdit.success) {
-			const field = parsedEdit.error.issues[0]?.path.join(".") || "value";
+			const overRange = parsedEdit.error.issues.find(
+				(issue) => issue.code === "too_big",
+			);
+			if (!overRange) throw validationFailed(parsedEdit.error);
+			const field = overRange.path.join(".") || "value";
 			throw new AppError(
 				"STATE_EDIT_OUT_OF_RANGE",
 				`${field} must stay within the CoC 7e range (0-99)`,

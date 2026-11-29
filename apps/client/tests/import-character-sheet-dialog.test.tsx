@@ -10,6 +10,14 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { ImportCharacterSheetDialog } from "../src/features/gm-admin/dialogs/import-character-sheet-dialog";
 import { t } from "../src/i18n";
+import { coc7eComponent } from "../src/rules/coc7e/component";
+import { registerRuleComponent } from "../src/rules/registry";
+
+// 切换规则的用例需要第二个声明 Excel 导入能力的规则；未知规则不再回退到 CoC
+registerRuleComponent({
+	...coc7eComponent,
+	metadata: { ...coc7eComponent.metadata, id: "coc7e-alt" },
+});
 
 type PreviewResponse = {
 	importToken: string;

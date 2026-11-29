@@ -1,4 +1,4 @@
-import type { ThemeSummaryDto } from "@cogm/shared";
+import { type ThemeSummaryDto, themeColorSchemes } from "@cogm/shared";
 import { logger } from "@/platform/logging/logger";
 import { ThemeInUseError } from "../domain/errors";
 import type {
@@ -23,6 +23,7 @@ function toSummary(
 		author: manifest.author ?? null,
 		repository: manifest.repository ?? null,
 		colorScheme: manifest.colorScheme ?? null,
+		colorSchemes: themeColorSchemes(manifest),
 		slots: manifest.slots ?? null,
 		previewUrl: registry.resolvePreviewUrl(theme),
 		digest: theme.digest,

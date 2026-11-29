@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { LogOut, Menu } from "lucide-react";
 import { useState } from "react";
 import { Logo } from "@/components/brand/logo";
-import { AccountProfile } from "@/features/accounts/account-profile";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
 	Sheet,
@@ -12,10 +12,11 @@ import {
 	SheetHeader,
 	SheetTitle,
 } from "@/components/ui/sheet";
+import { AccountProfile } from "@/features/accounts/account-profile";
 import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 
-export function GmAdminNav({ items, onLogout }: GmAdminNavCtx) {
+export function GmAdminNav({ items, onLogout, accountMenu }: GmAdminNavCtx) {
 	const [drawerOpen, setDrawerOpen] = useState(false);
 	const current = items.find((item) => item.active);
 
@@ -45,6 +46,13 @@ export function GmAdminNav({ items, onLogout }: GmAdminNavCtx) {
 				</Link>
 				<div className="flex-1" />
 				<AccountProfile iconOnly />
+				{accountMenu ?? (
+					<Avatar size="sm" className="bg-md-primary-container">
+						<AvatarFallback className="text-md-on-primary-container text-label-medium-emph">
+							{t("common.gmShort")}
+						</AvatarFallback>
+					</Avatar>
+				)}
 			</header>
 
 			<Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
@@ -144,6 +152,13 @@ export function GmAdminNav({ items, onLogout }: GmAdminNavCtx) {
 
 				<div className="flex shrink-0 flex-col items-center gap-2.5 pt-2">
 					<AccountProfile iconOnly />
+					{accountMenu ?? (
+						<Avatar size="md" className="bg-md-primary-container">
+							<AvatarFallback className="text-md-on-primary-container text-label-large-emph">
+								{t("common.gmShort")}
+							</AvatarFallback>
+						</Avatar>
+					)}
 					<Button
 						variant="ghost"
 						size="icon-sm"

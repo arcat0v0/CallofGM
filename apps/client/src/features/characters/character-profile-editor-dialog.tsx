@@ -7,6 +7,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { TextField } from "@/components/shared/creation-form";
+import { UnsupportedRuleDialog } from "@/components/shared/unsupported-rule";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -26,27 +27,47 @@ import { ExpressionManager } from "@/features/characters/expression-manager";
 import { PortraitGalleryReadOnly } from "@/features/characters/portrait-gallery-readonly";
 import { SheetFullEditor } from "@/features/characters/sheet-full-editor";
 import { SheetFullViewer } from "@/features/characters/sheet-full-viewer";
+import { PrototypeSensesFields, usePrototypeSenses } from "./prototype-senses";
 import { t } from "@/i18n";
 import { api } from "@/lib/api";
 import { errorText } from "@/lib/errors";
 import { getRuleComponent } from "@/rules/registry";
+import type { RuleComponent } from "@/rules/types";
 
-export function CharacterProfileEditorDialog({
-	scope,
-	character,
-	open,
-	onClose,
-	onSaved,
-}: {
+type CharacterProfileEditorDialogProps = {
 	scope: "gm" | "pl";
 	character: CharacterDetailDto;
 	open: boolean;
 	onClose: () => void;
 	onSaved: (character: CharacterDetailDto) => void;
-}) {
+};
+
+export function CharacterProfileEditorDialog(
+	props: CharacterProfileEditorDialogProps,
+) {
+	const rule = getRuleComponent(props.character.ruleId);
+	if (!rule) {
+		return (
+			<UnsupportedRuleDialog
+				open={props.open}
+				onClose={props.onClose}
+				ruleId={props.character.ruleId}
+			/>
+		);
+	}
+	return <CharacterProfileEditorDialogContent {...props} rule={rule} />;
+}
+
+function CharacterProfileEditorDialogContent({
+	scope,
+	character,
+	open,
+	onClose,
+	onSaved,
+	rule,
+}: CharacterProfileEditorDialogProps & { rule: RuleComponent }) {
 	const basePath: PortraitBasePath =
 		scope === "gm" ? "/gm/characters" : "/pl/characters";
-	const rule = getRuleComponent(character.ruleId);
 	const canEditCharacter = scope === "pl" || character.ownerKind === "gm";
 	const backgroundRequired = scope === "pl";
 	const extractDetailedBackground = (sheet: unknown, raw: string | undefined) =>
@@ -58,6 +79,8 @@ export function CharacterProfileEditorDialog({
 		"";
 	const initialSheet =
 		rule.parseSheetJson(character.sheetJson) ?? rule.createEmptySheet();
+	const prototype = usePrototypeSenses(character);
+	const prototypeEditable = scope === "gm" && canEditCharacter;
 	const [name, setName] = useState(character.name);
 	const [background, setBackground] = useState(() =>
 		extractDetailedBackground(initialSheet, character.background),
@@ -99,6 +122,15 @@ export function CharacterProfileEditorDialog({
 		characterRef.current = character;
 	}, [character]);
 
+	async function applySheetAction(sheetAction: unknown) {
+		const next = await api<CharacterDto>(`${basePath}/${encodeURIComponent(character.id)}`, {
+			method: "PATCH", body: JSON.stringify({ sheetAction, expectedVersion: version }),
+		});
+		setVersion(next.version);
+		setFullSheet(rule.parseSheetJson(next.sheetJson) ?? rule.createEmptySheet());
+		onSaved({ ...character, ...next });
+	}
+
 	async function save() {
 		if (saving || !canEditCharacter) {
 			return;
@@ -130,6 +162,8 @@ export function CharacterProfileEditorDialog({
 			toast.error(t("characterCreation.ruleValidationSummary"));
 			return;
 		}
+		const parsedPrototype = prototype.patch();
+		if (prototypeEditable && !parsedPrototype.success) { toast.error("请检查原型棋子的视野及光照属性"); return; }
 		setSaving(true);
 		try {
 			const next = await api<CharacterDto>(
@@ -141,6 +175,7 @@ export function CharacterProfileEditorDialog({
 						background: background.trim(),
 						...(sheetData === undefined ? {} : { sheetData }),
 						expectedVersion: version,
+						...(prototypeEditable ? { prototypeToken: parsedPrototype.data } : {}),
 					}),
 				},
 			);
@@ -195,7 +230,11 @@ export function CharacterProfileEditorDialog({
 						<TabsTrigger value="profile">
 							{t("characterProfile.profileTab")}
 						</TabsTrigger>
+					{prototypeEditable ? <TabsTrigger value="token">原型棋子</TabsTrigger> : null}
 					</TabsList>
+					{prototypeEditable ? <TabsContent value="token" className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-6 py-5">
+						<PrototypeSensesFields editor={prototype} senses={rule.senses} />
+					</TabsContent> : null}
 					<TabsContent
 						value="profile"
 						className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 py-5"
@@ -217,7 +256,7 @@ export function CharacterProfileEditorDialog({
 									{t("characterProfile.rule")}
 								</span>
 								<Badge variant="soft" tone="accent">
-									{character.ruleId}
+									{rule.shortName}
 								</Badge>
 							</div>
 						</div>
@@ -278,6 +317,7 @@ export function CharacterProfileEditorDialog({
 								ruleId={character.ruleId}
 								sheet={fullSheet}
 								onChange={setFullSheet}
+								onSheetAction={applySheetAction}
 								background={background}
 								onBackgroundChange={setBackground}
 								backgroundRequired={backgroundRequired}

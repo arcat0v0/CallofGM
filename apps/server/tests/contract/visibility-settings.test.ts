@@ -272,7 +272,7 @@ describe("Session visibility settings contract tests", () => {
 		sendCommand(
 			gm,
 			"state:edit",
-			{ characterId: "char-pc1", hpDelta: -1 },
+			{ characterId: "char-pc1", edit: { hpDelta: -1 } },
 			"state-on",
 		);
 		const obEvent = await ob.waitFor(
@@ -298,7 +298,7 @@ describe("Session visibility settings contract tests", () => {
 		sendCommand(
 			gm,
 			"state:edit",
-			{ characterId: "char-pc1", hpDelta: -2 },
+			{ characterId: "char-pc1", edit: { hpDelta: -2 } },
 			"state-off",
 		);
 		const gmEvent = await gm.waitFor(

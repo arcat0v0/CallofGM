@@ -101,6 +101,7 @@ function useStageDirector() {
 			status: s.status,
 			phase: s.phase,
 			scene: s.scene,
+			isMapScene: s.mapScene !== null,
 			connected: s.connected,
 			lastRejection: s.lastRejection,
 			catalogScenes: s.catalogScenes,
@@ -227,7 +228,7 @@ function useStageDirector() {
 		hasUnsavedDraft &&
 		stageLiveRevision > stageDraftBaseRevision &&
 		conflictDismissedRev < stageLiveRevision;
-	const canEditStage = !ended && !peekLive && !isPlayerPreview;
+	const canEditStage = !ended && !state.isMapScene && !peekLive && !isPlayerPreview;
 	const selectedItem = draftComposition.items.find(
 		(item) => item.characterId === selectedId,
 	);

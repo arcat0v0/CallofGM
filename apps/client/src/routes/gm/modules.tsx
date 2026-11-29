@@ -210,7 +210,7 @@ function GmModulesPage() {
 			new Set([...ruleIds, ...enriched.map((item) => item.module.ruleId)]),
 		).map((id) => ({
 			id,
-			label: getRuleComponent(id).shortName,
+			label: getRuleComponent(id)?.shortName ?? id,
 			count: counts.get(id) ?? 0,
 		}));
 		const readyCount = enriched.filter((entry) => entry.assetTotal > 0).length;
@@ -219,7 +219,9 @@ function GmModulesPage() {
 	}, [enriched, ruleIds]);
 
 	const scopeParts = [
-		search.rule ? getRuleComponent(search.rule).shortName : null,
+		search.rule
+			? (getRuleComponent(search.rule)?.shortName ?? search.rule)
+			: null,
 		search.status === "ready"
 			? t("gm.modules.statusReady")
 			: search.status === "empty"

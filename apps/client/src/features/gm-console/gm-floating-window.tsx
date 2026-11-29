@@ -239,6 +239,7 @@ export function GmFloatingWindow({
 			type="button"
 			data-slot="gm-floating-orb"
 			data-gm-orb={id}
+			data-scheme-island="dark"
 			data-animating={floating.animating ? "true" : undefined}
 			aria-label={orbAriaLabel}
 			onPointerDown={startOrbPointer}
@@ -299,6 +300,7 @@ export function GmFloatingWindow({
 		<section
 			data-slot="gm-floating-window"
 			data-gm-window={id}
+			data-scheme-island="dark"
 			data-tier={tier}
 			data-focused={isFocused ? "true" : undefined}
 			data-dragging={dragging || resizing ? "true" : undefined}

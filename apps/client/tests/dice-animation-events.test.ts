@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { SessionEvent } from "@cogm/shared";
 import { diceAnimationFromMessage } from "@/features/dice-animation/animation-events";
+import { buildDiceAnimationDice } from "@/features/dice-animation/model";
 
 const liveDiceRoll = {
 	protocolVersion: 1,
@@ -20,6 +21,47 @@ const liveDiceRoll = {
 } satisfies SessionEvent;
 
 describe("dice animation event mapping", () => {
+	test("keeps Daggerheart's authoritative Hope and Fear dice on distinct theme tokens", () => {
+		const animation = diceAnimationFromMessage(
+			{
+				...liveDiceRoll,
+				type: "check:resolved",
+				payload: {
+					ruleId: "daggerheart",
+					hidden: false,
+					result: {
+						mode: "action",
+						hopeDie: 8,
+						fearDie: 4,
+						total: 12,
+						target: 11,
+						success: true,
+						outcome: "hope",
+						advantageDie: 0,
+						experienceCost: 0,
+						hopeDelta: 1,
+						fearDelta: 0,
+						stressDelta: 0,
+						spotlightPass: false,
+					},
+				},
+			} satisfies SessionEvent,
+			"olive",
+		);
+		if (!animation) throw new Error("Missing Daggerheart animation");
+		expect(buildDiceAnimationDice(animation)).toMatchObject([
+			{
+				asset: "/dice/bone/d12.gltf",
+				value: "8",
+				colorToken: "--color-daggerheart-hope-die",
+			},
+			{
+				asset: "/dice/bone/d12.gltf",
+				value: "4",
+				colorToken: "--color-daggerheart-fear-die",
+			},
+		]);
+	});
 	test("maps a live dice roll to an authoritative animation", () => {
 		const animation = diceAnimationFromMessage(liveDiceRoll);
 		expect(animation).toMatchObject({
@@ -37,6 +79,7 @@ describe("dice animation event mapping", () => {
 			type: "check:resolved",
 			occurredAt: 1,
 			payload: {
+				ruleId: "coc7e",
 				hidden: false,
 				result: { roll: 47, outcome: "regular_success" },
 			},
@@ -55,6 +98,7 @@ describe("dice animation event mapping", () => {
 			type: "check:resolved",
 			occurredAt: 1,
 			payload: {
+				ruleId: "coc7e",
 				hidden: false,
 				result: {
 					roll: 34,

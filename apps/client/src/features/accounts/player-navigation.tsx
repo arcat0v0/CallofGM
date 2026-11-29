@@ -2,6 +2,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, LogOut } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
+import { AccountMenu } from "@/features/preferences/account-menu";
 import { t } from "@/i18n";
 import { logoutAccount } from "@/lib/identity";
 import { AccountProfile } from "./account-profile";
@@ -62,6 +63,7 @@ export function PlayerNavigation({
 						</Button>
 					) : null}
 					<AccountProfile iconOnly={onSubmitPage} />
+					<AccountMenu size="sm" />
 					<Button
 						type="button"
 						variant="ghost"

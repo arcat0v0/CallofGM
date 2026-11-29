@@ -101,7 +101,7 @@ function GmField({
 	return (
 		<div
 			className={cn(
-				"bg-md-surface-container-high border-field-border flex min-w-0 flex-1 flex-col gap-0.5 rounded-lg border px-3 py-2 shadow-[inset_0_1px_0_#ffffff0a] transition-[background-color,border-color,box-shadow] duration-200 ease-standard-fast-effects hover:border-field-border-hover focus-within:border-field-border-focus focus-within:ring-4 focus-within:ring-focus-ring/35 2xl:px-3.5 2xl:py-2.5",
+				"bg-md-surface-container-high border-field-border flex min-w-0 flex-1 flex-col gap-0.5 rounded-lg border px-3 py-2 inset-shadow-2xs inset-shadow-field-highlight transition-[background-color,border-color,box-shadow] duration-200 ease-standard-fast-effects hover:border-field-border-hover focus-within:border-field-border-focus focus-within:ring-4 focus-within:ring-focus-ring/35 2xl:px-3.5 2xl:py-2.5",
 				className,
 			)}
 		>
@@ -137,7 +137,7 @@ function GmSelectField({
 			<SelectTrigger
 				aria-label={label}
 				className={cn(
-					"group bg-md-surface-container-high border-field-border text-md-on-surface focus-visible:border-field-border-focus focus-visible:ring-focus-ring/35 flex h-auto w-full min-w-0 flex-col items-start justify-center gap-0.5 rounded-lg border px-3 py-2 text-left shadow-[inset_0_1px_0_#ffffff0a] transition-[background-color,border-color,box-shadow] duration-200 ease-standard-fast-effects hover:border-field-border-hover focus-visible:ring-4 data-[state=open]:border-field-border-focus data-[state=open]:ring-4 data-[state=open]:ring-focus-ring/35 2xl:px-3.5 2xl:py-2.5 [&>svg]:hidden",
+					"group bg-md-surface-container-high border-field-border text-md-on-surface focus-visible:border-field-border-focus focus-visible:ring-focus-ring/35 flex h-auto w-full min-w-0 flex-col items-start justify-center gap-0.5 rounded-lg border px-3 py-2 text-left inset-shadow-2xs inset-shadow-field-highlight transition-[background-color,border-color,box-shadow] duration-200 ease-standard-fast-effects hover:border-field-border-hover focus-visible:ring-4 data-[state=open]:border-field-border-focus data-[state=open]:ring-4 data-[state=open]:ring-focus-ring/35 2xl:px-3.5 2xl:py-2.5 [&>svg]:hidden",
 					className,
 				)}
 			>
@@ -183,7 +183,7 @@ function GmValueField({
 			aria-label={actionLabel ?? label}
 			onClick={onClick}
 			className={cn(
-				"bg-md-surface-container-high border-field-border flex min-w-0 flex-1 flex-col gap-0.5 rounded-lg border px-3 py-2 text-left shadow-[inset_0_1px_0_#ffffff0a] outline-none transition-[background-color,border-color,box-shadow] duration-200 ease-standard-fast-effects hover:border-field-border-hover focus-visible:border-field-border-focus focus-visible:ring-4 focus-visible:ring-focus-ring/35 disabled:pointer-events-none disabled:opacity-60 2xl:px-3.5 2xl:py-2.5",
+				"bg-md-surface-container-high border-field-border flex min-w-0 flex-1 flex-col gap-0.5 rounded-lg border px-3 py-2 text-left inset-shadow-2xs inset-shadow-field-highlight outline-none transition-[background-color,border-color,box-shadow] duration-200 ease-standard-fast-effects hover:border-field-border-hover focus-visible:border-field-border-focus focus-visible:ring-4 focus-visible:ring-focus-ring/35 disabled:pointer-events-none disabled:opacity-60 2xl:px-3.5 2xl:py-2.5",
 				className,
 			)}
 		>

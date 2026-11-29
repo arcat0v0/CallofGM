@@ -9,6 +9,19 @@ export const CheckDifficultyLabel: Record<CheckDifficulty, string> = {
 	extreme: "极难",
 };
 
+/** CoC 7e 鉴定选项：经通用 `check:perform` / `check:request` 的 `options` 提交，由规则校验 */
+export const Coc7eCheckOptions = z.object({
+	difficulty: CheckDifficulty.default("regular"),
+	bonusDice: z.number().int().min(0).max(2).default(0),
+	penaltyDice: z.number().int().min(0).max(2).default(0),
+});
+export type Coc7eCheckOptions = z.infer<typeof Coc7eCheckOptions>;
+
+export const Coc7eSanCheckOptions = z.object({
+	sanLossExpression: z.string().min(1).max(64).default("0/0"),
+});
+export type Coc7eSanCheckOptions = z.infer<typeof Coc7eSanCheckOptions>;
+
 export const CheckOutcome = z.enum([
 	"critical",
 	"extreme_success",

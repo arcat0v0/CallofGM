@@ -70,7 +70,7 @@
 
 - **沉浸舞台视图**（背景 + 立绘 + 对话框）是产品自有表面，MD3 无对应组件：保留 `stage-*` / `dialogue-*` token 分区，但其值、圆角、动效一律从 MD3 token 推导，不另起体系。
 - GM 后台 / 控制台是工具型界面：组件密度高，**以 standard motion scheme 为主**；玩家沉浸视图用 expressive scheme。单界面内 scheme 可逐元素切换。
-- 全站深色主题（墨色底，见 `docs/product.md`）：MD3 内建深色方案，用 Theme Builder 以品牌种子色生成，不使用手动调色。
+- 全站支持深色（墨色底）与浅色（「和纸」：白练底、墨色字、橄榄绿主色）两套配色，默认跟随系统（见 `docs/product.md`「UI · 明暗模式」）：均为 MD3 内建方案，用 Theme Builder 同引擎以品牌种子色生成，不使用手动调色。深色值是 `theme.css` `@theme` 的默认值，浅色在 `:root[data-scheme="light"]` 中重定义；舞台与 GM 浮动卡通过深色孤岛两种模式下保持深色（见 `docs/architecture.md`「配色方案与深色孤岛」）。
 
 ## 页面设计方向（2026-09-19 重设计）
 

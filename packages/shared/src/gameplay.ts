@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { DICE_SCRIPT_MAX_LENGTH, DiceRollResult } from "./dice";
+import { TurnTrackerView } from "./turn-tracker";
 
 // ---------- commands ----------
 
@@ -10,12 +11,10 @@ export const RollDiceCommand = z.object({
 });
 export type RollDiceCommand = z.infer<typeof RollDiceCommand>;
 
+/** 规则专属的鉴定选项（难度、奖惩骰、优劣势等）一律放在 options，由所属规则校验 */
 export const PerformCheckCommand = z.object({
 	characterId: z.string().min(1),
 	skillKey: z.string().min(1).max(64),
-	difficulty: z.enum(["regular", "hard", "extreme"]).default("regular"),
-	bonusDice: z.number().int().min(0).max(2).default(0),
-	penaltyDice: z.number().int().min(0).max(2).default(0),
 	hidden: z.boolean().optional(),
 	ruleId: z.string().min(1).max(32).optional(),
 	options: z.unknown().optional(),
@@ -25,10 +24,6 @@ export type PerformCheckCommand = z.infer<typeof PerformCheckCommand>;
 export const CreateCheckRequestCommand = z.object({
 	characterId: z.string().min(1),
 	skillKey: z.string().min(1).max(64),
-	difficulty: z.enum(["regular", "hard", "extreme"]).default("regular"),
-	bonusDice: z.number().int().min(0).max(2).default(0),
-	penaltyDice: z.number().int().min(0).max(2).default(0),
-	sanLossExpression: z.string().min(1).max(64).optional(),
 	hidden: z.boolean().optional(),
 	ruleId: z.string().min(1).max(32).optional(),
 	options: z.unknown().optional(),
@@ -44,31 +39,6 @@ export type RespondCheckRequestCommand = z.infer<
 	typeof RespondCheckRequestCommand
 >;
 
-export const PerformSanCheckCommand = z.object({
-	characterId: z.string().min(1),
-	/** "成功损失/失败损失"，如 "1/1d6" */
-	sanLossExpression: z.string().min(1).max(64),
-	hidden: z.boolean().optional(),
-	ruleId: z.string().min(1).max(32).optional(),
-});
-export type PerformSanCheckCommand = z.infer<typeof PerformSanCheckCommand>;
-
-export const SpendLuckCommand = z.object({
-	characterId: z.string().min(1),
-	eventId: z.number().int().min(1),
-	points: z.number().int().min(1).max(99),
-	ruleId: z.string().min(1).max(32).optional(),
-});
-export type SpendLuckCommand = z.infer<typeof SpendLuckCommand>;
-
-export const PerformLuckRecoveryCommand = z.object({
-	characterId: z.string().min(1),
-	ruleId: z.string().min(1).max(32).optional(),
-});
-export type PerformLuckRecoveryCommand = z.infer<
-	typeof PerformLuckRecoveryCommand
->;
-
 export const RuleActionCommand = z.object({
 	action: z.string().min(1).max(64),
 	characterId: z.string().min(1).max(128).optional(),
@@ -76,32 +46,22 @@ export const RuleActionCommand = z.object({
 });
 export type RuleActionCommand = z.infer<typeof RuleActionCommand>;
 
+/**
+ * Event payload: rule:state-changed。同一次变更按受众拆成两条事件：
+ * GM 收到完整状态与 GM 视图，其余连接只收到经规则过滤的状态与玩家视图。
+ */
 export const RuleStateChangedEvent = z.object({
 	ruleId: z.string(),
 	state: z.unknown().nullable(),
+	turnTracker: TurnTrackerView.nullable().optional(),
 });
 export type RuleStateChangedEvent = z.infer<typeof RuleStateChangedEvent>;
 
-export const EditCharacterStateCommand = z
-	.object({
-		characterId: z.string().min(1),
-		hp: z.number().int().min(0).optional(),
-		maxHp: z.number().int().min(1).optional(),
-		mp: z.number().int().min(0).optional(),
-		maxMp: z.number().int().min(0).optional(),
-		san: z.number().int().min(0).optional(),
-		maxSan: z.number().int().min(0).optional(),
-		luck: z.number().int().min(0).optional(),
-		hpDelta: z.number().int().optional(),
-		mpDelta: z.number().int().optional(),
-		sanDelta: z.number().int().optional(),
-		luckDelta: z.number().int().optional(),
-		addStatuses: z.array(z.string().max(32)).optional(),
-		removeStatuses: z.array(z.string().max(32)).optional(),
-		addTags: z.array(z.string().max(64)).optional(),
-		removeTags: z.array(z.string().max(64)).optional(),
-	})
-	.passthrough();
+/** GM 编辑角色团内状态。edit 的字段与校验由角色所属规则的 applyGmStateEdit 定义。 */
+export const EditCharacterStateCommand = z.object({
+	characterId: z.string().min(1),
+	edit: z.record(z.string(), z.unknown()),
+});
 export type EditCharacterStateCommand = z.infer<
 	typeof EditCharacterStateCommand
 >;
@@ -140,11 +100,8 @@ export const CheckRequestDto = z.object({
 	sessionId: z.string(),
 	characterId: z.string(),
 	skillKey: z.string(),
-	difficulty: z.enum(["regular", "hard", "extreme"]),
-	bonusDice: z.number().int(),
-	penaltyDice: z.number().int(),
 	hidden: z.boolean(),
-	sanLossExpression: z.string().nullable().optional(),
+	/** 规则校验后的鉴定选项；旧版请求的难度/奖惩骰已回填到这里 */
 	options: z.unknown().optional(),
 	status: z.enum(["pending", "resolved"]),
 	createdAt: z.number().int(),
@@ -159,6 +116,8 @@ export type CheckRequestedEvent = z.infer<typeof CheckRequestedEvent>;
 
 /** Event payload: check:resolved。result 为规则专属 JSON（CoC 7e: SkillCheckResult / SanCheckResult） */
 export const CheckResolvedEvent = z.object({
+	/** 判定所属规则（团的 ruleId）；旧事件无此字段，客户端回退到角色/团规则 */
+	ruleId: z.string().optional(),
 	requestId: z.string().nullable(),
 	characterId: z.string(),
 	characterName: z.string().nullable(),
@@ -170,6 +129,7 @@ export type CheckResolvedEvent = z.infer<typeof CheckResolvedEvent>;
 
 /** Event payload: check:amended。对同一条检定事件的修正结果，客户端按 amendsEventId 原地替换。 */
 export const CheckAmendedEvent = z.object({
+	ruleId: z.string().optional(),
 	amendsEventId: z.number().int().min(1),
 	characterId: z.string(),
 	characterName: z.string().nullable(),
@@ -179,16 +139,17 @@ export const CheckAmendedEvent = z.object({
 });
 export type CheckAmendedEvent = z.infer<typeof CheckAmendedEvent>;
 
-/** Event payload: luck:recovered。GM 手动发起的幸运恢复检定结果。 */
-export const LuckRecoveredEvent = z.object({
-	characterId: z.string(),
-	characterName: z.string().nullable(),
-	roll: z.number().int().min(1).max(100),
-	luckBefore: z.number().int().min(0).max(99),
-	luckAfter: z.number().int().min(0).max(99),
-	gain: z.number().int().min(0).max(10),
+/**
+ * Event payload: rule:event。规则专属的结算事件（如 CoC 幸运恢复），
+ * 通用层只转发与持久化，`kind` 与 `payload` 由 `ruleId` 对应规则解释与渲染。
+ */
+export const RuleEvent = z.object({
+	ruleId: z.string().min(1).max(32),
+	kind: z.string().min(1).max(64),
+	characterId: z.string().min(1).max(128).optional(),
+	payload: z.unknown(),
 });
-export type LuckRecoveredEvent = z.infer<typeof LuckRecoveredEvent>;
+export type RuleEvent = z.infer<typeof RuleEvent>;
 
 /** Event payload: state:changed。state 为规则专属团内状态 JSON */
 export const CharacterStateChangedEvent = z.object({

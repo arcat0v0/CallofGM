@@ -26,6 +26,32 @@ export const ThemeRelativePath = z
 	.max(240)
 	.regex(RELATIVE_PATH_PATTERN, "非法主题文件路径");
 
+/** 主题 token 值直接写入 <style>：拒绝能跳出声明块或注入规则的字符。 */
+export function isSafeThemeTokenValue(value: string): boolean {
+	return !/[;{}<>\\@]|\/\*/.test(value);
+}
+
+export const ThemeTokenKey = z.string().regex(/^[a-z0-9-]+$/);
+export const ThemeTokenValue = z
+	.string()
+	.min(1)
+	.max(120)
+	.refine(isSafeThemeTokenValue, "非法主题 token 值");
+export const ThemeTokenRecord = z.record(ThemeTokenKey, ThemeTokenValue);
+export type ThemeTokenRecord = z.infer<typeof ThemeTokenRecord>;
+
+export const ThemeColorScheme = z.enum(["light", "dark"]);
+export type ThemeColorScheme = z.infer<typeof ThemeColorScheme>;
+
+/** 双配色 token：按明暗分别声明，只声明一种即表示主题只支持该配色。 */
+export const ThemeSchemeTokens = z
+	.object({
+		light: ThemeTokenRecord.optional(),
+		dark: ThemeTokenRecord.optional(),
+	})
+	.strict();
+export type ThemeSchemeTokens = z.infer<typeof ThemeSchemeTokens>;
+
 export const ThemeManifest = z.object({
 	formatVersion: z.literal(THEME_FORMAT_VERSION),
 	id: ThemeId,
@@ -48,15 +74,55 @@ export const ThemeManifest = z.object({
 		.optional(),
 	icon: ThemeRelativePath.optional(),
 	slots: z.array(z.string().min(1).max(80)).max(100).optional(),
-	tokens: z
-		.record(z.string().regex(/^[a-z0-9-]+$/), z.string().min(1).max(120))
-		.optional(),
+	/** 扁平 record（旧格式，仅适用于 colorScheme，缺省 dark）或 { light?, dark? }。 */
+	tokens: z.union([ThemeTokenRecord, ThemeSchemeTokens]).optional(),
 	bundleHash: z.string().regex(/^sha256:[0-9a-f]{64}$/),
 	signature: z.string().nullable().optional(),
 	/** 运行时由服务端按当前存储配置附加，不写入主题包内 theme.json */
 	assetBaseUrl: z.string().min(1).max(2_048).optional(),
 });
 export type ThemeManifest = z.infer<typeof ThemeManifest>;
+
+function isSchemeTokens(
+	tokens: ThemeTokenRecord | ThemeSchemeTokens,
+): tokens is ThemeSchemeTokens {
+	return Object.values(tokens).some(
+		(value) => typeof value === "object" && value !== null,
+	);
+}
+
+/**
+ * 主题声明支持的配色方案。
+ * - tokens 为 { light?, dark? }：由出现的键决定（空 record 也算声明，CSS-only 主题可借此声明双配色）。
+ * - 其余（含旧版扁平 tokens、无 tokens）：仅 colorScheme，缺省 dark。
+ */
+export function themeColorSchemes(
+	manifest: Pick<ThemeManifest, "tokens" | "colorScheme">,
+): ThemeColorScheme[] {
+	const { tokens } = manifest;
+	if (tokens && isSchemeTokens(tokens)) {
+		return [
+			...(tokens.light ? (["light"] as const) : []),
+			...(tokens.dark ? (["dark"] as const) : []),
+		];
+	}
+	return [manifest.colorScheme ?? "dark"];
+}
+
+/** 某配色方案下主题要写入 --color-<key> 的 token；该方案不受支持时为 undefined。 */
+export function themeSchemeTokens(
+	manifest: Pick<ThemeManifest, "tokens" | "colorScheme">,
+	scheme: ThemeColorScheme,
+): ThemeTokenRecord | undefined {
+	const { tokens } = manifest;
+	if (!tokens) {
+		return undefined;
+	}
+	if (isSchemeTokens(tokens)) {
+		return tokens[scheme];
+	}
+	return (manifest.colorScheme ?? "dark") === scheme ? tokens : undefined;
+}
 
 export const ThemeSummaryDto = z.object({
 	id: ThemeId,
@@ -67,6 +133,7 @@ export const ThemeSummaryDto = z.object({
 	author: z.string().nullable(),
 	repository: z.string().nullable(),
 	colorScheme: z.enum(["dark", "light"]).nullable(),
+	colorSchemes: z.array(ThemeColorScheme),
 	slots: z.array(z.string()).nullable(),
 	previewUrl: z.string().nullable(),
 	digest: z.string(),

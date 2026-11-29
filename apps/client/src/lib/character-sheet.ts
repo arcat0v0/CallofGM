@@ -46,7 +46,7 @@ export type CharacterRow = Pick<
 
 export function mapCharacterRow(row: CharacterRow): GameCharacter {
 	const rule = getRuleComponent(row.ruleId);
-	const sheet = rule.parseSheetJson(row.sheetJson);
+	const sheet = rule?.parseSheetJson(row.sheetJson) ?? null;
 	const portraits: CharacterPortrait[] = (row.portraits ?? []).map((item) => ({
 		id: item.id,
 		expressionKey: item.expressionKey,
@@ -56,11 +56,11 @@ export function mapCharacterRow(row: CharacterRow): GameCharacter {
 	}));
 	const defaultPortrait =
 		portraits.find((item) => item.isDefault) ?? portraits[0];
-	const skills = (sheet ? rule.skillEntries(sheet) : [])
+	const skills = (rule && sheet ? rule.skillEntries(sheet) : [])
 		.map(({ key, value }) => ({ key, value }))
 		.sort((a, b) => b.value - a.value)
 		.map(({ key, value }, index) => ({
-			label: rule.skillLabel(key),
+			label: rule?.skillLabel(key) ?? key,
 			value,
 			highlighted: index < 6,
 		}));
@@ -82,12 +82,14 @@ export function mapCharacterRow(row: CharacterRow): GameCharacter {
 				: [t("expression.default")],
 		portraits,
 		sheet,
-		metrics: rule.summaryMetrics(sheet),
-		attributes: rule.attributeEntries(sheet).map(({ key, label, value }) => ({
-			label,
-			abbr: rule.attributePair(key)?.abbr ?? key.toUpperCase(),
-			value,
-		})),
+		metrics: rule?.summaryMetrics(sheet) ?? [],
+		attributes: (rule?.attributeEntries(sheet) ?? []).map(
+			({ key, label, value }) => ({
+				label,
+				abbr: rule?.attributePair(key)?.abbr ?? key.toUpperCase(),
+				value,
+			}),
+		),
 		skills,
 	};
 }

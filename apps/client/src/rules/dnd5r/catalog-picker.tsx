@@ -18,6 +18,7 @@ import { t } from "@/i18n";
 export type CatalogPickerItem = {
 	id: string;
 	name: string;
+	alias?: string | null;
 	meta: string;
 	category?: string;
 	disabled?: boolean;
@@ -51,7 +52,7 @@ export function DndCatalogPicker({
 			(item) =>
 				(category === "all" || item.category === category) &&
 				(!keyword ||
-					`${item.name} ${item.meta} ${item.id}`
+					`${item.name} ${item.alias ?? ""} ${item.meta} ${item.id}`
 						.toLocaleLowerCase()
 						.includes(keyword)),
 		);

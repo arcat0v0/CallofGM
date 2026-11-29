@@ -2,6 +2,7 @@ import { DICE_SCRIPT_MAX_LENGTH } from "@cogm/shared";
 import { Dices } from "lucide-react";
 import { useState } from "react";
 import { SegmentedControl } from "@/components/shared/segmented-control";
+import { UnsupportedRule } from "@/components/shared/unsupported-rule";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -44,7 +45,7 @@ function DiceTray({
 	const character = characters.find((item) => item.characterId === resolvedId);
 	const ruleId = usePlayStore((state) => state.ruleId);
 	const ruleState = usePlayStore((state) => state.ruleState);
-	const CheckTray = getRuleComponent(character?.ruleId ?? ruleId).diceTray;
+	const CheckTray = getRuleComponent(character?.ruleId ?? ruleId)?.diceTray;
 	const [expression, setExpression] = useState("1d100");
 	const [comment, setComment] = useState("");
 	const [hidden, setHidden] = useState(false);
@@ -146,19 +147,23 @@ function DiceTray({
 					</Button>
 				</div>
 			) : null}
-			<CheckTray
-				active={tab === "check"}
-				characterId={resolvedId}
-				character={character}
-				characters={characters}
-				gm={gm}
-				disabled={disabled}
-				hidden={hidden}
-				onHiddenChange={setHidden}
-				onError={showCommandError}
-				ruleState={ruleState}
-				onSubmitted={onSubmitted}
-			/>
+			{CheckTray ? (
+				<CheckTray
+					active={tab === "check"}
+					characterId={resolvedId}
+					character={character}
+					characters={characters}
+					gm={gm}
+					disabled={disabled}
+					hidden={hidden}
+					onHiddenChange={setHidden}
+					onError={showCommandError}
+					ruleState={ruleState}
+					onSubmitted={onSubmitted}
+				/>
+			) : tab === "check" ? (
+				<UnsupportedRule ruleId={character?.ruleId ?? ruleId} />
+			) : null}
 		</div>
 	);
 }

@@ -58,8 +58,8 @@ export function ModuleFolders({
 			const component = getRuleComponent(id);
 			return {
 				id,
-				shortName: component.shortName,
-				fullName: component.metadata.name,
+				shortName: component?.shortName ?? id,
+				fullName: component?.metadata.name ?? id,
 				count: ruleCountMap.get(id) ?? 0,
 			};
 		})

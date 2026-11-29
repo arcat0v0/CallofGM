@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import type { DbClient } from "@/platform/db/client";
 import { findSessionSubmission } from "@/platform/db/session-submission";
 import {
@@ -123,6 +123,11 @@ export class DrizzleCharactersRepository implements CharactersRepository {
 			.where(
 				and(
 					isNull(characters.deletedAt),
+					// 地图 token 生成的怪物/NPC 实例不进入人物库
+					or(
+						isNull(characters.originType),
+						ne(characters.originType, "token-instance"),
+					),
 					linkedIds.length === 0
 						? eq(characters.ownerId, gmUserId)
 						: or(
@@ -279,6 +284,10 @@ export class DrizzleCharactersRepository implements CharactersRepository {
 		const conditions = [
 			eq(characters.ownerId, ownerId),
 			isNull(characters.deletedAt),
+			or(
+				isNull(characters.originType),
+				ne(characters.originType, "token-instance"),
+			),
 		];
 		if (options.kind) {
 			conditions.push(eq(characters.kind, options.kind));

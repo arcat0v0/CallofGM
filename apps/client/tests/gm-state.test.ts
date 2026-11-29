@@ -6,7 +6,7 @@ import {
 } from "../src/features/gm-console/gm-state";
 import { getRuleComponent } from "../src/rules/registry";
 
-const rule = getRuleComponent("coc7e");
+const rule = getRuleComponent("coc7e")!;
 
 type CharacterState = coc7e.CharacterSessionState & {
 	sessionId: string;

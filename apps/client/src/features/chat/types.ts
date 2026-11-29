@@ -1,3 +1,4 @@
+import type { RuleEvent } from "@cogm/shared";
 export type ChatRollView = {
 	expression: string;
 	total: number | null;
@@ -17,6 +18,7 @@ export type ChatCheckSanView = {
 };
 
 export type ChatCheckView = {
+	ruleResult?: unknown;
 	skill: string;
 	skillKey?: string;
 	characterId?: string;
@@ -69,6 +71,9 @@ type ChatMessage = {
 	characterId?: string;
 	anchorable?: boolean;
 	activityType?: string;
+	requestId?: string;
+	ruleEvent?: RuleEvent;
+	groupedRequestIds?: string[];
 	ruleId?: string;
 	sealedActivityType?: string;
 	roll?: ChatRollView;

@@ -1,4 +1,19 @@
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { FiveEBitsDnd5eImporter, FoundryDnd5eImporter } from "@/rules/dnd5e/content-import";
+import { FiveEBitsDnd5rImporter, FoundryDnd5rImporter } from "@/rules/dnd5r/content-import";
 import { type AppConfig, loadConfig } from "@/config/app-config";
+import {
+	type ContentAssetStore,
+	ContentImporterRegistry,
+	type ContentPackRepository,
+	DrizzleContentPackRepository,
+	FsContentAssetStore,
+	NativeCogmpackImporter,
+	InstallContentPackUseCase,
+	readBundledContentManifest,
+	readBundledContentPack,
+} from "@/modules/content-packs";
 import { DrizzleTrashRepository, type TrashRepository } from "@/modules/admin";
 import {
 	type CatalogRepository,
@@ -14,9 +29,17 @@ import {
 	type IdentityRepository,
 } from "@/modules/identity";
 import {
+	DrizzleMapsRepository,
+	MapTempChannel,
+	type MapsRepositoryFactory,
+} from "@/modules/maps";
+import {
 	CleanupExpiredPendingUploadsUseCase,
 	DrizzleMediaRepository,
 	LocalMediaStorage,
+	MediaFileCleaner,
+	type MediaImageProcessor,
+	SharpImageProcessor,
 	type MediaRepository,
 	type MediaStorage,
 } from "@/modules/media";
@@ -43,6 +66,10 @@ import {
 	SessionHistoryRecorder,
 	VoiceService,
 } from "@/modules/realtime";
+import {
+	DrizzleUserPreferencesRepository,
+	type UserPreferencesRepository,
+} from "@/modules/preferences";
 import {
 	DrizzleSessionsRepository,
 	type SessionsRepository,
@@ -86,8 +113,14 @@ import { HttpLimits } from "@/platform/security/http-limits";
 import { SecretBox } from "@/platform/security/secret-box";
 import { Coc7eRuleSystem } from "@/rules/coc7e";
 import { Dnd5rRuleSystem } from "@/rules/dnd5r";
+import { Dnd5rChmImporter } from "@/rules/dnd5r/content-import/chm";
+import { DaggerheartRuleSystem } from "@/rules/daggerheart";
+import { DaggerheartSrdImporter } from "@/rules/daggerheart/importers";
+import { Dnd5eRuleSystem } from "@/rules/dnd5e";
 import { RuleRegistry } from "@/rules/registry";
 import { StartupService } from "./startup";
+
+const CURSOR_SETTING_TTL_MS = 3_000;
 
 export class Container {
 	readonly config: AppConfig;
@@ -111,14 +144,31 @@ export class Container {
 	readonly moderationRepo: ModerationRepository;
 	readonly templatesRepo: TemplatesRepository;
 	readonly uiSettingsRepo: UiSettingsRepository;
+	readonly userPreferencesRepo: UserPreferencesRepository;
 	readonly siteSettingsRepo: DrizzleSiteSettingsRepository;
 	readonly siteSettings: SiteSettingsService;
 	readonly storageMigration: StorageMigrationService;
 	readonly mediaStorage: MediaStorage;
+	readonly mediaImageProcessor: MediaImageProcessor;
+	readonly mediaFileCleaner: MediaFileCleaner;
 	readonly mediaRepo: MediaRepository;
 	readonly musicTrackAccessRepo: MusicTrackAccessRepository;
 	readonly trashRepo: TrashRepository;
 	readonly themeUsageRepo: ThemeUsageRepository;
+	readonly contentPackRepo: ContentPackRepository;
+	readonly contentAssetStore: ContentAssetStore;
+	readonly contentImporters: ContentImporterRegistry;
+	readonly requiredContentPacks: ReadonlySet<string> = new Set(["dnd5r-srd", "dnd5e-srd"]);
+	readonly bundledContentPacks: ReadonlyMap<string, string> = new Map([
+		["dnd5r-srd", fileURLToPath(new URL("../../content/dnd5r-srd/", import.meta.url))],
+		["dnd5e-srd", fileURLToPath(new URL("../../content/dnd5e-srd/", import.meta.url))],
+		...["dnd5r-srd-zh-llm", "dnd5e-srd-zh-llm"].flatMap((id) => {
+			const directory = new URL("../../content/" + id + "/", import.meta.url);
+			return existsSync(new URL("manifest.json", directory))
+				? [[id, fileURLToPath(directory)] as const]
+				: [];
+		}),
+	]);
 	readonly themeMetadataRepo: ThemeMetadataRepository;
 
 	readonly musicService: MusicService;
@@ -130,6 +180,8 @@ export class Container {
 	readonly sessionEventBus: SessionEventBus;
 	readonly sessionCommandExecutor: SessionCommandExecutor;
 	readonly snapshotBuilder: BuildSessionSnapshotUseCase;
+	readonly mapsRepoFactory: MapsRepositoryFactory;
+	readonly mapTempChannel: MapTempChannel;
 
 	constructor(
 		commandHandlers: CommandHandler[] = [],
@@ -142,6 +194,7 @@ export class Container {
 			musicService?: MusicService;
 			secretBox?: SecretBox;
 			fetchImpl?: typeof fetch;
+			mediaImageProcessor?: MediaImageProcessor;
 		} = {},
 	) {
 		this.config = overrides.config ?? loadConfig();
@@ -155,12 +208,27 @@ export class Container {
 		this.moderationRepo = new DrizzleModerationRepository(this.db);
 		this.templatesRepo = new DrizzleTemplatesRepository(this.db);
 		this.uiSettingsRepo = new DrizzleUiSettingsRepository(this.db);
+		this.userPreferencesRepo = new DrizzleUserPreferencesRepository(this.db);
 		this.siteSettingsRepo = new DrizzleSiteSettingsRepository(this.db);
 		this.mediaStorage = new LocalMediaStorage(this.config.mediaDir);
+		this.mediaImageProcessor =
+			overrides.mediaImageProcessor ?? new SharpImageProcessor();
 		this.mediaRepo = new DrizzleMediaRepository(this.db);
 		this.musicTrackAccessRepo = new DrizzleMusicTrackAccessRepository(this.db);
 		this.trashRepo = new DrizzleTrashRepository(this.db);
 		this.themeUsageRepo = new DrizzleThemeUsageRepository(this.db);
+		this.contentPackRepo = new DrizzleContentPackRepository(this.db);
+		this.contentAssetStore = new FsContentAssetStore(
+			this.config.contentPacksDir,
+		);
+		this.contentImporters = new ContentImporterRegistry();
+		this.contentImporters.register(new NativeCogmpackImporter());
+		this.contentImporters.register(new DaggerheartSrdImporter());
+		this.contentImporters.register(new FoundryDnd5eImporter());
+		this.contentImporters.register(new FiveEBitsDnd5eImporter());
+		this.contentImporters.register(new Dnd5rChmImporter(() => readBundledContentPack(this.bundledContentPacks.get("dnd5r-srd")!)));
+		this.contentImporters.register(new FoundryDnd5rImporter());
+		this.contentImporters.register(new FiveEBitsDnd5rImporter());
 		this.themeMetadataRepo = new DrizzleThemeMetadataRepository(this.db);
 		this.transactionRunner = new DrizzleTransactionRunner(this.db);
 		this.clock = overrides.clock ?? new SystemClock();
@@ -211,6 +279,11 @@ export class Container {
 		);
 		themeRegistryRef = this.themeRegistry;
 
+		this.mediaFileCleaner = new MediaFileCleaner(
+			this.mediaStorage,
+			this.siteSettings,
+		);
+
 		this.storageMigration = new StorageMigrationService(
 			this.siteSettings,
 			this.mediaStorage,
@@ -225,6 +298,8 @@ export class Container {
 			this.clock,
 		);
 
+		const dndRule = new Dnd5rRuleSystem();
+		const legacyDndRule = new Dnd5eRuleSystem();
 		this.startupService = new StartupService(
 			this.dbContext.sqlite,
 			this.db,
@@ -232,6 +307,19 @@ export class Container {
 			{
 				onMigrated: async () => {
 					await this.siteSettings.loadFromDb();
+					const install = new InstallContentPackUseCase(this.ruleRegistry, this.contentPackRepo, this.contentAssetStore, this.clock);
+					for (const id of this.requiredContentPacks) {
+						const directory = this.bundledContentPacks.get(id);
+						if (!directory) throw new Error("Missing required bundled content directory: " + id);
+						const manifest = await readBundledContentManifest(directory);
+						const current = await this.contentPackRepo.findPack(id);
+						if (!current || Bun.semver.order(manifest.version, current.manifest.version) > 0) {
+							await install.execute({ converted: await readBundledContentPack(directory), installedBy: null });
+						}
+						if (current && !current.enabled) await this.contentPackRepo.setEnabled(id, true);
+					}
+					dndRule.loadCatalog(await this.contentPackRepo.listPackEntries("dnd5r-srd"));
+					legacyDndRule.loadCatalog(await this.contentPackRepo.listPackEntries("dnd5e-srd"));
 				},
 				onPeriodicMaintenance: async () => {
 					await cleanupPendingUploads.execute();
@@ -242,7 +330,13 @@ export class Container {
 		this.musicService = overrides.musicService ?? new OfficialMusicService();
 		this.ruleRegistry = new RuleRegistry();
 		this.ruleRegistry.register(new Coc7eRuleSystem());
-		this.ruleRegistry.register(new Dnd5rRuleSystem());
+		this.ruleRegistry.register(dndRule);
+		this.ruleRegistry.register(new DaggerheartRuleSystem(async ({ packId, entryId }) => {
+			const pack = await this.contentPackRepo.findPack(packId);
+			if (!pack?.enabled || pack.ruleId !== "daggerheart" || pack.manifest.kind !== "content") return null;
+			return this.contentPackRepo.findEntry(packId, entryId);
+		}));
+		this.ruleRegistry.register(legacyDndRule);
 
 		this.connectionRegistry = new ConnectionRegistry(
 			new DrizzleActiveClaimLookup(this.db),
@@ -283,11 +377,42 @@ export class Container {
 			this.historyRecorder,
 			this.voiceService,
 		);
+		this.mapsRepoFactory = (tx) => new DrizzleMapsRepository(tx);
+		this.mapTempChannel = new MapTempChannel(
+			{
+				broadcast: (sessionId, exceptConnectionId, message, options) =>
+					this.connectionRegistry.sendToSessionExcept(
+						sessionId,
+						exceptConnectionId,
+						message,
+						options,
+					),
+			},
+			this.cursorSettings(),
+		);
 		this.sessionCommandExecutor.registerHandlers(commandHandlers);
 		this.snapshotBuilder = new BuildSessionSnapshotUseCase(
 			this.db,
 			this.ruleRegistry,
 			this.presenceService,
 		);
+	}
+
+	/** 团设置「共享光标」的短缓存读取，避免每条光标消息都查库 */
+	private cursorSettings() {
+		const cache = new Map<string, { value: boolean; at: number }>();
+		return {
+			shareCursors: async (sessionId: string): Promise<boolean> => {
+				const cached = cache.get(sessionId);
+				const now = Date.now();
+				if (cached && now - cached.at < CURSOR_SETTING_TTL_MS) {
+					return cached.value;
+				}
+				const session = await this.sessionsRepo.findSessionById(sessionId);
+				const value = session ? session.shareCursors === 1 : false;
+				cache.set(sessionId, { value, at: now });
+				return value;
+			},
+		};
 	}
 }

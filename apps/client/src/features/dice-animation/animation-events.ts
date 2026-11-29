@@ -60,9 +60,13 @@ export function diceAnimationFromMessage(
 	if (payload.hidden === true || !isRecord(payload.result)) return null;
 	const result = payload.result;
 	const rule = getRuleComponent(
-		typeof result.ruleId === "string" ? result.ruleId : undefined,
+		typeof payload.ruleId === "string"
+			? payload.ruleId
+			: typeof result.ruleId === "string"
+				? result.ruleId
+				: undefined,
 	);
-	const animation = rule.buildCheckDiceAnimation(result);
+	const animation = rule?.buildCheckDiceAnimation(result) ?? null;
 	return animation
 		? { ...animation, id: `check-${eventId}`, eventId: message.eventId, skin }
 		: null;

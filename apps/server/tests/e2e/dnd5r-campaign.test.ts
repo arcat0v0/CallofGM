@@ -89,20 +89,23 @@ test("a player-created 5R character joins by review and plays through rewind and
 	}
 	try {
 		const rules = RuleListResponse.parse(await request("/rules", gmToken));
-		expect(rules.map(({ id }) => id)).toEqual(["coc7e", "dnd5r"]);
+		expect(rules.map(({ id }) => id)).toEqual(["coc7e", "dnd5r", "daggerheart", "dnd5e"]);
 		expect(rules.map(({ permanentFieldRange }) => permanentFieldRange)).toEqual(
 			[
 				{ min: 1, max: 99 },
 				{ min: 1, max: 30 },
+				{ min: -99, max: 99 },
+				{ min: 1, max: 30 },
 			],
 		);
-		const base = dnd5r.createBlankSheet();
+		const base = { ...dnd5r.createBlankSheet(), spellSlotsOverride: [1], resistances: ["fire"] };
+		const spells = ["acid-splash", "dnd5r-srd/phbsplShieldofFa"];
 		const pc = CharacterDto.parse(
 			await request("/pl/characters", pcToken, "POST", {
 				name: "Rook",
 				ruleId: "dnd5r",
 				background: "Veteran scout from the northern border.",
-				sheetData: base,
+				sheetData: { ...base, spellIds: spells },
 			}),
 		);
 		expect(pc).toMatchObject({
@@ -245,26 +248,33 @@ test("a player-created 5R character joins by review and plays through rewind and
 			),
 		).toMatchObject({ hp: 12, hitDice: 1 });
 		await expect(
-			reply(gm, "check:san", { characterId: pc.id, sanLossExpression: "0/1" }),
-		).resolves.toMatchObject({
-			type: "command:rejected",
-			payload: { code: "RULE_ACTION_UNSUPPORTED" },
-		});
-		await expect(
-			reply(gm, "luck:recover", { characterId: pc.id }),
-		).resolves.toMatchObject({
-			type: "command:rejected",
-			payload: { code: "RULE_ACTION_UNSUPPORTED" },
-		});
-		await expect(
-			reply(player, "check:spend-luck", {
+			reply(gm, "rule:action", {
+				action: "san-check",
 				characterId: pc.id,
-				eventId: 1,
-				points: 1,
+				input: { sanLossExpression: "0/1" },
 			}),
 		).resolves.toMatchObject({
 			type: "command:rejected",
-			payload: { code: "LUCK_SPEND_NOT_LATEST" },
+			payload: { code: "RULE_ACTION_UNSUPPORTED" },
+		});
+		await expect(
+			reply(gm, "rule:action", {
+				action: "recover-luck",
+				characterId: pc.id,
+			}),
+		).resolves.toMatchObject({
+			type: "command:rejected",
+			payload: { code: "RULE_ACTION_UNSUPPORTED" },
+		});
+		await expect(
+			reply(player, "rule:action", {
+				action: "spend-luck",
+				characterId: pc.id,
+				input: { eventId: 1, points: 1 },
+			}),
+		).resolves.toMatchObject({
+			type: "command:rejected",
+			payload: { code: "RULE_ACTION_UNSUPPORTED" },
 		});
 		await expect(
 			reply(ob, "check:perform", {
@@ -312,11 +322,88 @@ test("a player-created 5R character joins by review and plays through rewind and
 				{ characterId: goblin.id, initiative: 12 },
 			],
 		});
+		// 通用回合视图：GM 与玩家都收到按受众过滤的 turnTracker
+		expect(start.payload.turnTracker).toMatchObject({
+			mode: "initiative",
+			round: 1,
+			active: true,
+			combatants: [
+				{ characterId: pc.id, acting: true, order: 16, hidden: false },
+				{ characterId: goblin.id, acting: false, order: 12, hidden: false },
+			],
+		});
+		const cast = {
+			action: "activity-use",
+			characterId: pc.id,
+			input: {
+				source: { packId: "dnd5r-srd", entryId: dnd5r.legacyCatalogIds.spellIds["acid-splash"] },
+				activityId: "eOJpSDmq0JkmzpAV",
+				targetIds: [pc.id, goblin.id],
+			},
+		};
+		await expect(reply(player, "rule:action", { ...cast, characterId: goblin.id }))
+			.resolves.toMatchObject({ type: "command:rejected" });
+		random.push(5, 14, 10);
+		await accepted(player, "rule:action", cast);
+		const activity = await player.waitFor((item) => item.type === "rule:event" && item.payload.kind === "activity-used");
+		const card = dnd5r.ActivityCard.parse(activity.payload.payload);
+		expect(card.rolls).toMatchObject([{ type: "acid", total: 5 }]);
+		expect(card.requests.map(({ characterId }) => characterId)).toEqual([pc.id, goblin.id]);
+		const pcRequest = card.requests[0]!.id;
+		const npcRequest = card.requests[1]!.id;
+		await expect(reply(player, "check:respond", { requestId: npcRequest }))
+			.resolves.toMatchObject({ type: "command:rejected" });
+		await accepted(player, "check:respond", { requestId: pcRequest });
+		await accepted(gm, "check:respond", { requestId: npcRequest });
+		expect((await player.waitFor((item) => item.type === "check:resolved" && item.payload.requestId === pcRequest)).payload.result).toMatchObject({ kind: "save", roll: 14 });
+		expect((await gm.waitFor((item) => item.type === "check:resolved" && item.payload.requestId === npcRequest)).payload.result).toMatchObject({ kind: "save", roll: 10 });
+		// GM 隐藏地精：玩家的事件与快照里不再出现，GM 仍能看到并带 hidden 标记
+		await accepted(gm, "rule:action", {
+			action: "encounter-hide",
+			characterId: goblin.id,
+			input: { hidden: true },
+		});
+		const hiddenForPlayer = await player.waitFor(
+			(item) =>
+				item.type === "rule:state-changed" &&
+				item.payload.turnTracker?.combatants.length === 1,
+		);
+		expect(
+			hiddenForPlayer.payload.state.combatants.map(
+				(item: { characterId: string }) => item.characterId,
+			),
+		).toEqual([pc.id]);
+		expect(JSON.stringify(hiddenForPlayer.payload)).not.toContain(goblin.id);
+		const hiddenForGm = await gm.waitFor(
+			(item) =>
+				item.type === "rule:state-changed" &&
+				item.payload.turnTracker?.combatants.some(
+					(entry: { hidden: boolean }) => entry.hidden,
+				),
+		);
+		expect(hiddenForGm.payload.turnTracker.combatants).toHaveLength(2);
+		const hiddenSnapshot = await snapshot(await connect(pcToken));
+		expect(hiddenSnapshot.turnTracker?.combatants).toHaveLength(1);
+		expect(JSON.stringify(hiddenSnapshot.ruleState)).not.toContain(goblin.id);
+		expect(
+			(await snapshot(await connect(gmToken))).turnTracker?.combatants,
+		).toHaveLength(2);
+		await expect(
+			reply(player, "check:perform", {
+				characterId: pc.id,
+				skillKey: "attack:longsword",
+				options: { targetId: goblin.id },
+			}),
+		).resolves.toMatchObject({ type: "command:rejected" });
+		await accepted(gm, "rule:action", {
+			action: "encounter-hide",
+			characterId: goblin.id,
+			input: { hidden: false },
+		});
+
 		const { requestId } = await accepted(gm, "check:request", {
 			characterId: pc.id,
 			skillKey: "save:con",
-			difficulty: "extreme",
-			bonusDice: 2,
 			options: { mode: "advantage", dc: 16 },
 			hidden: true,
 		});
@@ -470,7 +557,7 @@ test("a player-created 5R character joins by review and plays through rewind and
 		const updated = CharacterDto.parse(
 			await request(`/pl/characters/${pc.id}`, pcToken, "PATCH", {
 				expectedVersion: current.version,
-				sheetData: { ...base, level: 2 },
+				sheetData: { ...base, level: 2, spellIds: spells },
 			}),
 		);
 		const syncPath = `${endpoints}/characters/${pc.id}`;
@@ -514,6 +601,7 @@ test("a player-created 5R character joins by review and plays through rewind and
 		await stopServer(server);
 		container.dbContext.sqlite.close();
 		container = new Container([], {
+			randomSource: random,
 			config: testAppConfig({
 				databaseUrl,
 				themesDir: join(dir, "themes"),
@@ -579,6 +667,69 @@ test("a player-created 5R character joins by review and plays through rewind and
 				}),
 			).resolves.toMatchObject({ type: "command:rejected" });
 		}
+		const map = await accepted(rebootedGm, "scene-map:create", {
+			name: "Activity template map",
+			map: { grid: { type: "square", size: 100, distance: 5, units: "ft" } },
+		});
+		await accepted(rebootedGm, "scene-doc:create", {
+			sceneId: map.sessionSceneId, collection: "tokens",
+			docs: [{ x: 0, y: 0, characterId: pc.id, name: "Rook" }],
+		});
+		const templatePlayer = await connect(pcToken);
+		const beforeCasting = await snapshot(templatePlayer);
+		const originalHp = dnd5r.SessionState.parse(beforeCasting.characters.find(
+			({ characterId }) => characterId === pc.id,
+		)?.state).hp;
+		const placed = await accepted(templatePlayer, "scene-doc:create", {
+			sceneId: map.sessionSceneId, collection: "templates",
+			docs: [{ x: 50, y: 50, shape: "circle", distance: 5 }],
+		});
+		random.push(4);
+		await accepted(templatePlayer, "rule:action", {
+			...cast, input: { ...cast.input, templateId: placed.ids[0], targetIds: ["ignored-manual-target"] },
+		});
+		const templateCast = await templatePlayer.waitFor((item) => item.type === "rule:event" && item.payload.kind === "activity-used");
+		expect(dnd5r.ActivityCard.parse(templateCast.payload.payload)).toMatchObject({
+			requests: [{ characterId: pc.id }],
+			rolls: [{ type: "acid", total: 4 }],
+		});
+		await accepted(templatePlayer, "rule:action", {
+			action: "activity-use", characterId: pc.id,
+			input: {
+				source: { packId: "dnd5r-srd", entryId: "phbsplShieldofFa" },
+				activityId: "dnd5eactivity000", targetIds: [pc.id],
+			},
+		});
+		const started = await templatePlayer.waitFor(
+			(item) => item.type === "rule:event" && item.payload.kind === "concentration-started",
+		);
+		expect(started.payload.payload.spell).toBe("Shield of Faith");
+		await accepted(rebootedGm, "rule:action", {
+			action: "apply-damage", characterId: pc.id,
+			input: { mode: "full", parts: [{ amount: 3, type: "fire" }] },
+		});
+		const applied = await rebootedGm.waitFor(
+			(item) => item.type === "rule:event" && item.payload.kind === "damage-applied",
+		);
+		const concentrationSave = await templatePlayer.waitFor(
+			(item) => item.type === "check:requested" && item.payload.request.skillKey === "save:con",
+		);
+		expect(concentrationSave.payload.request.options).toEqual({ dc: 10 });
+		random.push(1);
+		await accepted(templatePlayer, "check:respond", { requestId: concentrationSave.payload.request.id });
+		const ended = await templatePlayer.waitFor(
+			(item) => item.type === "rule:event" && item.payload.kind === "concentration-ended",
+		);
+		expect(ended.payload.payload.reason).toBe("failed-save");
+		const afterConcentration = await snapshot(await connect(pcToken));
+		expect(afterConcentration.characters.find(({ characterId }) => characterId === pc.id)?.state)
+			.toMatchObject({ hp: originalHp - 1, spellSlots: [0], effects: [] });
+		await accepted(rebootedGm, "history:rewind", { anchorEventId: applied.eventId });
+		const restoredConcentration = await snapshot(await connect(pcToken));
+		expect(restoredConcentration.characters.find(({ characterId }) => characterId === pc.id)?.state)
+			.toMatchObject({ hp: originalHp, concentration: { name: "Shield of Faith" } });
+		expect(restoredConcentration.pendingCheckRequests.some(({ id }) => id === concentrationSave.payload.request.id)).toBe(false);
+
 		await request(`${endpoints}/status`, gmToken, "POST", { status: "ended" });
 		const growth = await fetch(
 			`http://127.0.0.1:${server.server.port}/api/v1${endpoints}/growth/confirm`,

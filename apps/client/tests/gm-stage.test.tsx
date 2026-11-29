@@ -722,6 +722,8 @@ describe("GM stage and speaker labels", () => {
 					id: "s2",
 					moduleId: "m",
 					name: "雨夜船屋",
+					kind: "stage",
+					map: null,
 					bgAssetId: null,
 					sortOrder: 1,
 					createdAt: 1,

@@ -16,7 +16,9 @@ import {
 	describeCoc7eCreationOptions,
 } from "./creation-method";
 import { CocDiceTray } from "./dice-tray";
+import { Coc7eTurnTrackerControls } from "./encounter-controls";
 import { luck } from "./luck";
+import { formatCoc7eLegacyEvent, formatCoc7eRuleEvent } from "./rule-events";
 import { CocSessionSheet } from "./session-sheet";
 import {
 	cocAttributeEntries,
@@ -29,6 +31,7 @@ import {
 } from "./sheet-data";
 import { Coc7eSheetViewer } from "./sheet-viewer";
 import { CocStateEditor } from "./state-editor";
+import { coc7eStatusEffects, coc7eTokenBars } from "./token";
 
 function coc7eStateView(state: unknown) {
 	const full = coc7e.CharacterSessionState.safeParse(state);
@@ -85,6 +88,8 @@ const statusWeight: Record<string, number> = {
 };
 
 export const coc7eComponent: RuleComponent = {
+	senses: coc7e.senses,
+	regionActions: [{ id: "recover-luck", label: "恢复幸运" }],
 	shortName: "CoC 7e",
 	metadata: {
 		id: "coc7e",
@@ -122,6 +127,19 @@ export const coc7eComponent: RuleComponent = {
 	backgroundSource: "sheet",
 	capabilities: {
 		luck,
+		sanity: {
+			label: () => "SAN",
+			readCurrent: (state) => parseCocState(state)?.san ?? null,
+		},
+		growth: {
+			marks: (state) => {
+				const parsed = parseCocState(state);
+				return {
+					visible: parsed?.growthMarks ?? [],
+					hidden: parsed?.hiddenGrowthMarks ?? [],
+				};
+			},
+		},
 		characterCreation: {
 			optionsEditor: Coc7eCreationOptionsEditor,
 			describeOptions: describeCoc7eCreationOptions,
@@ -189,15 +207,18 @@ export const coc7eComponent: RuleComponent = {
 	statusLabelsOfState: (state) =>
 		statusLabels(coc7eStateView(state)?.statuses ?? []),
 	stateBars: coc7eStateBars,
+	measurementPolicy: coc7e.coc7eMeasurementPolicy,
+	tokenBars: coc7eTokenBars,
+	statusEffects: coc7eStatusEffects,
 	stateFieldLabel: (key) =>
 		({
 			hp: "HP",
-			maxHp: t("sheet.maxHp"),
+			maxHp: t("coc7e.sheet.maxHp"),
 			mp: "MP",
 			maxMp: t("gm.console.maxMp"),
 			san: "SAN",
-			maxSan: t("sheet.maxSan"),
-			luck: t("sheet.luck"),
+			maxSan: t("coc7e.sheet.maxSan"),
+			luck: t("coc7e.sheet.luck"),
 		})[key] ?? key,
 	publicStateOptions: () => [
 		{ value: "hp", label: "HP" },
@@ -234,4 +255,7 @@ export const coc7eComponent: RuleComponent = {
 	formatCheckEvent,
 	buildCheckDiceAnimation,
 	renderCheckCardExtra: CocCheckCard,
+	turnTrackerControls: Coc7eTurnTrackerControls,
+	formatRuleEvent: formatCoc7eRuleEvent,
+	formatLegacyEvent: formatCoc7eLegacyEvent,
 };

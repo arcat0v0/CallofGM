@@ -51,17 +51,16 @@ function characterStatusLine(character: SnapshotCharacter): string {
 		if (fields.length === 0) {
 			return `${kind} · ${t("gm.workbench.npcHidden")}`;
 		}
-		const labels = getRuleComponent(character.ruleId)
-			.publicStateOptions()
+		const labels = (getRuleComponent(character.ruleId)?.publicStateOptions() ?? [])
 			.filter((option) => fields.includes(option.value))
 			.map((option) => option.label);
 		return `${kind} · ${t("gm.workbench.npcPublicSummary", {
 			items: labels.join(t("common.listSeparator")),
 		})}`;
 	}
-	const statuses = getRuleComponent(character.ruleId).statusLabelsOfState(
-		character.state,
-	);
+	const statuses =
+		getRuleComponent(character.ruleId)?.statusLabelsOfState(character.state) ??
+		[];
 	if (statuses.length > 0) {
 		return `${kind} · ${statuses.join(t("common.listSeparator"))}`;
 	}
@@ -154,7 +153,7 @@ function CharactersPanel({ onClose }: { onClose: () => void }) {
 
 	function recoverAllLuck() {
 		const pcs = characters.filter((character) => character.kind === "pc");
-		const luck = getRuleComponent(ruleId).capabilities?.luck;
+		const luck = getRuleComponent(ruleId)?.capabilities?.luck;
 		if (!luck) return;
 		if (pcs.length === 0) {
 			return;
@@ -183,7 +182,7 @@ function CharactersPanel({ onClose }: { onClose: () => void }) {
 						<span className="text-md-on-surface-variant text-label-medium">
 							{t("gm.workbench.stateScope")}
 						</span>
-						{getRuleComponent(ruleId).capabilities?.luck ? (
+						{getRuleComponent(ruleId)?.capabilities?.luck ? (
 							<Button
 								type="button"
 								variant="tertiary"
@@ -267,7 +266,7 @@ function CharactersPanel({ onClose }: { onClose: () => void }) {
 					<div className="flex flex-col gap-3">
 						{orderedCharacters.map((character) => {
 							const rule = getRuleComponent(character.ruleId);
-							const luck = rule.capabilities?.luck;
+							const luck = rule?.capabilities?.luck;
 							const currentLuck = luck?.readCurrent(character.state);
 							const expanded =
 								overrides[character.characterId] ?? character.kind === "pc";
@@ -278,7 +277,7 @@ function CharactersPanel({ onClose }: { onClose: () => void }) {
 								portraits[0]?.expressionKey ??
 								"";
 							const critical =
-								rule.statusLabelsOfState(character.state).length > 0;
+								(rule?.statusLabelsOfState(character.state).length ?? 0) > 0;
 							const claim = character.claim;
 							const claimOnline = claim
 								? presence.some(
@@ -480,9 +479,11 @@ function CharactersPanel({ onClose }: { onClose: () => void }) {
 														</span>
 													</div>
 													<div className="flex flex-wrap gap-x-4 gap-y-2">
-														{getRuleComponent(character.ruleId)
-															.publicStateOptions()
-															.map((option) => {
+														{(
+															getRuleComponent(
+																character.ruleId,
+															)?.publicStateOptions() ?? []
+														).map((option) => {
 																const selected = new Set(
 																	character.publicStateFields ?? [],
 																);
@@ -544,9 +545,11 @@ function CharactersPanel({ onClose }: { onClose: () => void }) {
 														disabled
 													/>
 												)}
-												{getRuleComponent(character.ruleId)
-													.stateBars(character.state)
-													.map((bar) => (
+												{(
+													getRuleComponent(character.ruleId)?.stateBars(
+														character.state,
+													) ?? []
+												).map((bar) => (
 														<GmValueField
 															key={bar.key}
 															label={bar.label}
@@ -561,7 +564,7 @@ function CharactersPanel({ onClose }: { onClose: () => void }) {
 													))}
 												{luck ? (
 													<GmValueField
-														label={t("sheet.luck")}
+														label={luck.label()}
 														value={
 															currentLuck == null ? "—" : String(currentLuck)
 														}

@@ -16,7 +16,6 @@ export {
 	CreateCheckRequestHandler,
 	EditCharacterStateHandler,
 	PerformCheckHandler,
-	PerformSanCheckHandler,
 	RespondCheckRequestHandler,
 	RollDiceHandler,
 } from "./application/commands";

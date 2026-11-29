@@ -1,3 +1,7 @@
+import {
+	ColorSchemePreference,
+	DEFAULT_COLOR_SCHEME_PREFERENCE,
+} from "@cogm/shared";
 import { LOCAL_VOLUME_DEFAULT, normalizeLocalVolume } from "./local-volume";
 
 export const PLAYER_ID_KEY = "cogm.playerId";
@@ -5,9 +9,12 @@ export const ROTATE_SUGGESTION_KEY = "cogm.rotateSuggestionDismissed";
 export const LOCAL_VOLUME_KEY = "cogm.localVolume";
 export const LOCAL_MUTED_KEY = "cogm.localMuted";
 export const PLAY_DISPLAY_KEY = "cogm.playDisplay";
+export const MAP_QUALITY_KEY = "cogm.mapQuality";
 export const GM_LIBRARY_RULE_KEY = "cogm.gmLibraryRule";
 export const GM_MUSIC_MODULE_KEY = "cogm.gmMusicModule";
 export const VOICE_MEMBER_VOLUMES_PREFIX = "cogm.voiceMemberVolumes.";
+/** 与 index.html 首帧脚本共用同一个键，修改须同步。 */
+export const COLOR_SCHEME_KEY = "cogm.colorScheme";
 
 export type PlayDisplayKey =
 	| "sceneInfo"
@@ -54,11 +61,11 @@ export function writeRotateSuggestionDismissed(): void {
 	localStorage.setItem(ROTATE_SUGGESTION_KEY, "1");
 }
 
-export function readLocalVolume(): number {
+export function readLocalVolume(key = LOCAL_VOLUME_KEY): number {
 	if (typeof localStorage === "undefined") {
 		return LOCAL_VOLUME_DEFAULT;
 	}
-	const raw = localStorage.getItem(LOCAL_VOLUME_KEY);
+	const raw = localStorage.getItem(key);
 	if (raw === null || raw.trim() === "") {
 		return LOCAL_VOLUME_DEFAULT;
 	}
@@ -68,11 +75,11 @@ export function readLocalVolume(): number {
 		: LOCAL_VOLUME_DEFAULT;
 }
 
-export function writeLocalVolume(value: number): void {
+export function writeLocalVolume(value: number, key = LOCAL_VOLUME_KEY): void {
 	if (typeof localStorage === "undefined") {
 		return;
 	}
-	localStorage.setItem(LOCAL_VOLUME_KEY, String(normalizeLocalVolume(value)));
+	localStorage.setItem(key, String(normalizeLocalVolume(value)));
 }
 
 export function readLocalMuted(): boolean {
@@ -121,6 +128,29 @@ export function writePlayDisplay(settings: PlayDisplaySettings): void {
 		return;
 	}
 	localStorage.setItem(PLAY_DISPLAY_KEY, JSON.stringify(settings));
+}
+
+/** 地图画质偏好的原始值（合法性由地图画质模块校验） */
+export function readMapQualityPreference(): string | null {
+	if (typeof localStorage === "undefined") {
+		return null;
+	}
+	try {
+		return localStorage.getItem(MAP_QUALITY_KEY);
+	} catch {
+		return null;
+	}
+}
+
+export function writeMapQualityPreference(value: string): void {
+	if (typeof localStorage === "undefined") {
+		return;
+	}
+	try {
+		localStorage.setItem(MAP_QUALITY_KEY, value);
+	} catch {
+		// Ignore quota errors on local preference persistence.
+	}
 }
 
 export function readVoiceMemberVolumes(
@@ -194,4 +224,23 @@ export function writeGmMusicModule(moduleId: string): void {
 		return;
 	}
 	localStorage.setItem(GM_MUSIC_MODULE_KEY, moduleId);
+}
+
+export function readColorSchemePreference(): ColorSchemePreference {
+	if (typeof localStorage === "undefined") {
+		return DEFAULT_COLOR_SCHEME_PREFERENCE;
+	}
+	const parsed = ColorSchemePreference.safeParse(
+		localStorage.getItem(COLOR_SCHEME_KEY),
+	);
+	return parsed.success ? parsed.data : DEFAULT_COLOR_SCHEME_PREFERENCE;
+}
+
+export function writeColorSchemePreference(
+	preference: ColorSchemePreference,
+): void {
+	if (typeof localStorage === "undefined") {
+		return;
+	}
+	localStorage.setItem(COLOR_SCHEME_KEY, preference);
 }

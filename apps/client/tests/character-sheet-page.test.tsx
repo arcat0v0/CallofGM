@@ -1,3 +1,4 @@
+import { dndCatalogResponse, dndCatalogUrl } from "./dnd-catalog-fixture";
 import { beforeEach, describe, expect, test } from "bun:test";
 import type { CharacterDetailDto, CharacterDto } from "@cogm/shared";
 import { coc7e, dnd5r } from "@cogm/shared";
@@ -56,7 +57,7 @@ function mockFetch(
 				method: String(init?.method ?? "GET"),
 				body: String(init?.body ?? ""),
 			});
-			return new Response(JSON.stringify(respond(String(url))), {
+			return new Response(JSON.stringify(String(url).endsWith(dndCatalogUrl) ? dndCatalogResponse : respond(String(url))), {
 				status: 200,
 				headers: { "content-type": "application/json" },
 			});
@@ -512,6 +513,8 @@ describe("character sheet page", () => {
 				/>,
 			);
 			expect(await view.findByText("核心概念与衍生数值")).toBeTruthy();
+			expect(view.getByText("D&D 5e（2024）")).toBeTruthy();
+			expect(view.queryByText("dnd5r")).toBeNull();
 			expect(view.getByText("六项属性与豁免检定")).toBeTruthy();
 			expect(view.getByText("战斗大师")).toBeTruthy();
 			expect(view.getByText("医疗包")).toBeTruthy();

@@ -16,3 +16,6 @@ dir = "/opt/cogm/data/media"
 
 [themes]
 dir = "/opt/cogm/data/themes"
+
+[contentPacks]
+dir = "/opt/cogm/data/content-packs"

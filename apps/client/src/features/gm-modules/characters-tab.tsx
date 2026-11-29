@@ -271,7 +271,7 @@ export function ModuleCharactersTab({
 					) : (
 						<span className="text-body-small text-md-on-surface-variant">
 							{t("gm.module.sameRuleCharactersHint", {
-								rule: rule.shortName,
+								rule: rule?.shortName ?? ruleId,
 							})}
 						</span>
 					)}
@@ -304,7 +304,7 @@ export function ModuleCharactersTab({
 					icon={UserPlus}
 					title={t("gm.module.emptyLinkedCharacters")}
 					description={t("gm.module.emptyLinkedCharactersHint", {
-						rule: rule.shortName,
+						rule: rule?.shortName ?? ruleId,
 					})}
 					action={
 						<div className="flex flex-wrap justify-center gap-2">
@@ -466,7 +466,7 @@ export function ModuleCharactersTab({
 						<DialogTitle>{t("gm.module.linkCharacter")}</DialogTitle>
 						<DialogDescription>
 							{t("gm.module.sameRuleCharactersHint", {
-								rule: rule.shortName,
+								rule: rule?.shortName ?? ruleId,
 							})}
 						</DialogDescription>
 					</DialogHeader>
@@ -514,7 +514,7 @@ export function ModuleCharactersTab({
 							<div className="flex flex-col items-center gap-3 py-10 text-center">
 								<p className="text-body-medium text-md-on-surface-variant">
 									{t("gm.module.noMatchingLibraryCharacters", {
-										rule: rule.shortName,
+										rule: rule?.shortName ?? ruleId,
 									})}
 								</p>
 								<Button asChild type="button" variant="outline" size="sm">

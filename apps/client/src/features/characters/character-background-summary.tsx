@@ -9,7 +9,7 @@ export function CharacterBackgroundSummary({
 	sheet: unknown;
 }) {
 	const SummaryView =
-		getRuleComponent(ruleId).capabilities?.sheetBackground?.renderSummary;
+		getRuleComponent(ruleId)?.capabilities?.sheetBackground?.renderSummary;
 	if (!SummaryView) {
 		return null;
 	}

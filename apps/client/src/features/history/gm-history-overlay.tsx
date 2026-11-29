@@ -235,7 +235,12 @@ function GmHistoryOverlay({
 	const status = usePlayStore((state) => state.status);
 	const messages = usePlayStore((state) => state.messages);
 	const characters = usePlayStore((state) => state.characters);
-	const viewer = usePlayStore((state) => state.viewer);
+	const isGmViewer = usePlayStore((state) => state.viewer.isGm);
+	const sessionRuleId = usePlayStore((state) => state.ruleId);
+	const viewer = useMemo(
+		() => ({ isGm: isGmViewer, ruleId: sessionRuleId }),
+		[isGmViewer, sessionRuleId],
+	);
 	const historyHasMore = usePlayStore((state) => state.historyHasMore);
 	const historyLoading = usePlayStore((state) => state.historyLoading);
 	const loadOlderHistory = usePlayStore((state) => state.loadOlderHistory);

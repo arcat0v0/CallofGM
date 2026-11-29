@@ -54,6 +54,8 @@ function rejectCommand(
 	ws.send(JSON.stringify(reply));
 }
 
+const MAP_TEMP_RATE_LIMIT = 400;
+
 export function createRealtimeRoutes(container: Container) {
 	const { authPlugin, sessionsRepo } = container;
 	const {
@@ -63,6 +65,43 @@ export function createRealtimeRoutes(container: Container) {
 		presenceService,
 		snapshotBuilder,
 	} = container;
+
+	async function handleMapTemp(
+		ws: { data: unknown },
+		connectionId: string,
+		sessionId: string,
+		message: unknown,
+	): Promise<void> {
+		const data = ws.data as Record<string, unknown>;
+		const identity = data.mapIdentity as
+			| {
+					holderKey: string;
+					displayName: string;
+					isGm: boolean;
+					seatRole: "pc" | "ob" | null;
+			  }
+			| undefined;
+		const connection = connectionRegistry.getConnection(connectionId);
+		if (!identity || !connection || connection.state !== "active") {
+			return;
+		}
+		const timestamps = data.mapTempTimestamps as number[];
+		const now = Date.now();
+		while (
+			timestamps.length > 0 &&
+			now - (timestamps[0] ?? 0) > RATE_LIMIT_WINDOW_MS
+		) {
+			timestamps.shift();
+		}
+		if (timestamps.length >= MAP_TEMP_RATE_LIMIT) {
+			return;
+		}
+		timestamps.push(now);
+		await container.mapTempChannel.handle(
+			{ connectionId, sessionId, ...identity },
+			message,
+		);
+	}
 
 	return new Elysia().use(authPlugin).ws("/api/v1/sessions/:id/ws", {
 		idleTimeout: 30,
@@ -171,10 +210,29 @@ export function createRealtimeRoutes(container: Container) {
 				hydrateBuffer: [],
 			};
 
-			const claimedCharacterId = holder
-				? ((await sessionsRepo.findActiveClaimByHolder(sessionId, holder))
-						?.characterId ?? null)
+			const activeClaim = holder
+				? await sessionsRepo.findActiveClaimByHolder(sessionId, holder)
 				: null;
+			const claimedCharacterId = activeClaim?.characterId ?? null;
+			(ws.data as Record<string, unknown>).mapIdentity = {
+				holderKey: holder
+					? holder.holderKind === "user"
+						? `user:${holder.userId}`
+						: `player:${holder.playerId}`
+					: `gm:${actor.type === "user" ? actor.userId : ""}`,
+				displayName:
+					actor.type === "user"
+						? actor.username
+						: `${actor.playerId.slice(0, 6)}`,
+				isGm: holder === null,
+				seatRole:
+					activeClaim === null
+						? null
+						: activeClaim.role === "pc"
+							? ("pc" as const)
+							: ("ob" as const),
+			};
+			(ws.data as Record<string, unknown>).mapTempTimestamps = [] as number[];
 			const lastEventId = parseLastEventId(ws.data.query.lastEventId);
 
 			connectionRegistry.register(connection);
@@ -369,6 +427,17 @@ export function createRealtimeRoutes(container: Container) {
 				return;
 			}
 
+			if (
+				parsedJson &&
+				typeof parsedJson === "object" &&
+				"type" in parsedJson &&
+				typeof parsedJson.type === "string" &&
+				parsedJson.type.startsWith("map:")
+			) {
+				await handleMapTemp(ws, connectionId, sessionId, parsedJson);
+				return;
+			}
+
 			const parsed = ClientCommand.safeParse(parsedJson);
 			if (!parsed.success) {
 				const commandId =
@@ -414,6 +483,7 @@ export function createRealtimeRoutes(container: Container) {
 				| string
 				| undefined;
 			if (connectionId) {
+				container.mapTempChannel.forgetConnection(connectionId);
 				connectionRegistry.unregister(connectionId);
 				await presenceService.broadcast(ws.data.params.id);
 			}

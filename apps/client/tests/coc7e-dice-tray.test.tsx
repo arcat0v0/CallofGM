@@ -94,16 +94,13 @@ describe("CoC check tray", () => {
 			payload: {
 				characterId: "c1",
 				skillKey: "侦查",
-				difficulty: "regular",
-				bonusDice: 0,
-				penaltyDice: 2,
+				options: { difficulty: "regular", bonusDice: 0, penaltyDice: 2 },
 			},
 		});
 		fireEvent.click(view.getByRole("radio", { name: "奖励骰 1" }));
 		fireEvent.click(view.getByRole("button", { name: /^鉴定：侦查/ }));
 		expect(sent.at(-1)?.payload).toMatchObject({
-			bonusDice: 1,
-			penaltyDice: 0,
+			options: { bonusDice: 1, penaltyDice: 0 },
 		});
 	});
 
@@ -160,8 +157,8 @@ describe("CoC check tray", () => {
 		fireEvent.click(view.getByRole("radio", { name: "理智" }));
 		fireEvent.click(view.getByRole("button", { name: "理智检定" }));
 		expect(sent.at(-1)).toEqual({
-			type: "check:san",
-			payload: { characterId: "c1", sanLossExpression: "0/0" },
+		type: "check:perform",
+		payload: { characterId: "c1", skillKey: "san", options: { sanLossExpression: "0/0" } },
 		});
 	});
 
@@ -175,7 +172,10 @@ describe("CoC check tray", () => {
 		fireEvent.click(
 			view.getByRole("button", { name: "暗骰 · 艾琳 · 侦查 · 常规 60 · 奖1" }),
 		);
-		expect(sent.at(-1)?.payload).toMatchObject({ hidden: true, bonusDice: 1 });
+		expect(sent.at(-1)?.payload).toMatchObject({
+			hidden: true,
+			options: { bonusDice: 1 },
+		});
 		fireEvent.click(view.getByRole("radio", { name: "骰点" }));
 		expect(
 			view.getByRole("switch", { name: /暗骰/ }).getAttribute("aria-checked"),

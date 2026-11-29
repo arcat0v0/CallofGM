@@ -71,11 +71,12 @@ test("unified CoC checks preserve roll options and isolate hidden growth", async
 		random: new FakeRandomSource([1, 3, 8]),
 		ruleState: null,
 		findCharacter: async () => null,
+		recentCheckEvents: async () => [],
 	};
 	const resolved = await rule.resolveCheck(
 		character,
 		"侦查",
-		{ legacy: { difficulty: "hard", bonusDice: 0, penaltyDice: 1 } },
+		{ options: { difficulty: "hard", bonusDice: 0, penaltyDice: 1 } },
 		runtime,
 	);
 	expect(resolved.result).toMatchObject({
@@ -284,6 +285,19 @@ describe("CoC 7e 状态变更", () => {
 			expect(caught).toBeInstanceOf(AppError);
 			expect((caught as AppError).code).toBe("STATE_EDIT_OUT_OF_RANGE");
 			expect((caught as AppError).statusCode).toBe(400);
+		}
+	});
+
+	test("类型错误与负数是校验失败，不是范围错误", () => {
+		for (const edit of [{ hp: -1 }, { maxHp: 0 }, { hp: "x" }]) {
+			let caught: unknown;
+			try {
+				rule.applyGmStateEdit(baseState, edit as Record<string, unknown>);
+			} catch (error) {
+				caught = error;
+			}
+			expect(caught).toBeInstanceOf(AppError);
+			expect((caught as AppError).code).toBe("VALIDATION_FAILED");
 		}
 	});
 

@@ -6,11 +6,13 @@ import {
 } from "lucide-react";
 import { Toaster as Sonner, type ToasterProps } from "sonner";
 import { Spinner } from "@/components/ui/loading-indicator";
+import { useDocumentScheme } from "@/lib/document-scheme";
 
 const Toaster = ({ ...props }: ToasterProps) => {
+	const scheme = useDocumentScheme();
 	return (
 		<Sonner
-			theme="dark"
+			theme={scheme}
 			className="toaster group"
 			icons={{
 				success: <CircleCheckIcon className="size-4" />,

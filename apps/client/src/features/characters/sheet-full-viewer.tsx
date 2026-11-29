@@ -2,6 +2,7 @@ import type {
 	CharacterHistoryResponse,
 	CharacterSheetContextResponse,
 } from "@cogm/shared";
+import { UnsupportedRule } from "@/components/shared/unsupported-rule";
 import { getRuleComponent } from "@/rules/registry";
 
 export function SheetFullViewer({
@@ -17,7 +18,10 @@ export function SheetFullViewer({
 	sheetContext?: CharacterSheetContextResponse | null;
 	history?: CharacterHistoryResponse | null;
 }) {
-	const Viewer = getRuleComponent(ruleId).sheetViewer;
+	const Viewer = getRuleComponent(ruleId)?.sheetViewer;
+	if (!Viewer) {
+		return <UnsupportedRule ruleId={ruleId} />;
+	}
 	return (
 		<Viewer
 			sheet={sheet}

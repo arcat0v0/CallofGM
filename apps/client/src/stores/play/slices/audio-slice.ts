@@ -13,6 +13,8 @@ import {
 	type PlayState,
 } from "../types";
 
+const AMBIENT_VOLUME_KEY = "cogm.ambientVolume";
+
 export type AudioSlice = {
 	bgm: BgmState | null;
 	seCue: SePlayedEvent | null;
@@ -22,6 +24,8 @@ export type AudioSlice = {
 	audioRetryRevision: number;
 	muted: boolean;
 	localVolume: number;
+	ambientVolume: number;
+	setAmbientVolume: (volume: number) => void;
 	setMuted: (muted: boolean) => void;
 	setLocalVolume: (localVolume: number) => void;
 	clearSeCue: () => void;
@@ -38,13 +42,14 @@ export const audioDefaults = {
 	audioRetryRevision: 0,
 	muted: false,
 	localVolume: LOCAL_VOLUME_DEFAULT,
+	ambientVolume: LOCAL_VOLUME_DEFAULT,
 };
 
 export function readAudioPreferences(): Pick<
 	AudioSlice,
-	"localVolume" | "muted"
+	"localVolume" | "muted" | "ambientVolume"
 > {
-	return { localVolume: readLocalVolume(), muted: readLocalMuted() };
+	return { localVolume: readLocalVolume(), muted: readLocalMuted(), ambientVolume: readLocalVolume(AMBIENT_VOLUME_KEY) };
 }
 
 export const createAudioSlice: PlaySliceCreator<AudioSlice> = (set) => ({
@@ -58,6 +63,11 @@ export const createAudioSlice: PlaySliceCreator<AudioSlice> = (set) => ({
 		const next = normalizeLocalVolume(localVolume);
 		writeLocalVolume(next);
 		set({ localVolume: next });
+	},
+	setAmbientVolume: (value) => {
+		const ambientVolume = normalizeLocalVolume(value);
+		writeLocalVolume(ambientVolume, AMBIENT_VOLUME_KEY);
+		set({ ambientVolume });
 	},
 	clearSeCue: () => set({ seCue: null }),
 	setAudioPlaybackStatus: (audioPlaybackStatus) =>

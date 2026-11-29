@@ -4,12 +4,14 @@ import type {
 	GrantedHandoutDto,
 	SessionSnapshotPayload,
 	SnapshotCharacter,
+	TurnTrackerView,
 } from "@cogm/shared";
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { buildHandoutGrantOverview } from "@/modules/handouts";
 import type { ActorContext } from "@/modules/identity";
 import { holderOfActor } from "@/modules/identity";
 import type { SeatHolderInput } from "@/modules/sessions";
+import { loadSceneDocsSnapshot, parseMapConfig } from "@/modules/maps";
 import {
 	loadAudioState,
 	parseStageCompositionJson,
@@ -28,6 +30,7 @@ import {
 	modules,
 	scenes,
 	sessionCharacters,
+	sessionScenes,
 	sessionClaims,
 	sessionMessages,
 	sessions,
@@ -151,8 +154,12 @@ export class BuildSessionSnapshotUseCase {
 				sharePcSheets: session.sharePcSheets === 1,
 				obSeePcState: session.obSeePcState === 1,
 				diceSkin: session.diceSkin === "bone" ? "bone" : "olive",
+				allowPlayerDrawings: session.allowPlayerDrawings === 1,
+				shareCursors: session.shareCursors === 1,
+				showMapPortraits: session.showMapPortraits === 1,
+					automationLevel: session.automationLevel ?? "off",
 			}),
-			this.buildCurrentScene(session.currentSceneId),
+			this.buildCurrentScene(session),
 			loadAudioState(this.db, sessionId),
 			this.historyPager.page({
 				sessionId,
@@ -186,6 +193,16 @@ export class BuildSessionSnapshotUseCase {
 			this.historyPager.latestRewind(sessionId),
 		]);
 
+		// 规则运行态（如遭遇顺序）按请求者投影：既是规则专属 ruleState，也是通用回合视图
+		const ruleView = session.ruleStateJson
+			? this.projectRuleState(
+					ruleId,
+					JSON.parse(session.ruleStateJson),
+					isGm,
+					charactersSnapshot.map(({ characterId }) => characterId),
+				)
+			: null;
+
 		return {
 			viewer: {
 				isGm,
@@ -212,6 +229,10 @@ export class BuildSessionSnapshotUseCase {
 					sharePcSheets: session.sharePcSheets === 1,
 					obSeePcState: session.obSeePcState === 1,
 					diceSkin: session.diceSkin === "bone" ? "bone" : "olive",
+					allowPlayerDrawings: session.allowPlayerDrawings === 1,
+					shareCursors: session.shareCursors === 1,
+					showMapPortraits: session.showMapPortraits === 1,
+					automationLevel: session.automationLevel ?? "off",
 				},
 				portraitLayout:
 					session.portraitLayout as SessionSnapshotPayload["session"]["portraitLayout"],
@@ -223,17 +244,17 @@ export class BuildSessionSnapshotUseCase {
 				),
 			},
 			currentScene,
-			characters: charactersSnapshot,
-			ruleState: session.ruleStateJson
-				? (this.ruleRegistry
-						.get(ruleId)
-						.viewRuleState?.(JSON.parse(session.ruleStateJson), {
-							isGm,
-							characterIds: charactersSnapshot.map(
-								({ characterId }) => characterId,
-							),
-						}) ?? null)
+			sceneDocs: currentScene?.sessionSceneId
+				? await loadSceneDocsSnapshot(
+						this.db,
+						currentScene.sessionSceneId,
+						{ isGm, claimedCharacterId },
+					)
 				: null,
+			sessionMaps: isGm ? await this.listSessionMaps(sessionId) : undefined,
+			characters: charactersSnapshot,
+			ruleState: ruleView ? ruleView.state : null,
+			turnTracker: ruleView ? ruleView.turnTracker : null,
 			bgm,
 			recentHistory: recentHistory.items,
 			history: {
@@ -293,6 +314,10 @@ export class BuildSessionSnapshotUseCase {
 			sharePcSheets: boolean;
 			obSeePcState: boolean;
 			diceSkin: "olive" | "bone";
+			allowPlayerDrawings: boolean;
+			shareCursors: boolean;
+			showMapPortraits: boolean;
+			automationLevel?: string;
 		},
 	): Promise<SnapshotCharacter[]> {
 		const isGm = actor.type === "user" && actor.role === "gm";
@@ -487,15 +512,34 @@ export class BuildSessionSnapshotUseCase {
 	}
 
 	private async buildCurrentScene(
-		currentSceneId: string | null,
+		session: typeof sessions.$inferSelect,
 	): Promise<SessionSnapshotPayload["currentScene"]> {
-		if (!currentSceneId) {
+		if (session.currentSessionSceneId) {
+			const rows = await this.db
+				.select()
+				.from(sessionScenes)
+				.where(eq(sessionScenes.id, session.currentSessionSceneId));
+			const instance = rows[0];
+			if (instance) {
+				const map = parseMapConfig(instance.mapJson);
+				return {
+					id: instance.moduleSceneId ?? instance.id,
+					name: instance.name,
+					bgAssetId:
+						map.background?.kind === "image" ? map.background.assetId : null,
+					kind: "map",
+					sessionSceneId: instance.id,
+					map,
+				};
+			}
+		}
+		if (!session.currentSceneId) {
 			return null;
 		}
 		const rows = await this.db
 			.select({ id: scenes.id, name: scenes.name, bgAssetId: scenes.bgAssetId })
 			.from(scenes)
-			.where(eq(scenes.id, currentSceneId));
+			.where(eq(scenes.id, session.currentSceneId));
 		const scene = rows[0];
 		if (!scene) {
 			return null;
@@ -504,7 +548,30 @@ export class BuildSessionSnapshotUseCase {
 			id: scene.id,
 			name: scene.name,
 			bgAssetId: scene.bgAssetId ?? null,
+			kind: "stage",
+			sessionSceneId: null,
+			map: null,
 		};
+	}
+
+	private async listSessionMaps(
+		sessionId: string,
+	): Promise<NonNullable<SessionSnapshotPayload["sessionMaps"]>> {
+		const rows = await this.db
+			.select({
+				id: sessionScenes.id,
+				name: sessionScenes.name,
+				moduleSceneId: sessionScenes.moduleSceneId,
+			})
+			.from(sessionScenes)
+			.where(
+				and(
+					eq(sessionScenes.sessionId, sessionId),
+					isNull(sessionScenes.deletedAt),
+				),
+			)
+			.orderBy(sessionScenes.sortOrder, sessionScenes.createdAt);
+		return rows.map((row) => ({ ...row, moduleSceneId: row.moduleSceneId ?? null }));
 	}
 
 	/** GM 待呈现队列 */
@@ -691,6 +758,20 @@ export class BuildSessionSnapshotUseCase {
 		return visible;
 	}
 
+	private projectRuleState(
+		ruleId: string,
+		state: unknown,
+		isGm: boolean,
+		characterIds: readonly string[],
+	): { state: unknown; turnTracker: TurnTrackerView | null } {
+		const rule = this.ruleRegistry.get(ruleId);
+		const viewer = { isGm, characterIds };
+		return {
+			state: rule.viewRuleState?.(state, viewer) ?? null,
+			turnTracker: rule.viewTurnTracker?.(state, viewer) ?? null,
+		};
+	}
+
 	/** 待响应鉴定请求：GM 全量；玩家仅自己认领 PC 的（含暗骰请求本身）；OB 无 */
 	private async buildPendingCheckRequests(
 		sessionId: string,
@@ -718,11 +799,7 @@ export class BuildSessionSnapshotUseCase {
 			sessionId: row.sessionId,
 			characterId: row.characterId,
 			skillKey: row.skillKey,
-			difficulty: row.difficulty as CheckRequestDto["difficulty"],
-			bonusDice: row.bonusDice,
-			penaltyDice: row.penaltyDice,
 			hidden: row.hidden === 1,
-			sanLossExpression: row.sanLossExpression ?? null,
 			...(row.optionsJson && { options: JSON.parse(row.optionsJson) }),
 			status: "pending" as const,
 			createdAt: row.createdAt,

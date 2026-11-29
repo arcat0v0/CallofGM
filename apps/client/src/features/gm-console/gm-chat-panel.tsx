@@ -38,6 +38,7 @@ import { ChatEmptyState } from "@/features/chat/chat-empty-state";
 import { ChatMessageCard } from "@/features/chat/chat-message-card";
 import { ChatPanelHeader } from "@/features/chat/chat-panel-header";
 import { MessageList } from "@/features/chat/message-list";
+import { sendRuleDiceCommand } from "@/features/chat/rule-dice-command";
 import {
 	DiceTray,
 	keepEscapeForFilledInput,
@@ -50,7 +51,7 @@ import { cn } from "@/lib/utils";
 import { usePlayStore } from "@/stores/play-store";
 import { useOptionalGmFloating } from "./gm-floating-layout";
 import { GmFloatingWindow } from "./gm-floating-window";
-import { gmFloatingCard } from "./gm-styles";
+import { gmFloatingCard, gmFloatingCardIsland } from "./gm-styles";
 import { useGmTool } from "./gm-tool-context";
 
 type MessageMode = "roleplay" | "ooc";
@@ -79,6 +80,7 @@ function GmChatPanel({
 	const [diceOpen, setDiceOpen] = useState(false);
 	const [query, setQuery] = useState("");
 	const messages = usePlayStore((state) => state.messages);
+	const ruleId = usePlayStore((state) => state.ruleId);
 	const characters = usePlayStore((state) => state.characters);
 	const status = usePlayStore((state) => state.status);
 	const historyHasMore = usePlayStore((state) => state.historyHasMore);
@@ -138,7 +140,9 @@ function GmChatPanel({
 		if (!content || ended) {
 			return;
 		}
-		const sent = sendSessionCommand("chat:send", {
+		const roll = sendRuleDiceCommand(ruleId, speaker?.characterId, content);
+		if (roll === null) return;
+		const sent = roll ?? sendSessionCommand("chat:send", {
 			channel: mode === "ooc" ? "ooc" : "roleplay",
 			content,
 			...(speaker ? { characterId: speaker.characterId } : {}),
@@ -501,6 +505,7 @@ function GmChatPanel({
 
 	return (
 		<div
+			{...gmFloatingCardIsland}
 			className={cn(
 				gmFloatingCard,
 				"animate-in fade-in flex h-full min-h-0 flex-col gap-4 rounded-xl p-3.5 duration-500",

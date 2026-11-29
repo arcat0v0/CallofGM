@@ -1,9 +1,10 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
-import { LogOut, Palette, Settings, Users } from "lucide-react";
+import { BookOpen, LogOut, Palette, Settings, Users } from "lucide-react";
 import type { ComponentType, ReactNode } from "react";
 import { Logo } from "@/components/brand/logo";
 import { AccountProfile } from "@/features/accounts/account-profile";
 import { Button } from "@/components/ui/button";
+import { AccountMenu } from "@/features/preferences/account-menu";
 import { t } from "@/i18n";
 import { logoutAccount } from "@/lib/identity";
 import { cn } from "@/lib/utils";
@@ -20,6 +21,12 @@ const ADMIN_NAV: {
 		labelKey: "gm.nav.themes",
 		icon: Palette,
 		to: "/admin/themes",
+	},
+	{
+		key: "content-packs",
+		labelKey: "contentPacks.nav",
+		icon: BookOpen,
+		to: "/admin/content-packs",
 	},
 	{
 		key: "settings",
@@ -84,6 +91,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
 				<div className="flex-1" />
 				<div className="flex flex-col items-center gap-3">
 					<AccountProfile iconOnly />
+					<AccountMenu side="right" />
 					<Button
 						type="button"
 						variant="ghost"
@@ -111,6 +119,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
 				</div>
 				<div className="ml-auto flex items-center gap-1">
 					<AccountProfile iconOnly />
+					<AccountMenu size="sm" />
 					<Button
 						type="button"
 						variant="ghost"

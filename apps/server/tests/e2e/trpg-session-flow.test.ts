@@ -771,7 +771,7 @@ describe("End-to-End TRPG Session Flow (GM Hosting & Player TRPG)", () => {
 		sendCommand(p1Ws, "check:perform", {
 			characterId: char1Id,
 			skillKey: "侦查",
-			difficulty: "regular",
+			options: { difficulty: "regular" },
 		});
 
 		const checkEvent = (await p2Ws.waitFor(
@@ -797,7 +797,7 @@ describe("End-to-End TRPG Session Flow (GM Hosting & Player TRPG)", () => {
 		sendCommand(gmWs, "check:request", {
 			characterId: char2Id,
 			skillKey: "聆听",
-			difficulty: "regular",
+			options: { difficulty: "regular" },
 		});
 
 		const reqEvent = (await p2Ws.waitFor(
@@ -825,9 +825,10 @@ describe("End-to-End TRPG Session Flow (GM Hosting & Player TRPG)", () => {
 	});
 
 	test("Phase 7: SAN Check and Sanity State Loss", async () => {
-		sendCommand(gmWs, "check:san", {
+		sendCommand(gmWs, "rule:action", {
+			action: "san-check",
 			characterId: char1Id,
-			sanLossExpression: "1/1d6",
+			input: { sanLossExpression: "1/1d6" },
 		});
 
 		const sanResolved = (await p1Ws.waitFor(
@@ -854,9 +855,11 @@ describe("End-to-End TRPG Session Flow (GM Hosting & Player TRPG)", () => {
 	test("Phase 8: Character dynamic state editing (HP damage, Status, and Tags)", async () => {
 		sendCommand(gmWs, "state:edit", {
 			characterId: char1Id,
-			hpDelta: -3,
-			addStatuses: ["major_wound"],
-			addTags: ["轻微擦伤"],
+			edit: {
+				hpDelta: -3,
+				addStatuses: ["major_wound"],
+				addTags: ["轻微擦伤"],
+			},
 		});
 
 		const stateEvent = (await p1Ws.waitFor(

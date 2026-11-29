@@ -165,20 +165,18 @@ export function CocDiceTray({
 			return;
 		}
 		const amount = Number(modifier);
-		const sent = san
-			? sendSessionCommand("check:san", {
-					characterId: resolvedId,
-					sanLossExpression: "0/0",
-					...(gm && hidden ? { hidden: true } : {}),
-				})
-			: sendSessionCommand("check:perform", {
-					characterId: resolvedId,
-					skillKey: actualSkill,
-					difficulty,
-					bonusDice: Math.max(amount, 0),
-					penaltyDice: Math.max(-amount, 0),
-					...(gm && hidden ? { hidden: true } : {}),
-				});
+		const sent = sendSessionCommand("check:perform", {
+			characterId: resolvedId,
+			skillKey: san ? "san" : actualSkill,
+			options: san
+				? { sanLossExpression: "0/0" }
+				: {
+						difficulty,
+						bonusDice: Math.max(amount, 0),
+						penaltyDice: Math.max(-amount, 0),
+					},
+			...(gm && hidden ? { hidden: true } : {}),
+		});
 		if (!sent) {
 			onError(t("chat.notConnected"));
 			return;
@@ -209,7 +207,7 @@ export function CocDiceTray({
 	}
 
 	const skillName = san
-		? t("gm.workbench.sanCheck")
+		? t("coc7e.workbench.sanCheck")
 		: coc7e.coc7eSkillLabel(actualSkill);
 	const modifierCount = Number(modifier);
 	const submitDetail = san

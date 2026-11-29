@@ -1,4 +1,5 @@
 import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { users } from "./identity";
 
 export const uiSettings = sqliteTable("ui_settings", {
 	id: text("id").primaryKey(),
@@ -6,6 +7,13 @@ export const uiSettings = sqliteTable("ui_settings", {
 	updatedAt: integer("updated_at").notNull(),
 });
 
+export const userPreferences = sqliteTable("user_preferences", {
+	userId: text("user_id")
+		.primaryKey()
+		.references(() => users.id),
+	colorScheme: text("color_scheme").notNull().default("system"),
+	updatedAt: integer("updated_at").notNull(),
+});
 export const siteSettings = sqliteTable("site_settings", {
 	section: text("section").primaryKey(),
 	valueJson: text("value_json").notNull(),
