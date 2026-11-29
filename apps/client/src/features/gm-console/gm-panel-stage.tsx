@@ -868,7 +868,8 @@ function CharacterStateCard() {
 						<ArrowUpRight className="size-3.5" aria-hidden="true" />
 					</button>
 				}
-				orbDot={criticalCount > 0 ? "danger" : undefined}
+				orbBadge={criticalCount > 0 ? criticalCount : undefined}
+				orbBadgeTone="danger"
 				orbTooltipSub={
 					featured
 						? `${featured.character.name} · ${entries.length}`

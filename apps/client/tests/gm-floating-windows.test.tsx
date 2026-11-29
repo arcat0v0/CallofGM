@@ -8,17 +8,21 @@ import {
 	RouterProvider,
 } from "@tanstack/react-router";
 import { fireEvent, render, waitFor } from "@testing-library/react";
+import { useState } from "react";
 import { GmChatPanel } from "../src/features/gm-console/gm-chat-panel";
 import {
+	clampLayoutToViewport,
 	clampOrbPosition,
 	clampWindowRect,
 	computeDefaultFloatingLayout,
 	computeDefaultToolRect,
 	GM_CORE_WINDOW_IDS,
+	GM_FLOAT_GAP,
 	GM_FLOAT_MARGIN,
 	GM_FLOAT_STORAGE_KEY,
 	GM_FLOAT_TOP_SAFE,
 	GM_ORB_SIZE,
+	GM_ORB_STEP,
 	GmFloatingProvider,
 	loadPersistedFloatingLayout,
 	savePersistedFloatingLayout,
@@ -29,6 +33,7 @@ import {
 	GmLayoutControls,
 } from "../src/features/gm-console/gm-floating-window";
 import { GmPanel } from "../src/features/gm-console/gm-panel";
+import { GmStageProvider } from "../src/features/gm-console/gm-stage-context";
 import {
 	GmToolProvider,
 	useGmTool,
@@ -83,11 +88,16 @@ function sampleCharacter(
 
 function TestWorkbench({ voice }: { voice: VoiceController }) {
 	const { activeTool, closeTool } = useGmTool();
+	const [hidden, setHidden] = useState(false);
 	return (
 		<GmFloatingProvider
 			hasActiveTool={activeTool !== null}
 			onResetExtra={closeTool}
+			hiddenForPreview={hidden}
 		>
+			<button onClick={() => setHidden((value) => !value)}>
+				Toggle preview
+			</button>
 			<GmLayoutControls />
 			<GmPanel />
 			<GmChatPanel />
@@ -115,7 +125,9 @@ function renderWorkbench(desktop = true) {
 		path: "/gm/session/$sessionId",
 		component: () => (
 			<GmToolProvider>
-				<TestWorkbench voice={voice} />
+				<GmStageProvider>
+					<TestWorkbench voice={voice} />
+				</GmStageProvider>
 			</GmToolProvider>
 		),
 	});
@@ -165,17 +177,31 @@ describe("GM floating window geometry & persistence", () => {
 			expect(layout[id].collapsed).toBe(true);
 		}
 		expect(layout.phase.orbX).toBe(GM_FLOAT_MARGIN);
+		expect(GM_CORE_WINDOW_IDS).toEqual([
+			"stage",
+			"phase",
+			"queue",
+			"roster",
+			"bgm",
+			"chat",
+		]);
+		expect(layout.stage.orbY).toBe(GM_FLOAT_TOP_SAFE);
+		expect(layout.stage.y).toBe(layout.chat.y);
+		expect(layout.stage.w).toBe(268);
+		expect(layout.stage.h).toBe(488);
 		expect(layout.chat.orbX).toBe(1440 - GM_FLOAT_MARGIN - GM_ORB_SIZE);
-		expect(layout.queue.y - (layout.phase.y + layout.phase.h)).toBeGreaterThanOrEqual(
-			12,
+		expect(
+			layout.queue.y - (layout.phase.y + layout.phase.h),
+		).toBeGreaterThanOrEqual(12);
+		expect(
+			layout.roster.y - (layout.queue.y + layout.queue.h),
+		).toBeGreaterThanOrEqual(12);
+		expect(
+			layout.bgm.y - (layout.roster.y + layout.roster.h),
+		).toBeGreaterThanOrEqual(12);
+		expect(layout.bgm.y + layout.bgm.h).toBeLessThanOrEqual(
+			900 - GM_FLOAT_MARGIN,
 		);
-		expect(layout.roster.y - (layout.queue.y + layout.queue.h)).toBeGreaterThanOrEqual(
-			12,
-		);
-		expect(layout.bgm.y - (layout.roster.y + layout.roster.h)).toBeGreaterThanOrEqual(
-			12,
-		);
-		expect(layout.bgm.y + layout.bgm.h).toBeLessThanOrEqual(900 - GM_FLOAT_MARGIN);
 		// Collision-aware compact tool spawns clear of expanded left-rail windows
 		const toolBesideLeft = computeDefaultToolRect(
 			{ width: 1440, height: 900 },
@@ -186,6 +212,36 @@ describe("GM floating window geometry & persistence", () => {
 		expect(toolBesideLeft.x).toBeGreaterThanOrEqual(
 			layout.roster.x + layout.roster.w + 12,
 		);
+	});
+
+	test("budgets enough height for the auto-height phase, queue, and BGM cards", () => {
+		const layout = computeDefaultFloatingLayout({ width: 1440, height: 900 });
+		expect(layout.phase.h).toBeGreaterThanOrEqual(108);
+		expect(layout.queue.h).toBeGreaterThanOrEqual(88);
+		expect(layout.bgm.h).toBeGreaterThanOrEqual(156);
+	});
+
+	test("keeps an open window in the left rail after preceding orbs wrap", () => {
+		const viewport = { width: 1440, height: 960 };
+		const layout = computeDefaultFloatingLayout(viewport);
+		layout.stage.collapsed = false;
+		layout.phase.customPositioned = true;
+		layout.phase.orbY = 392;
+		layout.bgm.collapsed = false;
+
+		const { stage, phase, queue, roster, bgm } = clampLayoutToViewport(
+			layout,
+			viewport,
+		);
+		expect(phase).toEqual(layout.phase);
+		expect(stage.y).toBe(phase.orbY + GM_ORB_SIZE + GM_FLOAT_GAP);
+		expect(queue.orbX).toBe(GM_FLOAT_MARGIN + GM_ORB_STEP);
+		expect(queue.orbY).toBe(GM_FLOAT_TOP_SAFE);
+		expect(roster.orbX).toBe(queue.orbX);
+		expect(roster.orbY).toBe(queue.orbY + GM_ORB_STEP);
+		expect(bgm.x).toBe(GM_FLOAT_MARGIN);
+		expect(bgm.y).toBe(roster.orbY + GM_ORB_STEP);
+		expect(bgm.y + bgm.h + GM_FLOAT_GAP).toBeLessThanOrEqual(phase.orbY);
 	});
 
 	test("clamps windows and orbs inside viewport bounds and snaps near outer edges", () => {
@@ -245,13 +301,27 @@ describe("GM floating window geometry & persistence", () => {
 			1280 - GM_FLOAT_MARGIN,
 		);
 	});
+
+	test("merges the stage aperture into v1 storage without colliding with older orbs", () => {
+		const viewport = { width: 1440, height: 900 };
+		const layout = computeDefaultFloatingLayout(viewport);
+		const { stage: _stage, ...oldWindows } = layout;
+		oldWindows.phase = { ...oldWindows.phase, orbY: GM_FLOAT_TOP_SAFE };
+		const storage = {
+			getItem: () =>
+				JSON.stringify({ version: 1, dirty: true, windows: oldWindows }),
+		};
+		const { layout: restored } = loadPersistedFloatingLayout(viewport, storage);
+		expect(restored.stage).toEqual(layout.stage);
+		expect(restored.phase.orbY).toBe(GM_FLOAT_TOP_SAFE + 56);
+	});
 });
 
 describe("GM floating window interactions", () => {
-	test("desktop starts as 5 circular orbs, supports drag, in-place orb collapse, orb drag, tool orb, and one-click reset", async () => {
+	test("desktop starts as six circular orbs, supports drag, in-place orb collapse, orb drag, tool orb, and one-click reset", async () => {
 		const view = renderWorkbench(true);
 
-		// Scheme B default: all 5 core windows collapsed as circular orbs, reset disabled
+		// All core windows start collapsed, with reset disabled.
 		await waitFor(() => {
 			for (const id of GM_CORE_WINDOW_IDS) {
 				expect(document.querySelector(`[data-gm-orb="${id}"]`)).not.toBeNull();
@@ -338,7 +408,7 @@ describe("GM floating window interactions", () => {
 			expect(document.querySelector('[data-gm-orb="tool"]')).not.toBeNull();
 		});
 
-		// Click 全展 -> expands all 5 core windows cleanly
+		// Click 全展 to expand all six windows.
 		const toggleAll = view.container.querySelector<HTMLButtonElement>(
 			"[data-gm-toggle-all]",
 		)!;
@@ -351,6 +421,25 @@ describe("GM floating window interactions", () => {
 			}
 		});
 		expect(toggleAll.textContent).toContain("全收");
+		const left = GM_CORE_WINDOW_IDS.filter((id) => id !== "chat").map(
+			(id) => document.querySelector<HTMLElement>(`[data-gm-window="${id}"]`)!,
+		);
+		for (let index = 1; index < left.length; index++) {
+			const previous = left[index - 1]!;
+			expect(parseFloat(left[index]!.style.top)).toBeGreaterThanOrEqual(
+				parseFloat(previous.style.top) +
+					parseFloat(
+						previous.style.height === "auto"
+							? previous.style.maxHeight
+							: previous.style.height,
+					) +
+					12,
+			);
+		}
+		const bgm = left.at(-1)!;
+		expect(
+			parseFloat(bgm.style.top) + parseFloat(bgm.style.maxHeight),
+		).toBeLessThanOrEqual(window.innerHeight - GM_FLOAT_MARGIN);
 
 		// Click 恢复默认 -> restores Scheme B orbs, closes active tool, disables reset, clears storage
 		fireEvent.click(resetBtn);
@@ -364,6 +453,126 @@ describe("GM floating window interactions", () => {
 		});
 		expect(resetBtn.disabled).toBe(true);
 		expect(window.localStorage.getItem(GM_FLOAT_STORAGE_KEY)).toBeNull();
+	});
+
+	test("expands the BGM card below the four untouched orbs", async () => {
+		renderWorkbench();
+		const bgmOrb = await waitFor(() => {
+			const orb = document.querySelector<HTMLElement>('[data-gm-orb="bgm"]');
+			expect(orb).toBeTruthy();
+			return orb!;
+		});
+		fireEvent.click(bgmOrb);
+
+		const aboveBgm = ["stage", "phase", "queue", "roster"];
+		for (const [index, id] of aboveBgm.entries()) {
+			const orb = document.querySelector<HTMLElement>(
+				`[data-gm-orb="${id}"]`,
+			)!;
+			expect(parseFloat(orb.style.left)).toBe(GM_FLOAT_MARGIN);
+			expect(parseFloat(orb.style.top)).toBe(
+				GM_FLOAT_TOP_SAFE + index * GM_ORB_STEP,
+			);
+		}
+		const bgm = document.querySelector<HTMLElement>('[data-gm-window="bgm"]')!;
+		expect(parseFloat(bgm.style.top)).toBe(
+			GM_FLOAT_TOP_SAFE + aboveBgm.length * GM_ORB_STEP,
+		);
+		expect(bgm.style.height).toBe("auto");
+		expect(parseFloat(bgm.style.maxHeight)).toBeGreaterThanOrEqual(156);
+	});
+
+	test("flows past a dragged stage orb with a single gutter when expanding phase", async () => {
+		renderWorkbench();
+		const stage = await waitFor(() => {
+			const orb = document.querySelector<HTMLElement>('[data-gm-orb="stage"]');
+			expect(orb).toBeTruthy();
+			return orb!;
+		});
+		const stageY = 320;
+		fireEvent.pointerDown(stage, {
+			button: 0,
+			clientX: 40,
+			clientY: GM_FLOAT_TOP_SAFE,
+		});
+		fireEvent.pointerMove(window, { clientX: 40, clientY: stageY });
+		fireEvent.pointerUp(window, { clientX: 40, clientY: stageY });
+		fireEvent.click(document.querySelector('[data-gm-orb="phase"]')!);
+
+		const phase = document.querySelector<HTMLElement>(
+			'[data-gm-window="phase"]',
+		)!;
+		const queue = document.querySelector<HTMLElement>('[data-gm-orb="queue"]')!;
+		const roster = document.querySelector<HTMLElement>('[data-gm-orb="roster"]')!;
+		const bgm = document.querySelector<HTMLElement>('[data-gm-orb="bgm"]')!;
+		const queueY =
+			parseFloat(phase.style.top) +
+			parseFloat(phase.style.maxHeight) +
+			GM_FLOAT_GAP;
+		const rosterY = stageY + GM_ORB_SIZE + GM_FLOAT_GAP;
+		for (const [item, y] of [
+			[phase, GM_FLOAT_TOP_SAFE],
+			[queue, queueY],
+			[stage, stageY],
+			[roster, rosterY],
+			[bgm, rosterY + GM_ORB_STEP],
+		] as const) {
+			expect(parseFloat(item.style.left)).toBe(GM_FLOAT_MARGIN);
+			expect(parseFloat(item.style.top)).toBe(y);
+		}
+		expect(queueY + GM_ORB_SIZE + GM_FLOAT_GAP).toBeLessThanOrEqual(
+			stageY,
+		);
+	});
+
+	test("shows numeric badges and reflows the untouched wing while preserving position through preview", async () => {
+		const actor = sampleCharacter();
+		usePlayStore.setState({
+			characters: [
+				sampleCharacter({ state: { ...(actor.state as object), hp: 0 } }),
+			],
+			stageDraft: { mode: "custom", emphasizeSpeaker: false, items: [] },
+		});
+		const view = renderWorkbench();
+		const stageOrb = await waitFor(() => {
+			const orb = document.querySelector<HTMLElement>('[data-gm-orb="stage"]');
+			expect(orb).toBeTruthy();
+			return orb!;
+		});
+		expect(
+			stageOrb.querySelector('[data-slot="gm-orb-badge"]')?.textContent,
+		).toBe("2");
+		const rosterBadge = document.querySelector(
+			'[data-gm-orb="roster"] [data-slot="gm-orb-badge"]',
+		);
+		expect(rosterBadge?.textContent).toBe("1");
+		expect(rosterBadge?.className).toContain("bg-md-error-container");
+		fireEvent.click(stageOrb);
+		const stageWindow = document.querySelector<HTMLElement>(
+			'[data-gm-window="stage"]',
+		)!;
+		const leftOrbs = ["phase", "queue", "roster", "bgm"].map(
+			(id) => document.querySelector<HTMLElement>(`[data-gm-orb="${id}"]`)!,
+		);
+		const firstY =
+			parseFloat(stageWindow.style.top) +
+			parseFloat(stageWindow.style.height) +
+			12;
+		leftOrbs.forEach((orb, index) =>
+			expect(parseFloat(orb.style.top)).toBe(firstY + index * 56),
+		);
+		const previousStyles = stageWindow.getAttribute("style");
+		const persisted = window.localStorage.getItem(GM_FLOAT_STORAGE_KEY);
+
+		fireEvent.click(view.getByRole("button", { name: "Toggle preview" }));
+		const layer = document.querySelector<HTMLElement>(
+			"[data-gm-floating-layer]",
+		)!;
+		expect(layer.hidden).toBe(true);
+		expect(window.localStorage.getItem(GM_FLOAT_STORAGE_KEY)).toBe(persisted);
+		fireEvent.click(view.getByRole("button", { name: "Toggle preview" }));
+		expect(layer.hidden).toBe(false);
+		expect(stageWindow.getAttribute("style")).toBe(previousStyles);
 	});
 
 	test("mobile (<1024px) keeps inline responsive layout without desktop floating portals", async () => {

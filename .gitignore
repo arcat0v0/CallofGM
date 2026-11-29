@@ -16,6 +16,13 @@ design/assets/src/
 design/audits/
 design/**/.critic/
 
+# 本地交互原型及舞台原型专用立绘
+/design/explorations/
+/design/assets/sprite-kiri.png
+/design/assets/sprite-mitsurugi.png
+/design/assets/sprite-mitsurugi-alert.png
+/design/assets/sprite-sawaha.png
+
 # DeepFilterNet3 wasm build output (rebuild: bun run native/deepfilter-wasm/build.ts)
 native/deepfilter-wasm/target/
 

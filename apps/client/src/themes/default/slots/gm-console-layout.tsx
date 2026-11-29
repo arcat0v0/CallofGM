@@ -217,21 +217,22 @@ export function GmConsoleLayout({ nodes }: GmConsoleLayoutCtx) {
 					"--gm-dock-panel-max-h": placement.stacked
 						? "calc(100dvh - 176px)"
 						: "calc(100dvh - 112px)",
-					"--gm-stage-top-inset": placement.stacked ? "156px" : "24px",
+					"--gm-stage-top-inset": placement.stacked ? "156px" : "96px",
 				} as CSSProperties);
 
 	return (
 		<div
 			ref={containerRef}
+			data-gm-console-layout=""
 			data-dock-stacked={placement.stacked === true ? "true" : undefined}
 			style={layoutStyle}
-			className="bg-background relative flex h-full w-full flex-col overflow-hidden lg:block"
+			className="bg-background relative flex h-full w-full flex-col overflow-hidden lg:block [--gm-stage-top-inset:96px]"
 		>
 			{nodes.connection}
 			<div
 				data-gm-stage-slot=""
 				className={cn(
-					"z-0 min-h-0 flex-1 [--play-chat-inset:0px] [--play-stage-left-inset:0px] [--stage-inset-bottom:0px] [--stage-inset-top:0px] lg:absolute lg:inset-0 lg:[--play-chat-inset:32px] lg:[--play-stage-left-inset:32px] lg:[--stage-inset-bottom:0px] lg:[--stage-inset-top:var(--gm-stage-top-inset,24px)]",
+					"order-3 z-0 min-h-0 flex-1 overflow-y-auto [--play-chat-inset:0px] [--play-stage-left-inset:0px] [--stage-inset-bottom:0px] [--stage-inset-top:0px] lg:absolute lg:inset-0 lg:overflow-hidden lg:[--play-chat-inset:32px] lg:[--play-stage-left-inset:32px] lg:[--stage-inset-top:var(--gm-stage-top-inset)]",
 					mobilePane === "stage" ? "relative" : "max-lg:hidden",
 				)}
 			>
@@ -240,11 +241,11 @@ export function GmConsoleLayout({ nodes }: GmConsoleLayoutCtx) {
 			<div className="pointer-events-none absolute inset-x-0 top-0 z-10 hidden h-24 bg-linear-to-b from-md-surface-container-lowest/90 via-md-surface-container-lowest/35 to-transparent lg:block" />
 			<div
 				ref={topbarRef}
-				className="relative z-30 shrink-0 px-3 pt-2 lg:absolute lg:inset-x-6 lg:top-5 lg:h-16 lg:px-0 lg:pt-0"
+				className="relative z-30 order-1 shrink-0 px-3 pt-2 lg:absolute lg:inset-x-5 lg:top-5 lg:h-16 lg:px-0 lg:pt-0"
 			>
 				{nodes.topbar}
 			</div>
-			<div className="z-20 shrink-0 px-3 pt-2 lg:hidden">
+			<div data-gm-mobile-tabs="" className="z-20 order-2 shrink-0 px-3 pt-2 lg:hidden">
 				<SegmentedControl
 					value={mobilePane}
 					options={[
@@ -259,16 +260,18 @@ export function GmConsoleLayout({ nodes }: GmConsoleLayoutCtx) {
 				/>
 			</div>
 			<div
+				data-gm-console-side=""
 				className={cn(
-					"z-20 min-h-0 flex-1 overflow-y-auto px-3 pt-2 lg:pointer-events-none lg:overflow-visible lg:px-0 lg:pt-0 lg:absolute lg:top-26 lg:bottom-6 lg:left-6 lg:w-[clamp(248px,20vw,292px)] lg:[&>*]:pointer-events-auto [&>*]:max-lg:h-auto",
+					"order-3 z-20 min-h-0 flex-1 overflow-y-auto px-3 pt-2 lg:pointer-events-none lg:overflow-visible lg:px-0 lg:pt-0 lg:absolute lg:top-26 lg:bottom-6 lg:left-6 lg:w-[clamp(248px,20vw,292px)] lg:[&>*]:pointer-events-auto [&>*]:max-lg:h-auto",
 					mobilePane === "controls" ? "flex flex-col pb-2" : "max-lg:hidden",
 				)}
 			>
 				{nodes.controls}
 			</div>
 			<div
+				data-gm-console-side=""
 				className={cn(
-					"z-20 min-h-0 flex-1 px-3 pt-2 lg:pointer-events-none lg:px-0 lg:pt-0 lg:absolute lg:top-26 lg:right-6 lg:bottom-6 lg:w-[clamp(248px,20vw,292px)] lg:[&>*]:pointer-events-auto",
+					"order-3 z-20 min-h-0 flex-1 px-3 pt-2 lg:pointer-events-none lg:px-0 lg:pt-0 lg:absolute lg:top-26 lg:right-6 lg:bottom-6 lg:w-[clamp(248px,20vw,292px)] lg:[&>*]:pointer-events-auto",
 					mobilePane === "chat" ? "flex flex-col" : "max-lg:hidden",
 				)}
 			>
@@ -276,8 +279,9 @@ export function GmConsoleLayout({ nodes }: GmConsoleLayoutCtx) {
 			</div>
 			<div
 				ref={dockRef}
+				data-gm-console-dock=""
 				className={cn(
-					"z-40 flex shrink-0 justify-center px-3 py-2 lg:absolute lg:left-1/2 lg:-translate-x-1/2 lg:p-0",
+					"z-40 order-4 flex shrink-0 justify-center px-3 pt-2 pb-[max(16px,env(safe-area-inset-bottom))] lg:absolute lg:left-1/2 lg:-translate-x-1/2 lg:p-0",
 					placement.stacked === true
 						? "lg:top-24"
 						: placement.stacked === false

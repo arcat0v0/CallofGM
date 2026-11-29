@@ -52,6 +52,8 @@ export interface GmFloatingWindowProps {
 	headerExtra?: ReactNode;
 	orbTooltipSub?: string;
 	orbDot?: GmOrbDotTone;
+	orbBadge?: number | string;
+	orbBadgeTone?: GmOrbDotTone;
 	orbSpinning?: boolean;
 	resizable?: boolean;
 	autoHeight?: boolean;
@@ -66,6 +68,13 @@ const ORB_DOT_CLASSES: Record<GmOrbDotTone, string> = {
 	warning: "bg-md-warning",
 };
 
+const ORB_BADGE_CLASSES: Record<GmOrbDotTone, string> = {
+	danger: "bg-md-error-container text-md-on-error-container border-md-error/45",
+	warning:
+		"bg-md-warning-container text-md-on-warning-container border-md-warning/50",
+	live: "bg-md-primary-container text-md-on-primary-container border-md-primary/65",
+};
+
 export function GmFloatingWindow({
 	id,
 	title,
@@ -77,6 +86,8 @@ export function GmFloatingWindow({
 	headerExtra,
 	orbTooltipSub,
 	orbDot,
+	orbBadge,
+	orbBadgeTone = "live",
 	orbSpinning = false,
 	resizable = false,
 	autoHeight = false,
@@ -165,6 +176,7 @@ export function GmFloatingWindow({
 		};
 		const onUp = () => {
 			setResizing(false);
+			floating.endDrag();
 			window.removeEventListener("pointermove", onMove);
 			window.removeEventListener("pointerup", onUp);
 			window.removeEventListener("pointercancel", onUp);
@@ -201,6 +213,8 @@ export function GmFloatingWindow({
 			dragCleanupRef.current = null;
 			if (!moved) {
 				floating.expandFromOrb(id);
+			} else {
+				floating.endDrag();
 			}
 		};
 		dragCleanupRef.current = () => {
@@ -228,6 +242,9 @@ export function GmFloatingWindow({
 			data-animating={floating.animating ? "true" : undefined}
 			aria-label={orbAriaLabel}
 			onPointerDown={startOrbPointer}
+			onClick={(event) => {
+				if (event.detail === 0) floating.expandFromOrb(id);
+			}}
 			onKeyDown={(event) => {
 				if (event.key === "Enter" || event.key === " ") {
 					event.preventDefault();
@@ -245,7 +262,18 @@ export function GmFloatingWindow({
 				<span data-slot="gm-orb-spin-arc" aria-hidden="true" />
 			) : null}
 			<Icon className="size-[18px]" aria-hidden="true" />
-			{orbDot ? (
+			{orbBadge !== undefined ? (
+				<span
+					data-slot="gm-orb-badge"
+					aria-hidden="true"
+					className={cn(
+						"pointer-events-none absolute -top-0.5 -right-0.5 grid h-4 min-w-4 place-items-center rounded-full border px-0.5 text-label-small-emph leading-none tabular-nums",
+						ORB_BADGE_CLASSES[orbBadgeTone],
+					)}
+				>
+					{orbBadge}
+				</span>
+			) : orbDot ? (
 				<span
 					data-slot="gm-orb-dot"
 					aria-hidden="true"
@@ -285,7 +313,9 @@ export function GmFloatingWindow({
 				width: `${win.w}px`,
 				height: autoHeight ? "auto" : `${win.h}px`,
 				maxHeight: autoHeight
-					? `calc(100dvh - ${GM_FLOAT_TOP_SAFE + GM_FLOAT_MARGIN}px)`
+					? win.customPositioned
+						? `calc(100dvh - ${GM_FLOAT_TOP_SAFE + GM_FLOAT_MARGIN}px)`
+						: `${win.h}px`
 					: undefined,
 				zIndex: win.zIndex,
 			}}
@@ -438,7 +468,7 @@ export function GmLayoutControls() {
 				data-gm-toggle-all=""
 				title={t("gm.workbench.floating.toggleAllTitle")}
 				onClick={floating.toggleAllCore}
-				className="text-md-on-surface-variant hover:bg-md-on-surface/10 hover:text-md-on-surface inline-flex h-8 items-center gap-1 rounded-full px-2 text-label-medium font-medium whitespace-nowrap outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-focus-ring"
+				className="text-md-on-surface-variant hover:bg-md-on-surface/10 hover:text-md-on-surface inline-flex h-8 items-center gap-1 rounded-full px-1.5 text-label-medium whitespace-nowrap outline-none transition-colors duration-standard-fast-effects ease-standard-fast-effects focus-visible:ring-2 focus-visible:ring-focus-ring"
 			>
 				<LayoutGrid className="size-3.5 shrink-0" aria-hidden="true" />
 				<span>
@@ -455,21 +485,16 @@ export function GmLayoutControls() {
 				type="button"
 				data-gm-reset-layout=""
 				disabled={!floating.isDirty}
+				aria-label={t("gm.workbench.floating.reset")}
 				title={t("gm.workbench.floating.resetTitle")}
 				onClick={floating.resetToDefault}
-				className={cn(
-					"inline-flex h-8 items-center gap-1.5 rounded-full px-2 text-label-medium font-medium whitespace-nowrap outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-focus-ring",
-					floating.isDirty
-						? "text-md-primary hover:bg-md-on-surface/10"
-						: "text-md-on-surface-variant cursor-default opacity-62",
-				)}
+				className="text-md-on-surface-variant enabled:hover:bg-md-on-surface/10 enabled:hover:text-md-on-surface relative inline-flex size-8 items-center justify-center rounded-full outline-none transition-colors duration-standard-fast-effects ease-standard-fast-effects focus-visible:ring-2 focus-visible:ring-focus-ring disabled:opacity-65"
 			>
 				<RotateCcw className="size-3.5 shrink-0" aria-hidden="true" />
-				<span>{t("gm.workbench.floating.reset")}</span>
 				{floating.isDirty ? (
 					<span
 						aria-hidden="true"
-						className="bg-md-primary size-1.5 shrink-0 rounded-full"
+						className="bg-md-primary absolute right-0.5 top-0.5 size-1.5 rounded-full"
 					/>
 				) : null}
 			</button>

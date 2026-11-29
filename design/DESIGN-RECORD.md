@@ -418,4 +418,97 @@ Aesthetic statement (given to every critic): "A restrained, precision dark-obsid
   - 全仓校验：`bun run typecheck`（5 包全过）、`bun run check:boundaries`（Server + Client 全过）、`bun run test`（1,267 项全过，0 失败）、`bun run build:client` 通过。
   - 真实运行页面实拍：`design/shots/floating-windows/live-{desktop-top,desktop-open,desktop-tool,desktop-expanded,mobile-top}.png`（控制台 0 报错）；交互定案原型留存于 `design/explorations/gm-floating-winner/index.html`；规范同步至 `docs/DESIGN.md`。
 
+## 导演工作台舞台合并提案（2026-11-28）
 
+本提案覆盖 `/gm/session/$sessionId` 的中央舞台、立绘编排和玩家视角入口。
+
+现状梳理参考了 `design/shots/floating-windows/live-desktop-top.png`、`design/shots/floating-windows/live-mobile-top.png`、`design/shots/stage-without-portraits/live-studio-editor-desktop.png`，以及 `GmConsoleView` 和 `StageStudio` 的当前实现。独立交互评审发现，工作室弹窗覆盖了主持界面，快速摆位也要切换上下文。
+
+**建议采用一块可直接编排的舞台。** 工作台进场展示线上舞台。拖动即选中并移动，轻点则显示选框与缩放手柄。翻转、层级、表情和精调按选中对象出现。无选中项时由舞台边缘的「在台角色」打开名单及排版与机位，空台可从同一处安排角色上台。已有浮窗承载这些工具，打开工具时保持当前舞台构图。
+
+| 当前画面 | 触发条件和反馈 |
+| --- | --- |
+| 线上 | 默认进入。选择角色只显示选框。实际改变站位、上下台或编排表情时才产生草稿。 |
+| 草稿 | 实际编辑后在原画布显示结果。画框边缘标记「草稿 · 仅主持人可见」，提供「看线上」和「同步放映」。切走或取消选中仍保留草稿。 |
+| 线上监看 | 草稿存在时，点「看线上」显示权威画面并暂停舞台编辑。点「继续编排」回到原草稿。 |
+| 玩家视角 | 现有顶栏「舞台」入口改为「玩家视角」，在原位置切换「玩家桌面 / 手机竖屏」。根据进入时的来源显示「线上」或「草稿」，隐藏选框与编辑操作。返回后恢复原来的工作台视图。 |
+| 同步放映 | 点击后等待 `stage:layout-changed` 确认再显示「已同步」。失败或掉线保留草稿。已有线上变更沿用冲突提示。 |
+
+- 玩家视角沿用模组主题与公开角色状态。借景、模拟对白、HUD 和名牌开关归入预览选项。借景时明确标记「仅试景」，回到当前场景后再同步放映。
+- 实时同步留在编排菜单并默认关闭。已有草稿时，启用实时同步需明确告知本次是否一并放映草稿。选中、拖动、缩放和快捷键的作用域限于舞台，避免干扰聊天输入与浮窗操作。
+- 移动端沿用「控场 / 对话 / 舞台」分栏，直接在「舞台」页签编辑。先点选再拖动，精调从底部展开。已结团保留只读预览。
+- 实现沿用 `CanonicalStageFrame`、`PortraitLayer` 和现有草稿状态，从 `StageStudio` 提取交互与放映逻辑交给工作台舞台。玩家视角仍走对应主题插槽，放映复用服务端权威的 `stage:layout` 命令。
+
+
+---
+
+# Design record: CoGM — 导演工作台 × 舞台直操合并（/gm/session/$sessionId）
+
+Status: 原型构建中（单页交互 HTML + 1 轮 3 评审，验收后移植 React）
+Next step: 生成角色立绘素材 → 派遣 Codex 构建 `design/explorations/gm-stage-merged/index.html` → 实拍多态截图 → 3 位评审独立打分
+Last updated: 2026-11-28
+Reviewers: own subagents (`research` role with `design-critic` prompt, fresh isolated context) · critic `inherit` (Gemini 4 Neon XHigh, strongest vision model) · brief writer n/a（沿用 `design/briefs/gm-floating-windows.md` 视觉规范） · spot check `flash` · why: 与上轮导演工作台评审保持同一最强视觉模型以保证口径一致 · changes: none
+Screenshots: `/usr/bin/chromium` headless + CDP 脚本（DPR 1，dark color scheme，1440×900 桌面多态 + 390×844 移动端）
+
+## Locked Interaction Decisions（用户 2026-11-28 确认）
+1. **生效机制**：默认**草稿态 + 16:9 画框顶边轻放映条**（`草稿 · 仅主持人可见` / `看线上` / `还原` / `同步放映`），支持在舞台编排浮窗内手动开启「实时同步」（若已有草稿则先确认）。
+2. **舞台编排面板承载**：**独立自由浮窗，加入左侧圆钮轨**（可与场景/人物/对话同时打开，原地收成 44px 圆钮），覆盖上下台名单、搜索、快捷排版、聚焦发言人开关、机位快照与实时同步；高频微调则由**选中立绘旁上下文胶囊条**（表情/翻转/层级/精调弹层/复位/下台）直接承接。
+3. **导演视图与玩家视角**：默认保持**清爽导演视图**；顶栏原「舞台」按钮演变为原地切换的**「玩家视角」**（支持 `玩家桌面` / `手机竖屏`、模组主题隔离、HUD / 名牌 / 模拟对话 / 借景试看选项，以及导演视图下可选叠加名牌/HUD 参考）。
+4. **推进方式**：先做单页交互 HTML 原型（`design/explorations/gm-stage-merged/index.html`）并跑 1 轮 3 评审，经用户确认手感后再移植到 React 代码库。
+
+## Seeds (raw strings from seed.mjs)
+- `NV23WL6vqyGPXAGujsH3oPYOQziUATthcMhlGlvHVbv3t7X0Ge3Auz9GNEKpYW5ImBJmrPKiu4vdEpyl3D6mFfWhY4at45rh`
+- `z5oTlhhqYuHEId7mQmMwUJ1xlOaM6R9u5z2gHvEZDGoABrufARg8SGksuuQhmpbF4gXzd8MxDH2nFW1yMJuaY02OEFIvOPyA`
+- `cuPXcpyIb3ls7sOXaVg0JI9JZxZH9mMQ1TQCPjJCauxNfmGlo5dwegqQExQ4KG0EYVifRlWUsZuCBpLlGCZPXH3ygZQqanLo`
+Clue synthesis within CoGM MD3 Expressive constraints: 取景器卡尺与摄影棚暗房监视器语法——平时退隐为零干扰 16:9 银幕，触碰立绘即浮出精密上下文卡尺，草稿态用克制琥珀检视边与顶边放映条标记“未上屏”。
+
+## Media
+Image backend: `image-generator` 内置子代理 · why: 已有授权、零额外配置，能生成风格一致的 1920s TRPG 半身立绘（供原型舞台演示，用纯色底抠图避免矩形贴图感） · chosen: 2026-11-28 · video: skipped（无需视频素材）
+| File | Kind | Backend | Model | Prompt (verbatim) | Refs | Notes |
+|---|---|---|---|---|---|---|
+| `sprite-mitsurugi.png` | TRPG 站立立绘（默认） | image-generator | default | 1920s detective investigator standing portrait (waist-up), calm observant expression, dark charcoal-olive trench coat & vest, painterly visual-novel anime-realistic illustration matching moody lamplit CoC mystery, full shoulders & arms cleanly inside frame, isolated on flat uniform #FF00FF magenta background, zero magenta spill on subject, crisp edges, no text, no border | none | 抠图去底供原型舞台使用 |
+| `sprite-kiri.png` | TRPG 站立立绘（NPC） | image-generator | default | 1920s mysterious female library archivist standing portrait (waist-up), subtle enigmatic smile, dark Victorian pleated blouse & knitted dark shawl holding a small antique brass key near chest, painterly visual-novel anime-realistic illustration matching moody lamplit CoC mystery, full shoulders & arms cleanly inside frame, isolated on flat uniform #FF00FF magenta background, zero magenta spill on subject, crisp edges, no text, no border | none | 抠图去底供原型舞台使用 |
+| `sprite-mitsurugi-alert.png` | TRPG 站立立绘（警觉表情） | image-generator | default | Same character, outfit, lighting, and waist-up framing as reference, now with tense alert narrowed-eyes expression looking sharply to the right, hand raised slightly near coat lapel, isolated on flat uniform #FF00FF magenta background, crisp edges, no text | `sprite-mitsurugi-raw.png` | 表情切换演示 |
+| `sprite-sawaha.png` | TRPG 站立立绘（PC 记者） | image-generator | default | Same painterly visual-novel illustration style and lighting as reference; young 1920s female journalist standing portrait (waist-up), earnest curious expression, warm brown tweed jacket, dark beret/cloche hat, holding pocket notebook and fountain pen, full shoulders & arms cleanly inside frame, isolated on flat uniform #FF00FF magenta background, crisp edges, no text | `sprite-mitsurugi-raw.png` | 候场上台演示 |
+
+## Aesthetic Statement（本轮 3 评审统一口径）
+"A restrained, precision dark-obsidian theatrical director's console in Material Design 3 Expressive: a full-bleed canonical 16:9 illustrated stage with directly manipulable TRPG character portraits serves as the sacred visual hero, quiet at rest with 44px perimeter circular telemetry orbs and revealing contextual micro-controls, non-blocking smoked-glass stage/chat windows, a subtle amber draft broadcast bar, and an in-place player perspective preview only when invoked."
+
+## Critic Rounds（gm-stage-merged 原型，参考简报 `gm-floating-windows.md` hash `e22f735275f1`）
+| Round | Date | Screenshots | Median (spread) | Rules passed | Verdict | Top gaps（三评委共识） | What changed after |
+|---|---|---|---|---|---|---|---|
+| r0 (proto-1) | 2026-11-28 | `design/shots/gm-stage-merged/r0-*` (neutral `.critic/2514b1`) | **6 (6-6-6)** · desktop **7/7/7**, mobile **6/6/6** | 4/5, 4/5, 4/5 (Rule 2–5 100%, Rule 1 指出桌面 16:9 舞台外圈暗边偏宽) | POLISH ×3 | 1) 桌面 16:9 舞台外边距偏大（左右 ~76px、顶 ~115px），导致 `舞台编排` 与 `桌边对话` 横跨舞台细框、略遮人物肩袖；2) 玩家视角预览条 6 枚着色胶囊过于拥挤，且 `预览草稿` 与 `当前线上(午夜书房)` 文案自相矛盾，顶栏 `全收/恢复默认` 未在预览态淡出；3) 手机竖屏预览名牌偏大遮挡半身，下方 `玩家聊天与操作区` 大片空白；4) 移动端 `舞台` 页签出现双重 `同步放映`/`还原` 按钮、两级相同胶囊页签竞争、`· 108%` 孤立圆点、`Y 0%` 双向滑块左起填色及 `层级 ↓ ↑` 触控区偏小；5) `桌边对话` 作曲器 `主持人` 胶囊右侧空留无下拉箭头、选中角柄与 `下台` 分隔可更精致 | 全量精修生成 `r1`（全幅舞台、268px 对齐双翼、3 单元预览条、9:16 单行名牌与真实聊天流、移动单草稿条+下划线二级页签+中点双极 Y 滑块） |
+| r1 (proto-2) | 2026-11-28 | `design/shots/gm-stage-merged/r1-*` (neutral `.critic/9467da`) | **7 (7-7-7)** · desktop **7/7/7**, mobile **8/8/7** | **5/5, 5/5, 5/5** (全员 100% 规则通过；INTENT MATCH: strong ×3) | POLISH ×3 | 1) 玩家视角预览时，顶栏中央 6 项 GM 工具坞与预览条上下双排堆叠且 `玩家视角` 按钮缺少高亮激活态，桌面端右侧 `玩家聊天区` 仍为虚线线框且距顶栏偏紧；2) `同步放映` 在桌面（亮萌黄实底）与移动（暗琥珀）间语义配色不统一，移动端 `看线上`/`还原` 触控热区偏窄；3) 选中立绘上下文条内两个层级图标被小方框包裹、与其余无边框按钮视觉不齐；4) 桌面顶栏右侧 4 项略挤、部分弱化小字对比度与移动 `Y` 滑块轨道厚度可再统一 | 携以上 4 项修正直接移植入现网 React 代码库（删除独立 `StageStudio*` 模态框，新增 `gm-stage-*` / `gm-workbench-stage.tsx` 6 文件并联动 23 个现网文件），随后修复 3 项首截现网初检缺陷（非发言人透明重影、M3 圆角刻度校准、新上台角色落入中央可见空位） |
+| live-r0 (React 现网首审) | 2026-11-28 | `design/shots/gm-stage-merged/live-*` (neutral `.critic/c63d5a`) | **6 (6-6-6)** · desktop **7/7/6**, mobile **6/6/7** | 1/5, 1/5, 2/5 (INTENT MATCH: strong ×3) | POLISH ×3 | 1) 桌面舞台处于顶栏下方 96px 实底后的带框盒子内，顶角 44px 圆钮压框；2) 选中上下文胶囊条在左侧浮窗打开时横向跳压 `镰仓佐羽` 头部；3) 玩家预览中 `玩家聊天区` 向下穿过对话框且 `进行中` 误用亮翡翠绿、非发言人滤镜连带压暗 PC 名牌；4) `桌边对话` 内 `阶段 · 记录 / PHASE RECORD` 五芒星卡过大；5) 草稿条 `看线上`/`还原` 缺少按钮边界、移动 `Y` 滑块重复显示 `0%` 且副标题截断「第一夜 · 导...」 | 单轮集中精修全部 6 项共识（真全幅无框桌面舞台、上下文条中心走廊锚定、`玩家聊天区` 安全底距+底栏+萌黄状态+滤镜仅作用于 `<img>`、紧凑 52px `阶段 · 记录`、草稿条幽灵胶囊+去重 `0%`+移动端短副标题+顶栏精简） |
+| live-r1 (React 现网终审) | 2026-11-28 | `design/shots/gm-stage-merged/live-*` (neutral `.critic/ff5471`) | **7 (7-7-7)** · desktop **7/7/7**, mobile **6/6/6** | **4/5, 4/5, 5/5** (Rule 2/4/5 全员 100% 通过；INTENT MATCH: strong ×3；Critic #3 `GENERATED-LOOKING PATTERNS: none`) | POLISH ×3（终审收官，无阻断项） | 非阻断微调留待后续按需迭代：1440×900 下的 16:9 规范安全区上下 ~45px 边缘羽化与草稿外框四角标线取舍、移动端 `舞台` 页签底部 6 项工具坞进一步加宽、以及桌面稀疏消息时的聊天窗高度上限 | 保持 16:9 玩家同源比例不裁切与全量 1,287 项测试通过，记录交接文档与守恒约束 |
+
+### Accessibility & Runtime Verification（2026-11-28 现网实机）
+- **Lighthouse**：本机环境未安装 `lighthouse` CLI，已跳过 Lighthouse 跑分并记录。
+- **CDP 实机核验**（独立临时服务端 `127.0.0.1:15932` + 真实生产构建 `apps/client/dist` + 6 组桌面/移动态）：
+  - `CONSOLE_ERRORS=[]`，`FAILED_ASSETS=[]`
+  - DOM 可访问性核验：全 6 态 **0 未标注按钮**、**0 缺 `alt` 图片**、**0 水平溢出**。
+- **Bun 全量验证**（Codex 最终提交后全部退出码 0）：
+  - `bun run typecheck`：0 诊断（5 个 workspace 包）
+  - `bun run check:boundaries`：Server + Client 架构边界通过
+  - `bun run test`：**1,287 passed, 0 failed**
+  - `bun run build:client`：生产前端构建成功
+
+### Protected KEEP items（三评委一致肯定，移植/精修严禁丢失）
+1. 静场默认构图与暗橄榄炭玻 M3 Expressive 材质：44px 外缘圆形光圈钮 + 透明立绘自然底部渐隐融入场景。
+2. 画布直接点选立绘 + 萌黄选框 + 悬浮上下文微操胶囊条（严守打开浮窗间的中心走廊，不跨压相邻人物脸部）+ 顶边琥珀色「草稿 · 仅主持人可见 | 看线上 | 还原 | 同步放映 ⌘↵」放映条。
+3. 顶栏中央原地变形的「玩家视角」预览控制器（`草稿|线上` + `桌面|竖屏` + 借景试看 + 显示项 + `← 返回导演台 Esc`），以及桌面/9:16 手机竖屏隔离主题预览。
+
+### Handoff Notes（后续维护与迭代约束）
+- **核心文件地图**：
+  - 状态与编排：`apps/client/src/features/gm-console/gm-stage-context.tsx`、`gm-workbench-stage.tsx`、`gm-stage-context-pill.tsx`、`gm-stage-window.tsx`、`gm-stage-mobile-sheet.tsx`、`gm-stage-preview-bar.tsx`
+  - 舞台渲染与定位：`apps/client/src/features/session-stage/portrait-layer.tsx`、`portrait-layout.ts`、`canonical-stage.tsx`、`scene-info.tsx`、`scene-audio-control.tsx`
+  - 主题插槽与聊天：`apps/client/src/themes/default/slots/play-stage.tsx`、`gm-console-stage.tsx`、`gm-console-layout.tsx`、`apps/client/src/features/chat/system-message-card.tsx`
+  - 已清理旧模态框：`stage-studio.tsx`、`stage-studio-canvas.tsx`、`stage-studio-sidebar.tsx`
+- **关键 Token 与圆角刻度（严禁混淆 Tailwind 默认值）**：
+  - 颜色与材质一律引用 `apps/client/src/styles/theme.css`（`md-surface-container-lowest` `#0d0f09`、`stage-glass`、萌黄 `md-primary` `#b4d087` / `md-primary-container` `#374d13`、琥珀 `md-warning`、`--color-gm-stage-viewfinder`）。
+  - CoGM 圆角：`rounded-sm` = `8px`、`rounded-md` = `12px`、`rounded-lg` = `16px`、`rounded-lg-inc` = `20px`、`rounded-xl` = `28px`、`rounded-2xl` = `48px`；浮窗与移动面板使用 `rounded-lg-inc`（20px），立绘选框使用 `rounded-sm`/`rounded-md`。
+- **动效纪律**：
+  - 导演画布移动/缩放使用 `standard-default-spatial`，拖拽进行中立即关闭过渡（`disableTransitions`）确保跟手零延迟；玩家端保持 `expressive-default-spatial`。
+- **不可破坏的不变量（Never clean up）**：
+  - 非发言人压暗滤镜（`brightness-70` / `brightness-55` + `saturate-75`）**必须只作用于立绘 `<img>`**，严禁加在父容器上压暗名牌，严禁回退为 `opacity` 导致背景透穿人物。
+  - 桌面导演台必须保持无外框全幅进入顶栏暗幕、`CanonicalStageFrame` 16:9 虚拟坐标系与玩家端严格一致；草稿模式默认不自动向玩家广播，仅点击「同步放映」（`⌘↵` / `Ctrl+Enter`）或手动确认开启「实时同步」后发包。

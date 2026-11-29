@@ -42,7 +42,7 @@ function Bar({
 	const ratio = max > 0 ? Math.max(0, Math.min(100, (current / max) * 100)) : 0;
 	return (
 		<div className={cn("flex flex-col", compact ? "gap-px" : "gap-0.5")}>
-			<div className="text-md-on-surface/90 flex items-baseline justify-between gap-1.5 text-label-small">
+			<div className="text-md-on-surface/95 flex items-baseline justify-between gap-1.5 text-label-small">
 				<span>{label}</span>
 				<span className="tabular-nums">
 					{current}/{max}
@@ -91,6 +91,9 @@ function PortraitLayer({
 	latestSpeakerOverride,
 	disableTransitions = false,
 	interactive,
+	showPortraitlessPlaceholders = Boolean(interactive),
+	compactFootline = false,
+	publicNpcStateOnly = false,
 	children,
 }: {
 	className?: string;
@@ -103,6 +106,9 @@ function PortraitLayer({
 	latestSpeakerOverride?: string | null;
 	disableTransitions?: boolean;
 	interactive?: PortraitLayerInteractiveProps;
+	showPortraitlessPlaceholders?: boolean;
+	compactFootline?: boolean;
+	publicNpcStateOnly?: boolean;
 	children?: ReactNode;
 }) {
 	const characters = usePlayStore((state) => state.characters);
@@ -142,17 +148,14 @@ function PortraitLayer({
 
 	const layerStyle: CSSProperties = {
 		containerType: "size",
-		bottom: variant === "gm" ? "0%" : `${CANONICAL_PORTRAIT_BOTTOM_PCT}%`,
+		bottom: `${CANONICAL_PORTRAIT_BOTTOM_PCT}%`,
 	};
 
 	return (
 		<div
 			data-stage-portrait-layer=""
 			style={layerStyle}
-			className={cn(
-				"pointer-events-none absolute inset-x-0 top-0",
-				className,
-			)}
+			className={cn("pointer-events-none absolute inset-x-0 top-0", className)}
 		>
 			{placements.map((placement) => {
 				const { character } = placement;
@@ -167,14 +170,14 @@ function PortraitLayer({
 					portraits.find((item) => item.isDefault) ??
 					portraits[0];
 				const portraitUrl = mediaUrl(current?.portraitAssetId);
-				if (!portraitUrl && !interactive) return null;
+				if (!portraitUrl && !showPortraitlessPlaceholders) return null;
 
 				const ruleComponent = getRuleComponent(character.ruleId);
 				const stateSource =
 					audience === "player" &&
 					character.kind === "npc" &&
-					character.publicState !== undefined
-						? character.publicState
+					(character.publicState !== undefined || publicNpcStateOnly)
+						? (character.publicState ?? null)
 						: character.state;
 				const bars = ruleComponent.stateBars(stateSource);
 				const statusLabels = stateSource
@@ -182,6 +185,7 @@ function PortraitLayer({
 					: [];
 				const speaking = !emphasizeSpeaker || character.name === latestSpeaker;
 				const isSelected = interactive?.selectedId === character.characterId;
+				const dimmed = !speaking && !isSelected;
 				const isDragging = interactive?.draggingId === character.characterId;
 				const noTransition = disableTransitions || isDragging;
 				const imgHeightCqh =
@@ -196,15 +200,13 @@ function PortraitLayer({
 							"absolute flex -translate-x-1/2 flex-col items-center",
 							!noTransition &&
 								cn(
-									"animate-in fade-in duration-500 transition-[left,bottom,opacity,transform,filter]",
+									"animate-in fade-in duration-500 transition-[left,bottom,opacity,transform]",
 									spatialEase,
 								),
-							emphasizeSpeaker &&
-								!speaking &&
-								!isSelected &&
-								"scale-[0.97] opacity-55 saturate-75",
+							dimmed && "scale-[0.97]",
 							interactive &&
-								"pointer-events-auto cursor-grab active:cursor-grabbing",
+								"pointer-events-auto cursor-grab touch-pan-y active:cursor-grabbing lg:touch-none",
+							isSelected && "touch-none",
 						)}
 						style={{
 							left: `${placement.x}%`,
@@ -214,6 +216,7 @@ function PortraitLayer({
 						onPointerDown={
 							interactive
 								? (event) => {
+										if (event.button !== 0) return;
 										interactive.onSelect(character.characterId);
 										interactive.onPointerDownMove(character.characterId, event);
 									}
@@ -221,15 +224,15 @@ function PortraitLayer({
 						}
 					>
 						<div
+							data-stage-selection-bounds=""
 							className={cn(
 								"relative flex items-end justify-center",
-								interactive &&
-									"rounded-xl transition-[box-shadow] duration-150",
-								interactive &&
-									!isSelected &&
-									"hover:ring-md-primary/45 hover:ring-1",
-								isSelected &&
-									"ring-md-primary bg-md-primary/6 ring-2 ring-offset-2 ring-offset-transparent",
+								interactive && [
+									compact ? "rounded-sm" : "rounded-md",
+									"transition-[box-shadow] duration-standard-fast-effects ease-standard-fast-effects",
+									!isSelected && "hover:ring-md-primary/45 hover:ring-1",
+								],
+								isSelected && "ring-md-primary/90 ring-1",
 							)}
 						>
 							{portraitUrl ? (
@@ -242,13 +245,17 @@ function PortraitLayer({
 										maxWidth: `${maxWidthCqw}cqw`,
 									}}
 									className={cn(
-										"w-auto object-contain object-bottom select-none drop-shadow-[0_18px_40px_rgba(0,0,0,0.55)] [mask-image:linear-gradient(to_bottom,black_88%,transparent)]",
+										"drop-shadow-stage-portrait w-auto object-contain object-bottom select-none [mask-image:linear-gradient(to_bottom,var(--color-md-scrim)_88%,transparent)]",
 										!noTransition &&
 											cn(
-												"transition-[height,transform] duration-500",
+												"transition-[height,transform,filter] duration-500",
 												spatialEase,
 											),
 										placement.flipX && "-scale-x-100",
+										dimmed && [
+											"saturate-75",
+											variant === "gm" ? "brightness-70" : "brightness-55",
+										],
 									)}
 								/>
 							) : (
@@ -263,69 +270,74 @@ function PortraitLayer({
 							{showNameplate && portraitUrl ? (
 								<div
 									data-stage-nameplate=""
+									style={
+										placement.y
+											? { bottom: `calc(var(--spacing) - ${placement.y}cqh)` }
+											: undefined
+									}
 									className={cn(
 										"pointer-events-none absolute bottom-1 left-1/2 z-10 flex -translate-x-1/2 flex-col items-center",
 										compact ? "gap-0.5" : "gap-1.5",
 									)}
 								>
-									<div
-										className={cn(
-											"stage-glass shadow-card flex flex-col items-center rounded-xl",
-											compact
-												? "min-w-20 max-w-28 gap-0.5 px-2 py-1"
-												: "min-w-28 max-w-40 gap-1.5 px-2.5 py-1.5",
-										)}
-									>
-										<span
-											className={cn(
-												"text-md-on-surface block max-w-full truncate text-center",
-												compact
-													? "text-label-small-emph"
-													: "text-label-medium-emph",
-											)}
-										>
+									{compactFootline ? (
+										<span className="stage-glass text-md-on-surface block max-w-25 truncate rounded-full px-1.5 py-0.5 text-label-small-emph">
 											{character.name}
 										</span>
-										{bars.length > 0 || statusLabels.length > 0 ? (
-											<div
+									) : (
+										<div
+											className={cn(
+												"stage-glass shadow-card bg-md-surface-container-lowest/85 flex flex-col items-center rounded-xl",
+												compact
+													? "min-w-20 max-w-28 gap-0.5 px-2 py-1"
+													: "min-w-20 max-w-40 gap-1 px-2.5 py-1.5",
+											)}
+										>
+											<span
 												className={cn(
-													"flex flex-col",
-													compact ? "w-20 gap-0.5" : "w-32 gap-1",
+													"text-md-on-surface block max-w-full truncate text-center",
+													compact
+														? "text-label-small-emph"
+														: "text-label-medium-emph",
 												)}
 											>
-												{bars.map((bar) => (
-													<Bar
-														key={bar.key}
-														label={bar.label}
-														current={bar.current}
-														max={bar.max}
-														barClassName={bar.barClassName}
-														compact={compact}
-													/>
-												))}
-												{statusLabels.length > 0 ? (
-													<div className="text-warning truncate text-center text-label-small">
-														{statusLabels.join(" ")}
-													</div>
-												) : null}
-											</div>
-										) : character.kind === "npc" ? (
-											<div className="text-md-on-surface/70 text-center text-label-small">
-												NPC
-											</div>
-										) : null}
-									</div>
+												{character.name}
+											</span>
+											{bars.length > 0 || statusLabels.length > 0 ? (
+												<div
+													className={cn(
+														"flex flex-col",
+														compact ? "w-20 gap-0.5" : "w-32 gap-1",
+													)}
+												>
+													{bars.map((bar) => (
+														<Bar
+															key={bar.key}
+															label={bar.label}
+															current={bar.current}
+															max={bar.max}
+															barClassName={bar.barClassName}
+															compact={compact}
+														/>
+													))}
+													{statusLabels.length > 0 ? (
+														<div className="text-warning truncate text-center text-label-small">
+															{statusLabels.join(" ")}
+														</div>
+													) : null}
+												</div>
+											) : character.kind === "npc" ? (
+												<div className="text-md-on-surface/70 text-center text-label-small">
+													{t("common.npc")}
+												</div>
+											) : null}
+										</div>
+									)}
 								</div>
 							) : null}
 
 							{interactive && isSelected && portraitUrl ? (
 								<>
-									<div className="bg-md-primary text-md-on-primary pointer-events-none absolute -top-7 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-full px-2.5 py-0.5 text-label-small-emph whitespace-nowrap shadow-card">
-										<span>{character.name}</span>
-										<span className="opacity-80 tabular-nums">
-											{Math.round(placement.scale * 100)}%
-										</span>
-									</div>
 									{RESIZE_CORNERS.map(({ corner, className: cornerClass }) => (
 										<button
 											key={corner}
@@ -343,7 +355,8 @@ function PortraitLayer({
 												);
 											}}
 											className={cn(
-												"bg-md-primary border-md-on-primary absolute z-20 size-3.5 rounded-full border-2 shadow-card",
+												"bg-md-surface border-md-primary absolute z-20 touch-none rounded-full border-[1.5px] after:absolute",
+												compact ? "size-2 after:-inset-2" : "size-2.5 after:-inset-1.5",
 												cornerClass,
 											)}
 										/>

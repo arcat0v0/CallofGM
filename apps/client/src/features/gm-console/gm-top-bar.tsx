@@ -38,9 +38,11 @@ import { GmLayoutControls } from "./gm-floating-window";
 import { GmOnlinePopover } from "./gm-online-popover";
 import { GmSessionSettingsDialog } from "./gm-session-settings-dialog";
 import { GmSessionStatusControl } from "./gm-session-status-control";
-import { StageStudio } from "./stage-studio";
+import { useOptionalGmStage } from "./gm-stage-context";
+import { GmPlayerPreviewTrigger } from "./gm-stage-preview-bar";
 
 function GmTopBar() {
+	const stage = useOptionalGmStage();
 	const { sessionId } = useParams({ from: "/gm/session/$sessionId" });
 	const searchStr = useRouterState({
 		select: (state) => state.location.searchStr ?? "",
@@ -72,10 +74,12 @@ function GmTopBar() {
 		sessionName ??
 		scene?.name ??
 		t("gm.workbench.unnamedSession");
-	const subtitleBase =
-		sessionName && sessionName !== moduleName
-			? `${sessionName} · ${t("gm.workbench.role")}`
-			: t("gm.workbench.role");
+	const roleLabel = t("gm.workbench.role");
+	const distinctSessionName =
+		sessionName && sessionName !== moduleName ? sessionName : null;
+	const subtitleBase = distinctSessionName
+		? `${distinctSessionName} · ${roleLabel}`
+		: roleLabel;
 	const subtitle =
 		status === "ended"
 			? `${subtitleBase} · ${t("gm.workbench.endedLock")}`
@@ -156,7 +160,10 @@ function GmTopBar() {
 						{title}
 					</span>
 					<div className="flex min-w-0 items-center gap-1.5">
-						<span className="text-md-on-surface-variant truncate text-label-small lg:text-label-medium">
+						<span className="text-md-on-surface-variant truncate text-label-small sm:hidden">
+							{distinctSessionName ?? roleLabel}
+						</span>
+						<span className="text-md-on-surface-variant hidden truncate text-label-small sm:block lg:text-label-medium">
 							{subtitle}
 						</span>
 						<VersionBadge className="text-md-on-surface-variant/80 hover:text-md-on-surface hidden h-5 shrink-0 px-1.5 md:inline-flex" />
@@ -174,9 +181,9 @@ function GmTopBar() {
 					onSelectStatus={(next) => void patchStatus(next)}
 					onRequestEnd={() => setEndOpen(true)}
 				/>
-				<StageStudio />
+				<GmPlayerPreviewTrigger />
 				{presenceAvailable ? <GmOnlinePopover /> : null}
-				<GmLayoutControls />
+				{stage?.isPlayerPreview ? null : <GmLayoutControls />}
 				<DropdownMenu>
 					<DropdownMenuTrigger asChild>
 						<Button
@@ -184,7 +191,7 @@ function GmTopBar() {
 							variant="tertiary"
 							size="icon-sm"
 							aria-label={t("gm.workbench.moreActions")}
-							className="bg-md-surface-container-low text-md-on-surface-variant border border-md-outline-variant/50 size-9 lg:size-10"
+							className="bg-md-surface-container-low text-md-on-surface-variant border border-md-outline-variant/50 size-9 lg:size-11"
 						>
 							<Ellipsis />
 						</Button>

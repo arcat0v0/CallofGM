@@ -7,6 +7,7 @@ import {
 	PhaseCard,
 	QueueCard,
 } from "./gm-panel-stage";
+import { GmStageComposerWindow } from "./gm-stage-window";
 import { useGmTool } from "./gm-tool-context";
 
 function GmPanel({ className }: { className?: string }) {
@@ -18,6 +19,7 @@ function GmPanel({ className }: { className?: string }) {
 	if (desktopFloating) {
 		return (
 			<>
+				<GmStageComposerWindow />
 				<PhaseCard />
 				<QueueCard />
 				<CharacterStateCard />

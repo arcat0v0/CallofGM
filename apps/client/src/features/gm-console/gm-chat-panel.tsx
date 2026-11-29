@@ -243,7 +243,7 @@ function GmChatPanel({
 			) : (
 				<div
 					data-slot="gm-chat-scroll-mask"
-					className="flex min-h-0 flex-1 flex-col justify-end"
+					className="flex min-h-0 flex-1 flex-col justify-end [&_[data-chat-time]]:text-md-on-surface-variant"
 				>
 					<MessageList
 						messages={visible}
@@ -261,7 +261,10 @@ function GmChatPanel({
 				</div>
 			)}
 
-			<div className="bg-md-surface-container-high/80 border border-md-outline-variant/40 flex shrink-0 flex-col gap-2.5 rounded-3xl p-3">
+			<div
+				data-gm-chat-composer=""
+				className="bg-md-surface-container-high/80 border border-md-outline-variant/40 flex shrink-0 flex-col gap-2.5 rounded-3xl p-3"
+			>
 				<div className="flex flex-wrap items-center justify-between gap-2">
 					<div className="flex flex-wrap items-center gap-1.5">
 						<DropdownMenu>

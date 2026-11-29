@@ -30,11 +30,40 @@ function ornamentMask(src: string): React.CSSProperties {
 
 function PhaseDivider({
 	message,
+	compact,
 	className,
 }: {
 	message: SystemMessageView;
+	compact: boolean;
 	className?: string;
 }) {
+	if (compact) {
+		return (
+			<div
+				className={cn(
+					"bg-md-surface-container/75 border-md-outline-variant/45 w-full rounded-md border px-3 py-2",
+					className,
+				)}
+			>
+				<div className="text-md-on-surface-variant flex items-center justify-between gap-2 text-label-small">
+					<span>{t("chat.phaseRecordShort")}</span>
+					<span className="shrink-0 font-mono">{message.time}</span>
+				</div>
+				<div className="flex items-center gap-1.5">
+					<span
+						aria-hidden="true"
+						data-phase-ornament="sigil"
+						className="bg-md-on-surface-variant size-4 shrink-0"
+						style={ornamentMask("/cthulhu/sigil.svg")}
+					/>
+					<h2 className="text-md-on-surface text-title-small-emph">
+						{message.phase?.label ?? message.body}
+					</h2>
+				</div>
+			</div>
+		);
+	}
+
 	return (
 		<div
 			className={cn(
@@ -301,17 +330,21 @@ function LegacySystemMessage({
 
 function SystemMessageCard({
 	message,
+	compact = false,
 	allowLuckSpend = false,
 	className,
 }: {
 	message: SystemMessageView;
+	compact?: boolean;
 	allowLuckSpend?: boolean;
 	className?: string;
 }) {
 	if (message.hidden && !message.gmVisible)
 		return <Sealed message={message} className={className} />;
 	if (message.phase)
-		return <PhaseDivider message={message} className={className} />;
+		return (
+			<PhaseDivider message={message} compact={compact} className={className} />
+		);
 	if (message.roll)
 		return (
 			<DiceTicket message={message} roll={message.roll} className={className} />

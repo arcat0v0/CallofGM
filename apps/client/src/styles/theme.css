@@ -423,6 +423,7 @@
     transparent
   );
   --color-gm-bar-secondary: var(--color-dossier-gold);
+  --color-gm-stage-viewfinder: color-mix(in srgb, var(--color-md-warning) 55%, transparent);
   --shadow-gm-window:
     0 14px 36px -12px #000000a3, 0 2px 6px #00000057,
     inset 0 1px 0 #e2e3d811;
@@ -513,6 +514,7 @@
 
   /* ── 阴影（MD3 深色海拔 1–5 级）───────────────────────────────── */
   --shadow-card: 0 1px 2px 0 #0000004d, 0 1px 3px 1px #00000026;
+  --drop-shadow-stage-portrait: 0 18px 40px color-mix(in srgb, var(--color-md-scrim) 55%, transparent);
   --shadow-tab: 0 1px 2px 0 #0000004d, 0 1px 3px 1px #00000026;
   --shadow-switch-thumb: 0 1px 2px 0 #0000004d, 0 1px 3px 1px #00000026;
   --shadow-dropdown: 0 1px 2px 0 #0000004d, 0 2px 6px 2px #00000026;

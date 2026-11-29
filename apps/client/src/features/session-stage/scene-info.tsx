@@ -1,4 +1,5 @@
 import type { PlayViewport } from "@cogm/theme-sdk";
+import { createContext, useContext } from "react";
 import { Badge } from "@/components/ui/badge";
 import { t } from "@/i18n";
 import { sessionPhaseLabel, sessionStatusLabel } from "@/i18n/labels";
@@ -12,6 +13,8 @@ const NAME_CLASS: Record<PlayViewport, string> = {
 	portrait: "text-title-large-emph",
 };
 
+export const SceneNameOverride = createContext<string | undefined>(undefined);
+
 function SceneInfo({
 	variant,
 	className,
@@ -20,6 +23,7 @@ function SceneInfo({
 	className?: string;
 }) {
 	const scene = usePlayStore((state) => state.scene);
+	const sceneName = useContext(SceneNameOverride);
 	const status = usePlayStore((state) => state.status);
 	const phase = usePlayStore((state) => state.phase);
 	const showBadges = variant !== "landscape";
@@ -32,12 +36,16 @@ function SceneInfo({
 					NAME_CLASS[variant],
 				)}
 			>
-				{scene?.name ?? t("play.sceneFallback")}
+				{sceneName ?? scene?.name ?? t("play.sceneFallback")}
 			</h1>
 			{showBadges ? (
 				<div className="flex min-w-0 flex-wrap items-center gap-1.5">
 					{status ? (
-						<Badge variant="soft" tone={statusTone(status)} size="sm">
+						<Badge
+							variant="soft"
+							tone={status === "active" ? "accent" : statusTone(status)}
+							size="sm"
+						>
 							{sessionStatusLabel(status)}
 						</Badge>
 					) : null}

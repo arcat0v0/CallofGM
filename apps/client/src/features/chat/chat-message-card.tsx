@@ -31,6 +31,7 @@ function ChatMessageCard({
 		return (
 			<SystemMessageCard
 				message={message}
+				compact={variant === "flat"}
 				allowLuckSpend={allowLuckSpend}
 				className={className}
 			/>
@@ -61,7 +62,7 @@ function ChatMessageCard({
 								{message.expressionLabel}
 							</Badge>
 						) : null}
-						<span className="text-md-outline font-mono text-label-small">
+						<span data-chat-time="" className="text-md-outline font-mono text-label-small">
 							{message.time}
 						</span>
 					</div>
@@ -123,7 +124,7 @@ function ChatMessageCard({
 								{message.expressionLabel}
 							</Badge>
 						) : null}
-						<span className="text-md-outline text-label-small tabular-nums">
+						<span data-chat-time="" className="text-md-outline text-label-small tabular-nums">
 							{message.time}
 						</span>
 					</div>

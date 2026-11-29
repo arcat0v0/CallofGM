@@ -24,6 +24,8 @@ import {
 	GmFloatingWindow,
 } from "./gm-floating-window";
 import { GmPanelShell, gmWidePanelClass } from "./gm-panel-fields";
+import { useOptionalGmStage } from "./gm-stage-context";
+import { GmStagePreviewBar } from "./gm-stage-preview-bar";
 import { type GmTool, useGmTool } from "./gm-tool-context";
 import { HandoutPanel } from "./handout-panel";
 import { ScenePanel } from "./scene-panel";
@@ -80,6 +82,7 @@ const TOOLS: Array<{
 function GmToolDock({ voice }: { voice: VoiceController }) {
 	const { activeTool, closeTool, toggleTool } = useGmTool();
 	const floating = useOptionalGmFloating();
+	const isPlayerPreview = useOptionalGmStage()?.isPlayerPreview ?? false;
 	const ended = usePlayStore((state) => state.status === "ended");
 	const voiceSnapshot = useSyncExternalStore(
 		voice.subscribe,
@@ -97,7 +100,7 @@ function GmToolDock({ voice }: { voice: VoiceController }) {
 	}, [activeMeta, floating?.isDesktop, floating?.prepareToolWindow]);
 
 	useEffect(() => {
-		if (!activeTool) {
+		if (!activeTool || isPlayerPreview) {
 			return;
 		}
 		function onKeyDown(event: KeyboardEvent) {
@@ -107,7 +110,7 @@ function GmToolDock({ voice }: { voice: VoiceController }) {
 		}
 		window.addEventListener("keydown", onKeyDown);
 		return () => window.removeEventListener("keydown", onKeyDown);
-	}, [activeTool, closeTool]);
+	}, [activeTool, closeTool, isPlayerPreview]);
 
 	useEffect(() => {
 		if (ended && activeTool) {
@@ -139,7 +142,10 @@ function GmToolDock({ voice }: { voice: VoiceController }) {
 
 	return (
 		<>
-			{activeTool && !desktopFloating && typeof document !== "undefined"
+			{activeTool &&
+			!isPlayerPreview &&
+			!desktopFloating &&
+			typeof document !== "undefined"
 				? createPortal(
 						<div
 							aria-hidden
@@ -150,28 +156,32 @@ function GmToolDock({ voice }: { voice: VoiceController }) {
 					)
 				: null}
 			<div className="relative z-30 max-w-full">
-				<ToolDock
-					label={t("gm.workbench.tools")}
-					className="shadow-overlay max-w-full gap-0.5 overflow-x-auto p-1 [scrollbar-width:none]"
-				>
-					{TOOLS.map((tool) => {
-						const active =
-							activeTool === tool.id || (tool.id === "voice" && voiceJoined);
-						const label = t(tool.labelKey);
-						return (
-							<ToolDockButton
-								key={tool.id}
-								icon={tool.icon}
-								label={label}
-								active={active}
-								disabled={ended}
-								wideOnlyLabel
-								className="min-[1440px]:gap-1 min-[1440px]:px-2"
-								onClick={() => toggleTool(tool.id)}
-							/>
-						);
-					})}
-				</ToolDock>
+				{isPlayerPreview ? (
+					<GmStagePreviewBar />
+				) : (
+					<ToolDock
+						label={t("gm.workbench.tools")}
+						className="shadow-overlay max-w-full gap-0.5 overflow-x-auto p-1 [scrollbar-width:none]"
+					>
+						{TOOLS.map((tool) => {
+							const active =
+								activeTool === tool.id || (tool.id === "voice" && voiceJoined);
+							const label = t(tool.labelKey);
+							return (
+								<ToolDockButton
+									key={tool.id}
+									icon={tool.icon}
+									label={label}
+									active={active}
+									disabled={ended}
+									wideOnlyLabel
+									className="max-lg:flex-col max-lg:gap-0.5 max-lg:[&>span]:inline max-lg:[&>span]:text-label-small min-[1440px]:gap-1 min-[1440px]:px-2"
+									onClick={() => toggleTool(tool.id)}
+								/>
+							);
+						})}
+					</ToolDock>
+				)}
 				{panel ? (
 					desktopFloating && activeMeta ? (
 						<GmFloatingWindow
@@ -189,18 +199,20 @@ function GmToolDock({ voice }: { voice: VoiceController }) {
 								{panel}
 							</GmFloatingToolSlotProvider>
 						</GmFloatingWindow>
-					) : (
+					) : !isPlayerPreview ? (
 						<div className="fixed inset-x-3 top-16 z-40 flex justify-center lg:absolute lg:inset-x-auto lg:top-[calc(100%_+_12px)] lg:left-1/2 lg:z-30 lg:-translate-x-1/2">
 							{panel}
 						</div>
-					)
+					) : null
 				) : null}
 			</div>
-			<VoiceSpeakerOverlay
-				voice={voice}
-				panelOpen={activeTool === "voice"}
-				placement="gm"
-			/>
+			{!isPlayerPreview ? (
+				<VoiceSpeakerOverlay
+					voice={voice}
+					panelOpen={activeTool === "voice"}
+					placement="gm"
+				/>
+			) : null}
 		</>
 	);
 }

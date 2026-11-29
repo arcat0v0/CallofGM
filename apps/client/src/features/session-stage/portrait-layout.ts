@@ -256,7 +256,7 @@ export function addCharacterToComposition(
 		return composition;
 	}
 	const usedX = composition.items.map((item) => item.x);
-	const candidates = [50, 28, 72, 20, 80, 38, 62, 14, 86];
+	const candidates = [50, 34, 66, 26, 74, 42, 58, 18, 82];
 	let chosenX = 50;
 	let bestDistance = -1;
 	for (const candidate of candidates) {
@@ -268,6 +268,7 @@ export function addCharacterToComposition(
 			bestDistance = minDist;
 			chosenX = candidate;
 		}
+		if (minDist >= 14) break;
 	}
 	const maxZ = composition.items.reduce(
 		(acc, item) => Math.max(acc, item.zIndex),

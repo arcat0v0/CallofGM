@@ -7,7 +7,9 @@ import {
 	RouterProvider,
 } from "@tanstack/react-router";
 import { act, fireEvent, render, waitFor } from "@testing-library/react";
+import { GmFloatingProvider } from "../src/features/gm-console/gm-floating-layout";
 import { PhaseCard } from "../src/features/gm-console/gm-panel-stage";
+import { GmStageProvider } from "../src/features/gm-console/gm-stage-context";
 import { GmTopBar } from "../src/features/gm-console/gm-top-bar";
 import { usePlayStore } from "../src/stores/play-store";
 import {
@@ -62,6 +64,25 @@ afterEach(() => {
 });
 
 describe("GmTopBar session status control", () => {
+	test("player preview marks its top-bar trigger active and hides layout controls until exit", async () => {
+		const view = renderInConsoleRoute(() => (
+			<GmStageProvider>
+				<GmFloatingProvider>
+					<GmTopBar />
+				</GmFloatingProvider>
+			</GmStageProvider>
+		));
+		const trigger = await view.findByRole("button", { name: "玩家视角" });
+		expect(trigger.getAttribute("aria-pressed")).toBe("false");
+		expect(view.getByRole("group", { name: "浮窗布局控制" })).toBeTruthy();
+		fireEvent.click(trigger);
+		expect(trigger.getAttribute("aria-pressed")).toBe("true");
+		expect(trigger.className).toContain("bg-md-primary-container");
+		expect(view.queryByRole("group", { name: "浮窗布局控制" })).toBeNull();
+		fireEvent.keyDown(window, { key: "Escape" });
+		expect(trigger.getAttribute("aria-pressed")).toBe("false");
+		expect(view.getByRole("group", { name: "浮窗布局控制" })).toBeTruthy();
+	});
 	test("exposes an interactive status trigger and advances from waiting to preparing", async () => {
 		const calls: Array<{ url: string; body: unknown }> = [];
 		const fetcher = spyOn(globalThis, "fetch").mockImplementation((async (
@@ -71,7 +92,12 @@ describe("GmTopBar session status control", () => {
 			const url = String(input);
 			if (url.endsWith("/api/v1/version")) {
 				return jsonResponse({
-					server: { version: "0.2.1", commit: "abc", buildTime: null, component: "server" },
+					server: {
+						version: "0.2.1",
+						commit: "abc",
+						buildTime: null,
+						component: "server",
+					},
 				});
 			}
 			const parsed = init?.body ? JSON.parse(String(init.body)) : null;
@@ -127,7 +153,12 @@ describe("GmTopBar session status control", () => {
 			const url = String(input);
 			if (url.endsWith("/api/v1/version")) {
 				return jsonResponse({
-					server: { version: "0.2.1", commit: "abc", buildTime: null, component: "server" },
+					server: {
+						version: "0.2.1",
+						commit: "abc",
+						buildTime: null,
+						component: "server",
+					},
 				});
 			}
 			const body = JSON.parse(String(init?.body ?? "{}")) as { status: string };
@@ -172,7 +203,12 @@ describe("GmTopBar session status control", () => {
 			const url = String(input);
 			if (url.endsWith("/api/v1/version")) {
 				return jsonResponse({
-					server: { version: "0.2.1", commit: "abc", buildTime: null, component: "server" },
+					server: {
+						version: "0.2.1",
+						commit: "abc",
+						buildTime: null,
+						component: "server",
+					},
 				});
 			}
 			const body = JSON.parse(String(init?.body ?? "{}")) as { status: string };
@@ -206,9 +242,7 @@ describe("GmTopBar session status control", () => {
 				expect(statuses).toEqual(["ended"]);
 				expect(usePlayStore.getState().status).toBe("ended");
 			});
-			expect(
-				view.queryByRole("button", { name: /团状态：/ }),
-			).toBeNull();
+			expect(view.queryByRole("button", { name: /团状态：/ })).toBeNull();
 			expect(view.getByText("已结团")).toBeTruthy();
 		} finally {
 			fetcher.mockRestore();
@@ -341,16 +375,19 @@ describe("GmTopBar layout cleanup and dock collision guard", () => {
 			MockResizeObserver as unknown as typeof ResizeObserver;
 		HTMLElement.prototype.getBoundingClientRect = function mockRect() {
 			if (this.hasAttribute("data-topbar-end")) {
-				return new DOMRect(containerWidth - 24 - endWidth, 20, endWidth, 40);
+				return new DOMRect(containerWidth - 20 - endWidth, 20, endWidth, 40);
 			}
 			if (this.getAttribute("role") === "toolbar") {
 				return new DOMRect((containerWidth - dockWidth) / 2, 20, dockWidth, 52);
 			}
-			if (this.dataset.slot === "gm-console-root" || this.className.includes("overflow-hidden")) {
+			if (
+				this.dataset.slot === "gm-console-root" ||
+				this.className.includes("overflow-hidden")
+			) {
 				return new DOMRect(0, 0, containerWidth, 900);
 			}
-			if (this.className.includes("inset-x-6")) {
-				return new DOMRect(24, 20, containerWidth - 48, 64);
+			if (this.className.includes("inset-x-5")) {
+				return new DOMRect(20, 20, containerWidth - 40, 64);
 			}
 			return new DOMRect(0, 0, 160, 40);
 		};

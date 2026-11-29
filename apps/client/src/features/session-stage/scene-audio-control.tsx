@@ -3,6 +3,7 @@ import { Volume2, VolumeX } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { t } from "@/i18n";
 import { bgmShowsProgress, bgmStatusLabel } from "@/lib/audio-status";
+import { cn } from "@/lib/utils";
 import { usePlayStore } from "@/stores/play-store";
 import { LocalVolumeControl } from "./local-volume-control";
 import { SceneAudioStatus } from "./scene-audio-status";
@@ -14,11 +15,14 @@ function SceneAudioControl({ variant }: { variant: PlayViewport }) {
 	const localVolume = usePlayStore((state) => state.localVolume);
 	const setLocalVolume = usePlayStore((state) => state.setLocalVolume);
 	const label = muted ? t("stage.unmute") : t("stage.mute");
+	const quietVolumeFill = bgm?.playing
+		? undefined
+		: "[&_[data-slot=slider-range]]:opacity-65";
 
 	if (variant !== "desktop") {
 		return (
 			<div
-				className="flex shrink-0 items-center gap-1.5"
+				className={cn("flex shrink-0 items-center gap-1.5", quietVolumeFill)}
 				title={bgmStatusLabel(bgm)}
 			>
 				<Button
@@ -47,6 +51,7 @@ function SceneAudioControl({ variant }: { variant: PlayViewport }) {
 
 	return (
 		<SceneAudioStatus
+			className={quietVolumeFill}
 			trackName={bgmStatusLabel(bgm)}
 			volume={muted ? 0 : (bgm?.volume ?? 0)}
 			showProgress={bgmShowsProgress(bgm)}

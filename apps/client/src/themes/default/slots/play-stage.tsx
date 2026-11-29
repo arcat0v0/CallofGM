@@ -6,10 +6,18 @@ import {
 	SceneBackdrop,
 } from "@/features/session-stage/scene-backdrop";
 import { t } from "@/i18n";
+import { cn } from "@/lib/utils";
 
-export function PlayStage({ viewport, view, nodes }: PlayStageCtx) {
+export function PlayStage({
+	viewport,
+	view,
+	nodes,
+	frameMode = "scaled",
+	workbench = false,
+}: PlayStageCtx & { frameMode?: "scaled" | "aspect"; workbench?: boolean }) {
 	const alt = view.sceneName || t("play.currentScene");
 	const src = view.sceneBgUrl ?? undefined;
+	const fullBleed = workbench && frameMode !== "aspect";
 
 	if (viewport === "portrait") {
 		return (
@@ -103,14 +111,26 @@ export function PlayStage({ viewport, view, nodes }: PlayStageCtx) {
 			<SceneAmbientBackdrop src={src} />
 			<div
 				data-stage-safe-area=""
-				className="absolute top-[var(--stage-inset-top,0px)] right-[var(--stage-inset-right,var(--play-chat-inset,0px))] bottom-[var(--stage-inset-bottom,0px)] left-[var(--stage-inset-left,var(--play-stage-left-inset,0px))] p-3 transition-[top,right,bottom,left] duration-500 ease-expressive-default-spatial sm:p-4"
+				className={cn(
+					"absolute top-[var(--stage-inset-top,0px)] right-[var(--stage-inset-right,var(--play-chat-inset,0px))] bottom-[var(--stage-inset-bottom,0px)] left-[var(--stage-inset-left,var(--play-stage-left-inset,0px))] transition-[top,right,bottom,left] duration-500 ease-expressive-default-spatial",
+					!workbench && "p-3 sm:p-4",
+				)}
 			>
-				<CanonicalStageFrame mode="scaled" framed>
+				<CanonicalStageFrame
+					mode={frameMode}
+					framed={!fullBleed}
+					frameClassName={workbench && !fullBleed ? "rounded-xl" : undefined}
+				>
 					<SceneBackdrop src={src} alt={alt} />
 					<div className="from-stage-scrim-strong via-stage-scrim/50 pointer-events-none absolute inset-x-0 top-0 h-44 bg-linear-to-b to-transparent" />
 					<div className="from-stage-scrim-strong pointer-events-none absolute inset-x-0 bottom-0 h-64 bg-linear-to-t to-transparent" />
 					{nodes.sceneInfo || nodes.audio ? (
-						<div className="absolute top-5 left-6 z-40 flex max-w-[min(22rem,calc(100%-3rem))] flex-col items-start gap-2.5">
+						<div
+							className={cn(
+								"absolute left-6 z-40 flex max-w-[min(22rem,calc(100%-3rem))] flex-col items-start gap-2.5",
+								fullBleed ? "top-[var(--gm-stage-top-inset,96px)]" : "top-5",
+							)}
+						>
 							{nodes.sceneInfo ? (
 								<div className="stage-glass shadow-card max-w-full rounded-xl px-4 py-2.5">
 									{nodes.sceneInfo}
@@ -125,7 +145,16 @@ export function PlayStage({ viewport, view, nodes }: PlayStageCtx) {
 							className="absolute inset-x-0 bottom-6 z-10 flex justify-center px-8"
 							style={{ "--stage-dialogue-lines": 8 } as CSSProperties}
 						>
-							<div className="w-full max-w-[860px]">{nodes.dialogue}</div>
+							<div
+								className={cn(
+									"w-full",
+									fullBleed
+										? "max-w-[min(740px,calc(60vw-6.5rem))]"
+										: "max-w-[860px]",
+								)}
+							>
+								{nodes.dialogue}
+							</div>
 						</div>
 					) : null}
 				</CanonicalStageFrame>

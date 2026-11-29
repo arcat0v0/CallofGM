@@ -176,6 +176,24 @@ describe("StageComposition helpers", () => {
 		expect(removed.items.map((i) => i.characterId)).toEqual(["npc-1"]);
 	});
 
+	test("adds a third character at the visible center when flanked by two actors", () => {
+		const initial = materializeComposition(chars.slice(0, 2), null, "auto", "md");
+		const composition = {
+			...initial,
+			items: initial.items.map((item, index) => ({
+				...item,
+				x: index === 0 ? 34 : 68,
+			})),
+		};
+
+		const result = addCharacterToComposition(composition, "npc-1");
+		expect(result.items.map(({ characterId, x }) => [characterId, x])).toEqual([
+			["pc-1", 34],
+			["pc-2", 68],
+			["npc-1", 50],
+		]);
+	});
+
 	test("quick presets arrange duel, trio and clear formations", () => {
 		const initial: StageComposition = {
 			mode: "custom",

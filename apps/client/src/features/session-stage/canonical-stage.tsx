@@ -1,4 +1,5 @@
 import {
+	createContext,
 	type CSSProperties,
 	type ReactNode,
 	useLayoutEffect,
@@ -15,6 +16,10 @@ export const CANONICAL_STAGE_ASPECT =
 /** Portrait safe-area floor offset (144px / 810px = 17.7778%), identical on scaled desktop and native-aspect mobile. */
 export const CANONICAL_PORTRAIT_BOTTOM_PCT =
 	(144 / CANONICAL_STAGE_HEIGHT) * 100;
+
+export const StageFrameModeOverride = createContext<
+	"scaled" | "aspect" | undefined
+>(undefined);
 
 export interface CanonicalStageMetrics {
 	width: number;
@@ -146,7 +151,9 @@ export function CanonicalStageFrame({
 							data-canonical-canvas=""
 							style={virtualStyle}
 							className={
-								metrics ? "absolute top-0 left-0 overflow-hidden" : "relative size-full overflow-hidden"
+								metrics
+									? "absolute top-0 left-0 overflow-hidden"
+									: "relative size-full overflow-hidden"
 							}
 						>
 							{children}

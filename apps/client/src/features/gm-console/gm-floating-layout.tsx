@@ -10,6 +10,7 @@ import {
 } from "react";
 
 export const GM_CORE_WINDOW_IDS = [
+	"stage",
 	"phase",
 	"queue",
 	"roster",
@@ -55,7 +56,7 @@ export const GM_SNAP_DISTANCE = 18;
 export const GM_LG_MEDIA_QUERY = "(min-width: 1024px)";
 export const GM_FLOAT_STORAGE_KEY = "cogm:gm-floating-layout:v1";
 
-const GM_LEFT_CORE_IDS = ["phase", "queue", "roster", "bgm"] as const;
+const GM_LEFT_CORE_IDS = ["stage", "phase", "queue", "roster", "bgm"] as const;
 const DEFAULT_VIEWPORT: ViewportSize = { width: 1440, height: 900 };
 
 function viewportHalf(vp: ViewportSize): number {
@@ -179,7 +180,7 @@ export function computeDefaultToolRect(
 
 /**
  * Computes the Scheme B default posture ("极简圆钮剧场台"):
- * - All 5 core instruments start collapsed as 44px circular aperture orbs along the outer 20px edges
+ * - All six core instruments start collapsed as 44px circular aperture orbs along the outer 20px edges
  * - Expanded default geometry keeps strict uniform 12px gutters and generous top HUD clearance
  */
 export function computeDefaultFloatingLayout(
@@ -187,15 +188,19 @@ export function computeDefaultFloatingLayout(
 	topSafe = GM_FLOAT_TOP_SAFE,
 ): GmFloatingLayoutMap {
 	const leftW = Math.round(clampNumber(viewport.width * 0.188, 252, 274));
-	const rightW = Math.round(clampNumber(viewport.width * 0.195, 272, 282));
+	const stageW = Math.round(clampNumber(viewport.width * 0.186, 256, 272));
+	const stageH = Math.round(
+		clampNumber(viewport.height - topSafe - 256, 400, 488),
+	);
+	const rightW = 272;
 	const rightX = Math.max(
 		GM_FLOAT_MARGIN,
 		viewport.width - rightW - GM_FLOAT_MARGIN,
 	);
 
-	const phaseH = 104;
-	const queueH = 82;
-	const bgmH = 82;
+	const phaseH = 112;
+	const queueH = 92;
+	const bgmH = 164;
 	// Snap roster height to exact integer 66px rows (66*N + 6*(N-1) + 38 header + 20 pad = 72*N + 52)
 	const availableLeft =
 		viewport.height -
@@ -205,7 +210,10 @@ export function computeDefaultFloatingLayout(
 		queueH -
 		bgmH -
 		GM_FLOAT_GAP * 3;
-	const maxRows = Math.max(2, Math.min(5, Math.floor((availableLeft - 52) / 72)));
+	const maxRows = Math.max(
+		2,
+		Math.min(5, Math.floor((availableLeft - 52) / 72)),
+	);
 	const rosterH = maxRows * 72 + 52;
 	const bgmY = topSafe + phaseH + queueH + rosterH + GM_FLOAT_GAP * 3;
 
@@ -219,6 +227,17 @@ export function computeDefaultFloatingLayout(
 	);
 
 	return {
+		stage: {
+			x: GM_FLOAT_MARGIN,
+			y: topSafe,
+			w: stageW,
+			h: stageH,
+			collapsed: true,
+			orbX: GM_FLOAT_MARGIN,
+			orbY: topSafe,
+			zIndex: 1,
+			customPositioned: false,
+		},
 		phase: {
 			x: GM_FLOAT_MARGIN,
 			y: topSafe,
@@ -226,7 +245,7 @@ export function computeDefaultFloatingLayout(
 			h: phaseH,
 			collapsed: true,
 			orbX: GM_FLOAT_MARGIN,
-			orbY: topSafe,
+			orbY: topSafe + GM_ORB_STEP,
 			zIndex: 1,
 			customPositioned: false,
 		},
@@ -237,7 +256,7 @@ export function computeDefaultFloatingLayout(
 			h: queueH,
 			collapsed: true,
 			orbX: GM_FLOAT_MARGIN,
-			orbY: topSafe + GM_ORB_STEP,
+			orbY: topSafe + GM_ORB_STEP * 2,
 			zIndex: 2,
 			customPositioned: false,
 		},
@@ -248,7 +267,7 @@ export function computeDefaultFloatingLayout(
 			h: rosterH,
 			collapsed: true,
 			orbX: GM_FLOAT_MARGIN,
-			orbY: topSafe + GM_ORB_STEP * 2,
+			orbY: topSafe + GM_ORB_STEP * 3,
 			zIndex: 3,
 			customPositioned: false,
 		},
@@ -259,7 +278,7 @@ export function computeDefaultFloatingLayout(
 			h: bgmH,
 			collapsed: true,
 			orbX: GM_FLOAT_MARGIN,
-			orbY: topSafe + GM_ORB_STEP * 3,
+			orbY: topSafe + GM_ORB_STEP * 4,
 			zIndex: 4,
 			customPositioned: false,
 		},
@@ -291,27 +310,122 @@ function reflowUntouchedLeftColumn(
 	topSafe: number,
 ): GmFloatingLayoutMap {
 	const next: GmFloatingLayoutMap = { ...layout };
+	const defaults = computeDefaultFloatingLayout(viewport, topSafe);
+	const untouched = GM_LEFT_CORE_IDS.filter(
+		(id) => !layout[id].customPositioned,
+	);
+	const open = untouched.filter((id) => !layout[id].collapsed);
+	const collapsedCount = untouched.length - open.length;
+	const bottom = viewport.height - GM_FLOAT_MARGIN;
+	const minimum = { stage: 220, phase: 108, queue: 88, roster: 120, bgm: 96 };
+	const preferredHeight = open.reduce((sum, id) => sum + defaults[id].h, 0);
+	const minimumHeight = open.reduce(
+		(sum, id) => sum + Math.min(minimum[id], defaults[id].h),
+		0,
+	);
+	const railHeight = Math.max(0, bottom - topSafe);
+	const available = Math.max(
+		0,
+		railHeight -
+			collapsedCount * GM_ORB_STEP -
+			GM_FLOAT_GAP * Math.max(0, open.length - 1),
+	);
+	const occupied: GmFloatingRect[] = GM_LEFT_CORE_IDS.filter(
+		(id) => layout[id].customPositioned,
+	).map((id) => {
+		const item = layout[id];
+		return item.collapsed
+			? { x: item.orbX, y: item.orbY, w: GM_ORB_SIZE, h: GM_ORB_SIZE }
+			: item;
+	});
+
+	const overlapsHorizontally = (x: number, w: number, rect: GmFloatingRect) =>
+		x < rect.x + rect.w + GM_FLOAT_GAP && x + w > rect.x - GM_FLOAT_GAP;
+	const findClearY = (x: number, y: number, w: number, h: number) => {
+		while (y + h <= bottom) {
+			const obstacle = occupied.find(
+				(rect) =>
+					overlapsHorizontally(x, w, rect) &&
+					y < rect.y + rect.h + GM_FLOAT_GAP &&
+					y + h > rect.y - GM_FLOAT_GAP,
+			);
+			if (!obstacle) break;
+			y = obstacle.y + obstacle.h + GM_FLOAT_GAP;
+		}
+		return y;
+	};
+
 	let cursorY = topSafe;
-	for (const id of GM_LEFT_CORE_IDS) {
+	let orbColX = GM_FLOAT_MARGIN;
+	const maxOrbX = Math.max(
+		GM_FLOAT_MARGIN,
+		viewport.width - GM_FLOAT_MARGIN - GM_ORB_SIZE,
+	);
+	for (const id of untouched) {
 		const item = next[id];
-		if (item.customPositioned) {
+		if (item.collapsed) {
+			cursorY = findClearY(orbColX, cursorY, GM_ORB_SIZE, GM_ORB_SIZE);
+			while (cursorY + GM_ORB_SIZE > bottom && orbColX < maxOrbX) {
+				orbColX = Math.min(orbColX + GM_ORB_STEP, maxOrbX);
+				cursorY = findClearY(orbColX, topSafe, GM_ORB_SIZE, GM_ORB_SIZE);
+			}
+			const orb = clampOrbPosition(orbColX, cursorY, viewport, topSafe);
+			next[id] = { ...item, ...orb };
+			occupied.push({
+				x: orb.orbX,
+				y: orb.orbY,
+				w: GM_ORB_SIZE,
+				h: GM_ORB_SIZE,
+			});
+			cursorY = orb.orbY + GM_ORB_SIZE + GM_FLOAT_GAP;
 			continue;
 		}
-		if (item.collapsed) {
-			const clamped = clampOrbPosition(GM_FLOAT_MARGIN, cursorY, viewport, topSafe);
-			next[id] = { ...item, ...clamped };
-			cursorY = clamped.orbY + GM_ORB_STEP;
-		} else {
-			const rect = clampWindowRect(
-				{ x: GM_FLOAT_MARGIN, y: cursorY, w: item.w, h: item.h },
-				viewport,
-				244,
-				96,
-				topSafe,
-			);
-			next[id] = { ...item, ...rect };
-			cursorY = rect.y + rect.h + GM_FLOAT_GAP;
+
+		const { x, w } = defaults[id];
+		const preferred = defaults[id].h;
+		const min = Math.min(minimum[id], preferred);
+		let h =
+			preferredHeight <= available
+				? preferred
+				: available >= minimumHeight
+					? Math.floor(
+							min +
+								((preferred - min) * (available - minimumHeight)) /
+									Math.max(1, preferredHeight - minimumHeight),
+						)
+					: Math.floor((min * available) / Math.max(1, minimumHeight));
+		let y = findClearY(x, cursorY, w, h);
+		if (y + h > bottom) {
+			// A custom item or wrapped orb can consume the remaining space in the rail.
+			// Fit into a free interval before clamping against the viewport edge.
+			const blockers = occupied
+				.filter((rect) => overlapsHorizontally(x, w, rect))
+				.sort((a, b) => a.y - b.y);
+			let gapStart = topSafe;
+			let gapY = topSafe;
+			let gapHeight = 0;
+			for (const rect of blockers) {
+				const height = Math.min(bottom, rect.y - GM_FLOAT_GAP) - gapStart;
+				if (height >= gapHeight) {
+					gapY = gapStart;
+					gapHeight = height;
+				}
+				gapStart = Math.max(gapStart, rect.y + rect.h + GM_FLOAT_GAP);
+			}
+			if (bottom - gapStart >= gapHeight) {
+				gapY = gapStart;
+				gapHeight = bottom - gapStart;
+			}
+			if (gapHeight > 0) {
+				h = Math.min(h, gapHeight);
+				y = gapY + gapHeight - h;
+			}
 		}
+		y = clampNumber(y, topSafe, Math.max(topSafe, bottom - h));
+		const rect = { x, y, w, h };
+		next[id] = { ...item, ...rect };
+		occupied.push(rect);
+		cursorY = y + h + GM_FLOAT_GAP;
 	}
 	return next;
 }
@@ -319,17 +433,27 @@ function reflowUntouchedLeftColumn(
 export function clampLayoutToViewport(
 	layout: GmFloatingLayoutMap,
 	viewport: ViewportSize,
+	topSafe = GM_FLOAT_TOP_SAFE,
 ): GmFloatingLayoutMap {
+	const defaults = computeDefaultFloatingLayout(viewport, topSafe);
 	const next = {} as GmFloatingLayoutMap;
 	for (const id of [...GM_CORE_WINDOW_IDS, "tool"] as GmFloatingWindowId[]) {
 		const item = layout[id];
-		const minH = id === "phase" ? 96 : id === "bgm" ? 120 : 120;
+		if (id === "chat" && !item.customPositioned) {
+			next[id] = {
+				...defaults.chat,
+				collapsed: item.collapsed,
+				zIndex: item.zIndex,
+			};
+			continue;
+		}
+		const minH = id === "phase" ? 96 : 120;
 		const minW = id === "tool" ? 320 : 244;
-		const rect = clampWindowRect(item, viewport, minW, minH);
-		const orb = clampOrbPosition(item.orbX, item.orbY, viewport);
+		const rect = clampWindowRect(item, viewport, minW, minH, topSafe);
+		const orb = clampOrbPosition(item.orbX, item.orbY, viewport, topSafe);
 		next[id] = { ...item, ...rect, ...orb };
 	}
-	return next;
+	return reflowUntouchedLeftColumn(next, viewport, topSafe);
 }
 
 interface PersistedFloatingPayload {
@@ -340,7 +464,14 @@ interface PersistedFloatingPayload {
 			GmCoreWindowId,
 			Pick<
 				GmFloatingWindowState,
-				"x" | "y" | "w" | "h" | "collapsed" | "orbX" | "orbY" | "customPositioned"
+				| "x"
+				| "y"
+				| "w"
+				| "h"
+				| "collapsed"
+				| "orbX"
+				| "orbY"
+				| "customPositioned"
 			>
 		>
 	>;
@@ -485,10 +616,12 @@ export function GmFloatingProvider({
 	children,
 	onResetExtra,
 	hasActiveTool = false,
+	hiddenForPreview = false,
 }: {
 	children: ReactNode;
 	onResetExtra?: () => void;
 	hasActiveTool?: boolean;
+	hiddenForPreview?: boolean;
 }) {
 	const [isDesktop, setIsDesktop] = useState<boolean>(readIsDesktop);
 	const [portalHost, setPortalHost] = useState<HTMLDivElement | null>(null);
@@ -533,7 +666,9 @@ export function GmFloatingProvider({
 				: null;
 		const syncViewport = () => {
 			setIsDesktop(mq ? mq.matches : window.innerWidth >= 1024);
-			setLayout((current) => clampLayoutToViewport(current, getViewportSize()));
+			setLayout((current) =>
+				clampLayoutToViewport(current, getViewportSize(), readDynamicTopSafe()),
+			);
 		};
 		mq?.addEventListener("change", syncViewport);
 		window.addEventListener("resize", syncViewport);
@@ -596,6 +731,11 @@ export function GmFloatingProvider({
 
 	const endDrag = useCallback(() => {
 		setSnapEdge(null);
+		const viewport = getViewportSize();
+		const topSafe = readDynamicTopSafe();
+		setLayout((current) =>
+			reflowUntouchedLeftColumn(current, viewport, topSafe),
+		);
 	}, []);
 
 	const resizeWindow = useCallback(
@@ -760,7 +900,7 @@ export function GmFloatingProvider({
 			const anyOpen = GM_CORE_WINDOW_IDS.some((id) => !current[id].collapsed);
 			const next: GmFloatingLayoutMap = { ...current };
 			if (anyOpen) {
-				// Collapse all 5 core windows back into clean left/right perimeter orb formation
+				// Return core orbs to the perimeter.
 				for (const id of GM_CORE_WINDOW_IDS) {
 					next[id] = {
 						...current[id],
@@ -771,7 +911,7 @@ export function GmFloatingProvider({
 					};
 				}
 			} else {
-				// Expand all 5 core windows into clean non-overlapping outer perimeter layout
+				// Fit all core windows into the two perimeter wings.
 				for (const id of GM_CORE_WINDOW_IDS) {
 					next[id] = {
 						...defaults[id],
@@ -780,7 +920,7 @@ export function GmFloatingProvider({
 					};
 				}
 			}
-			return next;
+			return reflowUntouchedLeftColumn(next, vp, topSafe);
 		});
 		setDirty(true);
 	}, [nextZ, triggerAnimation]);
@@ -854,7 +994,12 @@ export function GmFloatingProvider({
 			<div
 				ref={setPortalHost}
 				data-gm-floating-layer=""
-				className="pointer-events-none fixed inset-0 z-[25] isolate hidden lg:block"
+				hidden={hiddenForPreview}
+				className={
+					hiddenForPreview
+						? "hidden"
+						: "pointer-events-none fixed inset-0 z-[25] isolate hidden lg:block"
+				}
 			/>
 		</GmFloatingContext.Provider>
 	);
