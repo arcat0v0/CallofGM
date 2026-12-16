@@ -124,6 +124,7 @@ sudo -u cogm COGM_CONFIG=/opt/cogm/config/cogm.systemd.toml /usr/local/bin/bun r
 export COGM_COMMIT="$(git rev-parse HEAD)"
 export COGM_BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 /usr/local/bin/bun install --frozen-lockfile
+/usr/local/bin/bun run build:dicescript
 /usr/local/bin/bun run build:client
 printf 'COGM_COMMIT=%s\nCOGM_BUILD_TIME=%s\n' "$COGM_COMMIT" "$COGM_BUILD_TIME" | sudo tee /etc/cogm/build.env >/dev/null
 sudo install -m 0644 deploy/systemd/cogm.service /etc/systemd/system/cogm.service
@@ -151,6 +152,10 @@ journalctl -u cogm -f
 ```
 
 ## 数据库迁移与备份
+
+从 `v0.4.1` 升级到 `v1.0.0` 时，服务端启动会执行 `0015` 至 `0024` 共十项迁移。`0016_check_request_options` 将旧鉴定请求的难度、奖惩骰和理智损失表达式合并到 `options_json`，随后删除原有列。请在升级前备份数据库，并在副本上预演。回滚到 `v0.4.1` 时须恢复升级前的数据库备份。
+
+本版调整了鉴定和角色状态相关的 WebSocket 命令。请同步更新前后端，并让已连接的参与者刷新页面以加载新客户端。
 
 - 更新前必须备份 `data/db.sqlite`。Docker 环境在运行中的容器内使用 `docker compose exec cogm bun run db:backup`；systemd 环境使用 `sudo -u cogm COGM_CONFIG=/opt/cogm/config/cogm.systemd.toml /usr/local/bin/bun run db:backup`（`deploy/systemd/deploy.sh` 默认自动执行）。
 - 备份写入数据库同目录的 `backups/`，可通过 `[database] backupDir` 覆盖；属于 `data/` 持久卷的一部分。
