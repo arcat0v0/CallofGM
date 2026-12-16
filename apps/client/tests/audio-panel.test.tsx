@@ -55,6 +55,7 @@ const candidate: MusicTrackDto = {
 	name: "不合群",
 	artists: ["测试艺术家"],
 	album: "测试专辑",
+	coverUrl: null,
 	durationMs: 180_000,
 	sourceUrl: "https://music.163.com/song?id=1913586094",
 	availability: "unknown",
@@ -66,6 +67,8 @@ const externalTrack: TrackDto = {
 	name: candidate.name,
 	source: "netease",
 	audioAssetId: null,
+	coverAssetId: null,
+	coverUrl: null,
 	externalId: candidate.externalId,
 	artists: candidate.artists,
 	album: candidate.album,
@@ -79,6 +82,8 @@ const externalTrack: TrackDto = {
 
 const trackMetadata = {
 	source: "upload" as const,
+	coverAssetId: null,
+	coverUrl: null,
 	externalId: null,
 	artists: [] as string[],
 	album: null,

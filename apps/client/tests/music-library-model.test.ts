@@ -20,6 +20,8 @@ function track(overrides: Partial<LibraryTrack> & { id: string }): LibraryTrack 
 		name: "曲目",
 		source: "upload",
 		audioAssetId: "asset-1",
+		coverAssetId: null,
+		coverUrl: null,
 		externalId: null,
 		artists: [],
 		album: null,
