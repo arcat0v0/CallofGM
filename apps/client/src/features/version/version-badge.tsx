@@ -138,7 +138,7 @@ export function VersionBadge({
 				{t("version.trigger", { version: client.version })}
 			</Button>
 			<Dialog open={open} onOpenChange={setOpen}>
-				<DialogContent className="sm:max-w-lg">
+				<DialogContent className="sm:max-w-lg max-sm:[&>[data-slot=dialog-close]]:top-2.5 max-sm:[&>[data-slot=dialog-close]]:right-2.5 max-sm:[&>[data-slot=dialog-close]]:size-11">
 					<DialogHeader>
 						<DialogTitle>{t("version.title")}</DialogTitle>
 						<DialogDescription>{t("version.description")}</DialogDescription>

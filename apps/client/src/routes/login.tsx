@@ -1,8 +1,16 @@
 import { LoginSearch, safeReturnTo } from "@cogm/shared";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, Eye, EyeOff, Lock, User } from "lucide-react";
+import {
+	ArrowLeft,
+	Eye,
+	EyeOff,
+	Lock,
+	type LucideIcon,
+	User,
+} from "lucide-react";
 import type * as React from "react";
 import { useState } from "react";
+import { LoginNightlight } from "@/components/brand/login-nightlight";
 import { Logo } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
 import {
@@ -15,11 +23,41 @@ import { VersionBadge } from "@/features/version/version-badge";
 import { t, useI18nVersion } from "@/i18n";
 import { isApiError } from "@/lib/api";
 import { loginAccount, roleHome } from "@/lib/identity";
+import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/login")({
 	validateSearch: (search) => LoginSearch.parse(search),
 	component: LoginPage,
 });
+
+function LoginField({
+	id,
+	label,
+	icon: Icon,
+	children,
+}: {
+	id: string;
+	label: string;
+	icon: LucideIcon;
+	children: React.ReactNode;
+}) {
+	return (
+		<div className="relative grid gap-2">
+			<label
+				htmlFor={id}
+				className="cursor-text px-1 text-label-large-emph after:absolute after:inset-0"
+			>
+				{label}
+			</label>
+			<InputGroup className="h-14 gap-3 rounded-lg border-md-outline/40 bg-md-surface-container-highest px-4 hover:border-md-outline hover:bg-default-hover has-aria-invalid:border-danger contrast-more:border-md-outline forced-colors:focus-within:outline-2 forced-colors:focus-within:outline-offset-2 @max-xs:gap-1 @max-xs:px-2">
+				<InputGroupAddon className="pointer-events-none text-foreground @max-xs:hidden [&_svg]:size-6">
+					<Icon aria-hidden strokeWidth={1.75} />
+				</InputGroupAddon>
+				{children}
+			</InputGroup>
+		</div>
+	);
+}
 
 function LoginPage() {
 	useI18nVersion();
@@ -30,7 +68,14 @@ function LoginPage() {
 	const [showPassword, setShowPassword] = useState(false);
 	const [pending, setPending] = useState(false);
 	const [error, setError] = useState<string | null>(null);
+	const [focus, setFocus] = useState<"username" | "password" | null>(null);
+	const [gaze, setGaze] = useState(0);
 	const navigate = useNavigate();
+
+	function trackCaret(input: HTMLInputElement) {
+		// 只把光标相对位置交给夜灯。短用户名留出继续输入的空间。
+		setGaze((input.selectionStart ?? 0) / Math.max(16, input.value.length));
+	}
 
 	async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
 		event.preventDefault();
@@ -60,160 +105,164 @@ function LoginPage() {
 	}
 
 	return (
-		<main className="bg-background grid min-h-dvh lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
-			<section className="bg-md-surface-container-low hidden flex-col justify-between p-12 lg:flex xl:p-16">
-				<div className="flex items-center gap-3">
-					<Logo className="size-10" />
-					<div className="flex items-center gap-2">
-						<span className="text-foreground font-serif text-title-medium-emph">
+		<main
+			data-motion="expressive"
+			className="login-page @container grid min-h-dvh grid-cols-1 place-items-center bg-background text-foreground"
+		>
+			<header className="flex w-full flex-wrap items-center justify-between gap-2 self-start px-4 @max-xs:justify-center @max-xs:px-1 @3xl:px-8 @7xl:px-10">
+				<div className="flex items-center gap-2">
+					<Logo alt="" className="size-10 shrink-0 @3xl:size-12" />
+					<div className="flex flex-col @5xl:flex-row @5xl:items-center @5xl:gap-3">
+						<span className="font-serif text-title-large-emph @3xl:text-headline-medium-emph">
 							{t("app.name")}
 						</span>
-						<VersionBadge className="px-2" />
+						<span className="text-foreground-muted text-body-small @3xl:text-body-medium">
+							{t("app.subtitle")}
+						</span>
 					</div>
 				</div>
-				<div className="flex max-w-xl flex-col gap-4">
-					<p className="text-foreground font-serif text-display-medium-emph">
-						{t("app.name")}
-					</p>
-					<p className="text-md-on-surface-variant font-serif text-headline-medium">
-						{t("app.subtitle")}
-					</p>
-					<p className="text-md-on-surface-variant text-body-large">
+				<Button
+					asChild
+					variant="tertiary"
+					size="sm"
+					className="min-h-11 bg-md-surface-container-high text-md-tertiary"
+				>
+					<Link to="/">
+						<ArrowLeft aria-hidden />
+						{t("login.back")}
+					</Link>
+				</Button>
+			</header>
+
+			<div className="login-body w-full max-w-131 px-3 @max-xs:px-1">
+				<LoginNightlight
+					focus={focus}
+					showPassword={showPassword}
+					pending={pending}
+					error={error !== null}
+					gaze={gaze}
+				/>
+				<form
+					method="post"
+					aria-labelledby="login-title"
+					onSubmit={handleSubmit}
+					onBlur={() => setFocus(null)}
+					className="rounded-(--radius-xl-inc) bg-surface px-5 @max-xs:px-2 @lg:rounded-2xl @lg:px-10"
+				>
+					<h1
+						id="login-title"
+						className="text-center text-display-small-emph @lg:text-display-medium-emph"
+					>
+						{t("login.title")}
+					</h1>
+					<p className="mt-1 text-center text-foreground-muted text-body-large">
 						{t("login.subtitle")}
 					</p>
-				</div>
-				<p className="text-foreground-tertiary text-body-small">
-					{t("login.hint")}
-				</p>
-			</section>
 
-			<section className="flex min-h-dvh items-center justify-center px-6 py-12">
-				<div className="animate-in fade-in slide-in-from-bottom-4 ease-expressive-default-spatial flex w-full max-w-105 flex-col gap-8 duration-500">
-					<div className="flex flex-col gap-3 lg:hidden">
-						<Logo className="size-12" />
-						<div className="flex flex-col gap-0.5">
-							<div className="flex items-center gap-2">
-								<span className="text-foreground font-serif text-title-large-emph">
-									{t("app.name")}
-								</span>
-								<VersionBadge className="px-2" />
-							</div>
-							<span className="text-foreground-tertiary text-label-small">
-								{t("app.subtitle")}
-							</span>
-						</div>
-					</div>
-
-					<div className="flex flex-col gap-2">
-						<h1 className="text-foreground font-sans text-headline-medium-emph">
-							{t("login.title")}
-						</h1>
-						<p className="text-md-on-surface-variant text-body-large">
-							{t("login.subtitle")}
-						</p>
-					</div>
-
-					<form onSubmit={handleSubmit} className="flex flex-col gap-2.5">
-						<label
-							htmlFor="login-username"
-							className="text-md-on-surface-variant px-1 text-label-medium"
+					<div className="mt-5 grid gap-4 @lg:mt-6 @lg:gap-5">
+						<LoginField
+							id="login-username"
+							label={t("login.usernameLabel")}
+							icon={User}
 						>
-							{t("login.usernameLabel")}
-						</label>
-						<InputGroup className="h-14 px-4">
-							<InputGroupAddon>
-								<User />
-							</InputGroupAddon>
 							<InputGroupInput
 								id="login-username"
 								type="text"
+								name="username"
 								placeholder={t("login.usernamePlaceholder")}
-								aria-label={t("login.usernameLabel")}
 								aria-invalid={error !== null}
+								aria-describedby={error ? "login-error" : undefined}
 								autoComplete="username"
+								autoCapitalize="none"
+								spellCheck={false}
+								enterKeyHint="next"
+								readOnly={pending}
+								value={username}
+								onFocus={(event) => {
+									setFocus("username");
+									trackCaret(event.currentTarget);
+								}}
+								onSelect={(event) => trackCaret(event.currentTarget)}
 								onChange={(event) => {
-									setUsername(event.target.value);
+									setUsername(event.currentTarget.value);
+									trackCaret(event.currentTarget);
 									setError(null);
 								}}
-								value={username}
+								className="relative h-full scroll-mb-56 text-body-large placeholder:text-foreground-muted"
 							/>
-						</InputGroup>
+						</LoginField>
 
-						<label
-							htmlFor="login-password"
-							className="text-md-on-surface-variant px-1 text-label-medium"
+						<LoginField
+							id="login-password"
+							label={t("login.passwordLabel")}
+							icon={Lock}
 						>
-							{t("login.passwordLabel")}
-						</label>
-						<InputGroup className="h-14 px-4">
-							<InputGroupAddon>
-								<Lock />
-							</InputGroupAddon>
 							<InputGroupInput
 								id="login-password"
 								type={showPassword ? "text" : "password"}
+								name="password"
 								placeholder={t("login.passwordPlaceholder")}
-								aria-label={t("login.passwordLabel")}
 								aria-invalid={error !== null}
 								aria-describedby={error ? "login-error" : undefined}
 								autoComplete="current-password"
+								autoCapitalize="none"
+								spellCheck={false}
+								enterKeyHint="go"
+								readOnly={pending}
+								value={password}
+								onFocus={() => setFocus("password")}
 								onChange={(event) => {
-									setPassword(event.target.value);
+									setPassword(event.currentTarget.value);
 									setError(null);
 								}}
-								value={password}
+								className={cn(
+									"relative h-full scroll-mb-28 placeholder:text-foreground-muted",
+									!showPassword && password
+										? "text-title-large tracking-widest"
+										: "text-body-large",
+								)}
 							/>
 							<InputGroupButton
 								type="button"
+								onFocus={() => setFocus("password")}
 								onClick={() => setShowPassword((value) => !value)}
+								aria-controls="login-password"
 								aria-label={
 									showPassword
 										? t("login.hidePassword")
 										: t("login.showPassword")
 								}
+								className="relative size-11 text-foreground [&_svg]:size-6"
 							>
-								{showPassword ? <Eye /> : <EyeOff />}
+								{showPassword ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
 							</InputGroupButton>
-						</InputGroup>
-
-						<p
-							id="login-error"
-							role="alert"
-							aria-live="assertive"
-							aria-atomic="true"
-							className="text-danger min-h-4 px-1 text-body-small"
-						>
-							{error ?? ""}
-						</p>
-
-						<Button
-							type="submit"
-							variant="primary"
-							disabled={pending || !username.trim() || !password}
-							className="h-14 w-full"
-						>
-							{pending ? t("login.pending") : t("login.submit")}
-						</Button>
-					</form>
-
-					<div className="flex flex-wrap items-center justify-between gap-3">
-						<Button
-							asChild
-							variant="ghost"
-							size="sm"
-							className="text-foreground-secondary"
-						>
-							<Link to="/">
-								<ArrowLeft className="text-foreground-tertiary" />
-								{t("login.back")}
-							</Link>
-						</Button>
-						<p className="text-foreground-tertiary text-label-small lg:hidden">
-							{t("login.hint")}
-						</p>
+						</LoginField>
 					</div>
-				</div>
-			</section>
+					<p
+						id="login-error"
+						role="alert"
+						aria-atomic="true"
+						className="grid min-h-7 items-center px-1 text-body-medium text-danger wrap-anywhere"
+					>
+						{error}
+					</p>
+					<Button
+						type="submit"
+						disabled={pending || !username.trim() || !password}
+						aria-live="polite"
+						className="min-h-14 w-full text-title-medium-emph"
+					>
+						{pending ? t("login.pending") : t("login.submit")}
+					</Button>
+					<p className="mt-4 text-center text-balance whitespace-pre-line text-foreground-muted text-body-medium @lg:mt-5">
+						{t("login.hint")}
+					</p>
+				</form>
+			</div>
+
+			<footer className="self-end">
+				<VersionBadge className="min-h-11 cursor-pointer font-sans text-foreground-muted text-body-medium tabular-nums underline decoration-dotted underline-offset-4 hover:decoration-solid focus-visible:decoration-solid" />
+			</footer>
 		</main>
 	);
 }

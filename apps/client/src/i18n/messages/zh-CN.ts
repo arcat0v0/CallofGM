@@ -1115,7 +1115,7 @@ export const zhCN: Record<string, string> = {
 	"login.pending": "登录中…",
 	"login.back": "返回入口",
 	"login.hint":
-		"主持人、玩家与管理员使用同一登录入口。玩家也可通过人物提交链接注册。",
+		"主持人、玩家与管理员共用此入口。\n玩家可用主持人发来的人物提交链接注册。",
 	"login.failed": "登录失败",
 	"login.invalidCredentials": "用户名或密码不正确",
 

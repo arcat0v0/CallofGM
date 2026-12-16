@@ -1,0 +1,56 @@
+@layer components {
+	/* 矮视口优先给表单留出空间。横屏和键盘弹起时整页均可滚动。 */
+	.login-page {
+		grid-template-rows: auto 1fr auto;
+	}
+
+	.login-page > header {
+		@apply pt-2;
+	}
+
+	.login-body {
+		@apply py-2;
+	}
+
+	.login-body form {
+		@apply py-6;
+	}
+
+	.login-page > footer {
+		@apply mb-1;
+	}
+
+	@media (height >= 52rem) {
+		.login-page {
+			grid-template-rows: 1fr auto 1.5fr;
+		}
+
+		.login-page > header {
+			@apply pt-4 md:pt-5 xl:pt-6;
+		}
+
+		.login-body {
+			@apply py-3;
+		}
+
+		.login-body form {
+			@apply pb-7;
+		}
+
+		.login-page > footer {
+			@apply mb-4 md:mb-3;
+		}
+
+		@media (width >= 32rem) {
+			.login-body form {
+				@apply py-10;
+			}
+		}
+
+		@media (width >= 48rem) {
+			.login-page {
+				grid-template-rows: 1fr auto 1fr;
+			}
+		}
+	}
+}

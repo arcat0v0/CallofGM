@@ -1,0 +1,122 @@
+@layer components {
+	.login-nightlight {
+		position: relative;
+		z-index: 1;
+		display: block;
+		width: 100%;
+		height: auto;
+		margin-inline: auto;
+		overflow: visible;
+		pointer-events: none;
+	}
+
+	@media (height < 47rem) {
+		.login-nightlight {
+			width: 78%;
+		}
+	}
+
+	@media (height < 34rem) {
+		.login-nightlight {
+			width: 58%;
+		}
+	}
+
+	.nightlight-head {
+		transform-origin: 303px 164px;
+	}
+
+	.nightlight-eyes {
+		transform-origin: 0 117px;
+	}
+
+	.login-nightlight[data-pose="error"] .nightlight-head {
+		transform: rotate(-7deg);
+	}
+
+	.login-nightlight[data-pose="peek"] .nightlight-gaze {
+		transform: translate(-4px, 7px);
+	}
+
+	/* 双掌的局部坐标已镜像，从各自的抓握点移到眼睛中心。 */
+	.login-nightlight:is([data-pose="cover"], [data-pose="peek"])
+		.nightlight-paw {
+		transform: translate(120px, -44px) rotate(-90deg) scaleY(1.35);
+	}
+
+	.login-nightlight:is([data-pose="cover"], [data-pose="peek"])
+		.nightlight-right {
+		transform: translate(130px, -44px) rotate(-90deg) scaleY(1.35);
+	}
+
+	@media (prefers-reduced-motion: no-preference) {
+		.nightlight-head {
+			--rise: nightlight-rise var(--duration-expressive-default-spatial)
+				var(--ease-expressive-default-spatial);
+			animation: var(--rise);
+			transition: transform var(--duration-expressive-fast-spatial)
+				var(--ease-expressive-fast-spatial);
+		}
+
+		.nightlight-paw {
+			transition: transform var(--duration-expressive-fast-spatial)
+				var(--ease-expressive-default-spatial);
+		}
+
+		.nightlight-gaze {
+			transition: transform var(--duration-expressive-fast-effects)
+				var(--ease-expressive-fast-effects);
+		}
+
+		.login-nightlight[data-pose="idle"] .nightlight-eyes {
+			animation: nightlight-blink
+				calc(var(--duration-expressive-default-spatial) * 10)
+				var(--ease-expressive-fast-effects) infinite;
+		}
+
+		.nightlight-sparks {
+			transform-origin: 303px 164px;
+			animation: nightlight-scatter var(--duration-expressive-default-spatial)
+				var(--ease-expressive-default-spatial);
+		}
+
+		.login-nightlight[data-pose="pending"] .nightlight-head {
+			animation:
+				var(--rise),
+				nightlight-hop var(--duration-expressive-default-spatial)
+				var(--ease-expressive-fast-effects);
+		}
+	}
+}
+
+@keyframes nightlight-rise {
+	from {
+		translate: 0 100%;
+	}
+}
+
+@keyframes nightlight-scatter {
+	from {
+		scale: 0.62;
+		opacity: 0;
+	}
+}
+
+@keyframes nightlight-blink {
+	60%,
+	64% {
+		scale: 1;
+	}
+	62% {
+		scale: 1 0.06;
+	}
+}
+
+@keyframes nightlight-hop {
+	35% {
+		translate: 0 -10%;
+	}
+	68% {
+		translate: 0 2%;
+	}
+}

@@ -444,6 +444,10 @@
     0 0 0 1px color-mix(in srgb, var(--color-md-primary) 26%, transparent);
   --duration-gm-orb-spin: 4500ms;
 
+  /* 夜灯沿用 /brand/cogm-logo.svg 的专色，两种模式下保持一致。 */
+  --color-nightlight-cream: #fff4e2;
+  --color-nightlight-ink: #1c1637;
+
   /* ──「海岛晚霞」座位色（从左上顺时针）与统计卡混色比例 ─────────── */
   --color-seat-apricot: #ffb692;
   --color-seat-teal: #32777f;
