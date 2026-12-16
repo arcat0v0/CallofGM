@@ -184,7 +184,7 @@ function PhaseCard() {
 					</Button>
 				</div>
 				{phaseLocked && status ? (
-					<p className="bg-md-surface-container text-md-on-surface-variant mx-1 mb-2 rounded-lg px-3 py-2 text-label-small">
+					<p className="bg-md-tertiary-container text-md-on-tertiary-container mx-1 mb-2 rounded-lg px-3 py-2 text-label-small">
 						{t("gm.workbench.phaseRequiresActiveHint", {
 							status: sessionStatusLabel(status),
 						})}
@@ -203,7 +203,7 @@ function PhaseCard() {
 								className={cn(
 									"flex h-22 w-full items-center gap-3.5 rounded-lg-inc p-3 px-4 text-left outline-none transition-colors duration-200 ease-standard-fast-effects focus-visible:ring-4 focus-visible:ring-focus-ring/50 disabled:cursor-not-allowed disabled:opacity-50",
 									selected
-										? "bg-md-primary-container text-md-on-primary-container"
+										? "bg-md-secondary-container text-md-on-secondary-container"
 										: "text-md-on-surface hover:bg-md-on-surface/8",
 								)}
 							>
@@ -216,7 +216,7 @@ function PhaseCard() {
 										className={cn(
 											"text-label-medium",
 											selected
-												? "text-md-on-primary-container"
+												? "text-md-on-secondary-container"
 												: "text-md-on-surface-variant",
 										)}
 									>
@@ -560,7 +560,7 @@ function QueueCard({ className }: { className?: string }) {
 					</p>
 				) : (
 					<div className="flex flex-1 flex-col items-center justify-center gap-1.5 py-3 text-center 2xl:py-5">
-						<Inbox className="text-md-on-surface-variant/45 size-6" />
+						<Inbox className="text-md-tertiary size-6" />
 						<p className="text-md-on-surface-variant text-label-medium">
 							{t("gm.workbench.queueEmptyTitle")}
 						</p>
@@ -943,9 +943,9 @@ function AudioMiniCard() {
 			</span>
 			<Button
 				type="button"
-				variant="tertiary"
+				variant="tertiarySoft"
 				size="xs"
-				className="bg-md-surface-container-high border-md-outline-variant/55 text-md-on-surface hover:bg-md-surface-container-highest h-7 shrink-0 rounded-full border px-2.5 text-label-small"
+				className="h-7 shrink-0 rounded-full border border-transparent px-2.5 text-label-small"
 				aria-label={t("gm.workbench.openAudio")}
 				onClick={() => openTool("audio")}
 			>

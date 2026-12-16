@@ -97,7 +97,7 @@ export function TrackRow({
 				LEDGER_GRID,
 				"group/row relative min-h-14 border-b border-md-outline-variant/30 px-3 transition-colors duration-150 ease-standard-fast-effects hover:bg-md-surface-container motion-reduce:transition-none md:h-11 md:min-h-0",
 				selected &&
-					"bg-md-surface-container-high before:absolute before:inset-y-2 before:left-1.5 before:w-0.5 before:rounded-full before:bg-accent hover:bg-md-surface-container-high",
+					"bg-md-secondary-container/55 before:absolute before:inset-y-2 before:left-1.5 before:w-0.5 before:rounded-full before:bg-md-secondary hover:bg-md-secondary-container/70",
 			)}
 		>
 			<div className="group/cell relative flex items-center">

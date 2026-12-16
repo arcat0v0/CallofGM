@@ -6,9 +6,9 @@
  * 禁止硬编码字面量。新增 token 时按下方分区就近归类。
  *
  * 设计体系：Material Design 3 Expressive（见 docs/DESIGN.md）。
- * MD3 颜色角色值由 Theme Builder 同引擎（@material/material-color-utilities，
- * TONAL_SPOT）生成：种子色 萌黄 #7BA23F，secondary 空 #58B2DC、tertiary 藤 #8B81C3、
- * error 红 #CB1B45、warning 山吹 #FFB11B、success 若竹 #5DAC81 经 harmonize 调和。
+ * MD3 角色由 @material/material-color-utilities 的 HCT 色阶生成。
+ * 「海岛晚霞」以午夜蓝 #394470 为中性色，杏橙、薄荷绿、浅紫为三级强调色。
+ * 生成参数见 docs/DESIGN.md。错误、警告与成功沿用独立的状态色阶。
  * 规范角色名以 md- 前缀落 token；accent/danger/field 等语义别名重定向到角色值。
  */
 
@@ -151,32 +151,32 @@
   --text-label-small-emph--font-weight: 700;
 
   /* ── MD3 颜色角色（深色主题，生成值勿手调）──────────────────────── */
-  --color-md-primary: #b4d087;
-  --color-md-on-primary: #223600;
-  --color-md-primary-container: #374d13;
-  --color-md-on-primary-container: #d0eda1;
-  --color-md-primary-fixed: #d0eda1;
-  --color-md-primary-fixed-dim: #b4d087;
-  --color-md-on-primary-fixed: #121f00;
-  --color-md-on-primary-fixed-variant: #374d13;
+  --color-md-primary: #ffb692;
+  --color-md-on-primary: #521e00;
+  --color-md-primary-container: #7a3000;
+  --color-md-on-primary-container: #ffdbcb;
+  --color-md-primary-fixed: #ffdbcb;
+  --color-md-primary-fixed-dim: #ffb692;
+  --color-md-on-primary-fixed: #341100;
+  --color-md-on-primary-fixed-variant: #7a3000;
 
-  --color-md-secondary: #56d6f5;
-  --color-md-on-secondary: #003640;
-  --color-md-secondary-container: #004e5d;
-  --color-md-on-secondary-container: #adecff;
-  --color-md-secondary-fixed: #adecff;
-  --color-md-secondary-fixed-dim: #56d6f5;
-  --color-md-on-secondary-fixed: #001f26;
-  --color-md-on-secondary-fixed-variant: #004e5d;
+  --color-md-secondary: #65dac1;
+  --color-md-on-secondary: #00352c;
+  --color-md-secondary-container: #005144;
+  --color-md-on-secondary-container: #83f7dd;
+  --color-md-secondary-fixed: #83f7dd;
+  --color-md-secondary-fixed-dim: #65dac1;
+  --color-md-on-secondary-fixed: #00201a;
+  --color-md-on-secondary-fixed-variant: #005144;
 
-  --color-md-tertiary: #bac3ff;
-  --color-md-on-tertiary: #152778;
-  --color-md-tertiary-container: #2f4090;
-  --color-md-on-tertiary-container: #dee1ff;
-  --color-md-tertiary-fixed: #dee1ff;
-  --color-md-tertiary-fixed-dim: #bac3ff;
-  --color-md-on-tertiary-fixed: #001159;
-  --color-md-on-tertiary-fixed-variant: #2f4090;
+  --color-md-tertiary: #c7bfff;
+  --color-md-on-tertiary: #2c226c;
+  --color-md-tertiary-container: #453c87;
+  --color-md-on-tertiary-container: #e4dfff;
+  --color-md-tertiary-fixed: #e4dfff;
+  --color-md-tertiary-fixed-dim: #c7bfff;
+  --color-md-on-tertiary-fixed: #18095a;
+  --color-md-on-tertiary-fixed-variant: #453c87;
 
   --color-md-error: #ffb4a6;
   --color-md-on-error: #660700;
@@ -193,24 +193,24 @@
   --color-md-success-container: #035316;
   --color-md-on-success-container: #a9f5a4;
 
-  --color-md-surface: #12140e;
-  --color-md-surface-dim: #12140e;
-  --color-md-surface-bright: #383a32;
-  --color-md-surface-container-lowest: #0d0f09;
-  --color-md-surface-container-low: #1a1c16;
-  --color-md-surface-container: #1e2019;
-  --color-md-surface-container-high: #292b23;
-  --color-md-surface-container-highest: #33362e;
-  --color-md-on-surface: #e2e3d8;
-  --color-md-on-surface-variant: #c5c8b9;
-  --color-md-outline: #8f9285;
-  --color-md-outline-variant: #45483d;
-  --color-md-inverse-surface: #e2e3d8;
-  --color-md-inverse-on-surface: #2f312a;
-  --color-md-inverse-primary: #4e6629;
+  --color-md-surface: #141723;
+  --color-md-surface-dim: #141723;
+  --color-md-surface-bright: #363946;
+  --color-md-surface-container-lowest: #0e101c;
+  --color-md-surface-container-low: #1a1d29;
+  --color-md-surface-container: #202330;
+  --color-md-surface-container-high: #272936;
+  --color-md-surface-container-highest: #2f323f;
+  --color-md-on-surface: #efedf3;
+  --color-md-on-surface-variant: #c6c5d0;
+  --color-md-outline: #a1a2b2;
+  --color-md-outline-variant: #444654;
+  --color-md-inverse-surface: #efedf3;
+  --color-md-inverse-on-surface: #2d303d;
+  --color-md-inverse-primary: #a74500;
   --color-md-scrim: #000000;
   --color-md-shadow: #000000;
-  --color-md-surface-tint: #b4d087;
+  --color-md-surface-tint: #ffb692;
 
   /* ── 语义别名：强调 / 状态（→ MD3 角色；hover 为 8% state layer 推导）─ */
   --color-accent: var(--color-md-primary);
@@ -328,8 +328,8 @@
   --color-field-placeholder: var(--color-md-outline);
   --color-field-highlight: #ffffff0a;
 
-  --color-segment: var(--color-md-primary-container);
-  --color-segment-foreground: var(--color-md-on-primary-container);
+  --color-segment: var(--color-md-secondary-container);
+  --color-segment-foreground: var(--color-md-on-secondary-container);
   --color-focus-ring: var(--color-md-primary);
 
   /* ── 语义别名：边界 / 分隔 ────────────────────────────────────── */
@@ -374,9 +374,10 @@
     var(--color-md-surface) 80%,
     transparent
   );
+  --stage-glass-opacity: 80%;
   --color-stage-glass: color-mix(
     in srgb,
-    var(--color-md-surface-container-low) 72%,
+    var(--color-md-surface-container-low) var(--stage-glass-opacity),
     transparent
   );
   --color-stage-glass-border: color-mix(
@@ -432,16 +433,32 @@
   --color-gm-stage-viewfinder: color-mix(in srgb, var(--color-md-warning) 55%, transparent);
   --shadow-gm-window:
     0 14px 36px -12px #000000a3, 0 2px 6px #00000057,
-    inset 0 1px 0 #e2e3d811;
+    inset 0 1px 0 #efedf311;
   --shadow-gm-window-active:
-    0 22px 52px -12px #000000c7, 0 0 0 1px #e2e3d824,
-    inset 0 1px 0 #e2e3d81a;
+    0 22px 52px -12px #000000c7, 0 0 0 1px #efedf324,
+    inset 0 1px 0 #efedf31a;
   --shadow-gm-orb:
-    0 8px 22px -6px #000000ad, inset 0 1px 0 #e2e3d814;
+    0 8px 22px -6px #000000ad, inset 0 1px 0 #efedf314;
   --shadow-gm-orb-hover:
     0 10px 26px -6px #000000b8,
     0 0 0 1px color-mix(in srgb, var(--color-md-primary) 26%, transparent);
   --duration-gm-orb-spin: 4500ms;
+
+  /* ──「海岛晚霞」座位色（从左上顺时针）与统计卡混色比例 ─────────── */
+  --color-seat-apricot: #ffb692;
+  --color-seat-teal: #32777f;
+  --color-seat-lavender: #b5acff;
+  --color-seat-indigo: #4f61b1;
+  --color-seat-mint: #68ddc4;
+  --color-seat-honey: #e9bb64;
+  --color-seat-coral: #d76d80;
+  --color-seat-sky: #569fe1;
+  --metric-surface-weight: 18%;
+  --metric-value-weight: 38%;
+
+  /* ── 首页「围坐一桌」动效 ─────────────────────────────────────── */
+  --duration-home-stagger: 50ms;
+  --duration-home-drift: 5500ms;
 
   /* ── 阴影色料 ───────────────────────────────────────────────── */
   --color-shadow-inner: color-mix(
@@ -472,7 +489,7 @@
   --color-map-fog: var(--color-md-surface-container-lowest);
   --color-map-active-turn: var(--color-md-secondary);
 
-  /* ── 品牌色（和风传统色，Theme Builder 种子与装饰用色）────────────── */
+  /* ── 传统色与卷宗装饰色 ──────────────────────────────────────── */
   --color-brand-fuji: #8b81c3;
   --color-brand-ginnezumi: #91989f;
   --color-brand-kurenai: #cb1b45;
@@ -516,9 +533,17 @@
   --color-phase-card: #15130f;
   --color-phase-chip: #211d15;
 
-  /* ── 封存骰点（跟随明暗：深色为浅描边，浅色由下方 light 块改为墨色描边）── */
-  --color-sealed-line: rgb(214 220 196 / 0.35);
-  --color-sealed-fill: rgb(214 220 196 / 0.03);
+  /* ── 封存骰点（描边与填充跟随当前配色的次要文字色）──────────────── */
+  --color-sealed-line: color-mix(
+    in srgb,
+    var(--color-md-on-surface-variant) 35%,
+    transparent
+  );
+  --color-sealed-fill: color-mix(
+    in srgb,
+    var(--color-md-on-surface-variant) 3%,
+    transparent
+  );
 
   /* ── 圆角（MD3 形状阶梯：0/4/8/12/16/20/28/32/48/full）────────────── */
   --radius-xs: 4px;
@@ -929,6 +954,25 @@
   --radius-m3-button-xl-pressed: 16px;
 }
 
+/* 每张统计卡设置自己的 --metric-tint，混色需在实际使用工具类的元素上求值。 */
+@theme inline {
+  --color-metric-surface: color-mix(
+    in srgb,
+    var(--metric-tint) var(--metric-surface-weight),
+    var(--color-md-surface)
+  );
+  --color-metric-icon: color-mix(
+    in srgb,
+    var(--metric-tint) 58%,
+    var(--color-md-on-surface)
+  );
+  --color-metric-value: color-mix(
+    in srgb,
+    var(--metric-tint) var(--metric-value-weight),
+    var(--color-md-on-surface)
+  );
+}
+
 @media (width < 420px) {
   :root {
     --text-ticket-total: 2.5rem;
@@ -950,31 +994,30 @@
 );
 
 /*
- * ── 配色方案：浅色「和纸」（docs/superpowers/specs/2026-11-24-light-theme-design.md）──
+ * ──「海岛晚霞」浅色方案 ───────────────────────────────────────────
  *
  * 上方 @theme 的默认值即深色方案。浅色只在 <html data-scheme="light"> 下重定义
  * 颜色角色（md-*）与装饰色；accent / surface / field 等语义别名与 @theme 同在 :root，
  * 经 var() 自动跟随，不在此重复。*-fixed 角色按 MD3 规定不随明暗变化，亦不重定义。
- * 色值由 @material/material-color-utilities（TONAL_SPOT，种子 萌黄 #7BA23F，
- * 中性色相取白练）生成，勿手调。
  */
 :root[data-scheme="light"] {
   color-scheme: light;
+  --stage-glass-opacity: 94%;
 
-  --color-md-primary: #4e6629;
+  --color-md-primary: #a74500;
   --color-md-on-primary: #ffffff;
-  --color-md-primary-container: #d0eda1;
-  --color-md-on-primary-container: #374d13;
+  --color-md-primary-container: #ffdbcb;
+  --color-md-on-primary-container: #7a3000;
 
-  --color-md-secondary: #00687b;
+  --color-md-secondary: #00715c;
   --color-md-on-secondary: #ffffff;
-  --color-md-secondary-container: #aeecff;
-  --color-md-on-secondary-container: #001f26;
+  --color-md-secondary-container: #72f9d7;
+  --color-md-on-secondary-container: #005142;
 
-  --color-md-tertiary: #4e5a9a;
+  --color-md-tertiary: #6b50bc;
   --color-md-on-tertiary: #ffffff;
-  --color-md-tertiary-container: #dee0ff;
-  --color-md-on-tertiary-container: #051353;
+  --color-md-tertiary-container: #e8ddff;
+  --color-md-on-tertiary-container: #4e319d;
 
   --color-md-error: #ba1c06;
   --color-md-on-error: #ffffff;
@@ -991,38 +1034,39 @@
   --color-md-success-container: #a9f5a5;
   --color-md-on-success-container: #002205;
 
-  --color-md-surface: #fbf9f1;
-  --color-md-surface-dim: #dcdad2;
-  --color-md-surface-bright: #fbf9f1;
+  --color-md-surface: #f7f5ff;
+  --color-md-surface-dim: #d8d9ea;
+  --color-md-surface-bright: #f7f5ff;
   --color-md-surface-container-lowest: #ffffff;
-  --color-md-surface-container-low: #f5f4eb;
-  --color-md-surface-container: #f0eee6;
-  --color-md-surface-container-high: #eae8e0;
-  --color-md-surface-container-highest: #e4e3db;
-  --color-md-on-surface: #1b1c17;
-  --color-md-on-surface-variant: #46483c;
-  --color-md-outline: #76786b;
-  --color-md-outline-variant: #c6c8b8;
-  --color-md-inverse-surface: #30312c;
-  --color-md-inverse-on-surface: #f3f1e9;
-  --color-md-inverse-primary: #b4d087;
+  --color-md-surface-container-low: #efefff;
+  --color-md-surface-container: #e9eafb;
+  --color-md-surface-container-high: #e3e4f5;
+  --color-md-surface-container-highest: #dddef0;
+  --color-md-on-surface: #25252a;
+  --color-md-on-surface-variant: #4c4d56;
+  --color-md-outline: #5b5e6c;
+  --color-md-outline-variant: #c4c5d6;
+  --color-md-inverse-surface: #303035;
+  --color-md-inverse-on-surface: #efefff;
+  --color-md-inverse-primary: #ffb692;
   --color-md-scrim: #000000;
   --color-md-shadow: #000000;
-  --color-md-surface-tint: #4e6629;
+  --color-md-surface-tint: #a74500;
 
   --color-dossier-gold: #a78e4c;
   --color-dossier-gold-ink: #715c1f;
 
-  --color-sealed-line: color-mix(
-    in srgb,
-    var(--color-md-on-surface-variant) 35%,
-    transparent
-  );
-  --color-sealed-fill: color-mix(
-    in srgb,
-    var(--color-md-on-surface-variant) 3%,
-    transparent
-  );
+  --color-seat-apricot: #ff8644;
+  --color-seat-teal: #198293;
+  --color-seat-lavender: #876cda;
+  --color-seat-indigo: #4b60bc;
+  --color-seat-mint: #12b697;
+  --color-seat-honey: #fbb632;
+  --color-seat-coral: #ff748a;
+  --color-seat-sky: #4595ed;
+  --metric-surface-weight: 24%;
+  --metric-value-weight: 26%;
+
   --color-field-highlight: #ffffff99;
 }
 
@@ -1039,24 +1083,43 @@
   color-scheme: dark;
   color: var(--color-md-on-surface);
 
+  --color-seat-apricot: #ffb692;
+  --color-seat-teal: #32777f;
+  --color-seat-lavender: #b5acff;
+  --color-seat-indigo: #4f61b1;
+  --color-seat-mint: #68ddc4;
+  --color-seat-honey: #e9bb64;
+  --color-seat-coral: #d76d80;
+  --color-seat-sky: #569fe1;
+  --metric-surface-weight: 18%;
+  --metric-value-weight: 38%;
+
   --color-dossier-gold: #b49b57;
   --color-dossier-gold-ink: #d8c08a;
-  --color-sealed-line: rgb(214 220 196 / 0.35);
-  --color-sealed-fill: rgb(214 220 196 / 0.03);
+  --color-sealed-line: color-mix(
+    in srgb,
+    var(--color-md-on-surface-variant) 35%,
+    transparent
+  );
+  --color-sealed-fill: color-mix(
+    in srgb,
+    var(--color-md-on-surface-variant) 3%,
+    transparent
+  );
   --color-field-highlight: #ffffff0a;
 
-  --color-md-primary: #b4d087;
-  --color-md-on-primary: #223600;
-  --color-md-primary-container: #374d13;
-  --color-md-on-primary-container: #d0eda1;
-  --color-md-secondary: #56d6f5;
-  --color-md-on-secondary: #003640;
-  --color-md-secondary-container: #004e5d;
-  --color-md-on-secondary-container: #adecff;
-  --color-md-tertiary: #bac3ff;
-  --color-md-on-tertiary: #152778;
-  --color-md-tertiary-container: #2f4090;
-  --color-md-on-tertiary-container: #dee1ff;
+  --color-md-primary: #ffb692;
+  --color-md-on-primary: #521e00;
+  --color-md-primary-container: #7a3000;
+  --color-md-on-primary-container: #ffdbcb;
+  --color-md-secondary: #65dac1;
+  --color-md-on-secondary: #00352c;
+  --color-md-secondary-container: #005144;
+  --color-md-on-secondary-container: #83f7dd;
+  --color-md-tertiary: #c7bfff;
+  --color-md-on-tertiary: #2c226c;
+  --color-md-tertiary-container: #453c87;
+  --color-md-on-tertiary-container: #e4dfff;
   --color-md-error: #ffb4a6;
   --color-md-on-error: #660700;
   --color-md-error-container: #900d00;
@@ -1069,24 +1132,24 @@
   --color-md-on-success: #00390c;
   --color-md-success-container: #035316;
   --color-md-on-success-container: #a9f5a4;
-  --color-md-surface: #12140e;
-  --color-md-surface-dim: #12140e;
-  --color-md-surface-bright: #383a32;
-  --color-md-surface-container-lowest: #0d0f09;
-  --color-md-surface-container-low: #1a1c16;
-  --color-md-surface-container: #1e2019;
-  --color-md-surface-container-high: #292b23;
-  --color-md-surface-container-highest: #33362e;
-  --color-md-on-surface: #e2e3d8;
-  --color-md-on-surface-variant: #c5c8b9;
-  --color-md-outline: #8f9285;
-  --color-md-outline-variant: #45483d;
-  --color-md-inverse-surface: #e2e3d8;
-  --color-md-inverse-on-surface: #2f312a;
-  --color-md-inverse-primary: #4e6629;
+  --color-md-surface: #141723;
+  --color-md-surface-dim: #141723;
+  --color-md-surface-bright: #363946;
+  --color-md-surface-container-lowest: #0e101c;
+  --color-md-surface-container-low: #1a1d29;
+  --color-md-surface-container: #202330;
+  --color-md-surface-container-high: #272936;
+  --color-md-surface-container-highest: #2f323f;
+  --color-md-on-surface: #efedf3;
+  --color-md-on-surface-variant: #c6c5d0;
+  --color-md-outline: #a1a2b2;
+  --color-md-outline-variant: #444654;
+  --color-md-inverse-surface: #efedf3;
+  --color-md-inverse-on-surface: #2d303d;
+  --color-md-inverse-primary: #a74500;
   --color-md-scrim: #000000;
   --color-md-shadow: #000000;
-  --color-md-surface-tint: #b4d087;
+  --color-md-surface-tint: #ffb692;
   --color-accent: var(--color-md-primary);
   --color-accent-foreground: var(--color-md-on-primary);
   --color-accent-hover: color-mix(
@@ -1189,8 +1252,8 @@
   --color-field-border-hover: color-mix(in srgb, var(--color-md-outline) 85%, transparent);
   --color-field-foreground: var(--color-md-on-surface);
   --color-field-placeholder: var(--color-md-outline);
-  --color-segment: var(--color-md-primary-container);
-  --color-segment-foreground: var(--color-md-on-primary-container);
+  --color-segment: var(--color-md-secondary-container);
+  --color-segment-foreground: var(--color-md-on-secondary-container);
   --color-focus-ring: var(--color-md-primary);
   --color-border: var(--color-md-outline-variant);
   --color-separator: var(--color-md-outline-variant);
@@ -1229,9 +1292,10 @@
     var(--color-md-surface) 80%,
     transparent
   );
+  --stage-glass-opacity: 80%;
   --color-stage-glass: color-mix(
     in srgb,
-    var(--color-md-surface-container-low) 72%,
+    var(--color-md-surface-container-low) var(--stage-glass-opacity),
     transparent
   );
   --color-stage-glass-border: color-mix(

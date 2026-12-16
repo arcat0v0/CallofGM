@@ -264,9 +264,9 @@ function AdminUsersPage() {
 										<div className="flex min-w-0 items-center gap-3">
 											<Avatar
 												size="sm"
-												className="bg-md-surface-container-high"
+												className="bg-md-tertiary-container"
 											>
-												<AvatarFallback className="text-label-large-emph">
+												<AvatarFallback className="text-md-on-tertiary-container text-label-large-emph">
 													{initialsOf(user.username)}
 												</AvatarFallback>
 											</Avatar>
@@ -276,7 +276,11 @@ function AdminUsersPage() {
 														{user.username}
 													</span>
 													{user.id === currentUserId ? (
-														<Badge variant="soft" tone="accent" size="sm">
+														<Badge
+															variant="soft"
+															className="bg-md-secondary-container text-md-on-secondary-container"
+															size="sm"
+														>
 															{t("admin.you")}
 														</Badge>
 													) : null}

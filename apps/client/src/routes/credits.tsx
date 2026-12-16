@@ -43,7 +43,11 @@ function PackCredit({ pack }: { pack: ContentAttributionDto }) {
 				<Badge variant="soft" size="sm">
 					v{pack.version}
 				</Badge>
-				<Badge variant="soft" tone="accent" size="sm">
+				<Badge
+					variant="soft"
+					size="sm"
+					className="bg-md-tertiary-container text-md-on-tertiary-container"
+				>
 					{pack.ruleId}
 				</Badge>
 				<Badge variant="soft" size="sm">
@@ -125,9 +129,9 @@ export function CreditsPage() {
 			<header className="flex flex-col gap-4">
 				<Button
 					asChild
-					variant="ghost"
+					variant="tonal"
 					size="sm"
-					className="text-foreground-secondary w-fit"
+					className="w-fit"
 				>
 					<Link to="/">
 						<ChevronLeft />
@@ -164,7 +168,7 @@ export function CreditsPage() {
 								<p className="text-foreground-secondary text-body-small">
 									{credit.text}
 								</p>
-								<p className="text-foreground-tertiary text-label-small">
+								<p className="text-md-tertiary text-label-small">
 									{credit.license}
 								</p>
 							</Card>

@@ -7,6 +7,7 @@ import {
 	GmStageReset,
 	GmStageSliders,
 	stageActionClass,
+	stageSelectedClass,
 } from "./gm-stage-context-pill";
 import {
 	GmStageCharacterThumb,
@@ -65,8 +66,7 @@ function MobileFineTune() {
 							className={cn(
 								stageActionClass,
 								"h-9 border border-md-outline-variant/55",
-								portrait.expressionKey === expression &&
-									"border-md-primary/60 bg-md-primary-container text-md-on-primary-container",
+								portrait.expressionKey === expression && stageSelectedClass,
 							)}
 							onClick={() =>
 								stage.handleChangeExpression(
@@ -84,7 +84,7 @@ function MobileFineTune() {
 				<button
 					type="button"
 					aria-pressed={item.flipX}
-					className={touchAction}
+					className={cn(touchAction, item.flipX && stageSelectedClass)}
 					onClick={() => stage.updateSelectedItem({ flipX: !item.flipX })}
 				>
 					<FlipHorizontal2 className="size-4" aria-hidden="true" />

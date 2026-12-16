@@ -8,8 +8,7 @@ const alertVariants = cva(
 	{
 		variants: {
 			variant: {
-				default:
-					"[&_[data-slot=alert-icon]]:text-foreground [&_[data-slot=alert-title]]:text-foreground",
+				default: "bg-md-tertiary-container text-md-on-tertiary-container",
 				accent:
 					"[&_[data-slot=alert-icon]]:text-accent [&_[data-slot=alert-title]]:text-accent",
 				success:

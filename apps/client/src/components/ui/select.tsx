@@ -112,7 +112,7 @@ function SelectItem({
 		<SelectPrimitive.Item
 			data-slot="select-item"
 			className={cn(
-				"relative flex h-9 w-full min-w-0 cursor-default items-center gap-3 rounded-sm px-3 pr-9 font-sans text-label-large text-foreground transition-colors duration-150 ease-standard-fast-effects outline-hidden select-none data-checked:bg-accent-soft data-checked:text-accent-soft-foreground data-disabled:pointer-events-none data-disabled:opacity-50 data-highlighted:bg-md-on-surface/8 [&>span:first-child]:min-w-0 [&>span:first-child]:truncate [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
+				"relative flex h-9 w-full min-w-0 cursor-default items-center gap-3 rounded-sm px-3 pr-9 font-sans text-label-large text-foreground transition-colors duration-150 ease-standard-fast-effects outline-hidden select-none data-checked:bg-segment data-checked:text-segment-foreground data-disabled:pointer-events-none data-disabled:opacity-50 data-highlighted:bg-md-on-surface/8 [&>span:first-child]:min-w-0 [&>span:first-child]:truncate [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
 				className,
 			)}
 			{...props}

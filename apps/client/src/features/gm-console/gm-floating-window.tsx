@@ -262,7 +262,7 @@ export function GmFloatingWindow({
 			{orbSpinning ? (
 				<span data-slot="gm-orb-spin-arc" aria-hidden="true" />
 			) : null}
-			<Icon className="size-[18px]" aria-hidden="true" />
+			<Icon className="text-md-tertiary size-[18px]" aria-hidden="true" />
 			{orbBadge !== undefined ? (
 				<span
 					data-slot="gm-orb-badge"
@@ -329,7 +329,12 @@ export function GmFloatingWindow({
 			<header
 				data-gm-drag-handle={id}
 				onPointerDown={startWindowDrag}
-				className="border-md-outline-variant/50 flex h-[38px] shrink-0 cursor-grab items-center justify-between gap-2 border-b bg-linear-to-b from-md-on-surface/[0.035] to-transparent pr-2 pl-3 select-none active:cursor-grabbing"
+				className={cn(
+					"flex h-[38px] shrink-0 cursor-grab items-center justify-between gap-2 border-b pr-2 pl-3 select-none active:cursor-grabbing",
+					isFocused
+						? "bg-md-secondary-container/30 border-md-secondary/25 text-md-secondary"
+						: "bg-md-tertiary-container/15 border-md-outline-variant/50 text-md-tertiary",
+				)}
 			>
 				<div className="flex min-w-0 items-center gap-2">
 					<span
@@ -343,10 +348,7 @@ export function GmFloatingWindow({
 						<span className="bg-md-on-surface-variant size-[2.5px] rounded-full" />
 						<span className="bg-md-on-surface-variant size-[2.5px] rounded-full" />
 					</span>
-					<Icon
-						className="text-md-on-surface-variant size-3.5 shrink-0"
-						aria-hidden="true"
-					/>
+					<Icon className="size-3.5 shrink-0" aria-hidden="true" />
 					<h2 className="text-md-on-surface truncate font-sans text-label-large-emph text-[12.5px]">
 						{title}
 					</h2>

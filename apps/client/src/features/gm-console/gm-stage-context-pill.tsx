@@ -40,6 +40,8 @@ import { useGmStage } from "./gm-stage-context";
 
 export const stageActionClass =
 	"inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-label-medium text-md-on-surface-variant outline-none transition-colors duration-standard-fast-effects ease-standard-fast-effects hover:bg-md-on-surface/10 hover:text-md-on-surface focus-visible:ring-2 focus-visible:ring-focus-ring disabled:pointer-events-none disabled:opacity-45";
+export const stageSelectedClass =
+	"bg-md-secondary-container text-md-on-secondary-container hover:bg-md-secondary-container/90 hover:text-md-on-secondary-container";
 export const stagePublishClass =
 	"border border-md-primary/65 bg-md-primary-container text-md-on-primary-container hover:bg-md-primary-container/90 hover:text-md-on-primary-container";
 
@@ -450,7 +452,11 @@ export function GmStageContextPill({
 					aria-label={t("gm.stageStudio.flipX")}
 					title={t("gm.stageStudio.flipX")}
 					aria-pressed={selectedItem.flipX}
-					className={cn(stageActionClass, "size-8 px-0")}
+					className={cn(
+						stageActionClass,
+						"size-8 px-0",
+						selectedItem.flipX && stageSelectedClass,
+					)}
 					onClick={() =>
 						stage.updateSelectedItem({ flipX: !selectedItem.flipX })
 					}
@@ -466,7 +472,7 @@ export function GmStageContextPill({
 					className={cn(
 						stageActionClass,
 						"h-8",
-						fineTuneOpen && "bg-md-on-surface/10 text-md-on-surface",
+						fineTuneOpen ? stageSelectedClass : "text-md-tertiary",
 					)}
 					onClick={() => stage.setFineTuneOpen(!fineTuneOpen)}
 				>

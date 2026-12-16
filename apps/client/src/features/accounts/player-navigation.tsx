@@ -23,7 +23,7 @@ export function PlayerNavigation({
 	}
 
 	return (
-		<header className="border-separator-secondary bg-background sticky top-0 z-10 border-b">
+		<header className="bg-md-surface-container-low sticky top-0 z-10">
 			<nav
 				aria-label={t("pl.workspace")}
 				className="mx-auto flex h-16 w-full max-w-6xl items-center gap-2 px-4 sm:gap-3 md:px-6"
@@ -39,7 +39,7 @@ export function PlayerNavigation({
 							{t("app.name")}
 						</span>
 						{!onSubmitPage && (
-							<span className="text-foreground-tertiary text-label-small">
+							<span className="text-md-secondary text-label-small">
 								{t("pl.workspace")}
 							</span>
 						)}
@@ -49,7 +49,7 @@ export function PlayerNavigation({
 					{onSubmitPage ? (
 						<Button
 							asChild
-							variant="ghost"
+							variant="tonal"
 							size="sm"
 							className="min-h-11 min-w-0 shrink"
 						>

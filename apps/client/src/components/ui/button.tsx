@@ -11,6 +11,7 @@ const buttonVariants = cva(
 			variant: {
 				primary: "bg-accent text-accent-foreground text-label-large-emph",
 				secondary: "bg-md-secondary-container text-md-on-secondary-container",
+				tertiarySoft: "bg-md-tertiary-container text-md-on-tertiary-container",
 				accentSoft: "bg-accent-soft text-accent-soft-foreground",
 				outline: "border border-border bg-transparent text-accent",
 				ghost: "text-accent",

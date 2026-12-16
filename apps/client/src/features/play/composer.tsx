@@ -186,12 +186,7 @@ function Composer({
 							size="sm"
 							className={cn("shrink-0", compact ? "size-6" : "size-7")}
 						>
-							<AvatarFallback
-								className={cn(
-									"text-foreground font-sans",
-									compact ? "text-label-small" : "text-label-small",
-								)}
-							>
+							<AvatarFallback className="bg-md-secondary-container text-md-on-secondary-container font-sans text-label-small">
 								{initialsOf(speakerName)}
 							</AvatarFallback>
 						</Avatar>
@@ -207,7 +202,7 @@ function Composer({
 										size="xs"
 										aria-label={t("chat.expression")}
 										title={t("chat.expression")}
-										className="text-md-on-surface-variant h-6 shrink-0 gap-1 rounded-full px-2 text-label-small"
+										className="text-md-tertiary data-[state=open]:bg-md-secondary-container data-[state=open]:text-md-on-secondary-container h-6 shrink-0 gap-1 rounded-full px-2 text-label-small"
 									>
 										<VenetianMask className="size-3.5" />
 										{expressionOptions.find((opt) => opt.key === expression)
@@ -227,7 +222,7 @@ function Composer({
 													className={cn(
 														"flex flex-col items-center gap-1 rounded-lg p-1.5 outline-none transition-colors duration-150 ease-standard-fast-effects focus-visible:ring-4 focus-visible:ring-focus-ring/50",
 														isActive
-															? "bg-accent-soft text-accent-soft-foreground"
+															? "bg-md-secondary-container text-md-on-secondary-container"
 															: "text-md-on-surface-variant hover:bg-md-on-surface/8",
 													)}
 												>
@@ -249,7 +244,7 @@ function Composer({
 										type="button"
 										variant="ghost"
 										size="xs"
-										className="text-md-on-surface-variant mt-2 h-8 w-full gap-1.5 text-label-small"
+										className="text-md-tertiary mt-2 h-8 w-full gap-1.5 text-label-small"
 										onClick={() => setPreviewOpen(true)}
 									>
 										<Eye className="size-3.5" />

@@ -57,7 +57,7 @@ export function MusicToolbar({
 			<div>
 				<div
 					role="toolbar"
-					className="flex flex-wrap items-center gap-x-1 gap-y-1 rounded-3xl bg-md-surface-container-high py-1 pr-2 pl-1 sm:flex-nowrap sm:rounded-full"
+					className="flex flex-wrap items-center gap-x-1 gap-y-1 rounded-3xl bg-md-secondary-container/35 py-1 pr-2 pl-1 sm:flex-nowrap sm:rounded-full"
 				>
 					<Button
 						type="button"

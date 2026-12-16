@@ -149,7 +149,7 @@ function GmDashboardPage() {
 					actions={
 						<>
 							<Button
-								variant="text"
+								variant="tertiarySoft"
 								size="sm"
 								onClick={() => setImportOpen(true)}
 							>
@@ -174,22 +174,26 @@ function GmDashboardPage() {
 							icon: Play,
 							value: String(liveCount),
 							label: t("gm.dashboard.liveSessions"),
+							tint: "apricot",
 							emphasis: liveCount > 0,
 						},
 						{
 							icon: Package,
 							value: String(modules.length),
 							label: t("gm.dashboard.modules"),
+							tint: "mint",
 						},
 						{
 							icon: VenetianMask,
 							value: String(characterCount),
 							label: t("gm.dashboard.characters"),
+							tint: "lavender",
 						},
 						{
 							icon: Users,
 							value: String(sessions.length),
 							label: t("gm.dashboard.allSessions"),
+							tint: "coral",
 						},
 					]}
 				/>
@@ -372,7 +376,7 @@ function GmDashboardPage() {
 						asChild
 						variant="ghost"
 						size="sm"
-						className="text-foreground-secondary"
+						className="text-md-tertiary"
 					>
 						<Link to="/gm/modules">
 							{t("gm.dashboard.allModules")}
@@ -387,7 +391,7 @@ function GmDashboardPage() {
 							key={module.id}
 							className="flex min-h-28 items-stretch overflow-hidden rounded-xl bg-md-surface-container-low"
 						>
-							<div className="relative my-1.5 ml-1.5 w-16 shrink-0 overflow-hidden rounded-lg-inc bg-md-surface-container-high sm:w-28">
+							<div className="relative my-1.5 ml-1.5 w-16 shrink-0 overflow-hidden rounded-lg-inc bg-md-tertiary-container text-md-on-tertiary-container sm:w-28">
 								{(() => {
 									const summary = summaryFor(module.id);
 									const cover = summary?.coverAssetId
@@ -400,7 +404,7 @@ function GmDashboardPage() {
 											className="absolute inset-0 size-full object-cover object-[center_30%]"
 										/>
 									) : (
-										<Package className="text-foreground-tertiary absolute top-1/2 left-1/2 size-7 -translate-x-1/2 -translate-y-1/2" />
+										<Package className="absolute top-1/2 left-1/2 size-7 -translate-x-1/2 -translate-y-1/2" />
 									);
 								})()}
 							</div>

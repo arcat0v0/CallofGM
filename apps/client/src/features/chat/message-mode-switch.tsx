@@ -25,10 +25,10 @@ function MessageModeSwitch({
 			<DropdownMenuTrigger asChild>
 				<Button
 					type="button"
-					variant="ghost"
+					variant="tertiarySoft"
 					size="xs"
 					aria-label={t("chat.modeLabel")}
-					className="text-md-on-surface-variant h-6 shrink-0 gap-1 rounded-full px-2 text-label-small"
+					className="h-6 shrink-0 gap-1 rounded-full px-2 text-label-small"
 				>
 					{value === "ooc" ? t("chat.ooc") : t("chat.roleplay")}
 					<ChevronDown className="size-3.5" />

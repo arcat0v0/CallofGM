@@ -94,7 +94,7 @@ function EntryDetail({
 								/>
 							) : null}
 							<div className="flex flex-wrap items-center gap-1.5">
-								<Badge variant="soft" tone="accent" size="sm">
+								<Badge variant="soft" size="sm" className="bg-md-tertiary-container text-md-on-tertiary-container">
 									{entry.type}
 								</Badge>
 								{entry.tags.map((tag) => (
@@ -290,7 +290,7 @@ function ContentLibrary({
 										</span>
 									) : null}
 								</span>
-								<Badge variant="soft" size="sm">
+								<Badge variant="soft" size="sm" className="bg-md-tertiary-container text-md-on-tertiary-container">
 									{entry.type}
 								</Badge>
 							</button>

@@ -164,9 +164,9 @@ function GmChatPanel({
 					<DropdownMenuTrigger asChild>
 						<Button
 							type="button"
-							variant="tertiary"
+							variant="tonal"
 							size="sm"
-							className="bg-md-surface-container-high/80 border border-md-outline-variant/50 h-8 gap-2 rounded-full px-3 lg:h-8"
+							className="border border-md-secondary/25 h-8 gap-2 rounded-full px-3 lg:h-8"
 						>
 							<MessagesSquare className="size-3.5" />
 							{t(CHANNEL_LABELS[channel])}
@@ -189,9 +189,9 @@ function GmChatPanel({
 				<div className="flex items-center gap-1.5">
 					<Button
 						type="button"
-						variant="tertiary"
+						variant={searchOpen ? "tonal" : "tertiarySoft"}
 						size="icon-sm"
-						className="bg-md-surface-container-high/80 border border-md-outline-variant/50 text-md-on-surface-variant size-8"
+						className="size-8"
 						aria-label={t("gm.workbench.searchChat")}
 						aria-pressed={searchOpen}
 						onClick={() => {
@@ -210,9 +210,9 @@ function GmChatPanel({
 					{onOpenHistory ? (
 						<Button
 							type="button"
-							variant="tertiary"
+							variant="tertiarySoft"
 							size="icon-sm"
-							className="bg-md-surface-container-high/80 border border-md-outline-variant/50 text-md-on-surface-variant size-8"
+							className="size-8"
 							aria-label={t("history.title")}
 							title={t("history.title")}
 							onClick={onOpenHistory}
@@ -326,7 +326,7 @@ function GmChatPanel({
 										<button
 											type="button"
 											aria-label={t("gm.workbench.expressionMenuAria")}
-											className="text-md-on-surface-variant hover:bg-md-on-surface/8 flex items-center gap-1 rounded-full px-2 py-0.5 text-label-medium outline-none focus-visible:ring-4 focus-visible:ring-focus-ring/50"
+											className="bg-md-tertiary-container text-md-on-tertiary-container hover:bg-md-tertiary-container/85 flex items-center gap-1 rounded-full px-2 py-0.5 text-label-medium outline-none focus-visible:ring-4 focus-visible:ring-focus-ring/50"
 										>
 											{expressionLabel(
 												speakerExpression,
@@ -365,7 +365,7 @@ function GmChatPanel({
 								<DropdownMenuTrigger asChild>
 									<button
 										type="button"
-										className="text-md-on-surface-variant hover:bg-md-on-surface/8 flex items-center gap-1 rounded-full px-2 py-0.5 text-label-medium outline-none focus-visible:ring-4 focus-visible:ring-focus-ring/50"
+										className="bg-md-tertiary-container text-md-on-tertiary-container hover:bg-md-tertiary-container/85 flex items-center gap-1 rounded-full px-2 py-0.5 text-label-medium outline-none focus-visible:ring-4 focus-visible:ring-focus-ring/50"
 									>
 										{mode === "ooc"
 											? t("chat.ooc")

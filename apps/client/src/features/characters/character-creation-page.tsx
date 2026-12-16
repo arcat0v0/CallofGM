@@ -514,11 +514,11 @@ export function CharacterCreationPageView({
 
 	return (
 		<main className="bg-background min-h-dvh">
-			<header className="border-separator-secondary/60 bg-background sticky top-0 z-10 border-b">
+			<header className="bg-md-surface-container-low sticky top-0 z-10">
 				<div className="mx-auto flex h-16 w-full max-w-[1080px] items-center gap-3 px-4 md:px-6">
 					<Button
 						type="button"
-						variant="ghost"
+						variant="tonal"
 						size="sm"
 						className="shrink-0"
 						aria-label={backLabel ?? t("characterCreation.back")}
@@ -591,8 +591,8 @@ export function CharacterCreationPageView({
 					</p>
 				) : null}
 				{restoredNotice ? (
-					<div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-md-surface-container px-4 py-3">
-						<span className="text-body-medium text-foreground-secondary">
+					<div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-md-tertiary-container/30 px-4 py-3">
+						<span className="text-body-medium text-md-on-tertiary-container">
 							{t("characterCreation.draftRestored")}
 						</span>
 						<Button

@@ -216,9 +216,9 @@ function CharactersPanel({ onClose }: { onClose: () => void }) {
 						</InputGroup>
 						<Button
 							type="button"
-							variant="tertiary"
+							variant="accentSoft"
 							size="sm"
-							className="bg-md-surface-container-highest h-9 shrink-0"
+							className="h-9 shrink-0"
 							disabled={ended}
 							onClick={() => setAddNpcOpen(true)}
 						>
@@ -315,8 +315,8 @@ function CharactersPanel({ onClose }: { onClose: () => void }) {
 											className={cn(
 												"grid size-10 shrink-0 place-items-center rounded-full text-label-medium-emph",
 												character.kind === "pc"
-													? "bg-md-primary-container text-md-on-primary-container"
-													: "bg-md-surface-container-highest text-md-on-surface-variant",
+													? "bg-md-secondary-container text-md-on-secondary-container"
+													: "bg-md-tertiary-container text-md-on-tertiary-container",
 											)}
 										>
 											{initialsOf(character.name)}
@@ -580,9 +580,9 @@ function CharactersPanel({ onClose }: { onClose: () => void }) {
 											<div className="flex flex-wrap items-center gap-2">
 												<Button
 													type="button"
-													variant="tertiary"
+													variant="tertiarySoft"
 													size="sm"
-													className="bg-md-surface-container-highest h-9"
+													className="h-9"
 													disabled={!character.sheet}
 													onClick={() => {
 														setSheetCharacterId(character.characterId);

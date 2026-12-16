@@ -283,9 +283,9 @@ export function ExpressionManager({
 				</h3>
 				<Button
 					type="button"
-					variant="tertiary"
+					variant="tertiarySoft"
 					size="sm"
-					className="bg-md-surface-container-highest h-9 gap-2"
+					className="h-9 gap-2"
 					disabled={uploading}
 					onClick={() => fileInputRef.current?.click()}
 				>

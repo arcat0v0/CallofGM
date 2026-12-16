@@ -96,7 +96,7 @@ function DisplaySettings() {
 					key={option.key}
 					className="hover:bg-md-on-surface/5 flex items-center gap-3 rounded-lg px-2 py-2 transition-colors duration-150 ease-standard-fast-effects"
 				>
-					<option.icon className="text-md-on-surface-variant size-4 shrink-0" />
+					<option.icon className="text-md-tertiary size-4 shrink-0" />
 					<span className="text-md-on-surface min-w-0 flex-1 text-label-medium">
 						{t(option.labelKey)}
 					</span>
@@ -112,9 +112,9 @@ function DisplaySettings() {
 			))}
 			<Button
 				type="button"
-				variant="ghost"
+				variant="tertiarySoft"
 				size="xs"
-				className="text-md-on-surface-variant mt-1 h-8 w-full text-label-small"
+				className="mt-1 h-8 w-full text-label-small"
 				onClick={reset}
 			>
 				{t("play.displayReset")}
@@ -321,7 +321,7 @@ function PlayerActionDock({
 						className="stage-glass w-64 p-0"
 					>
 						<div className="flex max-h-[min(50dvh,320px)] flex-col">
-							<p className="text-label-medium-emph px-4 pt-4 pb-2">
+							<p className="text-md-tertiary text-label-medium-emph px-4 pt-4 pb-2">
 								{t("chat.presenceTitle", { count: presence.length })}
 							</p>
 							<div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">

@@ -39,7 +39,7 @@ function GmOnlinePopover() {
 						aria-label={t("gm.workbench.onlineCount", {
 							count: presence.length,
 						})}
-						className="bg-md-surface-container-low text-md-on-surface-variant border border-md-outline-variant/50 h-9 gap-1 rounded-full px-2.5 sm:px-3 lg:h-10 lg:gap-1 lg:px-2.5 2xl:gap-2 2xl:px-3.5"
+						className="bg-md-surface-container-low text-md-tertiary data-[state=open]:bg-md-secondary-container data-[state=open]:text-md-on-secondary-container border border-md-outline-variant/50 h-9 gap-1 rounded-full px-2.5 sm:px-3 lg:h-10 lg:gap-1 lg:px-2.5 2xl:gap-2 2xl:px-3.5"
 					>
 						<Users className="size-4" />
 						<span className="hidden sm:inline lg:hidden 2xl:inline">
@@ -55,7 +55,7 @@ function GmOnlinePopover() {
 					className="bg-md-surface-container-low w-[min(20rem,calc(100vw-1.5rem))] p-0"
 				>
 					<div className="flex max-h-[min(60dvh,380px)] flex-col">
-						<p className="text-label-medium-emph px-4 pt-4 pb-2">
+						<p className="text-md-tertiary text-label-medium-emph px-4 pt-4 pb-2">
 							{t("chat.presenceTitle", { count: presence.length })}
 						</p>
 						<div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">

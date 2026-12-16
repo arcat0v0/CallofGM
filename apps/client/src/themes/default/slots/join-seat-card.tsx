@@ -20,7 +20,11 @@ function SeatStatus({
 	}
 	if (selected) {
 		return (
-			<Badge variant="solid" tone="accent" size="sm">
+			<Badge
+				variant="solid"
+				size="sm"
+				className="bg-md-secondary text-md-on-secondary"
+			>
 				{t("join.selected")}
 			</Badge>
 		);
@@ -59,19 +63,22 @@ export function JoinSeatCard({
 				className={cn(
 					"flex w-full max-w-xl items-center gap-3 rounded-2xl px-5 py-3.5 text-left transition-all duration-350 ease-expressive-fast-spatial focus-visible:outline-none",
 					selected
-						? "bg-md-surface-container-high ring-md-primary ring-2"
+						? "bg-md-secondary-container text-md-on-secondary-container ring-md-secondary ring-2 focus-visible:ring-4"
 						: "bg-md-surface-container-low hover:bg-md-surface-container focus-visible:ring-md-primary focus-visible:ring-2",
 					className,
 				)}
 			>
-				<span className="bg-md-surface-container-highest text-md-on-surface-variant flex size-9 shrink-0 items-center justify-center rounded-full">
+				<span className="bg-md-tertiary-container text-md-on-tertiary-container flex size-9 shrink-0 items-center justify-center rounded-full">
 					<Eye className="size-4" />
 				</span>
 				<span className="flex min-w-0 flex-1 flex-col">
-					<span className="text-title-small-emph text-md-on-surface">
-						{seat.name}
-					</span>
-					<span className="text-body-small text-md-on-surface-variant">
+					<span className="text-title-small-emph">{seat.name}</span>
+					<span
+						className={cn(
+							"text-body-small",
+							!selected && "text-md-on-surface-variant",
+						)}
+					>
 						{seat.detail}
 					</span>
 				</span>
@@ -92,7 +99,7 @@ export function JoinSeatCard({
 				seat.claimed
 					? "cursor-not-allowed bg-md-surface-container border border-md-outline-variant/40 opacity-65"
 					: active
-						? "bg-md-primary-container text-md-on-primary-container shadow-card ring-md-primary cursor-pointer ring-2"
+						? "bg-md-secondary-container text-md-on-secondary-container shadow-card ring-md-secondary cursor-pointer ring-2 focus-visible:ring-4"
 						: "bg-md-surface-container-low hover:bg-md-surface-container focus-visible:ring-md-primary cursor-pointer focus-visible:ring-2",
 				className,
 			)}
@@ -101,8 +108,10 @@ export function JoinSeatCard({
 				className={cn(
 					"flex size-16 items-center justify-center rounded-t-full rounded-b-xl transition-colors duration-350 ease-expressive-fast-effects",
 					active
-						? "bg-md-primary text-md-on-primary"
-						: "bg-md-surface-container-high text-md-on-surface-variant",
+						? "bg-md-secondary text-md-on-secondary"
+						: seat.claimed
+							? "bg-md-surface-container-high text-md-on-surface-variant"
+							: "bg-md-tertiary-container text-md-on-tertiary-container",
 				)}
 			>
 				{seat.initial ? (
@@ -116,7 +125,7 @@ export function JoinSeatCard({
 			<span
 				className={cn(
 					"text-title-medium-emph",
-					active ? "text-md-on-primary-container" : "text-md-on-surface",
+					active ? "text-md-on-secondary-container" : "text-md-on-surface",
 				)}
 			>
 				{seat.name}
@@ -125,7 +134,7 @@ export function JoinSeatCard({
 				className={cn(
 					"text-body-small",
 					active
-						? "text-md-on-primary-container"
+						? "text-md-on-secondary-container"
 						: "text-md-on-surface-variant",
 				)}
 			>

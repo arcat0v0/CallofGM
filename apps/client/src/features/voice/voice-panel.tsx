@@ -401,7 +401,7 @@ function VoiceMicTestCard({
 						<div className="grid grid-cols-2 gap-2">
 							<Button
 								type="button"
-								variant={micTestLoopback ? "primary" : "tertiary"}
+								variant={micTestLoopback ? "tonal" : "tertiary"}
 								size="sm"
 								className="w-full"
 								onClick={() => voice.toggleMicTestLoopback()}
@@ -453,7 +453,7 @@ function VoiceMicTestCard({
 						) : (
 							<Button
 								type="button"
-								variant="tertiary"
+								variant="tertiarySoft"
 								size="sm"
 								className="w-full"
 								disabled={busyWithLiveMic}
@@ -720,7 +720,7 @@ function VoiceAudioSettingsSection({
 			className="bg-md-surface-container-low flex min-w-0 flex-col gap-4 rounded-xl p-4"
 		>
 			<div className="flex flex-wrap items-center justify-between gap-2">
-				<h3 className="text-md-on-surface text-title-medium-emph">
+				<h3 className="text-md-tertiary text-title-medium-emph">
 					{t("voice.audio.settingsTitle")}
 				</h3>
 				{audioProcessing !== "idle" ? (
@@ -1498,7 +1498,7 @@ function VoiceHero({
 					</Button>
 					<Button
 						type="button"
-						variant={playbackMuted ? "tonal" : "tertiary"}
+						variant={playbackMuted ? "tonal" : "tertiarySoft"}
 						size="sm"
 						className="min-w-0 flex-1 px-2 @2xl:flex-none @2xl:px-4"
 						onClick={(event) => {

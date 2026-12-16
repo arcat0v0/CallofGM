@@ -66,7 +66,7 @@ export function Coc7eCreationTabsBar({
 						className={cn(
 							"relative z-1 flex min-h-[44px] min-w-[96px] shrink-0 items-center justify-between gap-2 rounded-xl px-3 py-2 text-left transition-colors duration-200 ease-standard lg:min-w-0",
 							active
-								? "text-md-on-primary-container"
+								? "text-segment-foreground"
 								: "text-foreground-secondary hover:bg-md-surface-container hover:text-foreground",
 						)}
 					>

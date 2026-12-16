@@ -19,7 +19,7 @@ import { useGmStage, useOptionalGmStage } from "./gm-stage-context";
 import {
 	GmStageDivider,
 	stageActionClass,
-	stagePublishClass,
+	stageSelectedClass,
 } from "./gm-stage-context-pill";
 
 const VIEW_OPTIONS = [
@@ -69,8 +69,10 @@ export function GmPlayerPreviewTrigger() {
 			}
 			className={cn(
 				stageActionClass,
-				"bg-md-surface-container-low border-md-outline-variant/50 relative size-9 border px-0 sm:h-9 sm:w-auto sm:px-2.5 lg:h-10 lg:max-xl:w-10 lg:max-xl:px-0",
-				stage.isPlayerPreview && stagePublishClass,
+				"relative size-9 border border-transparent px-0 sm:h-9 sm:w-auto sm:px-2.5 lg:h-10 lg:max-xl:w-10 lg:max-xl:px-0",
+				stage.isPlayerPreview
+					? stageSelectedClass
+					: "bg-md-tertiary-container text-md-on-tertiary-container hover:bg-md-tertiary-container/90 hover:text-md-on-tertiary-container",
 			)}
 			onClick={() => {
 				if (stage.isPlayerPreview) stage.exitPlayerPreview();
@@ -128,7 +130,7 @@ export function GmStagePreviewBar() {
 								stage.previewSource === source &&
 									(source === "draft"
 										? "bg-md-warning-container/65 text-md-on-warning-container"
-										: "bg-md-surface-container-high text-md-on-surface"),
+										: stageSelectedClass),
 							)}
 							onClick={() => stage.setPreviewSource(source)}
 						>
@@ -154,8 +156,7 @@ export function GmStagePreviewBar() {
 						aria-pressed={id === stage.previewMode}
 						className={cn(
 							segment,
-							id === stage.previewMode &&
-								"bg-md-surface-container-high text-md-on-surface",
+							id === stage.previewMode && stageSelectedClass,
 						)}
 						onClick={() => stage.setPreviewMode(id)}
 					>
@@ -198,7 +199,7 @@ export function GmStagePreviewBar() {
 						aria-label={t("gm.stageStudio.displayOptions")}
 						className={cn(
 							stageActionClass,
-							"h-8 gap-1 px-1.5 text-label-small sm:px-2 sm:text-label-medium",
+							"text-md-tertiary data-[state=open]:bg-md-tertiary-container data-[state=open]:text-md-on-tertiary-container h-8 gap-1 px-1.5 text-label-small sm:px-2 sm:text-label-medium",
 						)}
 					>
 						<SlidersHorizontal

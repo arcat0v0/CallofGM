@@ -39,7 +39,7 @@ export function AdminWorkbenchHeader({
 
 export function AdminLedger({ children }: { children: ReactNode }) {
 	return (
-		<div className="min-w-0 [&>[data-slot=table-container]]:rounded-lg-inc [&>[data-slot=table-container]]:p-0 [&_th]:h-8 [&_th]:border-b [&_th]:border-md-outline-variant/60 [&_th]:text-label-medium [&_td]:border-md-outline-variant/35 [&_td]:bg-transparent [&_td]:py-2 [&_tbody_tr:hover]:bg-md-surface-container [&_tbody_tr:focus-within]:bg-md-surface-container motion-reduce:[&_tr]:transition-none">
+		<div className="min-w-0 [&>[data-slot=table-container]]:rounded-lg-inc [&>[data-slot=table-container]]:p-0 [&_th]:h-8 [&_th]:bg-md-surface-container [&_th]:text-md-on-surface [&_th]:border-b [&_th]:border-md-outline-variant/60 [&_th]:text-label-medium [&_td]:border-md-outline-variant/35 [&_td]:bg-transparent [&_td]:py-2 [&_tbody_tr:hover]:bg-md-surface-container [&_tbody_tr:focus-within]:bg-md-surface-container motion-reduce:[&_tr]:transition-none">
 			{children}
 		</div>
 	);

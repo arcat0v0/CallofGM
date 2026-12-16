@@ -105,11 +105,11 @@ function TrashPage() {
 								key={group.type}
 								className="overflow-clip rounded-lg-inc bg-md-surface-container-low"
 							>
-								<div className="flex h-10 items-center justify-between gap-3 border-b border-md-outline-variant/60 px-4">
+								<div className="flex h-10 items-center justify-between gap-3 bg-md-surface-container px-4">
 									<h2 className="text-title-small-emph text-md-on-surface">
 										{typeLabel(group.type)}
 									</h2>
-									<span className="text-label-medium tabular-nums text-md-on-surface-variant">
+									<span className="rounded-full bg-md-tertiary-container text-md-on-tertiary-container px-2 py-0.5 text-label-medium tabular-nums">
 										{group.items.length}
 									</span>
 								</div>
@@ -133,7 +133,7 @@ function TrashPage() {
 											type="button"
 											variant="outline"
 											size="sm"
-											className="justify-self-end"
+											className="justify-self-end text-md-tertiary"
 											onClick={() => void restore(item)}
 										>
 											<RotateCcw className="size-3.5" />

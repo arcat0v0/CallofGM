@@ -184,7 +184,7 @@ function TemplatesPage() {
 						action={
 							<Button
 								type="button"
-								variant="primary"
+								variant="tertiarySoft"
 								size="sm"
 								onClick={() => setCreateOpen(true)}
 							>
@@ -205,7 +205,7 @@ function TemplatesPage() {
 										<h2 className="min-w-0 truncate text-title-medium-emph text-md-on-surface">
 											{template.name}
 										</h2>
-										<Badge variant="soft" tone="default" size="sm">
+										<Badge variant="soft" size="sm" className="bg-md-tertiary-container text-md-on-tertiary-container">
 											v{template.currentVersion}
 										</Badge>
 									</div>

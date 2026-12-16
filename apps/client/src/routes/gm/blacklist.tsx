@@ -311,8 +311,8 @@ function BlacklistPage() {
 										</TableCell>
 										<TableCell>
 											<div className="flex items-center gap-2">
-												<span className="bg-default flex size-[26px] items-center justify-center rounded-sm">
-													<ScanLine className="text-foreground-secondary size-3.5" />
+												<span className="bg-md-tertiary-container flex size-[26px] items-center justify-center rounded-sm">
+													<ScanLine className="text-md-on-tertiary-container size-3.5" />
 												</span>
 												<Tooltip>
 													<TooltipTrigger asChild>

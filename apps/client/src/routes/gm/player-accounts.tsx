@@ -117,7 +117,7 @@ function PlayerAccountsPage() {
 					<EmptyState icon={Users} title={t("gm.playerAccounts.empty")} />
 				) : (
 					<Table aria-label={t("gm.playerAccounts.title")}>
-						<TableHeader>
+						<TableHeader className="bg-md-surface-container">
 							<TableRow>
 								<TableHead scope="col">{t("admin.username")}</TableHead>
 								<TableHead scope="col">
@@ -141,7 +141,9 @@ function PlayerAccountsPage() {
 										) : null}
 									</TableCell>
 									<TableCell>
-										{t(`gm.playerAccounts.source.${player.creationSource}`)}
+										<Badge variant="soft" size="sm" className="bg-md-tertiary-container text-md-on-tertiary-container">
+											{t(`gm.playerAccounts.source.${player.creationSource}`)}
+										</Badge>
 									</TableCell>
 									<TableCell>
 										<Badge

@@ -256,8 +256,8 @@ function JoinPage() {
 
 	const notice =
 		!loading && loginRequired && !loadError ? (
-			<div className="bg-md-surface-container-low flex max-w-md flex-col items-center gap-2 rounded-2xl px-6 py-5 text-center">
-				<span className="text-body-medium text-foreground-secondary">
+			<div className="bg-md-tertiary-container/30 flex max-w-md flex-col items-center gap-2 rounded-2xl px-6 py-5 text-center">
+				<span className="text-body-medium text-md-on-tertiary-container">
 					{t("join.guestOptions")}
 				</span>
 			</div>
@@ -269,11 +269,11 @@ function JoinPage() {
 				<p className="text-danger text-body-medium text-center">{loadError}</p>
 			</div>
 		) : isEnded ? (
-			<div className="bg-md-surface-container-low animate-in fade-in slide-in-from-bottom-4 ease-expressive-default-spatial flex max-w-md flex-col items-center gap-2 rounded-2xl px-6 py-5 text-center duration-500">
-				<span className="text-body-medium text-foreground-secondary">
+			<div className="bg-md-tertiary-container/30 animate-in fade-in slide-in-from-bottom-4 ease-expressive-default-spatial flex max-w-md flex-col items-center gap-2 rounded-2xl px-6 py-5 text-center duration-500">
+				<span className="text-body-medium text-md-on-tertiary-container">
 					{t("join.seatsClosed")}
 				</span>
-				<span className="text-body-small text-foreground-tertiary">
+				<span className="text-body-small text-md-on-surface-variant">
 					{t("join.seatsClosedDescription")}
 				</span>
 			</div>
@@ -341,7 +341,7 @@ function JoinPage() {
 			</Button>
 			<Button
 				type="button"
-				variant="tertiary"
+				variant="tertiarySoft"
 				size="lg"
 				disabled={joining}
 				onClick={() => void handleJoin(true)}
@@ -373,7 +373,7 @@ function JoinPage() {
 					{t("common.retry")}
 				</Button>
 			)}
-			<Button asChild variant="tertiary" size="lg">
+			<Button asChild variant="tonal" size="lg">
 				<Link to="/">{t("play.returnEntry")}</Link>
 			</Button>
 		</div>

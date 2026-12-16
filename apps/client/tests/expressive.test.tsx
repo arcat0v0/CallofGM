@@ -1,8 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { render as renderDom, waitFor } from "@testing-library/react";
+import { Play } from "lucide-react";
 import { AlertDialog as AlertDialogPrimitive } from "radix-ui";
 import { renderToStaticMarkup } from "react-dom/server";
+import { MetricStrip } from "../src/components/shared/metric-card";
 import { SegmentedControl } from "../src/components/shared/segmented-control";
+import { ToolDockButton } from "../src/components/shared/tool-dock";
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -22,6 +25,43 @@ import { cn } from "../src/lib/utils";
 const render = renderToStaticMarkup;
 
 describe("Expressive component semantics", () => {
+	test("navigation and auxiliary buttons keep distinct paired color roles", () => {
+		const auxiliary = render(<Button variant="tertiarySoft">导入</Button>);
+		expect(auxiliary).toContain("bg-md-tertiary-container");
+		expect(auxiliary).toContain("text-md-on-tertiary-container");
+
+		const action = { icon: Play, label: "播放" };
+		for (const props of [{ active: true }, { "aria-expanded": true }] as const) {
+			const selected = render(<ToolDockButton {...action} {...props} />);
+			expect(selected).toContain("bg-md-secondary-container");
+			expect(selected).toContain("text-md-on-secondary-container");
+		}
+		expect(render(<ToolDockButton {...action} />)).not.toContain(
+			"bg-md-secondary-container",
+		);
+	});
+	test("metric tints are opt-in and yield to an emphasized count", () => {
+		const item = { icon: Play, label: "进行中的团", value: "0" };
+		const plain = render(<MetricStrip items={[item]} />);
+		expect(plain).toContain("bg-md-surface-container-low");
+		expect(plain).not.toContain("--metric-tint");
+
+		const tinted = { ...item, tint: "apricot" as const };
+		const idle = render(<MetricStrip items={[tinted]} />);
+		expect(idle).toContain("--color-seat-apricot");
+		expect(idle).toContain("bg-metric-surface");
+		expect(idle).toContain("text-metric-icon");
+		expect(idle).toContain("text-metric-value");
+
+		for (const metric of [item, tinted]) {
+			const active = render(
+				<MetricStrip items={[{ ...metric, value: "1", emphasis: true }]} />,
+			);
+			expect(active).toContain("bg-accent-soft");
+			expect(active).toContain("text-accent-soft-foreground");
+			expect(active).not.toContain("text-metric-");
+		}
+	});
 	test("semantic typography never removes a foreground color", () => {
 		for (const family of ["display", "headline", "title", "body", "label"]) {
 			for (const size of ["large", "medium", "small"]) {

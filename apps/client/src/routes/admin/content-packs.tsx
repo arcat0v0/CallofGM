@@ -152,7 +152,7 @@ function AdminContentPacksPage() {
 								<Button
 									key={pack.id}
 									type="button"
-									variant="outline"
+									variant="tertiarySoft"
 									disabled={uploading}
 									onClick={() => void install(() => installBundledContentPack(pack.id))}
 								>
@@ -161,7 +161,7 @@ function AdminContentPacksPage() {
 							))}
 							<Button
 								type="button"
-								variant="outline"
+								variant="tertiarySoft"
 								disabled={uploading || packs.some(({ id }) => id === "dnd5r-srd-chm")}
 								onClick={() => void install(() => installRemoteContentPack("dnd5r-srd-chm"))}
 							>
@@ -170,7 +170,7 @@ function AdminContentPacksPage() {
 							{uploadButton}
 							<Button
 								type="button"
-								variant="outline"
+								variant="tertiarySoft"
 								disabled={uploading}
 								onClick={() => void install(() => installRemoteContentPack("daggerheart-srd"))}
 							>
@@ -208,7 +208,11 @@ function AdminContentPacksPage() {
 											<Badge variant="soft" size="sm">
 												v{pack.version}
 											</Badge>
-											<Badge variant="soft" tone="accent" size="sm">
+											<Badge
+												variant="soft"
+												size="sm"
+												className="bg-md-tertiary-container text-md-on-tertiary-container"
+											>
 												{pack.ruleId}
 											</Badge>
 											<Badge variant="soft" size="sm">

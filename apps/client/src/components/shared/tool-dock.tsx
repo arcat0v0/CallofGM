@@ -48,10 +48,12 @@ function ToolDockButton({
 	showLabel?: boolean;
 	wideOnlyLabel?: boolean;
 }) {
+	const expanded = props["aria-expanded"];
+	const highlighted = active || expanded === true || expanded === "true";
 	return (
 		<Button
 			type="button"
-			variant={active ? "primary" : "ghost"}
+			variant={highlighted ? "tonal" : "ghost"}
 			size="sm"
 			aria-label={label}
 			title={label}
@@ -63,14 +65,14 @@ function ToolDockButton({
 						? "size-10 px-0 [@media(max-height:430px)]:size-8 min-[1440px]:h-10 min-[1440px]:w-auto min-[1440px]:px-3.5"
 						: "h-10 px-3.5"
 					: "size-10 px-0 [@media(max-height:430px)]:size-8",
-				active
-					? "rounded-xl hover:bg-accent-hover"
-					: "text-md-on-surface-variant hover:bg-md-on-surface/10 hover:text-md-on-surface",
+				highlighted
+					? "rounded-xl"
+					: "text-md-on-surface-variant hover:text-md-on-surface",
 				className,
 			)}
 			{...props}
 		>
-			<Icon className="size-4" />
+			<Icon className={cn("size-4", !highlighted && "text-md-tertiary")} />
 			{showLabel ? (
 				<span
 					className={wideOnlyLabel ? "hidden min-[1440px]:inline" : undefined}

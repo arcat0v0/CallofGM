@@ -47,7 +47,7 @@ function ModuleOptionButton({
 				"flex h-9 w-full shrink-0 cursor-pointer items-center gap-3 rounded-md px-3 text-left outline-none transition-colors duration-150 ease-standard-fast-effects motion-reduce:transition-none max-lg:h-11",
 				"focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus-ring",
 				selected
-					? "bg-accent-soft text-accent-soft-foreground"
+					? "bg-md-secondary-container text-md-on-secondary-container"
 					: "text-md-on-surface-variant hover:bg-md-surface-container-high hover:text-md-on-surface",
 			)}
 		>
@@ -208,7 +208,7 @@ export function ModulePicker(props: ModuleNavProps) {
 					<span className="min-w-0 flex-1 truncate text-title-small text-md-on-surface">
 						{activeName}
 					</span>
-					<span className="text-label-medium-emph tabular-nums text-accent">
+					<span className="rounded-full bg-md-tertiary-container text-md-on-tertiary-container px-2 py-0.5 text-label-medium-emph tabular-nums">
 						{activeCount}
 					</span>
 					<ChevronsUpDown

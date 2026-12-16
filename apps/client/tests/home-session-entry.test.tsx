@@ -59,15 +59,76 @@ describe("Home session entry", () => {
 		globalThis.fetch = originalFetch;
 	});
 
-	test("renders intro copy and preserves bottom account login entry", () => {
+	test("exposes the session form, account login and credits on the home page", () => {
 		const view = render(<HomePage />);
-		expect(
-			view.getByText(
-				"CoC 7e 在线跑团工具。输入主持人分享的团链接或编号，即可加入场景与对话。",
-			),
-		).toBeTruthy();
+		const form = view.getByRole("form", { name: "加入跑团" });
+		expect(form.textContent).toContain("输入主持人分享的邀请链接或团编号");
 		const link = view.getByRole("link", { name: "账号登录" });
 		expect(link.getAttribute("href")).toBe("/login");
+		const credits = view.getByRole("link", { name: "授权与署名" });
+		expect(credits.getAttribute("href")).toBe("/credits");
+	});
+
+	test("empty input reports an accessible error and stays ready for correction", () => {
+		const view = render(<HomePage />);
+		const input = view.getByRole("textbox", { name: "团链接或编号" });
+		setInputValue(input, "  ");
+		submitForm(view);
+		const error = view.getByRole("alert");
+		expect(error.textContent).toBe("请先输入团链接或编号");
+		expect(input.getAttribute("aria-describedby")).toBe(error.id);
+		expect(input.getAttribute("aria-invalid")).toBe("true");
+		expect(document.activeElement).toBe(input);
+		expect(navigateCalls).toHaveLength(0);
+		setInputValue(input, "a1b2c3");
+		expect(error.textContent).toBe("");
+		expect(input.getAttribute("aria-invalid")).toBe("false");
+	});
+
+	test("only waits for the exit motion and ignores duplicate submits while leaving", async () => {
+		const view = render(<HomePage />);
+		const circle = view.container.querySelector(".home-circle");
+		const exit = Promise.withResolvers<void>();
+		if (!circle) throw new Error("missing home circle");
+		Object.defineProperty(circle, "getAnimations", {
+			value: () => [
+				{ animationName: "home-circle-drift", finished: new Promise(() => {}) },
+				{ animationName: "home-circle-exit", finished: exit.promise },
+			],
+		});
+
+		const form = view.getByRole("form", { name: "加入跑团" });
+		setInputValue(view.getByRole("textbox"), "/join/session-1");
+		fireEvent.submit(form);
+		fireEvent.submit(form);
+		expect(view.getByRole("main").dataset.state).toBe("leaving");
+		expect(navigateCalls).toHaveLength(0);
+		exit.resolve();
+		await waitFor(() => {
+			expect(navigateCalls).toEqual([
+				{ to: "/join/$sessionId", params: { sessionId: "session-1" } },
+			]);
+			// The mock leaves HomePage mounted, as when back interrupts navigation.
+			expect(view.getByRole("main").dataset.state).toBe("idle");
+			expect(view.getByRole("textbox").hasAttribute("disabled")).toBe(false);
+			const enterButton = view.getByRole("button", { name: "进入" });
+			expect(enterButton.hasAttribute("disabled")).toBe(false);
+		});
+	});
+
+	test("aborts an unresolved short-code request when leaving the home page", () => {
+		let signal: AbortSignal | null = null;
+		globalThis.fetch = ((_: RequestInfo | URL, init?: RequestInit) => {
+			signal = init?.signal ?? null;
+			return new Promise<Response>(() => {});
+		}) as typeof fetch;
+		const view = render(<HomePage />);
+		setInputValue(view.getByRole("textbox"), "abcdef");
+		submitForm(view);
+		expect(signal).toMatchObject({ aborted: false });
+		view.unmount();
+		expect(signal).toMatchObject({ aborted: true });
+		expect(navigateCalls).toHaveLength(0);
 	});
 
 	test("navigates directly for full UUID and full UUID invitation URLs without resolving", async () => {
@@ -244,7 +305,7 @@ describe("Home session entry", () => {
 		submitForm(malformedView);
 		await waitFor(() => {
 			expect(malformedView.getByRole("alert").textContent).toBe(
-				"找不到这个团，请检查链接或编号",
+				"邀请链接格式有误，请重新复制或输入团编号",
 			);
 		});
 		setInputValue(

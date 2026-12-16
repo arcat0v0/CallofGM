@@ -77,7 +77,8 @@ describe("GmTopBar session status control", () => {
 		expect(view.getByRole("group", { name: "浮窗布局控制" })).toBeTruthy();
 		fireEvent.click(trigger);
 		expect(trigger.getAttribute("aria-pressed")).toBe("true");
-		expect(trigger.className).toContain("bg-md-primary-container");
+		expect(trigger.className).toContain("bg-md-secondary-container");
+		expect(trigger.className).toContain("text-md-on-secondary-container");
 		expect(view.queryByRole("group", { name: "浮窗布局控制" })).toBeNull();
 		fireEvent.keyDown(window, { key: "Escape" });
 		expect(trigger.getAttribute("aria-pressed")).toBe("false");

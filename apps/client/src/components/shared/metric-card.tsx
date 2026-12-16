@@ -2,10 +2,18 @@ import type { LucideIcon } from "lucide-react";
 import type * as React from "react";
 import { cn } from "@/lib/utils";
 
+const metricTints = {
+	apricot: "[--metric-tint:var(--color-seat-apricot)]",
+	mint: "[--metric-tint:var(--color-seat-mint)]",
+	lavender: "[--metric-tint:var(--color-seat-lavender)]",
+	coral: "[--metric-tint:var(--color-seat-coral)]",
+} as const;
+
 type MetricItem = {
 	icon: LucideIcon;
 	value: React.ReactNode;
 	label: string;
+	tint?: keyof typeof metricTints;
 	emphasis?: boolean;
 };
 
@@ -29,11 +37,12 @@ function MetricStrip({
 			)}
 			{...props}
 		>
-			{items.map(({ icon: Icon, value, label, emphasis = false }) => (
+			{items.map(({ icon: Icon, value, label, tint, emphasis = false }) => (
 				<div
 					key={label}
 					className={cn(
 						"flex min-w-0 flex-col gap-1.5 rounded-lg-inc bg-md-surface-container-low px-3 py-2.5 sm:px-4",
+						!emphasis && tint && [metricTints[tint], "bg-metric-surface"],
 						emphasis && "bg-accent-soft text-accent-soft-foreground",
 					)}
 				>
@@ -50,14 +59,15 @@ function MetricStrip({
 							aria-hidden
 							className={cn(
 								"hidden size-4 shrink-0 sm:block",
-								!emphasis && "text-md-on-surface-variant",
+								!emphasis &&
+									(tint ? "text-metric-icon" : "text-md-on-surface-variant"),
 							)}
 						/>
 					</div>
 					<span
 						className={cn(
 							"text-headline-small-emph tabular-nums",
-							!emphasis && "text-md-on-surface",
+							!emphasis && (tint ? "text-metric-value" : "text-md-on-surface"),
 						)}
 					>
 						{value}

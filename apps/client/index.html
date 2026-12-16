@@ -3,12 +3,12 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#12140e" />
+    <meta name="theme-color" content="#141723" />
     <script id="cogm-scheme-boot">
       /* 首帧配色：在样式与脚本加载前写入 data-scheme，避免明暗闪烁。
          解析规则与 src/lib/color-scheme.ts 一致（偏好缓存键同 storage.ts COLOR_SCHEME_KEY）；
          主题插件的明暗锁定在主题加载后由 color-scheme store 接管。
-         theme-color 取 surface 色：深 #12140e / 浅 #fbf9f1（由 tests/color-scheme.test.ts 对齐 theme.css）。 */
+         theme-color 取 --color-md-surface，由 tests/color-scheme.test.ts 对齐 theme.css。 */
       (function () {
         try {
           var root = document.documentElement;
@@ -22,7 +22,7 @@
           root.setAttribute("data-scheme", scheme);
           root.style.colorScheme = scheme;
           var meta = document.querySelector('meta[name="theme-color"]');
-          if (meta) meta.setAttribute("content", scheme === "light" ? "#fbf9f1" : "#12140e");
+          if (meta) meta.setAttribute("content", scheme === "light" ? "#f7f5ff" : "#141723");
         } catch (error) {}
       })();
     </script>

@@ -556,7 +556,7 @@ export function ModuleCharactersTab({
 											<Button
 												type="button"
 												size="sm"
-												variant={isLinked ? "accentSoft" : "outline"}
+												variant={isLinked ? "tonal" : "outline"}
 												disabled={busyId === character.id}
 												className="h-8 shrink-0 px-3"
 												onClick={() => void toggleLink(character.id, !isLinked)}

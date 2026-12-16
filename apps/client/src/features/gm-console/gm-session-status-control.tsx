@@ -169,7 +169,7 @@ function GmSessionStatusControl({
 								className={cn(
 									"flex min-h-18 w-full items-center gap-3 rounded-lg-inc px-3.5 py-2.5 text-left outline-none transition-colors duration-200 ease-standard-fast-effects focus-visible:ring-4 focus-visible:ring-focus-ring/50",
 									selected
-										? "bg-md-primary-container text-md-on-primary-container"
+										? "bg-md-secondary-container text-md-on-secondary-container"
 										: reachable
 											? isEndOption
 												? "text-danger hover:bg-danger-soft"
@@ -197,7 +197,7 @@ function GmSessionStatusControl({
 										className={cn(
 											"text-label-small",
 											selected
-												? "text-md-on-primary-container"
+												? "text-md-on-secondary-container"
 												: isEndOption && reachable
 													? "text-danger/85"
 													: "text-md-on-surface-variant",

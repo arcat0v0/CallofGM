@@ -80,7 +80,7 @@ function PlCharactersPage() {
 					<div className="flex flex-wrap items-center gap-2">
 						<Button
 							type="button"
-							variant="outline"
+							variant="tertiarySoft"
 							onClick={() => {
 								setImportTarget(null);
 								setImportOpen(true);
@@ -144,18 +144,22 @@ function PlCharactersPage() {
 										<Avatar
 											size="lg"
 											shape="arch"
-											className="bg-md-primary-container"
+											className="bg-md-tertiary-container"
 										>
-											<AvatarFallback className="text-md-on-primary-container font-sans text-title-medium-emph">
+											<AvatarFallback className="text-md-on-tertiary-container font-sans text-title-medium-emph">
 												{initialsOf(character.name)}
 											</AvatarFallback>
 										</Avatar>
 										<div className="flex min-w-0 flex-col gap-1">
 											<div className="flex flex-wrap items-center gap-2">
-												<h2 className="text-foreground group-hover:text-md-primary truncate font-sans text-title-medium-emph transition-colors">
+												<h2 className="text-foreground group-hover:text-md-secondary truncate font-sans text-title-medium-emph transition-colors">
 													{character.name}
 												</h2>
-												<Badge variant="soft" tone="accent" size="sm">
+												<Badge
+													variant="soft"
+													size="sm"
+													className="bg-md-surface-container-high text-md-on-surface-variant"
+												>
 													<VenetianMask className="size-3" />
 													{t("common.pc")}
 												</Badge>
@@ -173,7 +177,7 @@ function PlCharactersPage() {
 									<div className="flex items-center gap-1.5 sm:shrink-0">
 										<Button
 											type="button"
-											variant="outline"
+											variant="tonal"
 											size="sm"
 											onClick={() =>
 												void navigate({
@@ -190,6 +194,7 @@ function PlCharactersPage() {
 												type="button"
 												variant="ghost"
 												size="sm"
+												className="text-md-tertiary"
 												title={t("pl.characters.updateFromExcel")}
 												onClick={() => {
 													setImportTarget(character);

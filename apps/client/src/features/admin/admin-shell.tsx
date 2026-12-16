@@ -79,7 +79,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
 							<span
 								className={cn(
 									item.active
-										? "text-label-medium-emph text-md-on-surface"
+										? "text-label-medium-emph text-md-secondary"
 										: "text-label-medium text-md-on-surface-variant",
 								)}
 							>
@@ -113,7 +113,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
 					<span className="text-foreground font-serif text-title-medium-emph">
 						{t("app.name")}
 					</span>
-					<span className="text-foreground-tertiary text-label-small">
+					<span className="text-md-secondary text-label-small">
 						{t("admin.scope")}
 					</span>
 				</div>

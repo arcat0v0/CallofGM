@@ -194,7 +194,7 @@ function GmValueField({
 				<span className="truncate">{value}</span>
 				{onClick ? (
 					<span className="bg-md-surface-container-highest grid size-6 shrink-0 place-items-center rounded-full">
-						<Pencil className="text-md-primary size-3.5" />
+						<Pencil className="text-md-tertiary size-3.5" />
 					</span>
 				) : null}
 			</span>

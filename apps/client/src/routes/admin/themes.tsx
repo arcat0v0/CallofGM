@@ -115,7 +115,7 @@ function AdminThemesPage() {
 							/>
 							<Button
 								type="button"
-								variant="outline"
+								variant="tertiarySoft"
 								onClick={() => void handleRescan()}
 							>
 								<RefreshCw /> {t("gm.themes.rescan")}
@@ -173,7 +173,7 @@ function AdminThemesPage() {
 										key={theme.id}
 										className="border-separator-secondary/60 flex items-start gap-4 border-b p-4 last:border-b-0"
 									>
-										<div className="bg-md-surface-container-high flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-xl">
+										<div className="bg-md-tertiary-container flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-xl">
 											{theme.previewUrl ? (
 												<img
 													src={theme.previewUrl}
@@ -181,7 +181,7 @@ function AdminThemesPage() {
 													className="size-full object-cover"
 												/>
 											) : (
-												<Package className="text-md-on-surface-variant size-6" />
+												<Package className="text-md-on-tertiary-container size-6" />
 											)}
 										</div>
 

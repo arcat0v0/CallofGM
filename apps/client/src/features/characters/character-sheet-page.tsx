@@ -317,11 +317,11 @@ function CharacterSheetViewContent({
 
 	return (
 		<>
-			<header className="border-separator-secondary/60 bg-background sticky top-0 z-10 border-b">
+			<header className="bg-md-surface-container-low sticky top-0 z-10">
 				<div className="mx-auto flex w-full max-w-[1080px] items-center gap-2 px-4 sm:gap-3 py-3 md:px-6">
 					<Button
 						type="button"
-						variant="ghost"
+						variant="tonal"
 						size="sm"
 						className="shrink-0"
 						aria-label={backLabel ?? t("characterSheet.back")}
@@ -338,7 +338,7 @@ function CharacterSheetViewContent({
 								className="size-full object-cover"
 							/>
 						) : (
-							<div className="text-foreground-tertiary flex size-full items-center justify-center">
+							<div className="bg-md-tertiary-container text-md-on-tertiary-container flex size-full items-center justify-center">
 								<UserRound />
 							</div>
 						)}
@@ -366,7 +366,7 @@ function CharacterSheetViewContent({
 					</div>
 					<Button
 						type="button"
-						variant="ghost"
+						variant="tertiarySoft"
 						size="icon-sm"
 						className="shrink-0"
 						aria-label={t("contentLibrary.title")}
@@ -400,7 +400,7 @@ function CharacterSheetViewContent({
 				{canEditCharacter ? null : (
 					<p
 						role="status"
-						className="rounded-xl bg-md-surface-container px-4 py-3 text-body-medium text-foreground-secondary"
+						className="rounded-xl bg-md-tertiary-container px-4 py-3 text-body-medium text-md-on-tertiary-container"
 					>
 						{t("characterProfile.permanentOnly")}
 					</p>

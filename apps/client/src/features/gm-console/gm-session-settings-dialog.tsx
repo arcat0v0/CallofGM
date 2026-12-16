@@ -133,9 +133,9 @@ function GmSessionSettingsDialog({
 						}
 					/>
 				</div>
-				<div className="bg-md-surface-container flex flex-col gap-3 rounded-lg px-4 py-3">
+				<div className="bg-md-surface-container-low flex flex-col gap-3 rounded-lg px-4 py-3">
 					<div className="flex min-w-0 flex-col">
-						<span className="text-foreground text-label-large">
+						<span className="text-md-tertiary text-label-large">
 							{t("diceSkin.sessionLabel")}
 						</span>
 						<span className="text-md-on-surface-variant text-label-small">
@@ -147,9 +147,9 @@ function GmSessionSettingsDialog({
 						onValueChange={(value) => update({ diceSkin: value })}
 					/>
 				</div>
-				<div className="bg-md-surface-container flex flex-col gap-3 rounded-lg px-4 py-3">
+				<div className="bg-md-surface-container-low flex flex-col gap-3 rounded-lg px-4 py-3">
 					<div className="flex min-w-0 flex-col">
-						<span className="text-foreground text-label-large">
+						<span className="text-md-tertiary text-label-large">
 							{t("colorScheme.label")}
 						</span>
 						<span className="text-md-on-surface-variant text-label-small">
@@ -158,9 +158,9 @@ function GmSessionSettingsDialog({
 					</div>
 					<ColorSchemeControl />
 				</div>
-				<div className="bg-md-surface-container flex flex-col gap-3 rounded-lg px-4 py-3">
+				<div className="bg-md-surface-container-low flex flex-col gap-3 rounded-lg px-4 py-3">
 					<div className="flex min-w-0 flex-col">
-						<span className="text-foreground text-label-large">
+						<span className="text-md-tertiary text-label-large">
 							{t("map.quality.label")}
 						</span>
 						<span className="text-md-on-surface-variant text-label-small">

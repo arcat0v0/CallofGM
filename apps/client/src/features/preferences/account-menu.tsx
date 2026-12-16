@@ -53,13 +53,13 @@ function AccountMenu({
 					<Avatar
 						size={responsive ? "sm" : size}
 						className={cn(
-							"bg-md-primary-container",
+							"bg-md-tertiary-container",
 							responsive && "md:size-10",
 						)}
 					>
 						<AvatarFallback
 							className={cn(
-								"text-md-on-primary-container",
+								"text-md-on-tertiary-container",
 								responsive
 									? "text-label-medium-emph md:text-label-large-emph"
 									: "text-label-large-emph",

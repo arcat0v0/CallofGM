@@ -42,7 +42,7 @@ function SceneAudioStatus({
 		>
 			<Music2
 				className={cn(
-					"shrink-0 text-accent-hover",
+					"shrink-0 text-md-tertiary",
 					compact ? "size-3.5" : "size-[15px]",
 				)}
 			/>

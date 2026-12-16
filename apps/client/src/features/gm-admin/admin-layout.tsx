@@ -161,7 +161,7 @@ function AdminLayout({
 	const content = (
 		<main
 			className={cn(
-				"bg-md-surface-container-low min-h-0 min-w-0 flex-1 overflow-y-auto",
+				"bg-md-surface min-h-0 min-w-0 flex-1 overflow-y-auto",
 				!bleed && "px-4 py-6 sm:px-6 md:rounded-tl-xl md:px-10 md:py-9",
 			)}
 		>

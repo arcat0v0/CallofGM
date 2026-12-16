@@ -328,7 +328,12 @@ function GmCharactersPage() {
 				title={t("gm.library.emptyRuleTitle")}
 				description={t("gm.library.emptyRuleHint")}
 				action={
-					<Button type="button" size="sm" onClick={() => setCreateOpen(true)}>
+					<Button
+						type="button"
+						variant="tertiarySoft"
+						size="sm"
+						onClick={() => setCreateOpen(true)}
+					>
 						<Plus />
 						{t("gm.library.create")}
 					</Button>
@@ -483,7 +488,7 @@ function GmCharactersPage() {
 				{canImport ? (
 					<Button
 						type="button"
-						variant="text"
+						variant="tertiarySoft"
 						size="sm"
 						onClick={() => {
 							setImportTargetId(null);

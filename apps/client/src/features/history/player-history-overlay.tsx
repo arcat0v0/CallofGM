@@ -176,14 +176,14 @@ function PlayerHistoryOverlay({
 							<PopoverTrigger asChild>
 								<Button
 									type="button"
-									variant="tertiary"
+									variant={speakers.length ? "tonal" : "tertiary"}
 									size="sm"
 									className="h-9 gap-2 rounded-full px-3 text-label-medium"
 								>
 									<Users className="size-4" />
 									{t("history.speakers")}
 									{speakers.length > 0 ? (
-										<span className="bg-accent text-accent-foreground grid size-5 place-items-center rounded-full text-label-small">
+										<span className="bg-md-secondary text-md-on-secondary grid size-5 place-items-center rounded-full text-label-small">
 											{speakers.length}
 										</span>
 									) : null}
@@ -200,13 +200,13 @@ function PlayerHistoryOverlay({
 										{allSpeakers.map((name) => (
 											<label
 												key={name}
-												className="hover:bg-md-on-surface/5 flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5"
+												className="hover:bg-md-on-surface/5 has-aria-checked:bg-md-secondary-container has-aria-checked:text-md-on-secondary-container flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5"
 											>
 												<Checkbox
 													checked={speakers.includes(name)}
 													onCheckedChange={() => toggleSpeaker(name)}
 												/>
-												<span className="text-md-on-surface min-w-0 flex-1 truncate text-label-medium">
+												<span className="min-w-0 flex-1 truncate text-label-medium">
 													{name}
 												</span>
 											</label>
@@ -228,7 +228,7 @@ function PlayerHistoryOverlay({
 						</Popover>
 						<Button
 							type="button"
-							variant="tonal"
+							variant="tertiarySoft"
 							size="sm"
 							className="h-9"
 							onClick={scrollToLatest}

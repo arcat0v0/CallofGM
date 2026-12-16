@@ -267,7 +267,7 @@ function HandoutPanel({ onClose }: { onClose: () => void }) {
 											className={cn(
 												"flex w-full flex-col gap-1 rounded-xl border px-3 py-2.5 text-left outline-none transition-colors duration-150 ease-standard-fast-effects focus-visible:ring-4 focus-visible:ring-focus-ring/50",
 												active
-													? "border-md-primary/30 bg-md-primary-container text-md-on-primary-container"
+													? "border-md-secondary/30 bg-md-secondary-container text-md-on-secondary-container"
 													: "bg-md-surface-container border-md-outline-variant/50 text-md-on-surface hover:bg-md-surface-container-high",
 											)}
 										>
@@ -340,12 +340,12 @@ function HandoutPanel({ onClose }: { onClose: () => void }) {
 										{t("gm.workbench.handoutStatusNone")}
 									</p>
 								) : publicGrant ? (
-									<div className="bg-md-primary-container/40 border-md-primary/25 flex items-center gap-2 rounded-lg border px-3 py-2">
-										<Eye className="text-md-primary size-4 shrink-0" />
-										<span className="text-md-on-primary-container min-w-0 flex-1 truncate text-label-medium">
+									<div className="bg-md-tertiary-container border-md-tertiary/25 flex items-center gap-2 rounded-lg border px-3 py-2">
+										<Eye className="text-md-on-tertiary-container size-4 shrink-0" />
+										<span className="text-md-on-tertiary-container min-w-0 flex-1 truncate text-label-medium">
 											{t("gm.workbench.publicGrantedHint")}
 										</span>
-										<span className="text-md-on-primary-container shrink-0 text-label-small tabular-nums">
+										<span className="text-md-on-tertiary-container shrink-0 text-label-small tabular-nums">
 											{t("gm.workbench.handoutReadCount", {
 												read: publicGrant.readCount,
 												total: publicGrant.audienceCount,
@@ -480,7 +480,7 @@ function HandoutPanel({ onClose }: { onClose: () => void }) {
 																className={cn(
 																	"flex w-full items-center gap-3 rounded-lg border px-3.5 py-2.5 text-left outline-none transition-colors duration-150 ease-standard-fast-effects focus-visible:ring-4 focus-visible:ring-focus-ring/50",
 																	checked
-																		? "bg-md-primary-container border-md-primary/25 text-md-on-primary-container"
+																		? "bg-md-secondary-container border-md-secondary/25 text-md-on-secondary-container"
 																		: "bg-md-surface-container text-md-on-surface hover:bg-md-surface-container-high border-md-outline-variant/50",
 																)}
 															>
@@ -488,7 +488,7 @@ function HandoutPanel({ onClose }: { onClose: () => void }) {
 																	className={cn(
 																		"grid size-8 shrink-0 place-items-center rounded-full text-label-medium-emph",
 																		checked
-																			? "bg-md-primary-container border-md-primary/25 text-md-on-primary-container border"
+																			? "bg-md-secondary-container border-md-secondary/25 text-md-on-secondary-container border"
 																			: "bg-md-surface-container-high text-md-on-surface-variant",
 																	)}
 																>
@@ -502,7 +502,7 @@ function HandoutPanel({ onClose }: { onClose: () => void }) {
 																		className={cn(
 																			"truncate text-label-small",
 																			checked
-																				? "text-md-on-primary-container"
+																				? "text-md-on-secondary-container"
 																				: "text-md-on-surface-variant",
 																		)}
 																	>
@@ -516,7 +516,7 @@ function HandoutPanel({ onClose }: { onClose: () => void }) {
 																	className={cn(
 																		"grid size-5 shrink-0 place-items-center rounded-xs border-2",
 																		checked
-																			? "border-accent bg-accent text-accent-foreground"
+																			? "border-md-secondary bg-md-secondary text-md-on-secondary"
 																			: "border-md-on-surface-variant",
 																	)}
 																>

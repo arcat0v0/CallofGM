@@ -236,14 +236,14 @@ function AudioLibrary({
 												<li key={track.id} className="relative">
 													<Button
 														type="button"
-														variant={active ? "accentSoft" : "ghost"}
+														variant={active ? "tonal" : "ghost"}
 														size="sm"
 														shape="square"
 														className={cn(
 															"group h-auto min-h-12 w-full justify-start gap-3 rounded-md px-3 py-2 text-left disabled:opacity-60",
 															active && "pr-14",
 															active
-																? "disabled:bg-accent-soft! disabled:text-accent-soft-foreground!"
+																? "disabled:bg-md-secondary-container! disabled:text-md-on-secondary-container!"
 																: "text-md-on-surface hover:bg-md-on-surface/8 disabled:bg-transparent! disabled:text-md-on-surface!",
 														)}
 														aria-label={label}
@@ -305,7 +305,7 @@ function AudioLibrary({
 															type="button"
 															variant="ghost"
 															size="icon-sm"
-															className="text-accent-soft-foreground hover:bg-md-on-surface/8 absolute! top-1/2 right-1.5 size-9 -translate-y-1/2 disabled:bg-transparent! disabled:opacity-60"
+															className="text-md-on-secondary-container hover:bg-md-on-surface/8 absolute! top-1/2 right-1.5 size-9 -translate-y-1/2 disabled:bg-transparent! disabled:opacity-60"
 															aria-label={restartLabel}
 															title={restartLabel}
 															aria-disabled={commandPending || undefined}
@@ -358,7 +358,10 @@ function AudioLibrary({
 													})
 												}
 											>
-												<Zap data-icon="inline-start" className="text-accent" />
+												<Zap
+													data-icon="inline-start"
+													className="text-md-tertiary"
+												/>
 												<span className="truncate">{effect.name}</span>
 											</Button>
 										))}

@@ -417,7 +417,7 @@ function GmHistoryOverlay({
 				className="bg-md-surface-container border-md-outline-variant/40 shadow-modal flex h-[92dvh] w-[min(1200px,96vw)] flex-col overflow-hidden rounded-modal border sm:h-[90dvh]"
 			>
 				<header className="border-separator-secondary flex shrink-0 flex-wrap items-center gap-2.5 border-b px-3.5 py-3 sm:gap-3 sm:px-5 sm:py-3.5">
-					<History className="text-accent size-5 shrink-0" />
+					<History className="text-md-tertiary size-5 shrink-0" />
 					<h2 className="text-foreground shrink-0 font-sans text-title-medium-emph">
 						{t("history.title")}
 					</h2>
@@ -466,14 +466,14 @@ function GmHistoryOverlay({
 									<PopoverTrigger asChild>
 										<Button
 											type="button"
-											variant="tertiary"
+											variant={selectedSpeakers.length ? "tonal" : "tertiary"}
 											size="sm"
 											className="h-9 gap-2 rounded-full px-3 text-label-medium"
 										>
 											<Users className="size-4" />
 											{t("history.filterSpeakers")}
 											{selectedSpeakers.length > 0 ? (
-												<span className="bg-accent text-accent-foreground grid size-5 place-items-center rounded-full text-label-small">
+												<span className="bg-md-secondary text-md-on-secondary grid size-5 place-items-center rounded-full text-label-small">
 													{selectedSpeakers.length}
 												</span>
 											) : null}
@@ -490,13 +490,13 @@ function GmHistoryOverlay({
 												{timelineSpeakers.map((name) => (
 													<label
 														key={name}
-														className="hover:bg-md-on-surface/5 flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5"
+														className="hover:bg-md-on-surface/5 has-aria-checked:bg-md-secondary-container has-aria-checked:text-md-on-secondary-container flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5"
 													>
 														<Checkbox
 															checked={selectedSpeakers.includes(name)}
 															onCheckedChange={() => toggleSpeaker(name)}
 														/>
-														<span className="text-md-on-surface min-w-0 flex-1 truncate text-label-medium">
+														<span className="min-w-0 flex-1 truncate text-label-medium">
 															{name}
 														</span>
 													</label>
@@ -520,7 +520,7 @@ function GmHistoryOverlay({
 									<DropdownMenuTrigger asChild>
 										<Button
 											type="button"
-											variant="tertiary"
+											variant={eventType === "all" ? "tertiary" : "tonal"}
 											size="sm"
 											className="h-9 gap-2 rounded-full px-3 text-label-medium"
 											aria-label={t("history.filterType")}
@@ -604,7 +604,8 @@ function GmHistoryOverlay({
 													"rounded-lg p-2 transition-colors duration-150",
 													selectable &&
 														"hover:bg-md-on-surface/5 focus-visible:ring-4 focus-visible:ring-focus-ring/50 cursor-pointer outline-none",
-													selected && "bg-accent-soft/60 ring-accent ring-2",
+													selected &&
+														"bg-md-secondary-container/45 ring-md-secondary ring-2",
 												)}
 											>
 												<ChatMessageCard message={message} variant="flat" />

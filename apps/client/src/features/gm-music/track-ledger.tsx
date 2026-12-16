@@ -40,11 +40,11 @@ function SectionRule({
 			role="presentation"
 			className="flex h-10 items-center gap-2 border-b border-md-outline-variant/40 bg-md-surface-container px-3"
 		>
-			<Icon className="size-3.5 text-md-on-surface-variant" aria-hidden />
+			<Icon className="size-3.5 text-md-tertiary" aria-hidden />
 			<h2 className="text-label-large-emph text-md-on-surface">
 				{t(type === "bgm" ? "gm.music.sectionBgm" : "gm.music.sectionSe")}
 			</h2>
-			<span className="rounded-full bg-md-surface-container-high px-2 py-0.5 text-label-small tabular-nums text-md-on-surface-variant">
+			<span className="rounded-full bg-md-tertiary-container text-md-on-tertiary-container px-2 py-0.5 text-label-small tabular-nums">
 				{count}
 			</span>
 			<span className="ml-auto truncate text-label-medium text-md-on-surface-variant">

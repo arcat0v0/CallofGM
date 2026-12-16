@@ -70,7 +70,7 @@
 
 - **沉浸舞台视图**（背景 + 立绘 + 对话框）是产品自有表面，MD3 无对应组件：保留 `stage-*` / `dialogue-*` token 分区，但其值、圆角、动效一律从 MD3 token 推导，不另起体系。
 - GM 后台 / 控制台是工具型界面：组件密度高，**以 standard motion scheme 为主**；玩家沉浸视图用 expressive scheme。单界面内 scheme 可逐元素切换。
-- 全站支持深色（墨色底）与浅色（「和纸」：白练底、墨色字、橄榄绿主色）两套配色，默认跟随系统（见 `docs/product.md`「UI · 明暗模式」）：均为 MD3 内建方案，用 Theme Builder 同引擎以品牌种子色生成，不使用手动调色。深色值是 `theme.css` `@theme` 的默认值，浅色在 `:root[data-scheme="light"]` 中重定义；舞台与 GM 浮动卡通过深色孤岛两种模式下保持深色（见 `docs/architecture.md`「配色方案与深色孤岛」）。
+- 全站内置主题采用**海岛晚霞**。深色用午夜蓝表面与杏橙主色，浅色用淡蓝白表面与深橙主色。两种模式都采用薄荷绿（`secondary`）与薰衣草紫（`tertiary`）作为辅助色。明暗偏好默认跟随系统，详见[产品需求](product.md#ui)。舞台、战斗地图画布与 GM 浮动卡在两种模式下均保持深色，详见[配色方案与深色孤岛](architecture.md#配色方案与深色孤岛)。
 
 ## 页面设计方向（2026-09-19 重设计）
 
@@ -81,30 +81,33 @@
 | 参考 | 提取的模式 | 用在 |
 |---|---|---|
 | [m3.material.io](https://m3.material.io) 官网自身 | 左侧 **navigation rail**（图标+短标签垂直堆叠，选中态为 secondary-container 横向椭圆指示器）；页头巨型 display 字 + pill 分段页签 | GM 后台布局、GM 各页页头 |
-| [building-with-m3-expressive](https://m3.material.io/blog/building-with-m3-expressive) 的 Serafina 音乐播放器示例 | **display serif 大标题 + 大面积色块（color field）+ 巨型圆角主按钮**构成 Hero Moment | 入口页 `/` |
-| [styles/shape](https://m3.material.io/styles/shape/overview-principles) 35 形状库 | **arch 拱形**（顶部全圆角，肖像/人物框的天然形状，且呼应 TRPG 牌位感）；大圆 blob 作背景装饰色块 | 立绘/头像框、入口页背景 |
+| [building-with-m3-expressive](https://m3.material.io/blog/building-with-m3-expressive) 的 Serafina 音乐播放器示例 | 大标题、成组色块与圆角主按钮共同突出首要操作 | 入口页 `/` |
+| [styles/shape](https://m3.material.io/styles/shape/overview-principles) 35 形状库 | 拱形肖像框与围绕表单的圆角几何形 | 立绘/头像框、入口页背景 |
 | [components/button-groups](https://m3.material.io/components/button-groups/overview) | 连接按钮组：非对称内圆角、选中段弹簧变形 | GM 控制台阶段切换、骰盘预设 |
 | 官网组件页 pill 分段页签 | 圆角容器内 tonal pill 选中 | 聊天频道切换（Tabs）、各处 segmented |
 
 ### 全局语言修正
 
 - **层级靠容器色不靠描边**：面板与背景之间用 surface-container 层级差（`bg-md-surface-container-low` 面板 on `bg-background` 页面），分隔线只在列表内部使用，去掉面板大边线。
-- **每页一个 Hero Moment**：入口页=品牌区；玩家视图=舞台对话；GM 仪表盘=统计色块卡；控制台=阶段切换。其余元素降噪。
+- **每页一个 Hero Moment**。入口页突出「围坐一桌」，玩家视图突出舞台对话，GM 仪表盘突出统计色块卡，控制台突出阶段切换。其余元素降噪。
 - **入场动效**：页面/区块 `animate-in fade-in slide-in-from-bottom-4 duration-500 ease-expressive-default-spatial`，列表子项依次 `delay-75/150/225`；GM 工具面用 standard 曲线。
 - **编辑排版时刻**：衬线仅用于入口品牌与沉浸演出中的场景名、演绎者名、情报标题等表达性内容；工具界面的页面标题、列表项和弹窗标题使用 `font-sans` + emphasized 字阶，描述 `text-body-large text-md-on-surface-variant`。
 
-### 入口页 `/`（参考 Serafina hero）
+### 入口页 `/`（20「围坐一桌」× 海岛晚霞）
 
-- 全屏居中；背景放 2 个低透明度大圆形色块（`bg-md-primary/10`、`bg-md-tertiary/10`，`blur-3xl`，错位布局）作环境光，禁止图片素材。
-- 品牌区：Logo `size-16`；`CoGM` 用 `text-display-large-emph font-serif`；副题"主持人的呼唤" `text-title-medium text-md-on-surface-variant`。
-- 表单即主操作：输入框 `h-14`，主按钮 `h-14 px-8` primary 大按钮（Expressive large size），二者同高并排。
-- 主持人入口保持底部 ghost 小字，降噪。
+- [桌面构图](../design/targets/home-circle/v3/desktop.png)与[手机构图](../design/targets/home-circle/v3/mobile.png)采用同一组八枚纯色矢量图形。图形环绕入团区，仅作装饰。窄屏让两侧图形延伸出画，优先保证文字、输入框与错误提示可读。
+- 左上角使用全站共用的 `Logo` 组件与衬线字标。标志在手机上为 40px，平板与桌面为 48px。右上角的账号登录与页脚版本、授权署名使用 14px 字号，点击区至少高 44px。
+- 「加入跑团」复用 MD3 强调字阶，随容器宽度从手机的 Display Small（36px）切换为平板的 Display Medium（45px）及桌面的 Display Large（57px）。说明分别使用 Body Medium（14px）与 Body Large（16px）。图稿仅供构图参考，字号与配色以本文为准。
+- 输入框和「进入」按钮均使用 16px 字号及 56px 高度，随系统字号缩放。表单在手机上分行，在容器宽度达到 48rem 时并排，整体最宽 32rem。窄屏为错误提示预留两行空间。
+- 图形按顺序弹入并轻微浮动。输入框聚焦时图形向中心靠拢，提交成功时向外散开，输入错误时轻摇并显示文字。动效在 `home-circle.css` 中使用 Expressive 曲线，遵循 `prefers-reduced-motion`。
+- 背景、文字、表单和页脚使用[全站颜色角色](#颜色)。从左上角起按顺时针为八枚图形依次填入[八种共享扩展色](#共享扩展色)，每种颜色用一次。浅色模式下左上角图形用杏橙，「进入」按钮用深橙。
 
 ### 进团页 `/join/$sessionId`
 
 - 页头：团名 `text-headline-medium-emph font-serif`，导语 `text-body-large`。
-- PC 座位卡为大卡（`rounded-2xl`、surface-container-low），头像/立绘框用 **arch 形**（`rounded-t-full rounded-b-xl`）；选中态 `bg-md-primary-container` + `ring-2 ring-md-primary`，切换带 spring。
-- OB 位降级为次级列表区，不与 PC 卡抢层级。
+- 访客说明使用淡紫底。登录认领为主操作，匿名观战使用浅紫辅助按钮。
+- PC 座位卡使用 `rounded-2xl` 和 `surface-container-low`，可选座位的拱形头像框使用 `tertiary-container`。OB 位使用紧凑列表行。
+- 已选座位使用 `secondary-container`、`on-secondary-container` 与两像素 `secondary` 外环，显示「已选择」标记。已认领座位保持中性灰，错误说明沿用错误色。
 
 ### 玩家沉浸视图 `/play/$sessionId`
 
@@ -125,7 +128,8 @@
 
 - **导航改为 navigation rail**：`w-24` 窄栏，每站 icon（上）+ label-medium（下）垂直堆叠；选中态为 `bg-md-secondary-container` 横向椭圆指示器包裹 icon + emphasized 标签，切换用 standard spring。顶 Logo、底主持人头像+登出。
 - 管理页与模组库、人物库共用 `surface` 画布、紧凑内边距和 `headline-small-emph` 标题。说明用 `body-medium`，顶部动作使用 40px 胶囊按钮。
-- 团管理与黑名单的统计卡使用 20px 圆角和表面色阶，重点指标使用强调容器色。台账使用 32px 表头、细行分隔线和等宽数字。窄屏表格在容器内横向滚动。
+- 团管理与黑名单的统计卡使用 20px 圆角。团管理的「进行中的团」「模组」「人物卡」「全部团」依次使用[共享扩展色](#共享扩展色)中的杏橙、薄荷绿、薰衣草紫、珊瑚红。「进行中的团」数量大于零时，首张卡改用强调容器色与配套前景色。黑名单的重点指标沿用同一强调样式。
+- 台账使用 32px 表头、细行分隔线和等宽数字。窄屏表格在容器内横向滚动。
 - 模板、审核和回收站的列表使用 `surface-container-low` 面板和 20px 圆角。音乐页与模组库共用 `LibraryNavigation` 圆角侧栏，曲目台账使用 28px 圆角面板、分组条与胶囊工具栏；窄屏把模组选择器置于台账上方，试听条为底部圆角浮岛。空状态沿用低色阶容器。
 - 模组封面保留小于外框的圆角，表格和表单保持紧凑。
 
@@ -182,13 +186,73 @@
 
 ### 颜色
 
-- 采用 MD3 完整颜色角色体系（26+ 角色：`primary / on-primary / primary-container / on-primary-container`、secondary、tertiary、error、`surface / surface-container-lowest…highest / on-surface / on-surface-variant / outline / outline-variant / inverse-*` 等）。
-- 配色不手写：以和风品牌种子色（现有 `brand-*`，如墨色 `#1C1C1C`、萌黄 `#7BA23F`、红 `#CB1B45`、山吹 `#FFB11B`）输入 Theme Builder 生成深色方案，导出 CSS 变量粘贴进 `theme.css`。
-- 表面层级用**色调表面**（surface-container 五档），不用 elevation 阴影叠色。
-- 对比度遵循三级体系（standard / medium / high），默认 standard，至少满足 WCAG AA。
-- 语义色（danger/warning/success）映射到 MD3 的 error 角色 + tertiary 扩展角色，不脱离色调体系另造颜色。
+内置主题的所有页面共用 MD3 完整的 `--color-md-*` 角色体系。组件优先使用下表中的语义别名。表面层级由五档 `surface-container` 色调区分，避免使用 elevation 阴影叠色。
 
 全站的 `Logo` 组件使用 A05「夜灯」尖帽版（`/brand/cogm-logo.svg`）。深浅模式均保留原图的深紫底、奶油白帽子和金黄屏风，不添加调色滤镜。默认标签页图标使用为小尺寸单独调整的 `/favicon.svg`。
+
+| 用途 | 语义别名（省略 `--color-`） | MD3 角色（省略 `--color-md-`） | 深色 | 浅色 |
+| --- | --- | --- | --- | --- |
+| 主操作 | `accent` | `primary` | `#ffb692` | `#a74500` |
+| 主操作上的文字与图标 | `accent-foreground` | `on-primary` | `#521e00` | `#ffffff` |
+| 分段与页签选中底色 | `segment` | `secondary-container` | `#005144` | `#72f9d7` |
+| 选中项上的文字与图标 | `segment-foreground` | `on-secondary-container` | `#83f7dd` | `#005142` |
+| 页面背景 | `background` | `surface` | `#141723` | `#f7f5ff` |
+| 面板 | `surface` | `surface-container` | `#202330` | `#e9eafb` |
+| 输入框底色 | `field` | `surface-container-high` | `#272936` | `#e3e4f5` |
+| 正文 | `foreground` | `on-surface` | `#efedf3` | `#25252a` |
+| 辅助文字 | `foreground-muted` | `on-surface-variant` | `#c6c5d0` | `#4c4d56` |
+
+#### 全站用色准则
+
+- **杏橙突出主操作**。登录、入团、创建和保存等首要操作使用 `primary` 配 `on-primary`。需要弱化的主色提示用 `primary-container` 配 `on-primary-container`。
+- **薄荷绿标明当前位置和选择**。导航、页签、分段、筛选及已打开的工具使用 `secondary-container` 配 `on-secondary-container`。选中标记可用 `secondary` 配 `on-secondary`。导航按钮可复用 `Button` 的 `tonal` 变体。
+- **薰衣草紫区分辅助操作与相关信息**。导入、浏览资料库等辅助操作使用 `Button` 的 `tertiarySoft` 变体。资源图标、头像占位和说明块使用 `tertiary-container` 配 `on-tertiary-container`。中性表面上的辅助图标可直接用 `tertiary`。原有 `tertiary` 按钮变体保持中性。
+- **连续内容保持中性**。以 `surface` 为页面底色，`surface-container-low` 分隔导航或工作区，`surface-container` 承载列表与表格，`surface-container-high` 承载输入框和局部控件。大面积辅助底色可降低不透明度，正文优先使用 `on-surface`，说明用 `on-surface-variant`，按混色后的实际背景检查对比度。
+- **舞台工具坞与浮层**使用 `stage-glass`。以 `surface-container-low` 为底，深色及深色孤岛的不透明度为 80%，浅色为 94%。在纯白背景上检验深色浮层，在纯黑背景上检验浅色浮层，确保辅助文字对比度至少 4.5∶1。场景背景、立绘与对话框各自的透明度独立控制。
+- 错误、警告和成功沿用独立的 `error`、`warning`、`success` 角色及各自的容器与前景色。语义别名 `danger` 映射到 `error`。
+- 对比度遵循三级体系（standard / medium / high），默认 standard，至少满足 WCAG AA。
+
+#### 共享扩展色
+
+全站共用 `--color-seat-*` 八种扩展色。下表按首页图形从左上角起的顺时针顺序排列。交互控件仍使用 MD3 角色及其语义别名，保证前景与背景配对。
+
+| 顺序 | 颜色 | Token | 深色 | 浅色 |
+| --- | --- | --- | --- | --- |
+| 1 | 杏橙 | `--color-seat-apricot` | `#ffb692` | `#ff8644` |
+| 2 | 蓝绿 | `--color-seat-teal` | `#32777f` | `#198293` |
+| 3 | 薰衣草紫 | `--color-seat-lavender` | `#b5acff` | `#876cda` |
+| 4 | 靛蓝 | `--color-seat-indigo` | `#4f61b1` | `#4b60bc` |
+| 5 | 薄荷绿 | `--color-seat-mint` | `#68ddc4` | `#12b697` |
+| 6 | 蜂蜜黄 | `--color-seat-honey` | `#e9bb64` | `#fbb632` |
+| 7 | 珊瑚红 | `--color-seat-coral` | `#d76d80` | `#ff748a` |
+| 8 | 天蓝 | `--color-seat-sky` | `#569fe1` | `#4595ed` |
+
+GM 团管理统计卡在常规状态下将各自的扩展色赋给 `--metric-tint`。`theme.css` 的 `@theme inline` 让工具类在实际元素上用 `color-mix(in srgb, …)` 混合扩展色和 MD3 基色。下表百分比表示扩展色所占比例，其余为基色。
+
+| 用途 | 工具类 | 基色 | 深色占比 | 浅色占比 |
+| --- | --- | --- | --- | --- |
+| 卡片背景 | `bg-metric-surface` | `--color-md-surface` | 18% | 24% |
+| 图标 | `text-metric-icon` | `--color-md-on-surface` | 58% | 58% |
+| 数值 | `text-metric-value` | `--color-md-on-surface` | 38% | 26% |
+
+#### 色板复现
+
+使用 Theme Builder 同引擎 `@material/material-color-utilities` 0.4.0。以 `seed = Hct.fromInt(argbFromHex(hex))` 读取种子，通过 `TonalPalette.fromHueAndChroma(seed.hue, chroma).tone(tone)` 取色并用 `hexFromArgb` 导出。表中数值按角色顺序排列，「原值」表示取种子自身的 HCT 分量。
+
+`secondary` 和 `tertiary` 分别以当前模式的 `--color-seat-mint` 和 `--color-seat-lavender` 为种子。表中只列一个种子的角色在深浅模式下共用该种子。
+
+| 全站角色（省略 `--color-md-`） | 种子（深色 / 浅色） | 彩度 | 深色色调 | 浅色色调 |
+| --- | --- | --- | --- | --- |
+| primary / on-primary / primary-container / on-primary-container | `#FF8644` | 原值 | 80 / 19 / 30 / 90 | 42 / 100 / 90 / 30 |
+| secondary / on-secondary / secondary-container / on-secondary-container | `#68DDC4` / `#12B697` | 原值 | 80 / 19 / 30 / 90 | 42 / 100 / 90 / 30 |
+| tertiary / on-tertiary / tertiary-container / on-tertiary-container | `#B5ACFF` / `#876CDA` | 原值 | 80 / 19 / 30 / 90 | 42 / 100 / 90 / 30 |
+| surface / surface-dim / surface-bright | `#394470` | 12 | 8 / 8 / 24 | 97 / 87 / 97 |
+| surface-container 五档（lowest / low / 默认 / high / highest） | `#394470` | 12 | 5 / 11 / 14 / 17 / 21 | 100 / 95 / 93 / 91 / 89 |
+| on-surface / on-surface-variant | `#394470` | 5 / 8 | 94 / 80 | 15 / 33 |
+| outline / outline-variant | `#394470` | 12 | 67 / 30 | 40 / 80 |
+| inverse-surface / inverse-on-surface | `#394470` | 5 / 12 | 94 / 20 | 20 / 95 |
+
+三组强调色的固定角色在两种模式下均使用各自的**深色种子**。`*-fixed`、`*-fixed-dim`、`on-*-fixed`、`on-*-fixed-variant` 依次取 90、80、10、30 色调。`surface-tint` 取当前模式的 `primary`，`inverse-primary` 取另一模式的 `primary`。`scrim` 与 `shadow` 均为黑色。
 
 ### 字体排印
 
@@ -257,10 +321,10 @@ Expressive 更新涉及 15 个组件（App bars、Button groups🆕、Common but
 ## 工程约束（硬性）
 
 - **样式文件职责分离**：`apps/client/src/styles/globals.css` 仅作为全局样式入口（聚合 `@import` 与 `@layer base`）；全部设计 token（颜色、阴影、圆角、字体、动效）必须定义在 `apps/client/src/styles/theme.css` 的 `@theme` 块中并按文件内分区归类，禁止写回 `globals.css` 或在其他文件中新建 `@theme`。
-- **token 单一来源**：组件只使用 token 生成的 utility class，禁止硬编码颜色/圆角/时长字面量。MD3 角色色值由 Theme Builder 导出后粘贴，保持可再生成。
+- 组件**只使用 token 生成的 utility class**，禁止硬编码颜色、圆角或时长字面量。按[色板复现](#色板复现)中的参数生成品牌色与表面色。
 - **token 命名**：MD3 规范角色以 `md-` 前缀落 token（`bg-md-primary`、`bg-md-surface-container-high`、`text-md-on-surface-variant`…），色值为 Theme Builder 同引擎生成结果，禁止手调；`accent`/`danger`/`field`/`stage` 等语义别名是 products 层的稳定接口，视图优先用语义别名，别名不够时才直接用 `md-*` 角色。
 - **字阶落 token**：`text-{display|headline|title|body|label}-{large|medium|small}[-emph]` 携带 size/line-height/weight，禁止再叠加 `leading-*`/`font-medium` 等重复定义；入口品牌、场景名、演绎者名与情报标题等表达性文本用 `font-serif`（brand 字族），工具界面标题、列表项、弹窗标题与正文用 `font-sans`（plain 字族）。
-- 全站统一深色主题；玩家沉浸视图与 GM 后台共用同一套语义 token。
+- **全站共用明暗偏好**。在 `theme.css` 的 `@theme` 中定义深色默认值，在 `:root[data-scheme="light"]` 中覆盖浅色角色与共享扩展色。调整角色、扩展色及语义别名时，同步更新 `[data-scheme-island="dark"]`，确保深色孤岛内的别名引用深色角色。
 - 新增动效一律引用上表曲线 token，不自创缓动。
 - **站点文案一律走 i18n**：新增 UI 文案必须加入 `apps/client/src/i18n/messages/zh-CN.ts` 并在组件中通过 `t("域.键")` 读取，禁止在 JSX 中硬编码中文；这样运行时主题才能按 key 覆盖文案。基础语言为 `zh-CN`，缺失键逐级回退。
 - **运行时主题是 token 约束的文档化例外**：自部署者可通过主题包覆盖插槽、`--color-md-*` token 与文案，详见 `docs/theme-system.md`。主题 CSS 与 `manifest.tokens` 不得写回核心 `theme.css`；核心代码仍只使用本文档规定的 token。

@@ -133,9 +133,9 @@ function PlayerChatPanel({
 					onOpenHistory ? (
 						<Button
 							type="button"
-							variant="ghost"
+							variant="tertiarySoft"
 							size="icon-sm"
-							className="text-md-on-surface-variant size-8"
+							className="size-8"
 							aria-label={t("history.title")}
 							title={t("history.title")}
 							onClick={onOpenHistory}

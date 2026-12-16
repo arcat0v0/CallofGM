@@ -16,6 +16,10 @@ import { AccountProfile } from "@/features/accounts/account-profile";
 import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 
+function scrollActiveItemIntoView(link: HTMLAnchorElement | null) {
+	link?.scrollIntoView({ block: "nearest" });
+}
+
 export function GmAdminNav({ items, onLogout, accountMenu }: GmAdminNavCtx) {
 	const [drawerOpen, setDrawerOpen] = useState(false);
 	const current = items.find((item) => item.active);
@@ -23,7 +27,7 @@ export function GmAdminNav({ items, onLogout, accountMenu }: GmAdminNavCtx) {
 	return (
 		<>
 			{/* 移动端顶部紧凑导航条 + 左侧抽屉，释放完整屏幕宽度 */}
-			<header className="border-md-outline-variant/60 bg-background flex h-14 shrink-0 items-center gap-3 border-b px-3 md:hidden">
+			<header className="border-md-outline-variant/60 bg-md-surface-container-low flex h-14 shrink-0 items-center gap-3 border-b px-3 md:hidden">
 				<Button
 					type="button"
 					variant="ghost"
@@ -47,8 +51,8 @@ export function GmAdminNav({ items, onLogout, accountMenu }: GmAdminNavCtx) {
 				<div className="flex-1" />
 				<AccountProfile iconOnly />
 				{accountMenu ?? (
-					<Avatar size="sm" className="bg-md-primary-container">
-						<AvatarFallback className="text-md-on-primary-container text-label-medium-emph">
+					<Avatar size="sm" className="bg-md-tertiary-container">
+						<AvatarFallback className="text-md-on-tertiary-container text-label-medium-emph">
 							{t("common.gmShort")}
 						</AvatarFallback>
 					</Avatar>
@@ -56,7 +60,7 @@ export function GmAdminNav({ items, onLogout, accountMenu }: GmAdminNavCtx) {
 			</header>
 
 			<Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
-				<SheetContent side="left" className="w-72 bg-md-surface p-0">
+				<SheetContent side="left" className="w-72 bg-md-surface-container-low p-0">
 					<SheetHeader className="border-md-outline-variant/60 flex-row items-center gap-3 border-b px-5 py-4">
 						<Logo className="size-8 shrink-0" />
 						<SheetTitle className="text-title-medium-emph text-md-on-surface">
@@ -75,7 +79,7 @@ export function GmAdminNav({ items, onLogout, accountMenu }: GmAdminNavCtx) {
 									className={cn(
 										"flex h-11 items-center gap-3 rounded-lg px-3 transition-colors",
 										item.active
-											? "bg-md-primary-container text-md-on-primary-container text-body-medium-emph"
+											? "bg-md-secondary-container text-md-on-secondary-container text-body-medium-emph"
 											: "text-md-on-surface-variant hover:bg-md-surface-container hover:text-md-on-surface text-body-medium",
 									)}
 								>
@@ -104,7 +108,7 @@ export function GmAdminNav({ items, onLogout, accountMenu }: GmAdminNavCtx) {
 			</Sheet>
 
 			{/* 桌面端左侧导航栏 */}
-			<nav className="hidden w-24 shrink-0 flex-col items-center overflow-y-auto pt-4 pb-9 md:flex">
+			<nav className="hidden w-24 shrink-0 bg-md-surface-container-low flex-col items-center pt-4 pb-12 md:flex">
 				<Link
 					to="/gm"
 					aria-label={t("app.gmBackstage")}
@@ -113,21 +117,22 @@ export function GmAdminNav({ items, onLogout, accountMenu }: GmAdminNavCtx) {
 					<Logo className="size-10" />
 				</Link>
 
-				<div className="flex flex-col items-center gap-2.5">
+				<div className="flex min-h-0 w-full flex-1 flex-col items-center gap-2.5 overflow-y-auto overscroll-y-contain [scrollbar-gutter:stable_both-edges]">
 					{items.map((item) => {
 						const Icon = item.icon;
 						return (
 							<Link
 								key={item.key}
+								ref={item.active ? scrollActiveItemIntoView : undefined}
 								to={item.to as never}
 								aria-current={item.active ? "page" : undefined}
-								className="group flex w-16 flex-col items-center gap-1 py-0.5"
+								className="group flex w-16 shrink-0 flex-col items-center gap-1 py-0.5"
 							>
 								<span
 									className={cn(
 										"flex h-8 w-16 items-center justify-center rounded-full transition-colors duration-200 ease-standard-default-effects",
 										item.active
-											? "bg-md-primary-container text-md-on-primary-container"
+											? "bg-md-secondary-container text-md-on-secondary-container"
 											: "text-md-on-surface-variant group-hover:bg-md-on-surface/8 group-active:bg-md-on-surface/12",
 									)}
 								>
@@ -137,7 +142,7 @@ export function GmAdminNav({ items, onLogout, accountMenu }: GmAdminNavCtx) {
 									className={cn(
 										"text-center",
 										item.active
-											? "text-label-medium-emph text-md-on-surface"
+											? "text-label-medium-emph text-md-secondary"
 											: "text-label-medium text-md-on-surface-variant",
 									)}
 								>
@@ -148,13 +153,11 @@ export function GmAdminNav({ items, onLogout, accountMenu }: GmAdminNavCtx) {
 					})}
 				</div>
 
-				<div className="min-h-4 flex-1" />
-
-				<div className="flex shrink-0 flex-col items-center gap-2.5 pt-2">
+				<div className="flex shrink-0 flex-col items-center gap-2.5 pt-4">
 					<AccountProfile iconOnly />
 					{accountMenu ?? (
-						<Avatar size="md" className="bg-md-primary-container">
-							<AvatarFallback className="text-md-on-primary-container text-label-large-emph">
+						<Avatar size="md" className="bg-md-tertiary-container">
+							<AvatarFallback className="text-md-on-tertiary-container text-label-large-emph">
 								{t("common.gmShort")}
 							</AvatarFallback>
 						</Avatar>

@@ -97,29 +97,36 @@ export function LibraryRulePicker({
 				onClick={() => choose(rule.id)}
 				className={cn(
 					"flex min-h-11 w-full items-center gap-3 rounded-md px-3 py-2 text-left outline-none transition-colors duration-150 ease-standard-fast-effects motion-reduce:transition-none",
-					selected ? "bg-accent-soft" : "hover:bg-md-surface-container-high",
+					selected
+						? "bg-md-secondary-container text-md-on-secondary-container"
+						: "text-md-on-surface hover:bg-md-surface-container-high",
 					"focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus-ring",
 				)}
 			>
 				<span className="flex min-w-0 flex-1 flex-col">
-					<span className="truncate text-title-small text-md-on-surface">
+					<span className="truncate text-title-small">
 						{rule.component.shortName}
 					</span>
-					<span className="truncate text-body-small text-md-on-surface-variant">
+					<span
+						className={cn(
+							"truncate text-body-small",
+							!selected && "text-md-on-surface-variant",
+						)}
+					>
 						{rule.component.metadata.name}
 					</span>
 				</span>
 				<span
 					className={cn(
 						"text-label-large tabular-nums",
-						selected ? "text-accent" : "text-md-on-surface-variant",
+						!selected && "text-md-on-surface-variant",
 					)}
 				>
 					{rule.count}
 				</span>
 				<Check
 					aria-hidden
-					className={cn("size-4 shrink-0 text-accent", !selected && "invisible")}
+					className={cn("size-4 shrink-0", !selected && "invisible")}
 				/>
 			</button>
 		);
@@ -150,7 +157,7 @@ export function LibraryRulePicker({
 							<span className="truncate text-title-small text-md-on-surface">
 								{activeComponent?.shortName}
 							</span>
-							<span className="text-label-medium-emph tabular-nums text-accent">
+							<span className="text-label-medium-emph tabular-nums text-md-tertiary">
 								{active?.count ?? 0}
 							</span>
 						</span>
@@ -163,7 +170,7 @@ export function LibraryRulePicker({
 								<span className="truncate text-title-large-emph text-md-on-surface">
 									{activeComponent?.shortName}
 								</span>
-								<span className="text-label-large tabular-nums text-accent">
+								<span className="text-label-large tabular-nums text-md-tertiary">
 									{active?.count ?? 0}
 								</span>
 							</span>

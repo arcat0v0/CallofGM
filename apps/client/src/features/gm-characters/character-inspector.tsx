@@ -242,7 +242,7 @@ export function CharacterInspector({
 												className={cn(
 													"size-11 shrink-0 overflow-hidden rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-focus-ring",
 													active
-														? "ring-2 ring-accent"
+														? "ring-2 ring-md-secondary"
 														: "opacity-75 hover:opacity-100",
 												)}
 											>

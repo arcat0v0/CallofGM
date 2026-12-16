@@ -188,7 +188,7 @@ function CreateSessionDialog({
 					<FormField label={t("gm.createSession.selectModule")}>
 						<Select value={moduleId} onValueChange={setModuleId}>
 							<SelectTrigger className="h-10 border-separator-secondary">
-								<Package className="text-accent-hover" />
+								<Package className="text-md-tertiary" />
 								<SelectValue placeholder={t("gm.createSession.selectModule")} />
 							</SelectTrigger>
 							<SelectContent>
@@ -229,14 +229,16 @@ function CreateSessionDialog({
 											key={character.id}
 											className={cn(
 												"cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2.5 text-left",
-												selected ? "bg-accent-soft" : "bg-surface-tertiary",
+												selected
+													? "bg-md-secondary-container text-md-on-secondary-container"
+													: "bg-surface-tertiary text-foreground",
 											)}
 										>
 											<Checkbox
 												checked={selected}
 												onCheckedChange={() => toggleCharacter(character.id)}
 											/>
-											<span className="text-foreground font-sans text-label-large-emph">
+											<span className="font-sans text-label-large-emph">
 												{character.name}
 											</span>
 											<span className="flex-1" />
@@ -249,7 +251,7 @@ function CreateSessionDialog({
 											</Badge>
 											<Badge
 												variant="soft"
-												tone={selected ? "accent" : "default"}
+												className={selected ? "bg-md-secondary text-md-on-secondary" : undefined}
 												size="sm"
 											>
 												{selected

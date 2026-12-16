@@ -57,54 +57,54 @@ function CoverPlate({
 
 	if (compact) {
 		return (
-			<div className="relative flex size-full items-center justify-center bg-md-surface-container-lowest">
+			<div className="relative flex size-full items-center justify-center bg-md-tertiary-container">
 				<span
 					aria-hidden
-					className="pointer-events-none absolute top-1.5 left-1.5 size-1.5 border-t border-l border-md-outline/75"
+					className="pointer-events-none absolute top-1.5 left-1.5 size-1.5 border-t border-l border-md-on-tertiary-container/60"
 				/>
 				<span
 					aria-hidden
-					className="pointer-events-none absolute top-1.5 right-1.5 size-1.5 border-t border-r border-md-outline/75"
+					className="pointer-events-none absolute top-1.5 right-1.5 size-1.5 border-t border-r border-md-on-tertiary-container/60"
 				/>
 				<span
 					aria-hidden
-					className="pointer-events-none absolute bottom-1.5 left-1.5 size-1.5 border-b border-l border-md-outline/75"
+					className="pointer-events-none absolute bottom-1.5 left-1.5 size-1.5 border-b border-l border-md-on-tertiary-container/60"
 				/>
 				<span
 					aria-hidden
-					className="pointer-events-none absolute right-1.5 bottom-1.5 size-1.5 border-r border-b border-md-outline/75"
+					className="pointer-events-none absolute right-1.5 bottom-1.5 size-1.5 border-r border-b border-md-on-tertiary-container/60"
 				/>
 				<span
 					aria-hidden
-					className="size-2 rounded-full bg-md-outline-variant"
+					className="size-2 rounded-full bg-md-on-tertiary-container"
 				/>
 			</div>
 		);
 	}
 
-	// 全铺深橄榄场记底板：对称四角取景框刻度 + 纯排版标识，零 stock 占位图
+	// 无封面时用取景框和比例标识占位。
 	return (
-		<div className="relative flex size-full flex-col items-center justify-center gap-1 bg-md-surface-container-lowest">
+		<div className="relative flex size-full flex-col items-center justify-center gap-1 bg-md-tertiary-container text-md-on-tertiary-container">
 			<span
 				aria-hidden
-				className="pointer-events-none absolute top-3.5 left-3.5 size-3 border-t border-l border-md-outline/75"
+				className="pointer-events-none absolute top-3.5 left-3.5 size-3 border-t border-l border-md-on-tertiary-container/60"
 			/>
 			<span
 				aria-hidden
-				className="pointer-events-none absolute top-3.5 right-3.5 size-3 border-t border-r border-md-outline/75"
+				className="pointer-events-none absolute top-3.5 right-3.5 size-3 border-t border-r border-md-on-tertiary-container/60"
 			/>
 			<span
 				aria-hidden
-				className="pointer-events-none absolute bottom-3.5 left-3.5 size-3 border-b border-l border-md-outline/75"
+				className="pointer-events-none absolute bottom-3.5 left-3.5 size-3 border-b border-l border-md-on-tertiary-container/60"
 			/>
 			<span
 				aria-hidden
-				className="pointer-events-none absolute right-3.5 bottom-3.5 size-3 border-r border-b border-md-outline/75"
+				className="pointer-events-none absolute right-3.5 bottom-3.5 size-3 border-r border-b border-md-on-tertiary-container/60"
 			/>
-			<span className="font-mono text-label-small tracking-[0.14em] text-md-on-surface-variant/80">
+			<span className="font-mono text-label-small tracking-[0.14em]">
 				16:9
 			</span>
-			<span className="text-label-medium text-md-on-surface-variant">
+			<span className="text-label-medium">
 				{t("gm.modules.noCoverScene")}
 			</span>
 		</div>
@@ -330,7 +330,7 @@ export function ModuleLedger({
 							>
 								<span>{t("gm.modules.colName")}</span>
 								{sort === "name" ? (
-									<ArrowDown className="size-3 text-accent" aria-hidden />
+									<ArrowDown className="size-3 text-md-secondary" aria-hidden />
 								) : null}
 							</button>
 						</th>
@@ -351,7 +351,7 @@ export function ModuleLedger({
 							>
 								<span>{t("gm.modules.statScenes")}</span>
 								{sort === "assets" ? (
-									<ArrowDown className="size-3 text-accent" aria-hidden />
+									<ArrowDown className="size-3 text-md-secondary" aria-hidden />
 								) : null}
 							</button>
 						</th>
@@ -387,7 +387,7 @@ export function ModuleLedger({
 							>
 								<span>{t("gm.modules.colUpdated")}</span>
 								{sort === "updated" ? (
-									<ArrowDown className="size-3 text-accent" aria-hidden />
+									<ArrowDown className="size-3 text-md-secondary" aria-hidden />
 								) : null}
 							</button>
 						</th>

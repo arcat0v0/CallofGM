@@ -54,7 +54,7 @@ export function FolderItem({
 				"flex h-9 cursor-pointer items-center gap-3 rounded-md px-3 text-left outline-none transition-colors duration-150 ease-standard-fast-effects motion-reduce:transition-none max-lg:h-11",
 				"focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus-ring",
 				active
-					? "bg-accent-soft text-accent-soft-foreground"
+					? "bg-md-secondary-container text-md-on-secondary-container"
 					: "text-md-on-surface-variant hover:bg-md-surface-container-high hover:text-md-on-surface",
 			)}
 		>

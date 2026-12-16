@@ -88,6 +88,8 @@ describe("LibraryRulePicker", () => {
 		const golf = within(document.body)
 			.getAllByRole("button")
 			.find((button) => button.getAttribute("aria-current") === "true");
+		expect(golf?.classList.contains("bg-md-secondary-container")).toBe(true);
+		expect(golf?.classList.contains("text-md-on-secondary-container")).toBe(true);
 		fireEvent.click(golf!);
 		expect(onSelect).not.toHaveBeenCalled();
 	});

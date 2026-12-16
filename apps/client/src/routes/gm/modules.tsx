@@ -72,7 +72,6 @@ import { errorText } from "@/lib/errors";
 import { requireGmAuth } from "@/lib/identity";
 import { useRuleOptions } from "@/lib/rules-api";
 import { useMediaQuery } from "@/lib/use-media-query";
-import { cn } from "@/lib/utils";
 import { getRuleComponent } from "@/rules/registry";
 import { listThemes } from "@/themes/themes-api";
 
@@ -82,6 +81,9 @@ export const Route = createFileRoute("/gm/modules")({
 	beforeLoad: requireGmAuth,
 	component: GmModulesPage,
 });
+
+const quickFilterClass =
+	"flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-full border border-md-outline-variant/65 bg-md-surface-container px-3.5 text-label-medium text-md-on-surface-variant transition-colors aria-pressed:border-transparent aria-pressed:bg-md-secondary-container aria-pressed:text-md-on-secondary-container";
 
 function isTypingTarget(target: EventTarget | null) {
 	return (
@@ -420,12 +422,7 @@ function GmModulesPage() {
 						type="button"
 						aria-pressed={!search.rule && !search.status}
 						onClick={() => setSearch({ rule: undefined, status: undefined })}
-						className={cn(
-							"flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-full border px-3.5 text-label-medium transition-colors",
-							!search.rule && !search.status
-								? "border-transparent bg-accent-soft text-accent-soft-foreground"
-								: "border-md-outline-variant/65 bg-md-surface-container text-md-on-surface-variant",
-						)}
+						className={quickFilterClass}
 					>
 						<span>{t("gm.module.filterAll")}</span>
 						<span className="font-mono text-label-small tabular-nums opacity-75">
@@ -448,12 +445,7 @@ function GmModulesPage() {
 								onClick={() =>
 									setSearch({ rule: active ? undefined : rule.id })
 								}
-								className={cn(
-									"flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-full border px-3.5 text-label-medium transition-colors",
-									active
-										? "border-transparent bg-accent-soft text-accent-soft-foreground"
-										: "border-md-outline-variant/65 bg-md-surface-container text-md-on-surface-variant",
-								)}
+								className={quickFilterClass}
 							>
 								<span>{rule.label}</span>
 								<span className="font-mono text-label-small tabular-nums opacity-75">
@@ -476,12 +468,7 @@ function GmModulesPage() {
 								status: search.status === "ready" ? undefined : "ready",
 							})
 						}
-						className={cn(
-							"flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-full border px-3.5 text-label-medium transition-colors",
-							search.status === "ready"
-								? "border-transparent bg-accent-soft text-accent-soft-foreground"
-								: "border-md-outline-variant/65 bg-md-surface-container text-md-on-surface-variant",
-						)}
+						className={quickFilterClass}
 					>
 						<span>{t("gm.modules.statusReady")}</span>
 						<span className="font-mono text-label-small tabular-nums opacity-75">
@@ -497,12 +484,7 @@ function GmModulesPage() {
 								status: search.status === "empty" ? undefined : "empty",
 							})
 						}
-						className={cn(
-							"flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-full border px-3.5 text-label-medium transition-colors",
-							search.status === "empty"
-								? "border-transparent bg-accent-soft text-accent-soft-foreground"
-								: "border-md-outline-variant/65 bg-md-surface-container text-md-on-surface-variant",
-						)}
+						className={quickFilterClass}
 					>
 						<span>{t("gm.modules.statusEmpty")}</span>
 						<span className="font-mono text-label-small tabular-nums opacity-75">
@@ -554,7 +536,7 @@ function GmModulesPage() {
 				action={
 					<Button
 						type="button"
-						variant="primary"
+						variant="tertiarySoft"
 						size="sm"
 						onClick={() => setCreateOpen(true)}
 					>

@@ -93,7 +93,7 @@ function InviteRegistration({
 	const login = (
 		<Button
 			asChild
-			variant={role ? "primary" : "ghost"}
+			variant={role ? "primary" : "tertiarySoft"}
 			className="min-h-11 w-full"
 		>
 			<Link
@@ -115,11 +115,11 @@ function InviteRegistration({
 				<EmptyState icon={Link2Off} title={error} />
 			) : invite ? (
 				<div className="flex flex-col gap-5 rounded-2xl bg-md-surface-container-low p-5 sm:p-6">
-					<div className="flex flex-col gap-1">
-						<h2 className="text-foreground break-words text-title-large-emph">
+					<div className="flex flex-col gap-1 rounded-xl bg-md-tertiary-container px-4 py-3 text-md-on-tertiary-container">
+						<h2 className="break-words text-title-large-emph">
 							{invite.targetName}
 						</h2>
-						<p className="text-md-on-surface-variant text-body-medium">
+						<p className="text-body-medium">
 							{t(role ? "submit.invitedBy" : "submit.registerUnderGm", {
 								name: invite.gmUsername,
 							})}
@@ -251,13 +251,13 @@ function PlayerSubmission({ token }: { token: string }) {
 				</p>
 			</div>
 
-			<div className="flex flex-wrap items-center gap-3 rounded-2xl bg-md-surface-container px-4 py-3.5">
-				<Link2 className="text-foreground-secondary size-5 shrink-0" />
+			<div className="flex flex-wrap items-center gap-3 rounded-2xl bg-md-tertiary-container px-4 py-3.5 text-md-on-tertiary-container">
+				<Link2 className="size-5 shrink-0" />
 				<div className="flex min-w-0 flex-1 flex-col">
-					<span className="text-foreground truncate font-sans text-title-medium-emph">
+					<span className="truncate font-sans text-title-medium-emph">
 						{info.targetName}
 					</span>
-					<span className="text-foreground-tertiary text-label-small">
+					<span className="text-label-small">
 						{t("submit.targetLabel")} ·{" "}
 						{t("submit.expiresAt", {
 							time: formatStamp(info.expiresAt),
@@ -334,7 +334,10 @@ function PlayerSubmission({ token }: { token: string }) {
 										key={item.id}
 										htmlFor={`submit-character-${item.id}`}
 										className={cn(
-											"flex items-center gap-3 rounded-xl bg-md-surface-container px-4 py-3.5",
+											"flex items-center gap-3 rounded-xl px-4 py-3.5",
+											selectedId === item.id
+												? "bg-segment text-segment-foreground"
+												: "bg-md-surface-container",
 											item.alreadySubmitted ? "opacity-60" : "cursor-pointer",
 										)}
 									>
@@ -344,10 +347,15 @@ function PlayerSubmission({ token }: { token: string }) {
 											disabled={item.alreadySubmitted}
 										/>
 										<span className="flex min-w-0 flex-1 flex-col">
-											<span className="text-foreground truncate text-label-large-emph">
+											<span className="truncate text-label-large-emph">
 												{item.name}
 											</span>
-											<span className="text-foreground-tertiary text-label-small">
+											<span
+												className={cn(
+													"text-label-small",
+													selectedId !== item.id && "text-md-on-surface-variant",
+												)}
+											>
 												{item.ruleId}
 												{item.sheetVersion === null
 													? ""

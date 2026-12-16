@@ -116,7 +116,7 @@ function ScenePanel({ onClose }: { onClose: () => void }) {
 								className={cn(
 									"flex min-h-20 w-full shrink-0 items-center gap-3.5 rounded-lg-inc p-2 text-left outline-none transition-colors duration-200 ease-standard-fast-effects focus-visible:ring-4 focus-visible:ring-focus-ring/50",
 									active
-										? "bg-md-surface-container-high border-md-primary/65 text-md-on-surface border"
+										? "bg-md-secondary-container border-md-secondary/35 text-md-on-secondary-container border"
 										: "bg-md-surface-container text-md-on-surface hover:bg-md-surface-container-high border border-md-outline-variant/50",
 								)}
 							>
@@ -139,7 +139,7 @@ function ScenePanel({ onClose }: { onClose: () => void }) {
 										className={cn(
 											"text-label-medium",
 											active
-												? "text-md-primary font-medium"
+												? "text-md-on-secondary-container font-medium"
 												: "text-md-on-surface-variant",
 										)}
 									>
@@ -154,8 +154,8 @@ function ScenePanel({ onClose }: { onClose: () => void }) {
 									className={cn(
 										"grid size-8 shrink-0 place-items-center rounded-full",
 										active
-											? "bg-md-primary-container text-md-on-primary-container"
-											: "bg-md-surface-container-high text-md-on-surface-variant",
+											? "bg-md-secondary text-md-on-secondary"
+											: "bg-md-tertiary-container text-md-on-tertiary-container",
 									)}
 								>
 									{active ? (

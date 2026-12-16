@@ -38,7 +38,7 @@ function ChatPanelHeader({
 	const sessionStatus = usePlayStore((state) => state.status);
 	const ended = sessionStatus === "ended";
 	const statusNode = status ?? (
-		<span className="text-md-on-surface-variant/70 flex items-center gap-1 text-label-small">
+		<span className="text-md-on-surface/90 flex items-center gap-1 text-label-small">
 			<span
 				className={cn(
 					"size-1.5 rounded-full",

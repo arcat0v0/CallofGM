@@ -96,9 +96,9 @@ function ReviewsPage() {
 									<div className="flex min-w-0 items-start gap-3.5">
 										<Avatar
 											size="md"
-											className="rounded-md bg-md-surface-container-high"
+											className="rounded-md bg-md-tertiary-container"
 										>
-											<AvatarFallback className="text-title-medium-emph text-md-on-surface-variant">
+											<AvatarFallback className="text-title-medium-emph text-md-on-tertiary-container">
 												{initialsOf(review.characterName)}
 											</AvatarFallback>
 										</Avatar>
@@ -134,7 +134,7 @@ function ReviewsPage() {
 									</div>
 
 									<div className="flex flex-wrap gap-2 lg:shrink-0">
-										<Button asChild variant="text" size="sm">
+										<Button asChild variant="text" size="sm" className="text-md-tertiary">
 											<Link
 												to="/gm/characters/$characterId"
 												params={{ characterId: review.characterId }}

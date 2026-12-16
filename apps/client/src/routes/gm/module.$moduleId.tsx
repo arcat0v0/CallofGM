@@ -624,7 +624,7 @@ function ModuleDetailPage() {
 										"relative flex h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 px-0.5 outline-none transition-colors sm:min-w-0 sm:px-0",
 										"focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus-ring",
 										active
-											? "text-label-large-emph text-md-on-surface"
+											? "text-label-large-emph text-md-secondary"
 											: "text-label-large text-md-on-surface-variant hover:text-md-on-surface",
 									)}
 								>
@@ -633,7 +633,7 @@ function ModuleDetailPage() {
 										<span
 											className={cn(
 												"text-label-medium tabular-nums",
-												active ? "text-accent" : "text-md-on-surface-variant",
+												active ? "text-md-secondary" : "text-md-on-surface-variant",
 											)}
 										>
 											{tab.count}
@@ -643,7 +643,7 @@ function ModuleDetailPage() {
 										aria-hidden
 										className={cn(
 											"absolute inset-x-0 bottom-0 h-0.5 rounded-t-full transition-colors",
-											active ? "bg-accent" : "bg-transparent",
+											active ? "bg-md-secondary" : "bg-transparent",
 										)}
 									/>
 								</button>

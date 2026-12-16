@@ -202,7 +202,7 @@ function AudioPanel({ onClose }: { onClose: () => void }) {
 								className={cn(
 									"grid size-14 shrink-0 place-items-center rounded-lg transition-colors",
 									playing && connected
-										? "bg-accent-soft text-accent-soft-foreground"
+										? "bg-md-tertiary-container text-md-on-tertiary-container"
 										: "bg-md-surface-container-highest text-md-on-surface-variant",
 								)}
 							>

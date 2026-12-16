@@ -162,7 +162,7 @@ export function LibraryList(props: ResultsProps) {
 	return (
 		<div className="isolate overflow-clip rounded-lg-inc bg-md-surface-container-low">
 			<table className="w-full table-fixed border-separate border-spacing-0 text-left">
-				<thead className="sticky top-0 z-10 bg-md-surface-container-low max-lg:top-13">
+				<thead className="sticky top-0 z-10 bg-md-surface-container max-lg:top-13">
 					<tr className="text-label-medium text-md-on-surface-variant [&>th]:h-8 [&>th]:border-b [&>th]:border-md-outline-variant/60">
 						<th scope="col" className="pl-4">
 							{t("gm.library.colName")}
@@ -185,9 +185,9 @@ export function LibraryList(props: ResultsProps) {
 								aria-selected={selected}
 								onClick={() => onSelect(item.id)}
 								onDoubleClick={() => onOpen(item.id)}
-								className="group cursor-pointer align-middle aria-selected:bg-md-surface-container-high hover:bg-md-surface-container focus-within:bg-md-surface-container aria-selected:hover:bg-md-surface-container-high aria-selected:focus-within:bg-md-surface-container-high motion-safe:transition-colors motion-safe:duration-150 motion-safe:ease-standard-fast-effects [&:not(:last-child)>td]:border-b [&:not(:last-child)>td]:border-md-outline-variant/35"
+								className="group cursor-pointer align-middle aria-selected:bg-md-secondary-container/55 hover:bg-md-surface-container focus-within:bg-md-surface-container aria-selected:hover:bg-md-secondary-container/70 aria-selected:focus-within:bg-md-secondary-container/70 motion-safe:transition-colors motion-safe:duration-150 motion-safe:ease-standard-fast-effects [&:not(:last-child)>td]:border-b [&:not(:last-child)>td]:border-md-outline-variant/35"
 							>
-								<td className="relative h-9 pr-1 pl-4 max-sm:h-14 group-aria-selected:before:absolute group-aria-selected:before:inset-y-2 group-aria-selected:before:left-1 group-aria-selected:before:w-0.5 group-aria-selected:before:rounded-full group-aria-selected:before:bg-accent">
+								<td className="relative h-9 pr-1 pl-4 max-sm:h-14 group-aria-selected:before:absolute group-aria-selected:before:inset-y-2 group-aria-selected:before:left-1 group-aria-selected:before:w-0.5 group-aria-selected:before:rounded-full group-aria-selected:before:bg-md-secondary">
 									<button
 										type="button"
 										tabIndex={selected ? 0 : -1}
@@ -210,7 +210,7 @@ export function LibraryList(props: ResultsProps) {
 												>
 													<NameText name={item.name} />
 												</span>
-												<span className="hidden shrink-0 rounded-xs bg-md-surface-container-highest px-1.5 text-label-small text-md-on-surface-variant sm:inline">
+												<span className="hidden shrink-0 rounded-xs bg-md-tertiary-container px-1.5 text-label-small text-md-on-tertiary-container sm:inline">
 													{kindLabel(item.kind)}
 												</span>
 												<span className="hidden min-w-0 max-w-24 text-body-small sm:flex">
@@ -251,7 +251,7 @@ export function LibraryWall(props: ResultsProps) {
 	const withoutArt = items.filter((item) => !item.portraitAssetId);
 	const ringClass = (selected: boolean) =>
 		selected
-			? "after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:ring-2 after:ring-inset after:ring-accent"
+			? "after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:ring-2 after:ring-inset after:ring-md-secondary"
 			: "group-hover:outline-1 group-hover:-outline-offset-1 group-hover:outline-md-outline"
 	return (
 		<div className="flex flex-col gap-5 px-1 pt-1 pb-3">
@@ -296,7 +296,7 @@ export function LibraryWall(props: ResultsProps) {
 											<span
 												className={cn(
 													"line-clamp-2 text-title-small break-words",
-													selected ? "text-accent" : "text-md-on-surface",
+													selected ? "text-md-secondary" : "text-md-on-surface",
 												)}
 											>
 												{item.name}
@@ -346,7 +346,7 @@ export function LibraryWall(props: ResultsProps) {
 												<span
 													className={cn(
 														"truncate text-label-large",
-														selected ? "text-accent" : "text-md-on-surface",
+														selected ? "text-md-secondary" : "text-md-on-surface",
 													)}
 												>
 													{selected ? item.name : <NameText name={item.name} />}

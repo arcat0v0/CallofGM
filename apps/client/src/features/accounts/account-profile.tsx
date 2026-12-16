@@ -70,7 +70,7 @@ export function AccountProfile({ iconOnly = false }: { iconOnly?: boolean }) {
 					type="button"
 					variant="ghost"
 					size={iconOnly ? "icon-sm" : "sm"}
-					className="min-h-10 min-w-0"
+					className="min-h-10 min-w-0 text-md-on-surface-variant"
 					title={t("account.profile")}
 					aria-label={t("account.profile")}
 				>

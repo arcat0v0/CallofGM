@@ -9,6 +9,7 @@
 @import "./theme.css";
 @import "./expressive.css";
 @import "./expressive-shapes.css";
+@import "./home-circle.css";
 
 @layer base {
   * {

@@ -30,7 +30,16 @@ export function JoinHeader({
 			: t("join.subtitle");
 	return (
 		<div className="animate-in fade-in slide-in-from-bottom-4 duration-500 ease-expressive-default-spatial flex flex-col items-center gap-2.5">
-			<Badge variant="soft" tone="default" size="sm">
+			<Badge
+				variant="soft"
+				tone="default"
+				size="sm"
+				className={
+					status && !loadError
+						? "bg-md-secondary-container text-md-on-secondary-container"
+						: undefined
+				}
+			>
 				{badge}
 			</Badge>
 			<h1 className="font-serif text-headline-medium-emph text-foreground text-center">

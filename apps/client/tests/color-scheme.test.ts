@@ -99,17 +99,26 @@ describe("first-frame boot script", () => {
 	const script = /<script id="cogm-scheme-boot">([\s\S]*?)<\/script>/.exec(
 		html,
 	)?.[1];
+	const meta = /<meta name="theme-color"[^>]*>/.exec(html)?.[0];
+	const lightBlock = /:root\[data-scheme="light"\]\s*\{[\s\S]*?\n\}/.exec(
+		themeCss,
+	)?.[0];
+	const surfaceToken = /--color-md-surface:\s*(#[0-9a-f]{6});/i;
+	const surfaces = {
+		dark: surfaceToken.exec(themeCss)?.[1],
+		light: surfaceToken.exec(lightBlock ?? "")?.[1],
+	};
 
 	function boot(): void {
-		document.head.insertAdjacentHTML(
-			"beforeend",
-			'<meta name="theme-color" content="#12140e" />',
-		);
+		document.head.insertAdjacentHTML("beforeend", meta ?? "");
 		new Function(script ?? "")();
 	}
 
-	test("exists in index.html", () => {
+	test("exists with the default dark surface in index.html", () => {
 		expect(script).toBeTruthy();
+		expect(surfaces.dark).toBeTruthy();
+		expect(surfaces.light).toBeTruthy();
+		expect(meta).toContain(`content="${surfaces.dark}"`);
 	});
 
 	const matrix: Array<[string | null, boolean]> = [
@@ -138,23 +147,12 @@ describe("first-frame boot script", () => {
 			const root = document.documentElement;
 			expect(root.getAttribute("data-scheme")).toBe(expected);
 			expect(root.style.colorScheme).toBe(expected);
+			expect(
+				document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
+					?.content,
+			).toBe(surfaces[expected]);
 		});
 	}
-
-	test("theme-color literals match the surface tokens in theme.css", () => {
-		const darkSurface = /--color-md-surface:\s*(#[0-9a-f]{6});/i.exec(themeCss);
-		const lightBlock = /:root\[data-scheme="light"\]\s*\{[\s\S]*?\n\}/.exec(
-			themeCss,
-		)?.[0];
-		const lightSurface = /--color-md-surface:\s*(#[0-9a-f]{6});/i.exec(
-			lightBlock ?? "",
-		);
-		expect(darkSurface?.[1]).toBeTruthy();
-		expect(lightSurface?.[1]).toBeTruthy();
-		expect(html).toContain(`content="${darkSurface?.[1]}"`);
-		expect(script).toContain(`"${darkSurface?.[1]}"`);
-		expect(script).toContain(`"${lightSurface?.[1]}"`);
-	});
 });
 
 describe("color scheme store", () => {

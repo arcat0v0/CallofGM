@@ -22,18 +22,18 @@ function ChatEmptyState({
 				className,
 			)}
 		>
-			<MessagesSquare className="text-md-on-surface-variant/35 size-6 shrink-0 [@media(max-height:430px)]:size-5" />
+			<MessagesSquare className="text-md-tertiary size-6 shrink-0 [@media(max-height:430px)]:size-5" />
 			<p
 				className={cn(
 					variant === "gm"
-						? "text-md-on-surface-variant/85 text-label-medium"
-						: "text-md-on-surface-variant font-sans text-title-small-emph",
+						? "text-md-on-surface-variant text-label-medium"
+						: "text-md-on-surface font-sans text-title-small-emph",
 				)}
 			>
 				{title}
 			</p>
 			{description ? (
-				<p className="text-md-on-surface-variant/70 text-label-small [@media(max-height:430px)]:hidden">
+				<p className="text-md-on-surface/90 text-label-small [@media(max-height:430px)]:hidden">
 					{description}
 				</p>
 			) : null}

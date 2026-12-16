@@ -48,11 +48,11 @@ function TurnOrderList({
 				const rowClass = cn(
 					"flex min-h-11 w-full items-center gap-2 rounded-lg px-3 py-2 text-left",
 					combatant.acting
-						? "bg-md-primary-container text-md-on-primary-container"
+						? "bg-md-secondary-container text-md-on-secondary-container"
 						: "bg-md-surface-container-high text-md-on-surface",
 					combatant.hidden && "opacity-60",
 					focusable &&
-						"hover:ring-md-primary/40 cursor-pointer outline-none transition-shadow hover:ring-2 focus-visible:ring-4 focus-visible:ring-focus-ring/50",
+						"hover:ring-md-secondary/40 cursor-pointer outline-none transition-shadow hover:ring-2 focus-visible:ring-4 focus-visible:ring-focus-ring/50",
 				);
 				const content = (
 					<>

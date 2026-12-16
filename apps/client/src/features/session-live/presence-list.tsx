@@ -69,7 +69,11 @@ function PresenceList({
 								</p>
 							) : null}
 						</div>
-						<Badge variant="soft" tone="accent" size="sm" className="shrink-0">
+						<Badge
+							variant="soft"
+							size="sm"
+							className="bg-md-tertiary-container text-md-on-tertiary-container shrink-0"
+						>
 							{player.role === "ob" ? t("common.ob") : t("common.pc")}
 						</Badge>
 						{renderActions?.(player, name)}

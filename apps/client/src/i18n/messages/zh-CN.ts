@@ -306,11 +306,13 @@ export const zhCN: Record<string, string> = {
 	"pagination.nextLabel": "下一页",
 	"pagination.morePages": "更多页",
 
-	"home.intro":
-		"CoC 7e 在线跑团工具。输入主持人分享的团链接或编号，即可加入场景与对话。",
+	"home.title": "加入跑团",
+	"home.intro": "输入主持人分享的邀请链接或团编号",
+	"home.required": "请先输入团链接或编号",
+	"home.invalidLink": "邀请链接格式有误，请重新复制或输入团编号",
 	"home.resolving": "正在查找团…",
 	"home.codeLabel": "团链接或编号",
-	"home.codePlaceholder": "输入团链接或编号…",
+	"home.codePlaceholder": "团链接或编号",
 	"home.enter": "进入",
 	"home.accountEntry": "账号登录",
 

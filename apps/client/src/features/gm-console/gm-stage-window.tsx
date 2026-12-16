@@ -14,7 +14,11 @@ import { initialsOf } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { GmFloatingWindow } from "./gm-floating-window";
 import { useGmStage, useOptionalGmStage } from "./gm-stage-context";
-import { stageActionClass, stagePublishClass } from "./gm-stage-context-pill";
+import {
+	stageActionClass,
+	stagePublishClass,
+	stageSelectedClass,
+} from "./gm-stage-context-pill";
 
 const QUICK_PRESETS: StageQuickPresetId[] = [
 	"auto",
@@ -121,7 +125,8 @@ function ActorList() {
 								key={actor.characterId}
 								className={cn(
 									"flex min-w-0 items-center gap-1 rounded-md border border-transparent px-1.5 py-1",
-									selected && "border-md-primary/45 bg-md-primary-container/35",
+									selected &&
+										"border-md-secondary/45 bg-md-secondary-container/45",
 								)}
 							>
 								<button
@@ -210,8 +215,7 @@ function ActorList() {
 							stageActionClass,
 							chipClass,
 							"h-7 px-2 text-label-small max-lg:h-9",
-							stage.directorRefs[key] &&
-								"border-md-primary/55 bg-md-primary-container text-md-on-primary-container",
+							stage.directorRefs[key] && stageSelectedClass,
 						)}
 						onClick={() =>
 							stage.setDirectorRefs((refs) => ({ ...refs, [key]: !refs[key] }))
@@ -314,7 +318,11 @@ function Layouts() {
 							!name.trim() ||
 							stage.stagePresets.length >= STAGE_MAX_PRESETS
 						}
-						className={cn(stageActionClass, chipClass, "h-8 max-lg:h-9")}
+						className={cn(
+							stageActionClass,
+							stagePublishClass,
+							"h-8 max-lg:h-9",
+						)}
 					>
 						{t("common.save")}
 					</button>
@@ -335,7 +343,10 @@ function Layouts() {
 								<button
 									type="button"
 									disabled={busy}
-									className={cn(stageActionClass, "h-7 max-lg:h-9")}
+									className={cn(
+										stageActionClass,
+										"text-md-tertiary h-7 max-lg:h-9",
+									)}
 									onClick={() => stage.loadPreset(preset)}
 								>
 									{t("gm.stageStudio.presetLoadShort")}
@@ -343,7 +354,10 @@ function Layouts() {
 								<button
 									type="button"
 									disabled={busy}
-									className={cn(stageActionClass, "h-7 max-lg:h-9")}
+									className={cn(
+										stageActionClass,
+										"text-md-tertiary h-7 max-lg:h-9",
+									)}
 									onClick={() => void stage.overwritePreset(preset)}
 								>
 									{t("gm.stageStudio.presetOverwriteShort")}
@@ -470,8 +484,8 @@ export function GmStageComposerContent({ fineTune }: { fineTune?: ReactNode }) {
 							mobile && "h-10 rounded-none border-b-2 border-transparent",
 							tab === id &&
 								(mobile
-									? "border-md-primary text-md-primary"
-									: "bg-md-surface-container-high text-md-on-surface"),
+									? "border-md-secondary text-md-secondary"
+									: stageSelectedClass),
 						)}
 					>
 						{label}

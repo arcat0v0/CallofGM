@@ -89,7 +89,7 @@ function DropdownMenuCheckboxItem({
 		<DropdownMenuPrimitive.CheckboxItem
 			data-slot="dropdown-menu-checkbox-item"
 			className={cn(
-				"relative flex h-9 cursor-default items-center gap-3 rounded-sm py-1.5 pr-9 pl-3 font-sans text-label-large text-foreground transition-colors duration-150 ease-standard-fast-effects outline-hidden select-none data-checked:bg-accent-soft data-checked:text-accent-soft-foreground data-disabled:pointer-events-none data-disabled:opacity-50 data-highlighted:bg-md-on-surface/8 data-checked:data-highlighted:bg-accent-soft [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
+				"relative flex h-9 cursor-default items-center gap-3 rounded-sm py-1.5 pr-9 pl-3 font-sans text-label-large text-foreground transition-colors duration-150 ease-standard-fast-effects outline-hidden select-none data-checked:bg-segment data-checked:text-segment-foreground data-disabled:pointer-events-none data-disabled:opacity-50 data-highlighted:bg-md-on-surface/8 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
 				className,
 			)}
 			checked={checked}
@@ -125,7 +125,7 @@ function DropdownMenuRadioItem({
 		<DropdownMenuPrimitive.RadioItem
 			data-slot="dropdown-menu-radio-item"
 			className={cn(
-				"relative flex h-9 cursor-default items-center gap-3 rounded-sm py-1.5 pr-9 pl-3 font-sans text-label-large text-foreground transition-colors duration-150 ease-standard-fast-effects outline-hidden select-none data-checked:bg-accent-soft data-checked:text-accent-soft-foreground data-disabled:pointer-events-none data-disabled:opacity-50 data-highlighted:bg-md-on-surface/8 data-checked:data-highlighted:bg-accent-soft [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
+				"relative flex h-9 cursor-default items-center gap-3 rounded-sm py-1.5 pr-9 pl-3 font-sans text-label-large text-foreground transition-colors duration-150 ease-standard-fast-effects outline-hidden select-none data-checked:bg-segment data-checked:text-segment-foreground data-disabled:pointer-events-none data-disabled:opacity-50 data-highlighted:bg-md-on-surface/8 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
 				className,
 			)}
 			{...props}

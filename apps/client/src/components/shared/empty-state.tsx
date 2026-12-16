@@ -23,11 +23,9 @@ function EmptyState({
 				className,
 			)}
 		>
-			<Icon
-				className="text-foreground-tertiary size-7"
-				strokeWidth={1.5}
-				aria-hidden
-			/>
+			<span className="grid size-12 place-items-center rounded-xl bg-md-tertiary-container text-md-on-tertiary-container">
+				<Icon className="size-7" strokeWidth={1.5} aria-hidden />
+			</span>
 			<div className="flex max-w-md flex-col gap-1">
 				<h2 className="text-md-on-surface font-sans text-title-large-emph">
 					{title}
