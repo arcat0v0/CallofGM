@@ -111,6 +111,7 @@ export function hydrateSnapshot(
 		discardedQueue: payload.discardedQueue ?? [],
 		bgm: payload.bgm,
 		scene: payload.currentScene,
+		sessionMaps: payload.viewer.isGm ? (payload.sessionMaps ?? []) : [],
 		mapScene: map.mapScene,
 		mapDocs: map.mapDocs,
 		mapTemp: map.mapTemp,

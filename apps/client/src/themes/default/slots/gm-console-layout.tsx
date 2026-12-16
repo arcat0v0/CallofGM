@@ -219,7 +219,7 @@ export function GmConsoleLayout({ nodes, view }: GmConsoleLayoutCtx) {
 			mutationObserver?.disconnect();
 			resizeObserver?.disconnect();
 		};
-	}, [nodes.topbar, nodes.dock]);
+	}, []);
 
 	const layoutStyle =
 		placement.stacked === null
@@ -276,7 +276,7 @@ export function GmConsoleLayout({ nodes, view }: GmConsoleLayoutCtx) {
 					options={[
 						{ value: "controls", label: t("gm.workbench.mobileTabControls") },
 						{ value: "chat", label: t("gm.workbench.mobileTabChat") },
-						{ value: "stage", label: t("gm.workbench.mobileTabStage") },
+						{ value: "stage", label: t(mapMode ? "gm.module.sceneKindMap" : "gm.workbench.mobileTabStage") },
 					]}
 					onValueChange={setMobilePane}
 					aria-label={t("gm.workbench.mobileViewAria")}

@@ -114,7 +114,7 @@ describe("GM workbench B2 composition", () => {
 				<GmToolDock voice={new VoiceController()} />
 			</GmToolProvider>,
 		);
-		for (const label of ["场景", "人物", "情报", "鉴定", "声音", "语音"]) {
+		for (const label of ["场景与地图", "人物", "情报", "鉴定", "声音", "语音"]) {
 			expect(view.getByRole("button", { name: label })).toBeTruthy();
 		}
 	});

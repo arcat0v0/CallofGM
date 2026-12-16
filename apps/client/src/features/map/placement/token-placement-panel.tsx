@@ -1,8 +1,7 @@
 import type { CharacterDto, SnapshotCharacter } from "@cogm/shared";
-import { Plus, Search, UserPlus } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { Plus, Search } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { EmptyState } from "@/components/shared/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -133,16 +132,17 @@ export function TokenPlacementPanel({
 	}, [session, docsVersion]);
 
 	const keyword = query.trim().toLowerCase();
-	const matches = (name: string) =>
-		keyword === "" || name.toLowerCase().includes(keyword);
+	const matches = useCallback(
+		(name: string) => name.toLowerCase().includes(keyword),
+		[keyword],
+	);
 
 	const sessionList = useMemo(
 		() =>
 			sessionEntries(characters, onMap, instances).filter((entry) =>
 				matches(entry.name),
 			),
-		// biome-ignore lint/correctness/useExhaustiveDependencies: matches 随 keyword 变化
-		[characters, onMap, instances, keyword],
+		[characters, onMap, instances, matches],
 	);
 	const { moduleList, libraryList } = useMemo(() => {
 		const entries = (library ?? [])
@@ -171,8 +171,7 @@ export function TokenPlacementPanel({
 			moduleList: entries.filter((entry) => moduleNpcIds.has(entry.id)),
 			libraryList: entries.filter((entry) => !moduleNpcIds.has(entry.id)),
 		};
-		// biome-ignore lint/correctness/useExhaustiveDependencies: matches 随 keyword 变化
-	}, [library, ruleId, keyword, moduleNpcIds, onMap, isModule]);
+	}, [library, ruleId, matches, moduleNpcIds, onMap, isModule]);
 
 	async function place(entry: PlacementEntry) {
 		if (pending) {
@@ -252,15 +251,14 @@ function PlacementGroup({
 		<section className="flex flex-col gap-1.5">
 			<h3 className="text-md-on-surface-variant text-label-medium-emph">{title}</h3>
 			{entries.length === 0 && !loading ? (
-				<EmptyState
-					icon={UserPlus}
-					title={t("map.place.empty")}
-					className="bg-transparent py-4"
-				/>
+				<p className="text-md-on-surface-variant text-body-small">
+					{t("map.place.empty")}
+				</p>
 			) : (
 				entries.map((entry) => (
-					<div
+					<fieldset
 						key={entry.key}
+						aria-label={entry.name}
 						draggable
 						onDragStart={(event) => {
 							event.dataTransfer.setData(
@@ -269,7 +267,7 @@ function PlacementGroup({
 							);
 							event.dataTransfer.effectAllowed = "copy";
 						}}
-						className="bg-md-surface-container-high flex items-center gap-3 rounded-xl px-3 py-2"
+						className="bg-md-surface-container-high flex min-w-0 items-center gap-3 rounded-xl px-3 py-2"
 					>
 						<span className="bg-md-surface-container-highest text-md-on-surface-variant relative grid size-9 shrink-0 place-items-center overflow-hidden rounded-full text-label-medium-emph">
 							{entry.image ? (
@@ -285,7 +283,7 @@ function PlacementGroup({
 						</span>
 						<span className="flex min-w-0 flex-1 flex-col">
 							<span className="truncate text-body-medium">{entry.name}</span>
-							<span className="flex items-center gap-1">
+							<span className="flex flex-wrap items-center gap-1">
 								<Badge variant="soft" size="sm">
 									{entry.badge}
 								</Badge>
@@ -307,7 +305,7 @@ function PlacementGroup({
 							<Plus />
 							{t("map.place.action")}
 						</Button>
-					</div>
+					</fieldset>
 				))
 			)}
 		</section>

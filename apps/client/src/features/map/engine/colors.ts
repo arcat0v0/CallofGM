@@ -282,8 +282,9 @@ export class MapColorResolver {
 		}
 		const probe = document.createElement("span");
 		probe.setAttribute("aria-hidden", "true");
+		// 同一帧要读取多个颜色。全局减少动态效果的极短过渡也会让读数停在上一个值。
 		probe.style.cssText =
-			"position:absolute;width:0;height:0;overflow:hidden;visibility:hidden;pointer-events:none";
+			"position:absolute;width:0;height:0;overflow:hidden;visibility:hidden;pointer-events:none;transition:none";
 		this.host.appendChild(probe);
 		this.probe = probe;
 		return probe;

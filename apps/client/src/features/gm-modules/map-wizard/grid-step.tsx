@@ -1,5 +1,5 @@
-import { type MapConfig } from "@cogm/shared";
-import { useEffect, useMemo, useState } from "react";
+import { defaultMapConfig } from "@cogm/shared";
+import { useEffect, useState } from "react";
 import { MapCanvas } from "@/features/map/map-canvas";
 import { createAlignFeature } from "@/features/map/align";
 import {
@@ -10,16 +10,24 @@ import type { MapSession } from "@/features/map/map-session";
 import { ModuleSceneDocStore } from "@/features/map/store/module-scene-doc-store";
 import { AlignPanel } from "./align-panel";
 import { GridForm } from "./grid-form";
-import { type GridDraft, tryBuildMapConfig, validateGrid, type WizardDraft } from "./wizard-model";
+import {
+	type GridDraft,
+	tryBuildMapConfig,
+	validateGrid,
+	type WizardDraft,
+} from "./wizard-model";
 
 /**
  * 向导的实时预览：底图 + 网格画在真正的 `MapCanvas` 上。网格草稿每次合法就同步给存储，
  * 引擎只重绘网格（底图不变就不会重新加载）；两点对齐用的 `align` 工具也注册在这块画布上。
  */
 export function useGridPreview(draft: WizardDraft, ruleId: string | null) {
-	const preview = useMemo(() => {
+	// 只在进入网格步骤时创建预览，后续草稿变化由下方 effect 同步。
+	const [preview] = useState(() => {
 		const align = createAlignFeature();
-		const config = tryBuildMapConfig(draft) as MapConfig;
+		const config =
+			tryBuildMapConfig(draft) ??
+			defaultMapConfig({ background: draft.background });
 		const store = new ModuleSceneDocStore({
 			sceneId: "wizard-preview",
 			name: draft.name,
@@ -34,9 +42,7 @@ export function useGridPreview(draft: WizardDraft, ruleId: string | null) {
 			extensions: align.extensions,
 		});
 		return { align, store, env };
-		// 预览只在进入网格步骤时建一次：之后的草稿变化经下面的 effect 同步
-		// biome-ignore lint/correctness/useExhaustiveDependencies: 见上
-	}, []);
+	});
 
 	useEffect(() => {
 		const config = tryBuildMapConfig(draft);
@@ -64,7 +70,9 @@ export function GridStep({
 	const [session, setSession] = useState<MapSession | null>(null);
 	const errors = validateGrid(draft.grid, draft.padding);
 
-	function applyAlignment(result: Pick<GridDraft, "size" | "offsetX" | "offsetY">) {
+	function applyAlignment(
+		result: Pick<GridDraft, "size" | "offsetX" | "offsetY">,
+	) {
 		onChange({ grid: { ...draft.grid, ...result } });
 	}
 
@@ -83,12 +91,14 @@ export function GridStep({
 				engine={session?.engine ?? null}
 				onChange={onChange}
 			>
-				<AlignPanel
-					align={preview.align.state}
-					session={session}
-					grid={draft.grid}
-					onApply={applyAlignment}
-				/>
+				{draft.background ? (
+					<AlignPanel
+						align={preview.align.state}
+						session={session}
+						grid={draft.grid}
+						onApply={applyAlignment}
+					/>
+				) : null}
 			</GridForm>
 		</div>
 	);

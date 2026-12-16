@@ -1,4 +1,4 @@
-import type { SceneDto } from "@cogm/shared";
+import type { CreateSessionMapCommand, SceneDto } from "@cogm/shared";
 import { ArrowLeft, ArrowRight, MapPlus, Pencil } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -21,7 +21,9 @@ import { BackgroundStep } from "./background-step";
 import { GridStep } from "./grid-step";
 import { ReviewStep } from "./review-step";
 import {
+	blankGridDraft,
 	buildCreateSceneRequest,
+	buildMapConfig,
 	canAdvance,
 	createDraft,
 	nextSortOrder,
@@ -32,25 +34,22 @@ import {
 	type WizardStep,
 } from "./wizard-model";
 
-/**
- * 新建地图场景向导：选底图 → 自动读取尺寸 → 设网格（含两点对齐，实时预览在真实地图上）→ 命名创建。
- * 创建后（可选）直接打开地图编辑器，在那里预置 NPC token、贴图、笔记与迷雾。
- * 每次打开由父组件重新挂载，草稿随之重置。
- */
-export function MapSceneWizard({
-	moduleId,
-	ruleId,
-	scenes,
-	onOpenChange,
-	onCreated,
-}: {
-	moduleId: string;
+type MapSceneWizardProps = {
 	ruleId: string | null;
 	scenes: readonly SceneDto[];
 	onOpenChange: (open: boolean) => void;
-	/** `edit` 为 true 表示用户选择「创建并编辑」 */
-	onCreated: (scene: SceneDto, edit: boolean) => void | Promise<void>;
-}) {
+} & (
+	| {
+			moduleId: string;
+			onCreated: (scene: SceneDto, edit: boolean) => void | Promise<void>;
+	  }
+	| { onCreateSessionMap: (command: CreateSessionMapCommand) => Promise<void> }
+);
+
+/** 模组创建可复用模板，团内直接创建并切换到独立地图。 */
+export function MapSceneWizard(props: MapSceneWizardProps) {
+	const { ruleId, scenes, onOpenChange } = props;
+	const inSession = "onCreateSessionMap" in props;
 	const [step, setStep] = useState<WizardStep>("background");
 	// 默认网格的每格距离与单位来自本模组规则的测量策略（客户端规则组件）
 	const [draft, setDraft] = useState<WizardDraft>(() =>
@@ -65,24 +64,30 @@ export function MapSceneWizard({
 	const sortOrder = useMemo(() => nextSortOrder(scenes), [scenes]);
 
 	async function create(edit: boolean) {
-		if (creating || !canAdvance("review", draft)) {
+		if (creating || step !== "review" || !advanceable) {
 			return;
 		}
 		setCreating(true);
 		try {
+			const fallbackName = t("gm.module.mapWizard.review.defaultName");
+			if (inSession) {
+				await props.onCreateSessionMap({
+					name: draft.name.trim() || fallbackName,
+					map: buildMapConfig(draft),
+					activate: true,
+				});
+				return;
+			}
 			const scene = await api<SceneDto>(
-				`/gm/modules/${encodeURIComponent(moduleId)}/scenes`,
+				`/gm/modules/${encodeURIComponent(props.moduleId)}/scenes`,
 				{
 					method: "POST",
 					body: JSON.stringify(
-						buildCreateSceneRequest(draft, {
-							sortOrder,
-							fallbackName: t("gm.module.mapWizard.review.defaultName"),
-						}),
+						buildCreateSceneRequest(draft, { sortOrder, fallbackName }),
 					),
 				},
 			);
-			await onCreated(scene, edit);
+			await props.onCreated(scene, edit);
 		} catch (error) {
 			toast.error(errorText(error, "gm.module.mapWizard.createFailed"));
 			setCreating(false);
@@ -125,7 +130,15 @@ export function MapSceneWizard({
 						<BackgroundStep
 							scenes={scenes}
 							background={draft.background}
-							onBackgroundChange={(background) => patch({ background })}
+							onBlankMap={
+								inSession
+									? () => {
+											setDraft(blankGridDraft);
+											setStep("grid");
+										}
+									: undefined
+							}
+							onBackgroundChange={(background) => patch({ background, blank: false })}
 						/>
 					) : null}
 					{step === "grid" ? (
@@ -134,6 +147,7 @@ export function MapSceneWizard({
 					{step === "review" ? (
 						<ReviewStep
 							draft={draft}
+							inSession={inSession}
 							disabled={creating}
 							onNameChange={(name) => patch({ name })}
 						/>
@@ -152,7 +166,17 @@ export function MapSceneWizard({
 						{index === 0 ? null : <ArrowLeft />}
 						{index === 0 ? t("common.cancel") : t("gm.module.mapWizard.back")}
 					</Button>
-					{step === "review" ? (
+					{step === "review" && inSession ? (
+						<Button
+							type="button"
+							variant="primary"
+							disabled={creating || !advanceable}
+							onClick={() => void create(false)}
+						>
+							<MapPlus />
+							{t("gm.workbench.createAndSwitch")}
+						</Button>
+					) : step === "review" ? (
 						<>
 							<Button
 								type="button"

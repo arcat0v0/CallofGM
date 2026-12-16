@@ -81,6 +81,7 @@ describe("MapToolbar", () => {
 		);
 		expect(names(view)).toEqual([
 			"浏览与选择",
+			"放置 token",
 			"标尺",
 			"测量模板",
 			"绘图",
@@ -94,7 +95,6 @@ describe("MapToolbar", () => {
 			"框选",
 			"图层",
 			"场景设置",
-			"放置 token",
 			"指向提示",
 			"显示与画质",
 		]);

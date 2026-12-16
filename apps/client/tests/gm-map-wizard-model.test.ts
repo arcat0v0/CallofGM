@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { CreateSceneRequest, defaultMapConfig, type SceneDto } from "@cogm/shared";
 import {
 	backgroundFromMeta,
+	blankGridDraft,
 	buildCreateSceneRequest,
 	buildMapConfig,
 	canAdvance,
@@ -55,6 +56,18 @@ describe("default grid from the rule's measurement policy", () => {
 });
 
 describe("step validation", () => {
+	test("explicit blank map keeps the rule scale and validates the grid without an upload", () => {
+		const draft = createDraft({ defaultDistance: 1, defaultUnits: "m" });
+		expect(canAdvance("review", draft)).toBe(false);
+		const blank = blankGridDraft(draft);
+		expect(canAdvance("review", blank)).toBe(true);
+		expect(buildMapConfig(blank)).toMatchObject({
+			background: null,
+			grid: { type: "square", distance: 1, units: "m" },
+		});
+		expect(canAdvance("review", { ...blank, grid: { ...blank.grid, size: 0 } })).toBe(false);
+	});
+
 	test("background step needs a chosen asset with a known size", () => {
 		expect(validateBackground(null)).toBe("missing");
 		expect(validateBackground(IMAGE)).toBeNull();

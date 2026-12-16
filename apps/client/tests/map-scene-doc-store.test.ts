@@ -314,6 +314,34 @@ describe("play store map slice", () => {
 	beforeEach(() => usePlayStore.getState().reset());
 	afterEach(() => usePlayStore.getState().reset());
 
+	test("GM keeps standalone maps across scene switches and snapshots without leaking the list to players", () => {
+		const template = { id: SCENE, name: "Cave", moduleSceneId: "module-scene" };
+		const gm = snapshot({
+			viewer: { isGm: true, holderKind: "user", holderId: "gm", seatRole: null },
+			sessionMaps: [template],
+		});
+		const { applySnapshot } = usePlayStore.getState();
+		applySnapshot(gm, 0);
+		const change = {
+			sceneId: "local", sessionSceneId: "local", kind: "map",
+			bgAssetId: null, name: "Dock", map: defaultMapConfig(),
+		};
+		event("scene:changed", change, 1);
+		event("scene:changed", { sceneId: "stage", name: "Night", bgAssetId: null }, 2);
+		expect(usePlayStore.getState().mapScene).toBeNull();
+		const local = { id: "local", name: "Dock", moduleSceneId: null };
+		expect(usePlayStore.getState().sessionMaps).toEqual([template, local]);
+		event("scene:changed", change, 3);
+		event("scene:map-updated", { sceneId: "local", name: "Pier", map: change.map }, 4);
+		expect(usePlayStore.getState().sessionMaps).toEqual([template, { ...local, name: "Pier" }]);
+		applySnapshot({ ...gm, sessionMaps: [local] }, 5);
+		expect(usePlayStore.getState().sessionMaps).toEqual([local]);
+		applySnapshot(snapshot(), 6);
+		event("scene:changed", change, 7);
+		expect(usePlayStore.getState().sessionMaps).toEqual([]);
+		expect(usePlayStore.getState().mapScene?.id).toBe("local");
+	});
+
 	test("exploration reset is a repeatable scene-scoped invalidation signal", () => {
 		const message = { protocolVersion: 1 as const, type: "fog-exploration:reset", payload: { sceneId: SCENE } };
 		usePlayStore.getState().applyMessage(message);

@@ -162,6 +162,20 @@ export function MapToolbar({
 		engine.setToolMode(mode === next && next !== "select" ? "select" : next);
 	}
 
+	function modeButton(toolMode: MapToolbarMode) {
+		return (
+			<ToolDockButton
+				key={toolMode}
+				icon={iconFor(toolMode)}
+				label={t(MODE_LABEL_KEYS[toolMode])}
+				showLabel={false}
+				active={mode === toolMode && openPanel === null}
+				onClick={() => switchMode(toolMode)}
+			/>
+		);
+	}
+
+	const otherPanels = resolved.panels.filter((id) => id !== "place");
 	const buttons = (
 		<>
 			{session.store.permissions.isGm && levels.length > 0 && <LevelSelect
@@ -171,16 +185,21 @@ export function MapToolbar({
 				value={session.store.getLevelId?.() ?? null}
 				onChange={(id) => session.store.setLevelId?.(id ?? null)}
 			/>}
-			{resolved.modes.map((toolMode) => (
+			{modeButton("select")}
+			{resolved.panels.includes("place") ? (
 				<ToolDockButton
-					key={toolMode}
-					icon={iconFor(toolMode)}
-					label={t(MODE_LABEL_KEYS[toolMode])}
-					showLabel={false}
-					active={mode === toolMode && openPanel === null}
-					onClick={() => switchMode(toolMode)}
+					icon={PANEL_ICONS.place}
+					label={t("map.panels.place")}
+					showLabel={variant === "drawer"}
+					className="text-md-tertiary"
+					active={openPanel === "place"}
+					onClick={() => {
+						if (mode !== "select") engine.setToolMode("select");
+						setOpenPanel(openPanel === "place" ? null : "place");
+					}}
 				/>
-			))}
+			) : null}
+			{resolved.modes.filter((id) => id !== "select").map(modeButton)}
 			{resolved.boxSelect ? (
 				<ToolDockButton
 					icon={BoxSelect}
@@ -199,7 +218,7 @@ export function MapToolbar({
 					onClick={() => engine.setSelection([])}
 				/>
 			) : null}
-			{resolved.panels.length > 0 ? (
+			{otherPanels.length > 0 ? (
 				<span
 					aria-hidden
 					className={cn(
@@ -208,7 +227,7 @@ export function MapToolbar({
 					)}
 				/>
 			) : null}
-			{resolved.panels.map((panel) => {
+			{otherPanels.map((panel) => {
 				const Icon = PANEL_ICONS[panel];
 				return (
 					<ToolDockButton

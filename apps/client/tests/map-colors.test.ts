@@ -59,6 +59,19 @@ describe("parseCssColor", () => {
 });
 
 describe("MapColorResolver (scheme changes)", () => {
+	test("the color probe disables transitions even when global reduced motion styles set a duration", () => {
+		const host = document.createElement("div");
+		document.body.appendChild(host);
+		const resolver = new MapColorResolver(host);
+		try {
+			resolver.get("plate");
+			expect(host.querySelector("span")?.style.transition).toBe("none");
+		} finally {
+			resolver.dispose();
+			host.remove();
+		}
+	});
+
 	function resolverWith(values: Record<string, ResolvedColor>) {
 		const host = document.createElement("div");
 		document.body.appendChild(host);

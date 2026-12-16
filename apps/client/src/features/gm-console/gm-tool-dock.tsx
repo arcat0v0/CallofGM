@@ -3,7 +3,7 @@ import {
 	BookOpen,
 	Dices,
 	Headphones,
-	Image as ImageIcon,
+	Map as MapIcon,
 	Music2,
 	ScrollText,
 	Swords,
@@ -46,7 +46,7 @@ const TOOLS: Array<{
 		id: "scene",
 		labelKey: "gm.workbench.toolScene",
 		titleKey: "gm.workbench.sceneTitle",
-		icon: ImageIcon,
+		icon: MapIcon,
 	},
 	{
 		id: "characters",
@@ -202,7 +202,7 @@ function GmToolDock({ voice }: { voice: VoiceController }) {
 				) : (
 					<ToolDock
 						label={t("gm.workbench.tools")}
-						className="shadow-overlay max-w-full gap-0.5 overflow-x-auto p-1 [scrollbar-width:none]"
+						className="shadow-overlay max-w-full gap-0 overflow-x-auto p-1 [scrollbar-width:none] lg:gap-0.5"
 					>
 						{tools.map((tool) => {
 							const active =
@@ -215,8 +215,8 @@ function GmToolDock({ voice }: { voice: VoiceController }) {
 									label={label}
 									active={active}
 									disabled={ended}
-									wideOnlyLabel
-									className="max-lg:flex-col max-lg:gap-0.5 max-lg:[&>span]:inline max-lg:[&>span]:text-label-small min-[1440px]:gap-1 min-[1440px]:px-2"
+									wideOnlyLabel={tool.id !== "scene"}
+									className="max-lg:flex-col max-lg:gap-0.5 max-lg:px-1 max-lg:[&>span]:inline max-lg:[&>span]:text-label-small min-[1440px]:gap-1 min-[1440px]:px-2"
 									onClick={() => toggleTool(tool.id)}
 								/>
 							);

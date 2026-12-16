@@ -1,4 +1,7 @@
-import { FogExplorationResetMessage } from "@cogm/shared";
+import {
+	FogExplorationResetMessage,
+	type SessionSnapshotPayload,
+} from "@cogm/shared";
 import {
 	applyMapConfigUpdated,
 	applyMapTempMessage,
@@ -17,6 +20,8 @@ import type { PlaySet, PlaySliceCreator, PlayState } from "../types";
  * 全部 reducer 在 `features/map/store/map-state.ts`，这里只负责把结果合进 play store。
  */
 export type MapSliceData = MapSceneState & {
+	/** GM 可以切回已离开的地图，包含没有模组模板的团内地图。 */
+	sessionMaps: NonNullable<SessionSnapshotPayload["sessionMaps"]>;
 	/** 探索视野缓存的失效通知，每次通知都会更新引用。 */
 	fogExplorationReset: FogExplorationResetMessage | null;
 };
@@ -30,6 +35,7 @@ export type MapSlice = MapSliceData & MapSliceActions;
 
 export const mapDefaults: MapSliceData = {
 	...emptyMapSceneState(),
+	sessionMaps: [],
 	fogExplorationReset: null,
 };
 
@@ -61,14 +67,41 @@ export function reduceMapSceneChanged(
 	state: PlayState,
 	payload: Record<string, unknown>,
 ): Partial<MapSliceData> {
-	return toPatch(state, applySceneChanged(state, payload));
+	const next = applySceneChanged(state, payload);
+	const patch = toPatch(state, next);
+	const map = next.mapScene;
+	if (
+		state.viewer.isGm &&
+		map &&
+		map !== state.mapScene &&
+		typeof payload.sceneId === "string"
+	) {
+		// sceneId 是模组场景 ID，只有本团创建的地图才与实例 ID 相同。
+		const entry = {
+			id: map.id,
+			name: map.name,
+			moduleSceneId: payload.sceneId === map.id ? null : payload.sceneId,
+		};
+		patch.sessionMaps = state.sessionMaps.some((item) => item.id === map.id)
+			? state.sessionMaps.map((item) => (item.id === map.id ? entry : item))
+			: [...state.sessionMaps, entry];
+	}
+	return patch;
 }
 
 export function reduceMapConfigUpdated(
 	state: PlayState,
 	payload: Record<string, unknown>,
 ): Partial<MapSliceData> {
-	return toPatch(state, applyMapConfigUpdated(state, payload));
+	const next = applyMapConfigUpdated(state, payload);
+	const patch = toPatch(state, next);
+	const map = next.mapScene;
+	if (state.viewer.isGm && map && state.mapScene?.name !== map.name) {
+		patch.sessionMaps = state.sessionMaps.map((item) =>
+			item.id === map.id ? { ...item, name: map.name } : item,
+		);
+	}
+	return patch;
 }
 
 export function reduceSceneDocSnapshot(

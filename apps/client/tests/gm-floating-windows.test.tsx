@@ -95,7 +95,7 @@ function TestWorkbench({ voice }: { voice: VoiceController }) {
 			onResetExtra={closeTool}
 			hiddenForPreview={hidden}
 		>
-			<button onClick={() => setHidden((value) => !value)}>
+			<button type="button" onClick={() => setHidden((value) => !value)}>
 				Toggle preview
 			</button>
 			<GmLayoutControls />
@@ -396,7 +396,7 @@ describe("GM floating window interactions", () => {
 		);
 
 		// Open Scene tool -> renders as draggable/collapsible floating tool window
-		fireEvent.click(view.getByRole("button", { name: "场景" }));
+		fireEvent.click(view.getByRole("button", { name: "场景与地图" }));
 		const toolWin = await waitFor(() => {
 			const el = document.querySelector<HTMLElement>('[data-gm-window="tool"]');
 			expect(el).not.toBeNull();
@@ -560,9 +560,9 @@ describe("GM floating window interactions", () => {
 			parseFloat(stageWindow.style.top) +
 			parseFloat(stageWindow.style.height) +
 			12;
-		leftOrbs.forEach((orb, index) =>
-			expect(parseFloat(orb.style.top)).toBe(firstY + index * 56),
-		);
+		leftOrbs.forEach((orb, index) => {
+			expect(parseFloat(orb.style.top)).toBe(firstY + index * 56);
+		});
 		const previousStyles = stageWindow.getAttribute("style");
 		const persisted = window.localStorage.getItem(GM_FLOAT_STORAGE_KEY);
 

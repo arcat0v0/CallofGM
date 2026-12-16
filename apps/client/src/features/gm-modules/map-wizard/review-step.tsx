@@ -18,9 +18,11 @@ export function ReviewStep({
 	draft,
 	disabled,
 	onNameChange,
+	inSession = false,
 }: {
 	draft: WizardDraft;
 	disabled: boolean;
+	inSession?: boolean;
 	onNameChange: (name: string) => void;
 }) {
 	const nameId = useId();
@@ -44,7 +46,12 @@ export function ReviewStep({
 				aria-label={t("gm.module.mapWizard.review.summary")}
 				className="border-md-outline-variant/60 bg-md-surface-container-low divide-md-outline-variant/40 divide-y rounded-lg border px-3"
 			>
-				{background ? (
+				{draft.blank ? (
+					<SummaryRow
+						label={t("gm.module.mapWizard.review.background")}
+						value={t("gm.workbench.blankGrid")}
+					/>
+				) : background ? (
 					<SummaryRow
 						label={t("gm.module.mapWizard.review.background")}
 						value={`${t(`gm.module.mapWizard.background.kind.${background.kind}`)} · ${background.width} × ${background.height} px`}
@@ -66,7 +73,11 @@ export function ReviewStep({
 				)}
 			</dl>
 			<p className="text-body-small text-md-on-surface-variant">
-				{t("gm.module.mapWizard.review.next")}
+				{t(
+					inSession
+						? "gm.workbench.mapReview"
+						: "gm.module.mapWizard.review.next",
+				)}
 			</p>
 		</div>
 	);

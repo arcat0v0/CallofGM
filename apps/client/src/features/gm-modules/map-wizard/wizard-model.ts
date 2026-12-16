@@ -24,6 +24,8 @@ export type GridDraft = Pick<
 
 export interface WizardDraft {
 	name: string;
+	/** 仅在显式选择空白网格时允许无底图，区别于素材仍在读取。 */
+	blank?: boolean;
 	/** 已选好且尺寸已知的底图；`null` 表示还没选 / 还在读取 */
 	background: MapMediaLayer | null;
 	grid: GridDraft;
@@ -62,6 +64,16 @@ export function createDraft(policy?: GridPolicy | null): WizardDraft {
 		background: null,
 		grid: defaultGridDraft(policy),
 		padding: DEFAULT_PADDING,
+	};
+}
+
+/** 空白画布为深色，网格采用亮线。颜色与透明度作为地图数据保存，可在下一步覆盖。 */
+export function blankGridDraft(draft: WizardDraft): WizardDraft {
+	return {
+		...draft,
+		blank: true,
+		background: null,
+		grid: { ...draft.grid, color: "#ffffff", alpha: 0.2 },
 	};
 }
 
@@ -162,7 +174,7 @@ export function canAdvance(step: WizardStep, draft: WizardDraft): boolean {
 			return Object.keys(validateGrid(draft.grid, draft.padding)).length === 0;
 		case "review":
 			return (
-				validateBackground(draft.background) === null &&
+				(draft.blank && draft.background === null || validateBackground(draft.background) === null) &&
 				Object.keys(validateGrid(draft.grid, draft.padding)).length === 0
 			);
 	}

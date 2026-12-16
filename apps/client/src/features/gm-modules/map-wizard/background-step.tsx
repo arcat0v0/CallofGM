@@ -4,7 +4,7 @@ import {
 	type MapMediaLayer,
 	type SceneDto,
 } from "@cogm/shared";
-import { Check, Film, ImagePlus, Images, Upload } from "lucide-react";
+import { Check, Film, Grid2X2, ImagePlus, Images, Upload } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { UploadProgressBar } from "@/components/shared/upload-progress";
@@ -70,10 +70,12 @@ export function BackgroundStep({
 	scenes,
 	background,
 	onBackgroundChange,
+	onBlankMap,
 }: {
 	scenes: readonly SceneDto[];
 	background: MapMediaLayer | null;
 	onBackgroundChange: (layer: MapMediaLayer | null) => void;
+	onBlankMap?: () => void;
 }) {
 	const fileInput = useRef<HTMLInputElement>(null);
 	const [phase, setPhase] = useState<Phase>("idle");
@@ -199,6 +201,12 @@ export function BackgroundStep({
 						<Upload />
 						{t("gm.module.mapWizard.background.choose")}
 					</Button>
+					{onBlankMap ? (
+						<Button type="button" variant="tonal" size="sm" disabled={busy} onClick={onBlankMap}>
+							<Grid2X2 />
+							{t("gm.workbench.blankMap")}
+						</Button>
+					) : null}
 					{fileName ? (
 						<span className="text-body-small text-md-on-surface-variant min-w-0 truncate">
 							{fileName}
