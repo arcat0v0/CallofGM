@@ -1,6 +1,6 @@
 # 主题系统
 
-主题系统让自部署者在不修改核心代码的前提下替换页面布局、视觉与站点文案。主题是**运行时加载的 React 插件**：以 TSX 编写、用 CLI 编译为 `.cogmtheme` 包，由 GM 在后台上传安装，玩家端与 GM 端按各自作用域加载。核心只负责插槽契约、加载、回退与主题选择，不内置任何第三方主题。
+主题系统让自部署者在不修改核心代码的前提下替换页面布局、视觉与站点文案。主题是**运行时加载的 React 插件**：以 TSX 编写、用 CLI 编译为 `.cogmtheme` 包，由管理员在后台上传安装，玩家端与 GM 端按各自作用域加载。核心只负责插槽契约、加载、回退与主题选择，不内置任何第三方主题。
 
 ## 设计原则
 
@@ -15,15 +15,14 @@
 
 | 界面 | 主题来源 | 切换生效时机 |
 |---|---|---|
-| 入口 `/`、GM 登录 `/gm/login` | 内置 `default` | 不随主题变化 |
+| 入口 `/`、统一登录 `/login` | 内置 `default` | 不随主题变化 |
 | 玩家进团 `/join/$sessionId` | 该团所属模组的 `themeId`（`JoinInfoResponse`） | 下次加载页面 |
 | 玩家沉浸视图 `/play/$sessionId` | 该团所属模组的 `themeId`（快照 / 主题查询接口） | 下次加载页面；GM 切换后玩家刷新即见 |
 | GM 控制台 `/gm/session/$sessionId` | `ui_settings.gmThemeId` | 应用后由 `GmThemeScope` 即时重载 |
 | GM 后台 `/gm/*` | `ui_settings.gmThemeId` | 应用后即时重载 |
 
 - 模组主题在 `/gm/module/$moduleId` 选择；未选择或所选主题已被删除时回退 `default`。
-- GM 界面主题在任意 GM 页面右下角的主题浮钮中切换，写入实例级 `ui_settings`（单例表），所有 GM 共享。
-- GM 浮钮属于核心、不可被主题替换，并使用固定的中性色样式（刻意不走主题 token），保证任何主题下都能找到恢复入口。
+- 管理员在 `/admin/settings` 中选择 GM 界面主题，写入实例级 `ui_settings`。
 - 任意页面追加 `?theme=default` 可强制禁用主题，用于排障；该参数不修改任何持久化设置。
 - 主题版本按“最新安装版本”加载：安装新版本后，所有尚未加载的页面使用新版本；已打开的页面保持当前版本，刷新后更新。服务端为每个 id 保留最近 2 个版本用于回滚/排障。
 
@@ -68,7 +67,7 @@ README.md           # 说明（可选）
 - 解压条目 ≤ 2000，单文件 ≤ 20 MB，解压总量 ≤ 200 MB；拒绝绝对路径、`..`、反斜杠与白名单外文件。
 - 清单必须通过 `ThemeManifest` 校验，`bundleHash` 必须与 `bundle.js` 匹配；样式与图标文件必须存在。
 - 解压到 `data/themes/.tmp/<uuid>` 后原子 `rename` 到 `data/themes/<id>/<version>`，失败清理临时目录；仅保留最近 2 个版本。
-- 主题 bundle 是**不受沙箱限制的浏览器代码**，拥有页面全部权限。只安装可信来源的 `.cogmtheme`；GM 上传等同于安装插件。
+- 主题 bundle 是**不受沙箱限制的浏览器代码**，拥有页面全部权限。只安装可信来源的 `.cogmtheme`；管理员上传等同于安装插件。
 
 ## 主题开发（`packages/theme-cli`）
 
@@ -167,9 +166,8 @@ export default defineTheme({
   - `GET /api/v1/themes/:id/manifest` → `ThemeManifest`，`Cache-Control: no-cache`。
   - `GET /api/v1/themes/:id/versions/:version/*` → 版本化静态文件，`Cache-Control: public, max-age=31536000, immutable`。
   - `GET /api/v1/public/sessions/:id/theme` → `{ themeId }`，供玩家端解析有效主题。
-- GM 接口（需 GM 会话）：
-  - `GET /api/v1/gm/themes`、`POST /api/v1/gm/themes`（multipart `file`）、`DELETE /api/v1/gm/themes/:id`、`POST /api/v1/gm/themes/rescan`。
-  - `GET/PUT /api/v1/gm/ui-settings`，body `{ gmThemeId: string | null }`。
+- 主持人通过 `GET /api/v1/gm/themes` 获取可选模组主题，响应为 `ModuleThemeListResponse`。每个选项仅包含 `id`、`name` 和 `version`。默认主题由前端单独提供。
+- 管理员通过 `GET /api/v1/admin/themes` 查看管理信息，通过 `POST /api/v1/admin/themes`、`DELETE /api/v1/admin/themes/:id` 和 `POST /api/v1/admin/themes/rescan` 管理主题。实例界面配置使用 `GET/PUT /api/v1/admin/ui-settings`。
 - 模组创建/更新时校验 `themeId` 已安装；删除主题前拒绝被模组或 GM 界面引用。
 
 ## 客户端加载与回退
@@ -212,7 +210,7 @@ bun run build:client
 端到端手工验证（需用户执行浏览器部分）：
 
 1. `bun run dev:server` + `bun run dev:client`。
-2. 用 `cogm-theme init` / `build` / `pack` 生成示例主题，在 `/gm/themes` 上传。
+2. 用 `cogm-theme init` / `build` / `pack` 生成示例主题，用管理员账号在 `/admin/themes` 上传。
 3. 在模组页选择该主题，进入 `/play/$sessionId` 刷新验证插槽、样式、文案与资源。
-4. 在 GM 页面右下角切换 GM 主题，确认控制台与后台即时更新；用 `?theme=default` 验证逃生开关。
+4. 在管理员设置中切换 GM 主题，重新打开控制台与后台确认；用 `?theme=default` 验证逃生开关。
 5. 上传非法包（缺 `bundle.js`、错误哈希、路径穿越、超大文件）确认错误提示且不影响已安装主题。

@@ -1730,3 +1730,9 @@
 		opacity: 0;
 	}
 }
+
+@layer utilities {
+	[data-button].gm-import-action:not(:disabled) {
+		@apply min-h-11 bg-md-tertiary text-md-on-tertiary;
+	}
+}

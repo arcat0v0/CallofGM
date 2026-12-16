@@ -33,12 +33,14 @@ export function FolderGroup({
 
 export function FolderItem({
 	label,
+	icon,
 	hint,
 	count,
 	active,
 	onClick,
 }: {
 	label: string;
+	icon?: ReactNode;
 	hint?: string;
 	count: number;
 	active: boolean;
@@ -48,16 +50,18 @@ export function FolderItem({
 		<button
 			type="button"
 			aria-pressed={active}
-			title={hint}
+			title={hint ?? label}
 			onClick={onClick}
 			className={cn(
 				"flex h-9 cursor-pointer items-center gap-3 rounded-md px-3 text-left outline-none transition-colors duration-150 ease-standard-fast-effects motion-reduce:transition-none max-lg:h-11",
 				"focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus-ring",
+				icon && "gap-2 [&_svg]:size-4 [&_svg]:shrink-0",
 				active
 					? "bg-md-secondary-container text-md-on-secondary-container"
 					: "text-md-on-surface-variant hover:bg-md-surface-container-high hover:text-md-on-surface",
 			)}
 		>
+			{icon}
 			<span
 				className={cn(
 					"min-w-0 flex-1 truncate",

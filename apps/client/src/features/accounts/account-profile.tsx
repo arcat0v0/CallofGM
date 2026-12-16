@@ -16,7 +16,13 @@ import { t } from "@/i18n";
 import { api } from "@/lib/api";
 import { useIdentityStore } from "@/stores/identity-store";
 
-export function AccountProfile({ iconOnly = false }: { iconOnly?: boolean }) {
+export function AccountProfile({
+	iconOnly = false,
+	label,
+}: {
+	iconOnly?: boolean;
+	label?: string;
+}) {
 	const account = useIdentityStore((state) => state.account);
 	const id = useId();
 	const [open, setOpen] = useState(false);
@@ -75,11 +81,12 @@ export function AccountProfile({ iconOnly = false }: { iconOnly?: boolean }) {
 					aria-label={t("account.profile")}
 				>
 					<UserRound className="shrink-0" />
-					{iconOnly ? null : (
-						<span className="hidden truncate sm:block">
-							{account.displayName ?? account.username}
-						</span>
-					)}
+					{label ??
+						(iconOnly ? null : (
+							<span className="hidden truncate sm:block">
+								{account.displayName ?? account.username}
+							</span>
+						))}
 				</Button>
 			</DialogTrigger>
 			<DialogContent className="max-w-sm">

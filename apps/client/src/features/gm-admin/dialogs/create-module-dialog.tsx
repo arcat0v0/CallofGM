@@ -1,4 +1,4 @@
-import type { ThemeSummaryDto } from "@cogm/shared";
+import type { ModuleThemeOption } from "@cogm/shared";
 import { Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -34,7 +34,7 @@ function CreateModuleDialog({
 }: {
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
-	themes: ThemeSummaryDto[];
+	themes: ModuleThemeOption[];
 	onCreated?: () => void;
 }) {
 	const [name, setName] = useState("");

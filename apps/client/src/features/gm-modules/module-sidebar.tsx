@@ -1,137 +1,300 @@
-import { Search } from "lucide-react";
-import { useState } from "react";
+import { ArrowUpDown, ChevronDown, Image, Search, Table2 } from "lucide-react";
+import { useMemo, useState } from "react";
+import { SegmentedControl } from "@/components/shared/segmented-control";
+import { Button } from "@/components/ui/button";
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuRadioGroup,
+	DropdownMenuRadioItem,
+	DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
 	InputGroup,
 	InputGroupAddon,
 	InputGroupInput,
 } from "@/components/ui/input-group";
-import { FolderGroup, FolderItem } from "@/features/gm-admin/library-navigation";
+import {
+	Popover,
+	PopoverContent,
+	PopoverTrigger,
+} from "@/components/ui/popover";
+import { FolderItem } from "@/features/gm-admin/library-navigation";
 import { t } from "@/i18n";
+import { cn } from "@/lib/utils";
 import { getRuleComponent } from "@/rules/registry";
-import type { EnrichedModule, ModulesStatusFilter } from "./module-model";
-
-export type ModuleFolderState = {
-	rule?: string;
-	status?: ModulesStatusFilter;
-};
+import {
+	type EnrichedModule,
+	type ModulesSearch,
+	type ModulesSort,
+	moduleFacets,
+} from "./module-model";
 
 const RULE_SEARCH_THRESHOLD = 6;
 
-export function ModuleFolders({
+type FilterOption<T extends string> = {
+	value: T;
+	label: string;
+	hint?: string;
+	count: number;
+};
+
+function ModuleFilter<T extends string>({
+	label,
+	allLabel = label,
+	count,
+	options,
+	value,
+	onChange,
+}: {
+	label: string;
+	allLabel?: string;
+	count: number;
+	options: FilterOption<T>[];
+	value?: T;
+	onChange: (next?: T) => void;
+}) {
+	const [open, setOpen] = useState(false);
+	const [query, setQuery] = useState("");
+	const current = options.find((option) => option.value === value);
+	const needle = query.trim().toLowerCase();
+	const matches = options.filter(
+		(option) =>
+			!needle ||
+			[option.label, option.value, option.hint].some((text) =>
+				text?.toLowerCase().includes(needle),
+			),
+	);
+
+	function choose(next?: T) {
+		setOpen(false);
+		setQuery("");
+		onChange(value === next ? undefined : next);
+	}
+
+	return (
+		<Popover
+			open={open}
+			onOpenChange={(next) => {
+				setOpen(next);
+				if (!next) setQuery("");
+			}}
+		>
+			<PopoverTrigger asChild>
+				<Button
+					type="button"
+					size="sm"
+					variant={value ? "tonal" : "outline"}
+					className={cn(
+						"min-w-0 shrink justify-between px-3 max-lg:h-11 @max-xl:flex-1 @xl:max-w-52",
+						!value && "border-md-outline-variant text-foreground",
+					)}
+					title={current?.hint}
+				>
+					<span className="truncate">{current?.label ?? value ?? label}</span>
+					<ChevronDown aria-hidden />
+				</Button>
+			</PopoverTrigger>
+			<PopoverContent
+				align="start"
+				aria-label={label}
+				collisionPadding={12}
+				className="flex max-h-(--radix-popover-content-available-height) w-60 max-w-(--radix-popover-content-available-width) flex-col gap-1 p-1.5"
+			>
+				{options.length > RULE_SEARCH_THRESHOLD ? (
+					<InputGroup className="shrink-0 rounded-full max-lg:h-11">
+						<InputGroupAddon>
+							<Search aria-hidden />
+						</InputGroupAddon>
+						<InputGroupInput
+							type="search"
+							value={query}
+							onChange={(event) => setQuery(event.target.value)}
+							placeholder={t("gm.library.ruleSearchPlaceholder")}
+							aria-label={t("gm.library.ruleSearchPlaceholder")}
+						/>
+					</InputGroup>
+				) : null}
+				<div className="flex min-h-0 max-h-80 flex-col gap-0.5 overflow-y-auto [&>button]:shrink-0">
+					<FolderItem
+						label={allLabel}
+						count={count}
+						active={!value}
+						onClick={() => choose()}
+					/>
+					{matches.map((option) => (
+						<FolderItem
+							key={option.value}
+							label={option.label}
+							hint={option.hint}
+							count={option.count}
+							active={value === option.value}
+							onClick={() => choose(option.value)}
+						/>
+					))}
+					{!matches.length && needle ? (
+						<p className="px-3 py-4 text-body-medium text-foreground-muted">
+							{t("gm.library.ruleNoMatch")}
+						</p>
+					) : null}
+				</div>
+			</PopoverContent>
+		</Popover>
+	);
+}
+
+export function ModuleToolbar({
 	items,
 	ruleIds,
-	state,
+	search,
+	resultCount,
 	onChange,
 }: {
 	items: EnrichedModule[];
 	ruleIds: string[];
-	state: ModuleFolderState;
-	onChange: (next: ModuleFolderState) => void;
+	search: ModulesSearch;
+	resultCount: number;
+	onChange: (patch: Partial<ModulesSearch>) => void;
 }) {
-	const [ruleQuery, setRuleQuery] = useState("");
-	const none = !state.rule && !state.status;
-
-	// 分面计数：按另一维度的当前筛选条件计算
-	const byStatus = items.filter((entry) => {
-		if (state.status === "ready") return entry.assetTotal > 0;
-		if (state.status === "empty") return entry.assetTotal === 0;
-		return true;
-	});
-	const byRule = items.filter(
-		(entry) => !state.rule || entry.module.ruleId === state.rule,
+	const { rules, allRules, statuses } = useMemo(
+		() => moduleFacets(items, search),
+		[items, search],
 	);
-
-	const ruleCountMap = new Map<string, number>();
-	for (const entry of byStatus) {
-		ruleCountMap.set(
-			entry.module.ruleId,
-			(ruleCountMap.get(entry.module.ruleId) ?? 0) + 1,
-		);
-	}
-
-	const allRuleIds = Array.from(
-		new Set([...ruleIds, ...items.map((item) => item.module.ruleId)]),
-	);
-	const needle = ruleQuery.trim().toLowerCase();
-	const ruleRows = allRuleIds
-		.map((id) => {
+	const ruleOptions = useMemo(() => {
+		const ids = new Set([
+			...ruleIds,
+			...items.map((entry) => entry.module.ruleId),
+		]);
+		return Array.from(ids, (id) => {
 			const component = getRuleComponent(id);
 			return {
-				id,
-				shortName: component?.shortName ?? id,
-				fullName: component?.metadata.name ?? id,
-				count: ruleCountMap.get(id) ?? 0,
+				value: id,
+				label: component?.shortName ?? id,
+				hint: component?.metadata.name,
+				count: rules.get(id) ?? 0,
 			};
-		})
-		.filter(
-			(row) =>
-				!needle ||
-				row.shortName.toLowerCase().includes(needle) ||
-				row.fullName.toLowerCase().includes(needle) ||
-				row.id.toLowerCase().includes(needle),
-		)
-		.sort((a, b) => b.count - a.count || a.shortName.localeCompare(b.shortName));
-
-	const readyCount = byRule.filter((entry) => entry.assetTotal > 0).length;
-	const emptyCount = byRule.filter((entry) => entry.assetTotal === 0).length;
-
-	const toggleRule = (id: string) =>
-		onChange({ ...state, rule: state.rule === id ? undefined : id });
-	const toggleStatus = (status: ModulesStatusFilter) =>
-		onChange({ ...state, status: state.status === status ? undefined : status });
+		}).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+	}, [items, ruleIds, rules]);
+	const sort = search.sort ?? "updated";
+	const sorts: Record<ModulesSort, string> = {
+		updated: t("gm.modules.sortUpdated"),
+		name: t("gm.modules.sortName"),
+		assets: t("gm.modules.sortAssets"),
+	};
 
 	return (
-		<nav aria-label={t("gm.modules.filtersAria")} className="flex flex-col">
-			<FolderGroup>
-				<FolderItem
-					label={t("gm.modules.allModules")}
-					count={items.length}
-					active={none}
-					onClick={() => onChange({})}
+		<fieldset
+			aria-label={t("gm.modules.filtersAria")}
+			className={cn(
+				"flex min-w-0 flex-col gap-2 rounded-t-xl bg-surface p-3 @xl:flex-row @xl:items-center @xl:gap-3 @xl:px-4 @xl:py-3.5",
+				resultCount > 0 &&
+					search.view !== "ledger" &&
+					"mb-3 rounded-b-xl @3xl:mb-4",
+			)}
+		>
+			<div className="flex min-w-0 gap-2 @xl:gap-3">
+				<ModuleFilter
+					label={t("gm.modules.allRules")}
+					value={search.rule}
+					options={ruleOptions}
+					count={allRules}
+					onChange={(rule) => onChange({ rule })}
 				/>
-			</FolderGroup>
-
-			<FolderGroup label={t("gm.modules.groupRule")}>
-				{allRuleIds.length > RULE_SEARCH_THRESHOLD ? (
-					<div className="px-3 pb-2">
-						<InputGroup className="h-8 rounded-full">
-							<InputGroupAddon>
-								<Search aria-hidden />
-							</InputGroupAddon>
-							<InputGroupInput
-								value={ruleQuery}
-								onChange={(event) => setRuleQuery(event.target.value)}
-								placeholder={t("gm.library.ruleSearchPlaceholder")}
-								aria-label={t("gm.library.ruleSearchPlaceholder")}
-							/>
-						</InputGroup>
-					</div>
-				) : null}
-				{ruleRows.map((rule) => (
-					<FolderItem
-						key={rule.id}
-						label={rule.shortName}
-						count={rule.count}
-						active={state.rule === rule.id}
-						onClick={() => toggleRule(rule.id)}
-					/>
-				))}
-			</FolderGroup>
-
-			<FolderGroup label={t("gm.modules.groupPrep")}>
-				<FolderItem
-					label={t("gm.modules.statusReady")}
-					count={readyCount}
-					active={state.status === "ready"}
-					onClick={() => toggleStatus("ready")}
+				<ModuleFilter
+					label={t("gm.modules.groupPrep")}
+					allLabel={t("gm.module.filterAll")}
+					value={search.status}
+					count={statuses.ready + statuses.empty}
+					options={[
+						{
+							value: "ready",
+							label: t("gm.modules.statusReady"),
+							count: statuses.ready,
+						},
+						{
+							value: "empty",
+							label: t("gm.modules.statusEmpty"),
+							count: statuses.empty,
+						},
+					]}
+					onChange={(status) => onChange({ status })}
 				/>
-				<FolderItem
-					label={t("gm.modules.statusEmpty")}
-					count={emptyCount}
-					active={state.status === "empty"}
-					onClick={() => toggleStatus("empty")}
+			</div>
+			<div className="flex shrink-0 items-center gap-2 @xl:ml-auto">
+				<span
+					role="status"
+					className={cn(
+						"mr-auto text-body-medium tabular-nums text-foreground-muted",
+						!search.q && !search.rule && !search.status && "@xl:sr-only",
+					)}
+				>
+					{t("gm.modules.count", { count: resultCount })}
+				</span>
+				<DropdownMenu>
+					<DropdownMenuTrigger asChild>
+						<Button
+							type="button"
+							size="icon-sm"
+							variant={sort === "updated" ? "ghost" : "tonal"}
+							className="max-lg:size-11"
+							aria-label={t("gm.modules.sortAria")}
+							title={sorts[sort]}
+						>
+							<ArrowUpDown aria-hidden />
+						</Button>
+					</DropdownMenuTrigger>
+					<DropdownMenuContent align="end">
+						<DropdownMenuRadioGroup
+							value={sort}
+							onValueChange={(value) =>
+								onChange({
+									sort:
+										value === "updated" ? undefined : (value as ModulesSort),
+								})
+							}
+						>
+							{Object.entries(sorts).map(([value, label]) => (
+								<DropdownMenuRadioItem
+									key={value}
+									value={value}
+									className="max-lg:h-11"
+								>
+									{label}
+								</DropdownMenuRadioItem>
+							))}
+						</DropdownMenuRadioGroup>
+					</DropdownMenuContent>
+				</DropdownMenu>
+				<SegmentedControl
+					aria-label={t("gm.modules.viewAria")}
+					className="bg-transparent p-0 ring-1 ring-inset ring-md-outline-variant"
+					itemClassName="min-h-10 px-3 text-label-large max-lg:min-h-11 @xl:px-4"
+					value={search.view ?? "gallery"}
+					onValueChange={(value) =>
+						onChange({ view: value === "ledger" ? "ledger" : undefined })
+					}
+					options={[
+						{
+							value: "gallery",
+							label: (
+								<>
+									<Image aria-hidden />
+									{t("gm.modules.viewGallery")}
+								</>
+							),
+						},
+						{
+							value: "ledger",
+							label: (
+								<>
+									<Table2 aria-hidden />
+									{t("gm.modules.viewLedger")}
+								</>
+							),
+						},
+					]}
 				/>
-			</FolderGroup>
-		</nav>
+			</div>
+		</fieldset>
 	);
 }

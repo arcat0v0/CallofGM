@@ -1,13 +1,32 @@
 import type { GmCharacterLibraryFacets } from "@cogm/shared";
-import { Check, ChevronsUpDown, Search } from "lucide-react";
+import {
+	Check,
+	ChevronDown,
+	Dice5,
+	FolderMinus,
+	Layers,
+	Library,
+	Search,
+	UserRound,
+	UserRoundCheck,
+	Users,
+	VenetianMask,
+} from "lucide-react";
 import { useRef, useState } from "react";
 import {
 	InputGroup,
 	InputGroupAddon,
 	InputGroupInput,
 } from "@/components/ui/input-group";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { FolderGroup, FolderItem } from "@/features/gm-admin/library-navigation";
+import {
+	Popover,
+	PopoverContent,
+	PopoverTrigger,
+} from "@/components/ui/popover";
+import {
+	FolderGroup,
+	FolderItem,
+} from "@/features/gm-admin/library-navigation";
 import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { getRuleComponent } from "@/rules/registry";
@@ -25,17 +44,14 @@ export function LibraryRulePicker({
 	rules,
 	activeRuleId,
 	onSelect,
-	compact = false,
 }: {
 	rules: LibraryRuleOption[];
 	activeRuleId: string;
 	onSelect: (ruleId: string) => void;
-	/** 移动端：单行触发器 */
-	compact?: boolean;
 }) {
 	const [open, setOpen] = useState(false);
 	const [query, setQuery] = useState("");
-	const listRef = useRef<HTMLDivElement>(null);
+	const listRef = useRef<HTMLFieldSetElement>(null);
 	const active = rules.find((rule) => rule.id === activeRuleId);
 	const activeComponent = activeRuleId ? getRuleComponent(activeRuleId) : null;
 	const searchable = rules.length > SEARCH_THRESHOLD;
@@ -66,8 +82,9 @@ export function LibraryRulePicker({
 
 	const focusOption = (delta: number) => {
 		const options = Array.from(
-			listRef.current?.querySelectorAll<HTMLButtonElement>("[data-rule-option]") ??
-				[],
+			listRef.current?.querySelectorAll<HTMLButtonElement>(
+				"[data-rule-option]",
+			) ?? [],
 		);
 		if (options.length === 0) return;
 		const index = options.indexOf(document.activeElement as HTMLButtonElement);
@@ -146,49 +163,31 @@ export function LibraryRulePicker({
 					aria-label={t("gm.library.rulePickerAria", {
 						rule: activeComponent?.shortName ?? "",
 					})}
-					className={cn(
-						"group flex items-center gap-3 bg-md-surface-container text-left outline-none transition-colors duration-150 ease-standard-fast-effects hover:bg-md-surface-container-high data-[state=open]:bg-md-surface-container-high motion-reduce:transition-none",
-						"focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus-ring",
-						compact ? "h-11 rounded-full px-4" : "w-full rounded-lg p-3",
-					)}
+					className="flex h-11 min-w-0 flex-1 items-center justify-between gap-2 rounded-full border border-md-outline-variant px-3.5 text-left text-body-medium outline-none transition-colors duration-150 ease-standard-fast-effects hover:bg-field-hover focus-visible:ring-2 focus-visible:ring-focus-ring motion-reduce:transition-none lg:h-auto lg:w-full lg:flex-none lg:rounded-lg-inc lg:border-transparent lg:bg-md-tertiary-container lg:p-3 lg:text-md-on-tertiary-container lg:hover:bg-md-tertiary-container/80"
+					title={activeComponent?.metadata.name}
 				>
-					{compact ? (
-						<span className="flex min-w-0 flex-1 items-baseline gap-2">
-							<span className="truncate text-title-small text-md-on-surface">
-								{activeComponent?.shortName}
-							</span>
-							<span className="text-label-medium-emph tabular-nums text-md-tertiary">
-								{active?.count ?? 0}
-							</span>
+					<span className="flex min-w-0 flex-1 flex-col gap-0.5">
+						<span className="hidden items-center gap-1.5 text-label-medium lg:flex">
+							<Dice5 aria-hidden className="size-4" />
+							{t("gm.library.rulesAria")}
 						</span>
-					) : (
-						<span className="flex min-w-0 flex-1 flex-col gap-0.5">
-							<span className="text-label-medium text-md-on-surface-variant">
-								{t("gm.library.rulesAria")}
-							</span>
-							<span className="flex items-baseline justify-between gap-3">
-								<span className="truncate text-title-large-emph text-md-on-surface">
-									{activeComponent?.shortName}
-								</span>
-								<span className="text-label-large tabular-nums text-md-tertiary">
-									{active?.count ?? 0}
-								</span>
-							</span>
-							<span className="truncate text-body-small text-md-on-surface-variant">
-								{activeComponent?.metadata.name}
-							</span>
+						<span className="truncate lg:text-title-large-emph">
+							{activeComponent?.shortName}
 						</span>
-					)}
-					<ChevronsUpDown
-						aria-hidden
-						className="size-4 shrink-0 text-md-on-surface-variant"
-					/>
+						<span className="hidden truncate text-body-small lg:block">
+							{activeComponent?.metadata.name}
+						</span>
+					</span>
+					<span className="shrink-0 text-label-medium tabular-nums text-md-tertiary lg:hidden">
+						{t("gm.library.count", { count: active?.count ?? 0 })}
+					</span>
+					<ChevronDown aria-hidden className="size-4 shrink-0 lg:size-5" />
 				</button>
 			</PopoverTrigger>
 			<PopoverContent
 				align="start"
 				sideOffset={6}
-				className="flex w-(--radix-popover-trigger-width) min-w-72 flex-col gap-1 p-1.5"
+				className="flex max-h-(--radix-popover-content-available-height) w-72 max-w-[calc(100vw-2rem)] flex-col gap-1 p-1.5"
 				onOpenAutoFocus={(event) => {
 					if (searchable) return;
 					event.preventDefault();
@@ -216,9 +215,10 @@ export function LibraryRulePicker({
 							type="search"
 							onInput={(event) => setQuery(event.currentTarget.value)}
 							onKeyDown={(event) => {
-								if (event.key === "Enter" && matches.length > 0) {
+								const first = used[0] ?? unused[0];
+								if (event.key === "Enter" && first) {
 									event.preventDefault();
-									choose((used[0] ?? unused[0])!.id);
+									choose(first.id);
 								}
 							}}
 							placeholder={t("gm.library.ruleSearchPlaceholder")}
@@ -226,22 +226,25 @@ export function LibraryRulePicker({
 						/>
 					</InputGroup>
 				) : null}
-				<div
+				<fieldset
 					ref={listRef}
-					role="group"
 					aria-label={t("gm.library.rulesAria")}
-					className="flex max-h-80 flex-col overflow-y-auto"
+					className="flex max-h-80 min-w-0 flex-col overflow-y-auto"
 				>
 					{matches.length === 0 ? (
 						<p className="px-3 py-6 text-center text-body-medium text-md-on-surface-variant">
 							{t("gm.library.ruleNoMatch")}
 						</p>
 					) : null}
-					{showGroupLabels ? <RuleGroupLabel label={t("gm.library.ruleGroupUsed")} /> : null}
+					{showGroupLabels ? (
+						<RuleGroupLabel label={t("gm.library.ruleGroupUsed")} />
+					) : null}
 					{used.map(renderOption)}
-					{showGroupLabels ? <RuleGroupLabel label={t("gm.library.ruleGroupEmpty")} /> : null}
+					{showGroupLabels ? (
+						<RuleGroupLabel label={t("gm.library.ruleGroupEmpty")} />
+					) : null}
 					{unused.map(renderOption)}
-				</div>
+				</fieldset>
 			</PopoverContent>
 		</Popover>
 	);
@@ -271,6 +274,13 @@ export function LibraryFolders({
 	state: LibraryFolderState;
 	onChange: (next: LibraryFolderState) => void;
 }) {
+	const [moduleQuery, setModuleQuery] = useState("");
+	const modules = facets?.modules ?? [];
+	const searchable = modules.length > 8;
+	const needle = searchable ? moduleQuery.trim().toLowerCase() : "";
+	const matches = needle
+		? modules.filter((module) => module.name.toLowerCase().includes(needle))
+		: modules;
 	const none = !state.kind && !state.owner && !state.module;
 	const toggle = <K extends keyof LibraryFolderState>(
 		key: K,
@@ -281,6 +291,7 @@ export function LibraryFolders({
 			<FolderGroup>
 				<FolderItem
 					label={t("gm.library.all")}
+					icon={<Library aria-hidden />}
 					count={ruleTotal}
 					active={none}
 					onClick={() => onChange({})}
@@ -289,6 +300,7 @@ export function LibraryFolders({
 			<FolderGroup label={t("gm.library.groupKind")}>
 				<FolderItem
 					label={t("gm.library.kindPc")}
+					icon={<UserRound aria-hidden />}
 					hint={t("gm.library.kindPcFull")}
 					count={facets?.kinds.pc ?? 0}
 					active={state.kind === "pc"}
@@ -296,6 +308,7 @@ export function LibraryFolders({
 				/>
 				<FolderItem
 					label={t("gm.library.kindNpc")}
+					icon={<VenetianMask aria-hidden />}
 					hint={t("gm.library.kindNpcFull")}
 					count={facets?.kinds.npc ?? 0}
 					active={state.kind === "npc"}
@@ -305,22 +318,50 @@ export function LibraryFolders({
 			<FolderGroup label={t("gm.library.groupOwner")}>
 				<FolderItem
 					label={t("gm.library.ownerMine")}
+					icon={<UserRoundCheck aria-hidden />}
 					count={facets?.owners.gm ?? 0}
 					active={state.owner === "gm"}
 					onClick={() => toggle("owner", "gm")}
 				/>
 				<FolderItem
 					label={t("gm.library.ownerPlayers")}
+					icon={<Users aria-hidden />}
 					count={facets?.owners.pl ?? 0}
 					active={state.owner === "pl"}
 					onClick={() => toggle("owner", "pl")}
 				/>
 			</FolderGroup>
 			<FolderGroup label={t("gm.library.groupModule")}>
-				{(facets?.modules ?? []).map((module) => (
+				{searchable ? (
+					<InputGroup className="mb-1 h-9 rounded-full border-transparent bg-field max-lg:h-11">
+						<InputGroupAddon>
+							<Search aria-hidden />
+						</InputGroupAddon>
+						<InputGroupInput
+							type="search"
+							value={moduleQuery}
+							onInput={(event) => setModuleQuery(event.currentTarget.value)}
+							onKeyDown={(event) => {
+								if (event.key === "Escape" && moduleQuery) {
+									event.stopPropagation();
+									setModuleQuery("");
+								}
+							}}
+							aria-label={t("gm.modules.searchAria")}
+							placeholder={t("gm.modules.searchPlaceholder")}
+						/>
+					</InputGroup>
+				) : null}
+				{needle && !matches.length ? (
+					<p className="px-3 py-2 text-body-small text-foreground-muted">
+						{t("gm.modules.noResultsTitle")}
+					</p>
+				) : null}
+				{matches.map((module) => (
 					<FolderItem
 						key={module.id}
 						label={module.name}
+						icon={<Layers aria-hidden />}
 						count={module.count}
 						active={state.module === module.id}
 						onClick={() => toggle("module", module.id)}
@@ -328,6 +369,7 @@ export function LibraryFolders({
 				))}
 				<FolderItem
 					label={t("gm.library.unlinked")}
+					icon={<FolderMinus aria-hidden />}
 					count={facets?.unlinked ?? 0}
 					active={state.module === "none"}
 					onClick={() => toggle("module", "none")}

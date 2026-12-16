@@ -1,4 +1,4 @@
-import type { ModuleDto, ThemeSummaryDto } from "@cogm/shared";
+import type { ModuleDto, ModuleThemeOption } from "@cogm/shared";
 import { RotateCcw, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -27,7 +27,7 @@ export function ModuleSettingsTab({
 	onDeleted,
 }: {
 	module: ModuleDto;
-	themes: ThemeSummaryDto[];
+	themes: ModuleThemeOption[];
 	onSaved: () => Promise<void>;
 	onDeleted: () => void;
 }) {

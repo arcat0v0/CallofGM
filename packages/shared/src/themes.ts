@@ -144,6 +144,18 @@ export const ThemeSummaryDto = z.object({
 });
 export type ThemeSummaryDto = z.infer<typeof ThemeSummaryDto>;
 
+/** 主持人选择模组主题时只需要标识与显示名，不返回实例管理信息。 */
+export const ModuleThemeOption = ThemeSummaryDto.pick({
+	id: true,
+	name: true,
+	version: true,
+});
+export type ModuleThemeOption = z.infer<typeof ModuleThemeOption>;
+export const ModuleThemeListResponse = z.object({
+	items: z.array(ModuleThemeOption),
+});
+export type ModuleThemeListResponse = z.infer<typeof ModuleThemeListResponse>;
+
 export const ThemeListResponse = z.object({
 	items: z.array(ThemeSummaryDto),
 });

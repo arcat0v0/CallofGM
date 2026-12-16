@@ -1,8 +1,8 @@
 import type { GmCharacterLibraryItemDto } from "@cogm/shared";
-import { UserRound } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { t } from "@/i18n";
-import { mediaUrl } from "@/lib/api";
+import { mediaVariantUrl } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { formatUpdated } from "./library-model";
 import { PortraitFrame } from "./portrait-frame";
@@ -17,107 +17,59 @@ type ResultsProps = {
 	onLoadMore: () => void;
 };
 
-const kindLabel = (kind: string) =>
-	kind === "npc" ? t("gm.library.kindNpc") : t("gm.library.kindPc");
-
-/** 归属：自己的人物留空（大多数），只突出玩家持有者 */
-function OwnerText({
-	item,
-	short = false,
+export function CharacterKindBadge({
+	kind,
+	className,
 }: {
-	item: GmCharacterLibraryItemDto;
-	short?: boolean;
+	kind: GmCharacterLibraryItemDto["kind"];
+	className?: string;
 }) {
-	if (item.ownedByMe) {
-		return <span className="sr-only">{t("gm.library.ownerMe")}</span>;
-	}
-	const name = item.ownerName ?? "";
-	return (
-		<span className="inline-flex min-w-0 items-center gap-1 text-md-on-surface">
-			<UserRound className="size-3.5 shrink-0" aria-hidden />
-			<span className="truncate">
-				{short ? name : t("gm.library.ownerPlayer", { name })}
-			</span>
-		</span>
-	);
-}
-
-function KindText({ kind }: { kind: string }) {
 	return (
 		<span
 			className={cn(
-				"text-label-medium",
-				kind === "npc" ? "text-md-on-surface-variant" : "text-md-on-surface",
+				"inline-flex min-w-10 shrink-0 justify-center rounded-sm px-2 py-0.5 text-label-medium-emph ring-1 ring-inset",
+				kind === "npc"
+					? "bg-md-tertiary-container text-md-on-tertiary-container ring-md-tertiary/35"
+					: "bg-segment text-segment-foreground ring-md-secondary/40",
+				className,
 			)}
 		>
-			{kindLabel(kind)}
+			{kind === "npc" ? t("gm.library.kindNpc") : t("gm.library.kindPc")}
 		</span>
 	);
 }
 
-function ModulesText({
-	item,
-	max = 2,
-}: {
-	item: GmCharacterLibraryItemDto;
-	max?: number;
-}) {
-	if (item.modules.length === 0) {
-		return (
-			<span title={t("gm.library.unlinked")}>
-				<span aria-hidden>—</span>
-				<span className="sr-only">{t("gm.library.unlinked")}</span>
-			</span>
-		);
-	}
-	const shown = item.modules.slice(0, max);
-	const rest = item.modules.length - shown.length;
+export function ModulesText({ item }: { item: GmCharacterLibraryItemDto }) {
+	const first = item.modules[0];
 	return (
 		<span
-			className="truncate"
+			className="flex min-w-0 items-center gap-1"
 			title={item.modules.map((module) => module.name).join("、")}
 		>
-			{shown.map((module) => module.name).join("、")}
-			{rest > 0 ? (
-				<span className="ml-1 tabular-nums text-md-on-surface-variant">
-					{t("gm.library.moreModules", { count: rest })}
+			<span className="truncate">
+				{first?.name ?? t("gm.library.unlinked")}
+			</span>
+			{item.modules.length > 1 ? (
+				<span className="shrink-0 tabular-nums">
+					{t("gm.library.moreModules", { count: item.modules.length - 1 })}
 				</span>
 			) : null}
 		</span>
 	);
 }
 
-/** 名字中的称谓前缀（“警长 露西”）以次要色显示，让名字本身先被看到 */
-function NameText({ name }: { name: string }) {
-	const space = name.lastIndexOf(" ");
-	if (space <= 0) return <>{name}</>;
+function OwnerText({ item }: { item: GmCharacterLibraryItemDto }) {
 	return (
-		<>
-			<span className="text-md-on-surface-variant">
-				{name.slice(0, space)}{" "}
-			</span>
-			{name.slice(space + 1)}
-		</>
+		<span className="shrink-0" title={item.ownerName ?? undefined}>
+			{item.ownedByMe
+				? t("gm.library.ownerMine")
+				: t("gm.library.ownerPlayers")}
+		</span>
 	);
 }
 
-/** 固定含义的副行：类型 · 模组，玩家持有时再追加玩家 */
-function MetaLine({ item }: { item: GmCharacterLibraryItemDto }) {
-	return (
-		<span className="flex min-w-0 items-center gap-1.5 text-body-small text-md-on-surface-variant">
-			<KindText kind={item.kind} />
-			<span aria-hidden>·</span>
-			<ModulesText item={item} max={1} />
-			{item.ownedByMe ? null : (
-				<>
-					<span aria-hidden>·</span>
-					<span className="shrink-0">
-						<OwnerText item={item} short />
-					</span>
-				</>
-			)}
-		</span>
-	);
+function updatedLabel(item: GmCharacterLibraryItemDto) {
+	return t("gm.library.updatedAt", { time: formatUpdated(item.updatedAt) });
 }
 
 /** 列表底部哨兵：进入视口时加载下一页 */
@@ -156,21 +108,30 @@ function LoadMoreSentinel({
 	);
 }
 
-/** 紧凑台账：一行一人（36px），只含通用字段 */
+/** 桌面按中栏可用宽度增减归属列，手机将模组和归属收为副行。 */
 export function LibraryList(props: ResultsProps) {
 	const { items, selectedId, onSelect, onOpen } = props;
 	return (
-		<div className="isolate overflow-clip rounded-lg-inc bg-md-surface-container-low">
+		<div className="isolate overflow-clip rounded-lg-inc bg-md-surface-container-low max-sm:rounded-xl max-sm:bg-surface max-sm:p-2">
 			<table className="w-full table-fixed border-separate border-spacing-0 text-left">
-				<thead className="sticky top-0 z-10 bg-md-surface-container max-lg:top-13">
-					<tr className="text-label-medium text-md-on-surface-variant [&>th]:h-8 [&>th]:border-b [&>th]:border-md-outline-variant/60">
-						<th scope="col" className="pl-4">
+				<thead className="sticky top-0 z-10 bg-surface max-lg:top-13 max-sm:hidden">
+					<tr className="text-label-medium-emph text-foreground-muted [&>th]:h-9 [&>th]:border-b [&>th]:border-md-outline-variant/60">
+						<th scope="col" className="pl-3 @lg/results:pl-4">
 							{t("gm.library.colName")}
 						</th>
-						<th scope="col" className="hidden w-1/3 px-3 sm:table-cell xl:w-2/5">
+						<th
+							scope="col"
+							className="w-[27%] @lg/results:w-1/3 @xl/results:w-[29%]"
+						>
 							{t("gm.library.colModules")}
 						</th>
-						<th scope="col" className="w-24 pr-4 text-right">
+						<th scope="col" className="hidden w-[17%] @xl/results:table-cell">
+							{t("gm.library.colOwner")}
+						</th>
+						<th
+							scope="col"
+							className="w-22 pr-3 text-right @lg/results:w-24 @lg/results:pr-4"
+						>
 							{t("gm.library.colUpdated")}
 						</th>
 					</tr>
@@ -183,52 +144,79 @@ export function LibraryList(props: ResultsProps) {
 								key={item.id}
 								data-character-id={item.id}
 								aria-selected={selected}
+								title={updatedLabel(item)}
 								onClick={() => onSelect(item.id)}
 								onDoubleClick={() => onOpen(item.id)}
-								className="group cursor-pointer align-middle aria-selected:bg-md-secondary-container/55 hover:bg-md-surface-container focus-within:bg-md-surface-container aria-selected:hover:bg-md-secondary-container/70 aria-selected:focus-within:bg-md-secondary-container/70 motion-safe:transition-colors motion-safe:duration-150 motion-safe:ease-standard-fast-effects [&:not(:last-child)>td]:border-b [&:not(:last-child)>td]:border-md-outline-variant/35"
+								className={cn(
+									"cursor-pointer scroll-mt-9 align-middle text-body-medium motion-safe:transition-colors motion-safe:duration-150 motion-safe:ease-standard-fast-effects max-lg:scroll-mt-24 max-sm:scroll-mt-14 sm:[&:not(:last-child)>td]:border-b sm:[&:not(:last-child)>td]:border-md-outline-variant/35",
+									selected
+										? "bg-segment/60 text-segment-foreground max-sm:bg-segment"
+										: "text-foreground-muted hover:bg-md-surface-container-high focus-within:bg-md-surface-container-high max-sm:odd:bg-md-surface-container-high/70",
+								)}
 							>
-								<td className="relative h-9 pr-1 pl-4 max-sm:h-14 group-aria-selected:before:absolute group-aria-selected:before:inset-y-2 group-aria-selected:before:left-1 group-aria-selected:before:w-0.5 group-aria-selected:before:rounded-full group-aria-selected:before:bg-md-secondary">
+								<td className="relative pr-2 pl-3 max-sm:rounded-lg max-sm:px-2 @lg/results:pl-4">
+									{selected ? (
+										<span
+											aria-hidden
+											className="absolute inset-y-2.5 left-1 w-0.5 rounded-full bg-md-secondary max-sm:hidden"
+										/>
+									) : null}
 									<button
 										type="button"
-										tabIndex={selected ? 0 : -1}
+										aria-pressed={selected}
 										onClick={(event) => {
 											event.stopPropagation();
 											onSelect(item.id);
 										}}
-										className="flex w-full min-w-0 items-center gap-2.5 rounded-xs text-left outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+										className="flex min-h-16 w-full min-w-0 items-center gap-3 rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-focus-ring sm:min-h-11 sm:gap-2"
 									>
 										<PortraitFrame
 											name={item.name}
-											src={mediaUrl(item.portraitAssetId)}
-											className="size-7 rounded-sm bg-md-surface-container-highest"
+											src={
+												item.portraitAssetId
+													? mediaVariantUrl(item.portraitAssetId, "thumb")
+													: null
+											}
+											className="sm:size-8 sm:text-title-small-emph"
 										/>
-										<span className="flex min-w-0 flex-col">
-											<span className="flex min-w-0 items-center gap-1.5">
+										<span className="flex min-w-0 flex-1 flex-col gap-1">
+											<span className="flex min-w-0 items-center gap-2 sm:gap-1.5">
 												<span
-													className="truncate text-title-small-emph text-md-on-surface"
+													className={cn(
+														"truncate text-title-medium-emph sm:text-title-small-emph",
+														!selected && "text-foreground",
+													)}
 													title={item.name}
 												>
-													<NameText name={item.name} />
+													{item.name}
 												</span>
-												<span className="hidden shrink-0 rounded-xs bg-md-tertiary-container px-1.5 text-label-small text-md-on-tertiary-container sm:inline">
-													{kindLabel(item.kind)}
-												</span>
-												<span className="hidden min-w-0 max-w-24 text-body-small sm:flex">
-													<OwnerText item={item} short />
-												</span>
+												<CharacterKindBadge
+													kind={item.kind}
+													className="sm:min-w-0 sm:rounded-xs sm:px-1.5 sm:py-0 sm:text-label-small-emph"
+												/>
 											</span>
-											<span className="sm:hidden">
-												<MetaLine item={item} />
+											<span className="flex min-w-0 items-center gap-1.5 sm:hidden">
+												<ModulesText item={item} />
+												<span aria-hidden>·</span>
+												<OwnerText item={item} />
 											</span>
 										</span>
+										<ChevronRight
+											aria-hidden
+											className={cn(
+												"size-5 shrink-0 sm:hidden",
+												!selected && "text-md-tertiary",
+											)}
+										/>
 									</button>
 								</td>
-								<td className="hidden px-3 text-body-medium text-md-on-surface-variant sm:table-cell">
-									<div className="flex min-w-0">
-										<ModulesText item={item} max={1} />
-									</div>
+								<td className="pr-2 max-sm:hidden">
+									<ModulesText item={item} />
 								</td>
-								<td className="pr-4 pl-1 text-right text-label-medium whitespace-nowrap tabular-nums text-md-on-surface-variant">
+								<td className="hidden truncate pr-2 sm:@xl/results:table-cell">
+									<OwnerText item={item} />
+								</td>
+								<td className="pr-3 text-right text-body-small whitespace-nowrap tabular-nums max-sm:hidden @lg/results:pr-4">
 									{formatUpdated(item.updatedAt)}
 								</td>
 							</tr>
@@ -241,127 +229,113 @@ export function LibraryList(props: ResultsProps) {
 	);
 }
 
-/**
- * 立绘墙：有立绘的人物是 3:4 画框（名字与模组叠在画面底部）；
- * 无立绘的人物收进“无立绘”分组，以紧凑名牌呈现，不再占用整张空画框。
- */
+/** 路由已将无立绘的人物排在末尾，保持 DOM 顺序与方向键选择一致。 */
 export function LibraryWall(props: ResultsProps) {
 	const { items, selectedId, onSelect, onOpen } = props;
-	const withArt = items.filter((item) => item.portraitAssetId);
-	const withoutArt = items.filter((item) => !item.portraitAssetId);
-	const ringClass = (selected: boolean) =>
-		selected
-			? "after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:ring-2 after:ring-inset after:ring-md-secondary"
-			: "group-hover:outline-1 group-hover:-outline-offset-1 group-hover:outline-md-outline"
+	const firstWithoutArt = items.findIndex((item) => !item.portraitAssetId);
 	return (
-		<div className="flex flex-col gap-5 px-1 pt-1 pb-3">
-			{withArt.length > 0 ? (
-				<ul className="grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-3">
-					{withArt.map((item) => {
-						const selected = item.id === selectedId;
-						return (
-							<li key={item.id} data-character-id={item.id}>
+		<div className="p-1 max-sm:p-2">
+			<ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,8.5rem),1fr))] gap-3 max-sm:gap-2">
+				{items.map((item, index) => {
+					const selected = item.id === selectedId;
+					return (
+						<li key={item.id} className="contents">
+							{firstWithoutArt > 0 && index === firstWithoutArt ? (
+								<h3 className="col-span-full mt-2 flex items-center gap-3 text-label-large text-foreground-muted">
+									{t("gm.library.noPortraitGroup")}
+									<span className="tabular-nums">{items.length - index}</span>
+									<span
+										aria-hidden
+										className="h-px flex-1 bg-md-outline-variant/60"
+									/>
+								</h3>
+							) : null}
+							<div
+								data-character-id={item.id}
+								className="min-w-0 scroll-my-1 max-lg:scroll-mt-14"
+							>
 								<button
 									type="button"
 									aria-pressed={selected}
+									title={updatedLabel(item)}
 									onClick={() => onSelect(item.id)}
 									onDoubleClick={() => onOpen(item.id)}
-									className="group block w-full rounded-lg-inc text-left outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+									className={cn(
+										"relative flex h-full w-full min-w-0 items-center overflow-hidden text-left outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring motion-safe:transition-colors motion-safe:duration-150 motion-safe:ease-standard-fast-effects",
+										item.portraitAssetId
+											? "rounded-lg-inc"
+											: "min-h-14 gap-2 rounded-md p-2",
+										selected
+											? "bg-segment text-segment-foreground ring-2 ring-md-secondary"
+											: "bg-md-surface-container-low hover:bg-surface hover:ring-1 hover:ring-md-outline-variant",
+									)}
 								>
-									<span
-										className={cn(
-											"relative isolate block aspect-[3/4] w-full overflow-hidden rounded-lg-inc bg-md-surface-container-high",
-											ringClass(selected),
-										)}
-									>
-										<PortraitFrame
-											name={item.name}
-											src={mediaUrl(item.portraitAssetId)}
-											size="tile"
-											className="absolute inset-0 rounded-none"
-										/>
-										<span
-											aria-hidden
-											className="absolute inset-x-0 bottom-0 h-3/5 bg-linear-to-t from-md-scrim/90 via-md-scrim/50 to-transparent"
-										/>
-										<span className="absolute inset-x-3 top-3 flex items-center justify-between gap-2">
-											<KindText kind={item.kind} />
-											{item.ownedByMe ? null : (
-												<span className="min-w-0 text-label-small">
-													<OwnerText item={item} short />
-												</span>
-											)}
-										</span>
-										<span className="absolute inset-x-3 bottom-3 flex flex-col gap-0.5">
-											<span
-												className={cn(
-													"line-clamp-2 text-title-small break-words",
-													selected ? "text-md-secondary" : "text-md-on-surface",
-												)}
-											>
-												{item.name}
-											</span>
-											<span className="flex min-w-0 text-body-small text-md-on-surface-variant">
-												<ModulesText item={item} max={1} />
-											</span>
-										</span>
-									</span>
+									<WallContent item={item} selected={selected} />
 								</button>
-							</li>
-						);
-					})}
-				</ul>
-			) : null}
-			{withoutArt.length > 0 ? (
-				<section className="flex flex-col gap-3">
-					{withArt.length > 0 ? (
-						<h3 className="flex items-center gap-3 text-label-large text-md-on-surface-variant">
-							<span>{t("gm.library.noPortraitGroup")}</span>
-							<span className="tabular-nums">{withoutArt.length}</span>
-							<span aria-hidden className="h-px flex-1 bg-md-outline-variant/60" />
-						</h3>
-					) : null}
-					<ul className="grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-3">
-						{withoutArt.map((item) => {
-							const selected = item.id === selectedId;
-							return (
-								<li key={item.id} data-character-id={item.id}>
-									<button
-										type="button"
-										aria-pressed={selected}
-										onClick={() => onSelect(item.id)}
-										onDoubleClick={() => onOpen(item.id)}
-										className="group block w-full rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
-									>
-										<span
-											className={cn(
-												"relative flex h-14 items-center gap-3 rounded-md px-3",
-												item.kind === "npc"
-													? "bg-md-surface-container-low"
-													: "bg-md-surface-container",
-												ringClass(selected),
-											)}
-										>
-											<span className="flex min-w-0 flex-1 flex-col">
-												<span
-													className={cn(
-														"truncate text-label-large",
-														selected ? "text-md-secondary" : "text-md-on-surface",
-													)}
-												>
-													{selected ? item.name : <NameText name={item.name} />}
-												</span>
-												<MetaLine item={item} />
-											</span>
-										</span>
-									</button>
-								</li>
-							);
-						})}
-					</ul>
-				</section>
-			) : null}
+							</div>
+						</li>
+					);
+				})}
+			</ul>
 			<LoadMoreSentinel {...props} />
 		</div>
+	);
+}
+
+function WallContent({
+	item,
+	selected,
+}: {
+	item: GmCharacterLibraryItemDto;
+	selected: boolean;
+}) {
+	const portrait = item.portraitAssetId;
+	return (
+		<>
+			<PortraitFrame
+				name={item.name}
+				src={portrait ? mediaVariantUrl(portrait, "thumb") : null}
+				size={portrait ? "tile" : "thumb"}
+				className={portrait ? "rounded-none" : "size-8 text-title-small-emph"}
+			/>
+			{portrait ? (
+				<CharacterKindBadge
+					kind={item.kind}
+					className="absolute top-2.5 left-2.5"
+				/>
+			) : null}
+			<span
+				className={cn(
+					"flex min-w-0 flex-1 flex-col gap-0.5",
+					portrait &&
+						"absolute inset-x-0 bottom-0 bg-linear-to-t via-60% to-transparent px-2.5 pt-10 pb-2",
+					portrait &&
+						(selected
+							? "from-segment via-segment/95"
+							: "from-surface via-surface/95"),
+				)}
+			>
+				<span className="truncate text-title-small-emph" title={item.name}>
+					{item.name}
+				</span>
+				<span
+					className={cn(
+						"flex min-w-0 items-center gap-1.5 text-body-small",
+						!selected && "text-foreground-muted",
+					)}
+				>
+					{!portrait ? (
+						<CharacterKindBadge
+							kind={item.kind}
+							className="min-w-0 rounded-xs px-1 py-0 text-label-small-emph"
+						/>
+					) : null}
+					<ModulesText item={item} />
+					<span className="sr-only">
+						<OwnerText item={item} />
+					</span>
+				</span>
+			</span>
+		</>
 	);
 }

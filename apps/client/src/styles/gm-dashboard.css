@@ -1,0 +1,178 @@
+@layer components {
+	.gm-session-info {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-items: center;
+		align-content: center;
+		gap: 0.25rem;
+		padding: 0.25rem 1rem 0.75rem;
+	}
+
+	.gm-session-buttons {
+		margin-top: 0.25rem;
+	}
+
+	.gm-session-row {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-items: center;
+		gap: 0.25rem;
+		padding-block: 0.75rem;
+	}
+
+	.gm-session-row > :last-child {
+		grid-column: 1 / -1;
+	}
+
+	/* 上下排布时，团号与状态同排。容器宽度足够后封面移到右侧。 */
+	@container dashboard (width < 17.75rem) {
+		.gm-session-info,
+		.gm-session-row {
+			grid-template-columns: minmax(0, 1fr);
+			justify-items: start;
+		}
+	}
+
+	@container dashboard (width >= 32rem) {
+		.gm-featured-session {
+			grid-template-columns: max(17rem, 43%) 1fr;
+			min-height: 16.5rem;
+		}
+
+		.gm-session-info {
+			grid-template-columns: minmax(0, 1fr);
+			gap: 0.625rem;
+			padding: 1.25rem 0.5rem 1.25rem 1.5rem;
+		}
+
+		.gm-session-code {
+			order: 1;
+			margin-block: -0.375rem;
+		}
+
+		.gm-session-buttons {
+			order: 2;
+		}
+
+		.gm-session-row {
+			grid-template-columns: minmax(0, 1fr) auto auto;
+			column-gap: 1.25rem;
+		}
+	}
+
+	@container dashboard (width >= 46rem) {
+		.gm-session-row {
+			grid-template-columns: minmax(0, 1fr) 11.5rem 6rem 15rem;
+		}
+
+		.gm-session-row > :last-child {
+			grid-column: auto;
+			justify-content: end;
+		}
+	}
+
+	@container dashboard (width >= 52rem) {
+		.gm-dashboard-lead {
+			grid-template-columns: minmax(0, 64fr) minmax(0, 36fr);
+			min-height: clamp(16.5rem, 27cqw, 22rem);
+		}
+	}
+
+	@container dashboard (width >= 66rem) {
+		.gm-session-info {
+			padding-left: 2rem;
+			gap: 1rem;
+		}
+	}
+
+	.gm-counters {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		grid-auto-rows: 1fr;
+		gap: 0.4rem;
+		min-height: clamp(12.5rem, 61cqw, 19rem);
+	}
+
+	@container dashboard (34rem <= width < 52rem) {
+		.gm-counters {
+			grid-template-columns: repeat(4, minmax(0, 1fr));
+			min-height: 18cqw;
+		}
+	}
+
+	@container dashboard (width >= 52rem) {
+		.gm-counters {
+			min-height: 0;
+			gap: 0.625rem;
+		}
+	}
+
+	/* 底色按座位色与主题表面混色，数字与文字沿用统计卡前景色。 */
+	.gm-counters [data-counter] {
+		--counter-fill: color-mix(
+			in srgb,
+			var(--counter-color) var(--counter-weight),
+			var(--color-background)
+		);
+		--counter-weight: 80%;
+	}
+
+	.gm-counters [data-counter="sessions"] {
+		--counter-color: var(--color-seat-indigo);
+		--metric-tint: var(--color-seat-lavender);
+	}
+
+	.gm-counters [data-counter="active"] {
+		--counter-color: var(--color-seat-teal);
+		--metric-tint: var(--color-seat-mint);
+	}
+
+	.gm-counters [data-counter="modules"] {
+		--counter-color: color-mix(
+			in srgb,
+			var(--color-seat-lavender) 64%,
+			var(--color-md-on-tertiary-fixed)
+		);
+		--metric-tint: var(--color-seat-lavender);
+		--counter-weight: 68%;
+	}
+
+	.gm-counters [data-counter="characters"] {
+		--counter-color: color-mix(
+			in srgb,
+			var(--color-seat-coral) 70%,
+			var(--color-seat-apricot)
+		);
+		--metric-tint: var(--color-seat-apricot);
+		--counter-weight: 49%;
+	}
+
+	:root[data-scheme="light"] .gm-counters [data-counter] {
+		--counter-weight: 32%;
+	}
+
+	.gm-counter-shape {
+		fill: var(--counter-fill);
+	}
+
+	@media (hover: hover) {
+		.gm-counters [data-counter]:has(a:hover) .gm-counter-shape {
+			fill: color-mix(in srgb, var(--counter-fill), currentColor 8%);
+		}
+	}
+
+	.gm-counters [data-counter]:has(a:active) .gm-counter-shape {
+		fill: color-mix(in srgb, var(--counter-fill), currentColor 14%);
+	}
+
+	/* 直接描绘底形，保持原本的整块点击区域。 */
+	.gm-counters [data-counter]:has(a:focus-visible) .gm-counter-shape {
+		stroke: var(--color-focus-ring);
+		stroke-width: 3px;
+	}
+
+	@media (forced-colors: active) {
+		.gm-counters [data-counter]:has(a:focus-visible) .gm-counter-shape {
+			stroke: Highlight;
+		}
+	}
+}

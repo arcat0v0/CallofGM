@@ -2,8 +2,8 @@ import type {
 	CatalogHandoutDto,
 	CharacterDto,
 	ModuleDto,
+	ModuleThemeOption,
 	SceneDto,
-	ThemeSummaryDto,
 	TrackDto,
 } from "@cogm/shared";
 import { createFileRoute, Link, useNavigate, useRouterState } from "@tanstack/react-router";
@@ -88,7 +88,7 @@ import { uploadMediaAsset } from "@/lib/media-upload";
 import { trackPlaybackFormat } from "@/lib/music-playback";
 import { cn } from "@/lib/utils";
 import { getRuleComponent } from "@/rules/registry";
-import { listThemes } from "@/themes/themes-api";
+import { listModuleThemes } from "@/themes/themes-api";
 
 export const Route = createFileRoute("/gm/module/$moduleId")({
 	validateSearch: (search: Record<string, unknown>): ModuleDetailSearch =>
@@ -348,7 +348,7 @@ function ModuleDetailPage() {
 	);
 
 	const [module, setModule] = useState<ModuleDto | null>(null);
-	const [themes, setThemes] = useState<ThemeSummaryDto[]>([]);
+	const [themes, setThemes] = useState<ModuleThemeOption[]>([]);
 	const [scenes, setScenes] = useState<SceneDto[]>([]);
 	const [tracks, setTracks] = useState<TrackDto[]>([]);
 	const [handouts, setHandouts] = useState<CatalogHandoutDto[]>([]);
@@ -433,7 +433,7 @@ function ModuleDetailPage() {
 
 	useEffect(() => {
 		void reload();
-		void listThemes()
+		void listModuleThemes()
 			.then((list) => setThemes(Array.isArray(list) ? list : []))
 			.catch(() => undefined);
 	}, [reload]);

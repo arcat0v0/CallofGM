@@ -90,6 +90,14 @@ describe("Theme registry and API contract tests", () => {
 		expect(res.status).toBe(403);
 	});
 
+	test("module theme choices are limited to GM sessions", async () => {
+		const url = "http://localhost/api/v1/gm/themes";
+		const list = (headers?: Record<string, string>) =>
+			ctx.app.handle(new Request(url, { headers }));
+		expect((await list()).status).toBe(401);
+		expect((await list(authHeaders())).status).toBe(403);
+	});
+
 	test("reports supported color schemes for flat and light/dark token manifests", async () => {
 		const colorSchemesOf = async (id: string): Promise<string[]> => {
 			const list = (await (
@@ -171,6 +179,18 @@ describe("Theme registry and API contract tests", () => {
 		};
 		expect(list.items[0]?.id).toBe(manifest.id);
 		expect(list.items[0]?.digest).toBe(manifest.bundleHash);
+
+		const gmRes = await ctx.app.handle(
+			new Request("http://localhost/api/v1/gm/themes", {
+				headers: gmHeaders(),
+			}),
+		);
+		expect(gmRes.status).toBe(200);
+		expect(await gmRes.json()).toEqual({
+			items: [
+				{ id: manifest.id, name: manifest.name, version: manifest.version },
+			],
+		});
 
 		const rescanRes = await ctx.app.handle(
 			new Request("http://localhost/api/v1/admin/themes/rescan", {

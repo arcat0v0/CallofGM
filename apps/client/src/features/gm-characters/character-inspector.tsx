@@ -1,11 +1,12 @@
-import { useRuleContent } from "@/rules/use-rule-content";
 import type {
 	CharacterDetailDto,
-	GmCharacterLibraryItemDto,
 	GmCharacterLibraryFacets,
+	GmCharacterLibraryItemDto,
 } from "@cogm/shared";
 import {
+	BookOpen,
 	ChevronLeft,
+	Clock3,
 	Ellipsis,
 	FileSpreadsheet,
 	ImageIcon,
@@ -14,12 +15,12 @@ import {
 	Plus,
 	ScrollText,
 	Trash2,
-	UserRound,
 	X,
 } from "lucide-react";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { UnsupportedRule } from "@/components/shared/unsupported-rule";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -35,33 +36,14 @@ import {
 } from "@/components/ui/popover";
 import { CharacterProfileEditorDialog } from "@/features/characters/character-profile-editor-dialog";
 import { t } from "@/i18n";
-import { api, mediaUrl } from "@/lib/api";
+import { api, mediaUrl, mediaVariantUrl } from "@/lib/api";
 import { errorText } from "@/lib/errors";
 import { expressionLabel } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { UnsupportedRule } from "@/components/shared/unsupported-rule";
 import { getRuleComponent } from "@/rules/registry";
+import { useRuleContent } from "@/rules/use-rule-content";
+import { CharacterKindBadge } from "./library-results";
 import { PortraitFrame } from "./portrait-frame";
-
-function Section({
-	title,
-	aside,
-	children,
-}: {
-	title: string;
-	aside?: ReactNode;
-	children: ReactNode;
-}) {
-	return (
-		<section className="flex flex-col gap-1 rounded-lg bg-md-surface-container px-3 py-2.5">
-			<header className="flex min-h-8 items-center justify-between gap-3">
-				<h3 className="text-title-small-emph text-md-on-surface">{title}</h3>
-				{aside}
-			</header>
-			{children}
-		</section>
-	);
-}
 
 function formatFull(epochMs: number) {
 	const date = new Date(epochMs);
@@ -69,7 +51,7 @@ function formatFull(epochMs: number) {
 	return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-/** 选中人物的检视器：立绘为主角，规则摘要经规则组件提供，页面本身不理解其含义 */
+/** 人物检视器展示资料、模组与规则组件提供的摘要。 */
 export function CharacterInspector({
 	item,
 	facets,
@@ -92,6 +74,7 @@ export function CharacterInspector({
 	const [detail, setDetail] = useState<CharacterDetailDto | null>(null);
 	const [detailFailed, setDetailFailed] = useState(false);
 	const [expression, setExpression] = useState<string | null>(null);
+	const [failedPortrait, setFailedPortrait] = useState<string | null>(null);
 	const [profileOpen, setProfileOpen] = useState(false);
 	const [deleteOpen, setDeleteOpen] = useState(false);
 	const [linking, setLinking] = useState<string | null>(null);
@@ -99,23 +82,26 @@ export function CharacterInspector({
 	const catalogReady = useRuleContent(rule);
 	const editable = item.ownedByMe;
 
-	const reloadDetail = useMemo(
-		() => () =>
-			api<CharacterDetailDto>(`/gm/characters/${encodeURIComponent(item.id)}`)
-				.then((next) => {
-					setDetail(next);
-					setDetailFailed(false);
-				})
-				.catch(() => setDetailFailed(true)),
-		[item.id],
-	);
-
+	// biome-ignore lint/correctness/useExhaustiveDependencies: 人物保存后即使 ID 未变也需要用新的更新时间触发刷新
 	useEffect(() => {
+		const controller = new AbortController();
+		const { signal } = controller;
 		setDetail(null);
+		setDetailFailed(false);
 		setExpression(null);
-		void reloadDetail();
-		// 列表项更新时间变化（编辑、关联后）也要刷新详情
-	}, [reloadDetail, item.updatedAt]);
+		setFailedPortrait(null);
+		void api<CharacterDetailDto>(
+			`/gm/characters/${encodeURIComponent(item.id)}`,
+			{ signal },
+		)
+			.then((next) => {
+				if (!signal.aborted) setDetail(next);
+			})
+			.catch(() => {
+				if (!signal.aborted) setDetailFailed(true);
+			});
+		return () => controller.abort();
+	}, [item.id, item.updatedAt]);
 
 	const portraits = useMemo(
 		() =>
@@ -129,15 +115,23 @@ export function CharacterInspector({
 	const heroSrc = shown
 		? mediaUrl(shown.portraitAssetId)
 		: mediaUrl(item.portraitAssetId);
+	const showPortrait = heroSrc && heroSrc !== failedPortrait;
 
 	const summary = useMemo(() => {
-		if (!detail || !rule || !catalogReady) return [];
+		if (!detail || !catalogReady || !rule) return [];
 		const sheet = rule.parseSheetJson(detail.sheetJson);
 		if (!sheet) return [];
-		return [
-			...rule.sheetOverview(sheet),
-			...rule.summaryMetrics(sheet).map(({ label, value }) => ({ label, value })),
-		];
+		const overview = rule.sheetOverview(sheet);
+		const metrics = rule
+			.summaryMetrics(sheet)
+			.filter(
+				(metric) =>
+					!overview.some(
+						(entry) =>
+							entry.label === metric.label && entry.value === metric.value,
+					),
+			);
+		return [...overview, ...metrics];
 	}, [detail, rule, catalogReady]);
 
 	const linkedIds = new Set(item.modules.map((module) => module.id));
@@ -162,35 +156,11 @@ export function CharacterInspector({
 		}
 	}
 
-	const identity = (
-		<div className="flex min-w-0 flex-col gap-1">
-			<h2 className="wrap-anywhere text-headline-small-emph text-md-on-surface">
-				{item.name}
-			</h2>
-			<p className="flex flex-wrap items-center gap-x-2 text-body-medium text-md-on-surface-variant">
-				<span>
-					{item.kind === "npc"
-						? t("gm.library.kindNpc")
-						: t("gm.library.kindPc")}
-				</span>
-				<span aria-hidden>·</span>
-				{editable ? (
-					<span>{t("gm.library.ownerMine")}</span>
-				) : (
-					<span className="inline-flex items-center gap-1 text-md-on-surface">
-						<UserRound className="size-4" aria-hidden />
-						{t("gm.library.ownerPlayer", { name: item.ownerName ?? "" })}
-					</span>
-				)}
-			</p>
-		</div>
-	);
-
 	return (
 		<article
 			aria-label={item.name}
 			className={cn(
-				"flex min-h-0 flex-col rounded-xl bg-md-surface-container-low",
+				"flex min-w-0 flex-col rounded-xl bg-md-surface-container-low",
 				className,
 			)}
 		>
@@ -201,150 +171,174 @@ export function CharacterInspector({
 						variant="text"
 						size="sm"
 						onClick={onBack}
-						className="text-md-on-surface"
+						className="h-11 text-foreground"
 					>
 						<ChevronLeft />
 						{t("gm.library.back")}
 					</Button>
 				</div>
 			) : null}
-			<div className="flex flex-col gap-3 p-3 xl:p-4">
-				{heroSrc ? (
-					<>
-						<div className="relative">
-							<PortraitFrame
-								name={item.name}
-								src={heroSrc}
-								size="hero"
-								className="rounded-lg-inc"
-							/>
-							{portraits.length > 1 ? (
-								<div
-									role="tablist"
-									aria-label={t("gm.library.expressionsTitle")}
-									className="absolute inset-x-0 bottom-0 flex gap-1.5 overflow-x-auto rounded-b-lg-inc bg-linear-to-t from-md-scrim/80 to-transparent px-3 pt-8 pb-3"
+			<div className="@container flex min-w-0 flex-col gap-3 p-3 xl:p-4">
+				{showPortrait ? (
+					<div
+						className="mx-auto w-full max-w-lg"
+						onErrorCapture={() => setFailedPortrait(heroSrc)}
+					>
+						<PortraitFrame
+							name={item.name}
+							src={heroSrc}
+							size="hero"
+							className="max-h-[clamp(11rem,29dvh,18rem)]"
+						/>
+					</div>
+				) : null}
+				{portraits.length > 1 ? (
+					<fieldset
+						aria-label={t("gm.library.expressionsTitle")}
+						className="flex min-w-0 gap-2 overflow-x-auto p-1"
+					>
+						{portraits.map((portrait) => {
+							const active = portrait.id === shown?.id;
+							const label = expressionLabel(
+								portrait.expressionKey,
+								portrait.label,
+							);
+							return (
+								<button
+									key={portrait.id}
+									type="button"
+									aria-pressed={active}
+									aria-label={label}
+									title={label}
+									onClick={() => setExpression(portrait.id)}
+									className={cn(
+										"size-11 shrink-0 overflow-hidden rounded-t-arch rounded-b-xs bg-surface ring-2 outline-none focus-visible:ring-4 focus-visible:ring-focus-ring",
+										active
+											? "ring-md-secondary"
+											: "ring-surface hover:ring-md-tertiary",
+									)}
 								>
-									{portraits.map((portrait) => {
-										const active = portrait.id === shown?.id;
-										const label = expressionLabel(
-											portrait.expressionKey,
-											portrait.label,
-										);
-										return (
-											<button
-												key={portrait.id}
-												type="button"
-												role="tab"
-												aria-selected={active}
-												aria-label={label}
-												title={label}
-												onClick={() => setExpression(portrait.id)}
-												className={cn(
-													"size-11 shrink-0 overflow-hidden rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-focus-ring",
-													active
-														? "ring-2 ring-md-secondary"
-														: "opacity-75 hover:opacity-100",
-												)}
-											>
-												<img
-													src={mediaUrl(portrait.portraitAssetId) ?? undefined}
-													alt=""
-													className="size-full object-cover object-top"
-												/>
-											</button>
-										);
-									})}
-								</div>
-							) : null}
-						</div>
-						{identity}
-					</>
-				) : (
-					<div className="flex items-center gap-4">
+									<PortraitFrame
+										name={label}
+										src={mediaVariantUrl(portrait.portraitAssetId, "thumb")}
+									/>
+								</button>
+							);
+						})}
+					</fieldset>
+				) : null}
+				<header className="flex min-w-0 items-center gap-3">
+					{!showPortrait ? (
 						<PortraitFrame
 							name={item.name}
 							src={null}
-							size="card"
-							className="size-16 rounded-lg-inc bg-md-secondary-container"
+							className="size-16 rounded-b-sm text-headline-small-emph"
 						/>
-						{identity}
+					) : null}
+					<div className="min-w-0">
+						<h2 className="wrap-anywhere text-headline-small-emph text-foreground">
+							{item.name}
+						</h2>
+						<div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-body-medium text-foreground-muted">
+							<CharacterKindBadge kind={item.kind} />
+							<span className="min-w-0 wrap-anywhere">
+								{editable
+									? t("gm.library.ownerMine")
+									: item.ownerName
+										? t("gm.library.ownerPlayer", { name: item.ownerName })
+										: t("gm.library.readOnly")}
+							</span>
+						</div>
 					</div>
-				)}
+				</header>
 
-				<div className="flex items-center gap-2">
+				<div className="flex min-w-0 items-center gap-1.5">
 					<Button
 						type="button"
-						variant="tonal"
 						size="sm"
-						className="min-w-0 flex-1"
+						className="min-w-0 flex-1 gap-1.5 px-1.5 max-lg:h-11 [&_svg]:size-4.5"
 						onClick={() => onOpenSheet(item.id)}
 					>
-						{editable ? <PencilLine /> : <ScrollText />}
+						{editable ? (
+							<PencilLine className="@max-[17rem]:hidden" />
+						) : (
+							<ScrollText />
+						)}
 						{editable ? t("gm.library.edit") : t("gm.library.view")}
 					</Button>
 					{editable ? (
-						<Button
-							type="button"
-							variant="text"
-							size="sm"
-							disabled={!detail}
-							onClick={() => setProfileOpen(true)}
-							className="shrink-0 text-md-on-surface max-sm:px-2.5"
-						>
-							<ImageIcon />
-							<span className="max-sm:sr-only">{t("gm.library.profile")}</span>
-						</Button>
-					) : null}
-					{editable ? (
-						<DropdownMenu>
-							<DropdownMenuTrigger asChild>
-								<Button
-									type="button"
-									variant="ghost"
-									size="icon-sm"
-									className="text-md-on-surface-variant"
-									aria-label={t("gm.library.more", { name: item.name })}
-								>
-									<Ellipsis />
-								</Button>
-							</DropdownMenuTrigger>
-							<DropdownMenuContent align="end">
-								{rule?.capabilities?.excelImport ? (
-									<DropdownMenuItem onClick={() => onImportUpdate(item.id)}>
-										<FileSpreadsheet />
-										{t("gm.library.importUpdate")}
+						<>
+							<Button
+								type="button"
+								variant="tertiarySoft"
+								size="sm"
+								className="min-w-0 flex-1 gap-1.5 px-1.5 max-lg:h-11 [&_svg]:size-4.5"
+								disabled={!detail}
+								onClick={() => setProfileOpen(true)}
+							>
+								<ImageIcon className="@max-[17rem]:hidden" />
+								{t("gm.library.profile")}
+							</Button>
+							<DropdownMenu>
+								<DropdownMenuTrigger asChild>
+									<Button
+										type="button"
+										variant="ghost"
+										size="icon-sm"
+										className="text-foreground-muted max-lg:size-11"
+										aria-label={t("gm.library.more", { name: item.name })}
+									>
+										<Ellipsis />
+									</Button>
+								</DropdownMenuTrigger>
+								<DropdownMenuContent align="end">
+									{rule?.capabilities?.excelImport ? (
+										<DropdownMenuItem onSelect={() => onImportUpdate(item.id)}>
+											<FileSpreadsheet />
+											{t("gm.library.importUpdate")}
+										</DropdownMenuItem>
+									) : null}
+									<DropdownMenuItem
+										variant="destructive"
+										onSelect={() => setDeleteOpen(true)}
+									>
+										<Trash2 />
+										{t("gm.library.delete")}
 									</DropdownMenuItem>
-								) : null}
-								<DropdownMenuItem
-									variant="destructive"
-									onClick={() => setDeleteOpen(true)}
-								>
-									<Trash2 />
-									{t("gm.library.delete")}
-								</DropdownMenuItem>
-							</DropdownMenuContent>
-						</DropdownMenu>
+								</DropdownMenuContent>
+							</DropdownMenu>
+						</>
 					) : null}
 				</div>
 
-				<Section
-					title={t("gm.library.modulesTitle")}
-					aside={
+				<section className="min-w-0 rounded-lg bg-surface px-3 py-2">
+					<header className="flex flex-wrap items-center justify-between gap-x-2">
+						<h3 className="flex items-center gap-2 text-title-small-emph">
+							<BookOpen aria-hidden className="size-4 text-md-tertiary" />
+							{t("gm.library.modulesTitle")}
+						</h3>
 						<Popover>
 							<PopoverTrigger asChild>
 								<Button
 									type="button"
 									variant="text"
 									size="xs"
-									className="h-8 px-2"
+									className="gap-1 px-2 max-lg:h-11 [&_svg]:size-4"
 								>
-									<Plus />
+									<Plus aria-hidden />
 									{t("gm.library.linkModule")}
 								</Button>
 							</PopoverTrigger>
-							<PopoverContent align="end" className="w-64 p-2">
+							<PopoverContent
+								align="end"
+								collisionPadding={12}
+								className="w-72 max-w-[calc(100vw-2rem)] p-2"
+							>
+								<h3 className="px-2 py-1 text-title-small-emph">
+									{t("gm.library.linkModule")}
+								</h3>
 								{ruleModules.length === 0 ? (
-									<p className="px-2 py-3 text-body-medium text-md-on-surface-variant">
+									<p className="px-2 py-3 text-body-medium text-foreground-muted">
 										{t("gm.library.linkNone")}
 									</p>
 								) : (
@@ -356,17 +350,19 @@ export function CharacterInspector({
 												<li key={module.id}>
 													<label
 														htmlFor={inputId}
-														className="flex h-10 cursor-pointer items-center gap-3 rounded-xs px-2 text-body-medium hover:bg-md-surface-container-high"
+														className="flex min-h-11 cursor-pointer items-center gap-3 rounded-sm px-2 py-2 text-body-medium hover:bg-md-surface-container-high"
 													>
 														<Checkbox
 															id={inputId}
 															checked={checked}
-															disabled={linking !== null || (!editable && checked)}
+															disabled={
+																linking !== null || (!editable && checked)
+															}
 															onCheckedChange={(next) =>
 																void setLinked(module.id, next === true)
 															}
 														/>
-														<span className="min-w-0 flex-1 truncate">
+														<span className="min-w-0 flex-1 wrap-anywhere">
 															{module.name}
 														</span>
 													</label>
@@ -377,35 +373,36 @@ export function CharacterInspector({
 								)}
 							</PopoverContent>
 						</Popover>
-					}
-				>
+					</header>
 					{item.modules.length === 0 ? (
-						<p className="text-body-medium text-md-on-surface-variant">
+						<p className="py-1 text-body-medium text-foreground-muted">
 							{t("gm.library.noModules")}
 						</p>
 					) : (
-						<ul className="flex flex-col">
+						<ul>
 							{item.modules.map((module) => (
 								<li
 									key={module.id}
-									className="group flex h-9 items-center gap-2 text-body-medium text-md-on-surface"
+									className="flex min-h-8 items-center gap-2 text-body-medium"
 								>
 									<Link2
-										className="size-4 shrink-0 text-md-on-surface-variant"
 										aria-hidden
+										className="size-4 shrink-0 text-foreground-muted"
 									/>
-									<span className="min-w-0 flex-1 truncate">{module.name}</span>
+									<span className="min-w-0 flex-1 wrap-anywhere">
+										{module.name}
+									</span>
 									{editable ? (
 										<Button
 											type="button"
 											variant="ghost"
 											size="icon-sm"
+											className="size-8 text-foreground-muted max-lg:size-11 [&_svg]:size-4"
 											disabled={linking !== null}
 											onClick={() => void setLinked(module.id, false)}
 											aria-label={t("gm.library.unlinkAria", {
 												name: module.name,
 											})}
-											className="size-8 text-md-on-surface-variant opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
 										>
 											<X />
 										</Button>
@@ -414,16 +411,25 @@ export function CharacterInspector({
 							))}
 						</ul>
 					)}
-				</Section>
+				</section>
 
-				<Section title={t("gm.library.summaryTitle")}>
+				<section className="min-w-0 rounded-lg bg-surface p-3">
+					<header className="mb-2 flex flex-wrap items-center justify-between gap-2">
+						<h3 className="flex items-center gap-2 text-title-small-emph">
+							<ScrollText aria-hidden className="size-4 text-md-tertiary" />
+							{t("gm.library.summaryTitle")}
+						</h3>
+						<span className="wrap-anywhere text-label-medium text-foreground-muted">
+							{rule?.shortName ?? item.ruleId}
+						</span>
+					</header>
 					{detailFailed ? (
 						<p className="text-body-medium text-md-error">
 							{t("gm.library.detailFailed")}
 						</p>
 					) : !rule ? (
 						<UnsupportedRule ruleId={item.ruleId} />
-					) : !detail ? (
+					) : !detail || !catalogReady ? (
 						<div className="grid grid-cols-2 gap-x-6 gap-y-3" aria-busy>
 							{[0, 1, 2, 3].map((index) => (
 								<div
@@ -437,30 +443,30 @@ export function CharacterInspector({
 							{t("gm.library.summaryEmpty")}
 						</p>
 					) : (
-						<dl className="grid grid-cols-2 gap-x-4">
+						<dl className="grid grid-cols-2 gap-x-4 gap-y-2">
 							{summary.map((entry, index) => (
 								<div
-									key={`${entry.label}-${index}`}
+									key={`${entry.label}-${entry.value}`}
 									className={cn(
-										"flex min-w-0 flex-col gap-0.5 py-1.5",
+										"min-w-0 wrap-anywhere",
 										index === summary.length - 1 &&
 											summary.length % 2 === 1 &&
 											"col-span-2",
 									)}
 								>
-									<dt className="text-label-medium text-md-on-surface-variant">
+									<dt className="text-label-medium text-foreground-muted">
 										{entry.label}
 									</dt>
-									<dd className="wrap-anywhere text-title-medium tabular-nums text-md-on-surface">
+									<dd className="text-title-medium-emph tabular-nums text-foreground">
 										{entry.value}
 									</dd>
 								</div>
 							))}
 						</dl>
 					)}
-				</Section>
-
-				<p className="text-label-medium tabular-nums text-md-on-surface-variant">
+				</section>
+				<p className="flex items-center gap-1.5 px-1 text-label-medium tabular-nums text-foreground-muted">
+					<Clock3 aria-hidden className="size-3.5" />
 					{t("gm.library.updatedAt", { time: formatFull(item.updatedAt) })}
 				</p>
 			</div>

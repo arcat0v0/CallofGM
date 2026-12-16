@@ -1,29 +1,10 @@
-import type {
-	CharacterDto,
-	ModuleDto,
-	ModuleSummaryDto,
-	SessionDto,
-	SessionStatus,
-} from "@cogm/shared";
+import type { SessionDto, SessionStatus } from "@cogm/shared";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import {
-	ArrowRight,
-	Ellipsis,
-	FileSpreadsheet,
-	Link as LinkIcon,
-	Package,
-	Pencil,
-	Play,
-	Plus,
-	SquarePower,
-	Users,
-	VenetianMask,
-} from "lucide-react";
-import { useEffect, useState } from "react";
+import { Dice5, Plus, Search, SquarePower, Upload, X } from "lucide-react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
-import { MetricStrip } from "@/components/shared/metric-card";
-import { Badge } from "@/components/ui/badge";
+import { EmptyState, ListSkeleton } from "@/components/shared/empty-state";
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,
@@ -33,33 +14,34 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/components/ui/dialog";
-import {
-	DropdownMenu,
-	DropdownMenuContent,
-	DropdownMenuItem,
-	DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import {
-	Table,
-	TableBody,
-	TableCell,
-	TableHead,
-	TableHeader,
-	TableRow,
-} from "@/components/ui/table";
+	InputGroup,
+	InputGroupAddon,
+	InputGroupButton,
+	InputGroupInput,
+} from "@/components/ui/input-group";
 import {
-	AdminLedger,
+	AdminLibraryHeader,
 	AdminWorkbench,
-	AdminWorkbenchHeader,
 } from "@/features/gm-admin/admin-workbench";
+import {
+	loadCharacterPreview,
+	loadDashboard,
+	searchSessions,
+	useDashboardData,
+} from "@/features/gm-admin/dashboard-data";
+import { DashboardLibrary } from "@/features/gm-admin/dashboard-library";
+import { DashboardMetrics } from "@/features/gm-admin/dashboard-metrics";
+import {
+	FeaturedSession,
+	OtherSessions,
+} from "@/features/gm-admin/dashboard-sessions";
 import { CreateSessionDialog } from "@/features/gm-admin/dialogs/create-session-dialog";
 import { ImportCharacterSheetDialog } from "@/features/gm-admin/dialogs/import-character-sheet-dialog";
 import { t, useI18nVersion } from "@/i18n";
-import { sessionPhaseLabel, sessionStatusLabel } from "@/i18n/labels";
-import { api, fetchAllPages, isApiError, mediaUrl } from "@/lib/api";
+import { api } from "@/lib/api";
 import { errorText } from "@/lib/errors";
-import { formatClock, formatStamp, statusTone } from "@/lib/format";
 import { requireGmAuth } from "@/lib/identity";
 
 export const Route = createFileRoute("/gm/")({
@@ -71,46 +53,19 @@ function GmDashboardPage() {
 	useI18nVersion();
 	const [createOpen, setCreateOpen] = useState(false);
 	const [importOpen, setImportOpen] = useState(false);
-	const [sessions, setSessions] = useState<SessionDto[]>([]);
-	const [modules, setModules] = useState<ModuleDto[]>([]);
-	const [summaries, setSummaries] = useState<ModuleSummaryDto[]>([]);
-	const [characterCount, setCharacterCount] = useState(0);
 	const [endTarget, setEndTarget] = useState<SessionDto | null>(null);
 	const [renameTarget, setRenameTarget] = useState<SessionDto | null>(null);
 	const [renameName, setRenameName] = useState("");
+	const [query, setQuery] = useState("");
+	const searchRef = useRef<HTMLInputElement>(null);
+	const { data, error, reload } = useDashboardData(loadDashboard);
+	const characters = useDashboardData(loadCharacterPreview);
+	const [featured, ...others] = searchSessions(data?.sessions ?? [], query);
 
-	async function reload() {
-		try {
-			const [nextSessions, nextModules, nextCharacters, nextSummaries] =
-				await Promise.all([
-					fetchAllPages<SessionDto>("/gm/sessions"),
-					fetchAllPages<ModuleDto>("/gm/modules"),
-					fetchAllPages<CharacterDto>("/gm/characters"),
-					api<ModuleSummaryDto[]>("/gm/modules/summaries"),
-				]);
-			setSessions(nextSessions);
-			setModules(nextModules);
-			setCharacterCount(nextCharacters.length);
-			setSummaries(nextSummaries);
-		} catch (error) {
-			toast.error(errorText(error, "gm.dashboard.loadFailed"));
-		}
+	function clearSearch() {
+		setQuery("");
+		searchRef.current?.focus();
 	}
-
-	useEffect(() => {
-		void reload();
-	}, []);
-
-	const moduleName = (id: string) =>
-		modules.find((module) => module.id === id)?.name ?? id;
-	const sessionTitle = (session: SessionDto) =>
-		session.name ??
-		`${moduleName(session.moduleId)} · ${formatClock(session.createdAt)}`;
-	const summaryFor = (id: string) =>
-		summaries.find((summary) => summary.moduleId === id);
-	const liveCount = sessions.filter(
-		(session) => session.status === "active",
-	).length;
 
 	async function renameSession(sessionId: string) {
 		try {
@@ -120,11 +75,9 @@ function GmDashboardPage() {
 			});
 			setRenameTarget(null);
 			toast.success(t("gm.dashboard.renamed"));
-			await reload();
+			reload();
 		} catch (error) {
-			toast.error(
-				isApiError(error) ? error.message : t("gm.dashboard.renameFailed"),
-			);
+			toast.error(errorText(error, "gm.dashboard.renameFailed"));
 		}
 	}
 
@@ -134,346 +87,183 @@ function GmDashboardPage() {
 				method: "POST",
 				body: JSON.stringify({ status }),
 			});
-			await reload();
+			reload();
 		} catch (error) {
 			toast.error(errorText(error, "gm.dashboard.statusUpdateFailed"));
 		}
 	}
 
+	const actions = {
+		rename(session: SessionDto) {
+			setRenameTarget(session);
+			setRenameName(session.name ?? "");
+		},
+		end: setEndTarget,
+		advance: patchStatus,
+	};
+
+	function importButton(className: string) {
+		return (
+			<Button
+				variant="tertiarySoft"
+				size="sm"
+				className={`gm-import-action ${className}`}
+				onClick={() => setImportOpen(true)}
+			>
+				<Upload aria-hidden />
+				{t("gm.dashboard.importExcel")}
+			</Button>
+		);
+	}
+
 	return (
 		<AdminWorkbench>
-			<div className="flex flex-col gap-3 xl:gap-4">
-				<AdminWorkbenchHeader
+			<div className="@container/dashboard flex min-w-0 flex-col gap-4 max-md:gap-3">
+				<AdminLibraryHeader
 					title={t("gm.dashboard.title")}
-					description={t("gm.dashboard.description")}
+					search={
+						<InputGroup>
+							<InputGroupAddon>
+								<Search aria-hidden />
+							</InputGroupAddon>
+							<InputGroupInput
+								ref={searchRef}
+								value={query}
+								onChange={(event) => setQuery(event.target.value)}
+								onKeyDown={(event) => {
+									if (event.key === "Escape") clearSearch();
+								}}
+								aria-label={t("gm.dashboard.search")}
+								placeholder={t("gm.dashboard.search")}
+							/>
+							{query ? (
+								<InputGroupButton
+									className="size-11"
+									aria-label={t("gm.library.clearSearch")}
+									onClick={clearSearch}
+								>
+									<X aria-hidden />
+								</InputGroupButton>
+							) : null}
+						</InputGroup>
+					}
 					actions={
 						<>
+							{importButton("hidden md:inline-flex")}
 							<Button
-								variant="tertiarySoft"
 								size="sm"
-								onClick={() => setImportOpen(true)}
-							>
-								<FileSpreadsheet />
-								{t("gm.dashboard.importExcel")}
-							</Button>
-							<Button
-								variant="primary"
-								size="sm"
+								className="min-h-11"
 								onClick={() => setCreateOpen(true)}
 							>
-								<Plus />
+								<Plus aria-hidden />
 								{t("gm.dashboard.createSession")}
 							</Button>
 						</>
 					}
 				/>
-
-				<MetricStrip
-					items={[
-						{
-							icon: Play,
-							value: String(liveCount),
-							label: t("gm.dashboard.liveSessions"),
-							tint: "apricot",
-							emphasis: liveCount > 0,
-						},
-						{
-							icon: Package,
-							value: String(modules.length),
-							label: t("gm.dashboard.modules"),
-							tint: "mint",
-						},
-						{
-							icon: VenetianMask,
-							value: String(characterCount),
-							label: t("gm.dashboard.characters"),
-							tint: "lavender",
-						},
-						{
-							icon: Users,
-							value: String(sessions.length),
-							label: t("gm.dashboard.allSessions"),
-							tint: "coral",
-						},
-					]}
-				/>
-
-				<AdminLedger>
-					<Table
-						aria-label={t("gm.dashboard.title")}
-						className="min-w-225 table-fixed"
+				{error ? (
+					<div
+						role="alert"
+						className="flex items-center gap-2 text-body-medium"
 					>
-						<TableHeader>
-							<TableRow>
-								<TableHead>{t("gm.dashboard.sessionName")}</TableHead>
-								<TableHead className="w-38">
-									{t("gm.dashboard.module")}
-								</TableHead>
-								<TableHead className="w-24">
-									{t("gm.dashboard.status")}
-								</TableHead>
-								<TableHead className="w-26">
-									{t("gm.dashboard.phase")}
-								</TableHead>
-								<TableHead className="w-22">{t("gm.dashboard.code")}</TableHead>
-								<TableHead className="w-28">
-									{t("gm.dashboard.updated")}
-								</TableHead>
-								<TableHead className="w-60">
-									{t("gm.dashboard.actions")}
-								</TableHead>
-							</TableRow>
-						</TableHeader>
-						<TableBody>
-							{sessions.map((session) => (
-								<TableRow key={session.id}>
-									<TableCell
-										className="truncate text-title-small-emph text-md-on-surface"
-										title={formatStamp(session.createdAt)}
-									>
-										{sessionTitle(session)}
-									</TableCell>
-									<TableCell className="truncate text-md-on-surface-variant">
-										{moduleName(session.moduleId)}
-									</TableCell>
-									<TableCell>
-										<Badge
-											variant="soft"
-											tone={statusTone(session.status)}
+						{errorText(error, "gm.dashboard.loadFailed")}
+						<Button
+							size="sm"
+							variant="tertiary"
+							className="min-h-11"
+							onClick={reload}
+						>
+							{t("common.retry")}
+						</Button>
+					</div>
+				) : null}
+				{data ? (
+					<>
+						<div className="gm-dashboard-lead grid min-w-0 gap-3 @lg/dashboard:gap-4">
+							{featured ? (
+								<FeaturedSession item={featured} actions={actions} />
+							) : data.sessions.length ? (
+								<EmptyState
+									icon={Search}
+									title={t("gm.dashboard.noResults")}
+									action={
+										<Button
 											size="sm"
+											variant="tertiary"
+											className="min-h-11"
+											onClick={clearSearch}
 										>
-											{sessionStatusLabel(session.status)}
-										</Badge>
-									</TableCell>
-									<TableCell>
-										{session.phase ? (
-											<Badge
-												variant="soft"
-												tone={session.status === "ended" ? "default" : "accent"}
-												size="sm"
-												className={
-													session.status === "ended" ? "opacity-60" : undefined
-												}
-											>
-												{sessionPhaseLabel(session.phase)}
-											</Badge>
-										) : (
-											<span className="text-foreground-tertiary text-label-large">
-												—
-											</span>
-										)}
-									</TableCell>
-									<TableCell
-										className="font-mono text-label-small text-md-on-surface-variant"
-										title={session.id}
-									>
-										#{session.id.slice(0, 6)}
-									</TableCell>
-									<TableCell className="text-body-small tabular-nums text-md-on-surface-variant">
-										{formatStamp(session.createdAt)}
-									</TableCell>
-									<TableCell>
-										<div className="flex flex-wrap items-center gap-1.5">
-											{session.status !== "ended" &&
-											session.status !== "active" ? (
-												<Button
-													type="button"
-													variant="tertiary"
-													size="xs"
-													onClick={() => {
-														const next =
-															session.status === "waiting"
-																? "preparing"
-																: "active";
-														void patchStatus(session.id, next);
-													}}
-												>
-													{session.status === "waiting"
-														? t("gm.dashboard.startPreparing")
-														: t("gm.dashboard.startActive")}
-												</Button>
-											) : null}
+											{t("gm.library.clearSearch")}
+										</Button>
+									}
+								/>
+							) : (
+								<EmptyState
+									icon={Dice5}
+									title={t("gm.dashboard.noSessions")}
+									description={
+										data.modules.length
+											? undefined
+											: t("gm.dashboard.needModule")
+									}
+									action={
+										data.modules.length ? (
 											<Button
-												asChild
-												type="button"
-												variant={
-													session.status === "active" ? "tonal" : "tertiary"
-												}
-												size="xs"
+												size="sm"
+												className="min-h-11"
+												onClick={() => setCreateOpen(true)}
 											>
-												<Link
-													to="/gm/session/$sessionId"
-													params={{ sessionId: session.id }}
-												>
-													{session.status === "ended"
-														? t("gm.dashboard.view")
-														: t("gm.dashboard.enterConsole")}
+												<Plus /> {t("gm.dashboard.createSession")}
+											</Button>
+										) : (
+											<Button size="sm" className="min-h-11" asChild>
+												<Link to="/gm/modules">
+													{t("gm.modules.scopeRoot")}
 												</Link>
 											</Button>
-											<DropdownMenu>
-												<DropdownMenuTrigger asChild>
-													<Button
-														type="button"
-														variant="ghost"
-														size="xs"
-														aria-label={t("gm.dashboard.moreActions", {
-															id: session.id,
-														})}
-														className="size-8 px-0 text-md-on-surface-variant"
-													>
-														<Ellipsis />
-													</Button>
-												</DropdownMenuTrigger>
-												<DropdownMenuContent align="end">
-													<DropdownMenuItem
-														onClick={() => {
-															setRenameTarget(session);
-															setRenameName(session.name ?? "");
-														}}
-													>
-														<Pencil />
-														{t("gm.dashboard.rename")}
-													</DropdownMenuItem>
-													<DropdownMenuItem
-														onClick={() => {
-															void navigator.clipboard
-																.writeText(
-																	`${location.origin}/join/${encodeURIComponent(session.id)}`,
-																)
-																.then(
-																	() => toast.success(t("play.copied")),
-																	() => toast.error(t("play.copyFailed")),
-																);
-														}}
-													>
-														<LinkIcon />
-														{t("gm.dashboard.copyLink")}
-													</DropdownMenuItem>
-													{session.status === "active" ? (
-														<DropdownMenuItem
-															variant="destructive"
-															onClick={() => setEndTarget(session)}
-														>
-															<SquarePower />
-															{t("gm.dashboard.endSession")}
-														</DropdownMenuItem>
-													) : null}
-												</DropdownMenuContent>
-											</DropdownMenu>
-										</div>
-									</TableCell>
-								</TableRow>
-							))}
-						</TableBody>
-					</Table>
-				</AdminLedger>
-
-				<div className="flex flex-wrap items-center justify-between gap-2 px-1 pt-1">
-					<h2 className="text-title-large-emph text-md-on-surface">
-						{t("gm.dashboard.moduleResources")}
-					</h2>
-					<Button
-						asChild
-						variant="ghost"
-						size="sm"
-						className="text-md-tertiary"
-					>
-						<Link to="/gm/modules">
-							{t("gm.dashboard.allModules")}
-							<ArrowRight />
-						</Link>
-					</Button>
-				</div>
-
-				<div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
-					{modules.map((module) => (
-						<article
-							key={module.id}
-							className="flex min-h-28 items-stretch overflow-hidden rounded-xl bg-md-surface-container-low"
-						>
-							<div className="relative my-1.5 ml-1.5 w-16 shrink-0 overflow-hidden rounded-lg-inc bg-md-tertiary-container text-md-on-tertiary-container sm:w-28">
-								{(() => {
-									const summary = summaryFor(module.id);
-									const cover = summary?.coverAssetId
-										? mediaUrl(summary.coverAssetId)
-										: null;
-									return cover ? (
-										<img
-											src={cover}
-											alt={t("gm.dashboard.coverAlt", { name: module.name })}
-											className="absolute inset-0 size-full object-cover object-[center_30%]"
-										/>
-									) : (
-										<Package className="absolute top-1/2 left-1/2 size-7 -translate-x-1/2 -translate-y-1/2" />
-									);
-								})()}
-							</div>
-							<div className="flex min-w-0 flex-1 flex-col gap-1.5 p-3">
-								<div className="flex min-w-0 items-center justify-between gap-2">
-									<span className="truncate text-title-medium-emph text-md-on-surface">
-										{module.name}
-									</span>
-									<Button
-										asChild
-										type="button"
-										variant="tertiary"
-										size="sm"
-										className="h-8 shrink-0 px-3"
-									>
-										<Link
-											to="/gm/module/$moduleId"
-											params={{ moduleId: module.id }}
-											search={{ from: "/gm" }}
-										>
-											{t("gm.dashboard.manage")}
-										</Link>
-									</Button>
-								</div>
-								{module.description ? (
-									<p className="line-clamp-1 text-body-small text-md-on-surface-variant select-text">
-										{module.description}
-									</p>
-								) : null}
-								{summaryFor(module.id) ? (
-									<span className="text-label-small text-md-on-surface-variant">
-										{t("gm.dashboard.moduleStats", {
-											scenes: summaryFor(module.id)!.sceneCount,
-											handouts: summaryFor(module.id)!.handoutCount,
-											tracks: summaryFor(module.id)!.trackCount,
-											characters: summaryFor(module.id)!.characterCount,
-										})}
-									</span>
-								) : null}
-								<span className="mt-auto truncate text-label-small tabular-nums text-md-on-surface-variant">
-									{summaryFor(module.id)
-										? t("gm.dashboard.moduleUpdated", {
-												time: new Date(
-													summaryFor(module.id)!.updatedAt,
-												).toLocaleString("zh-CN", {
-													month: "2-digit",
-													day: "2-digit",
-													hour: "2-digit",
-													minute: "2-digit",
-												}),
-											})
-										: module.ruleId}
-								</span>
-							</div>
-						</article>
-					))}
-				</div>
+										)
+									}
+								/>
+							)}
+							{importButton("w-full md:hidden")}
+							<DashboardMetrics
+								sessions={data.sessions.length}
+								active={
+									data.sessions.filter(
+										({ session }) => session.status === "active",
+									).length
+								}
+								modules={data.modules.length}
+								characters={characters.data?.total}
+							/>
+						</div>
+						<OtherSessions items={others} actions={actions} />
+						<DashboardLibrary
+							modules={data.modules}
+							characters={characters.data?.items}
+							error={characters.error}
+							retry={characters.reload}
+						/>
+					</>
+				) : (
+					<>
+						{error ? null : <ListSkeleton />}
+						{importButton("w-full md:hidden")}
+					</>
+				)}
 			</div>
-
 			<CreateSessionDialog
 				open={createOpen}
 				onOpenChange={setCreateOpen}
 				onCreated={() => {
-					void reload();
+					setQuery("");
+					reload();
 				}}
 			/>
 			<ImportCharacterSheetDialog
 				open={importOpen}
 				onOpenChange={setImportOpen}
+				onImported={characters.reload}
 			/>
 			<Dialog
 				open={renameTarget !== null}

@@ -1,7 +1,7 @@
-import { ThemeSummaryDto } from "@cogm/shared";
+import { ModuleThemeListResponse, ThemeSummaryDto } from "@cogm/shared";
 import { Elysia, t } from "elysia";
 import type { Container } from "@/bootstrap/container";
-import { ForbiddenError } from "@/modules/identity";
+import { ForbiddenError, requireGm } from "@/modules/identity";
 import { logger } from "@/platform/logging/logger";
 import { assertTrustedOrigin } from "@/platform/security/origin";
 import { clientIp } from "@/platform/security/request-ip";
@@ -66,6 +66,13 @@ export function createThemeRoutes(container: Container) {
 			});
 		})
 		.use(authPlugin)
+		.get("/api/v1/gm/themes", async ({ actor }) => {
+			requireGm(actor);
+			await registry.ready();
+			return ModuleThemeListResponse.parse({
+				items: registry.list().map(({ manifest }) => manifest),
+			});
+		})
 		.get("/api/v1/admin/themes", async ({ actor }) => {
 			requireAdmin(actor);
 			return { items: await listThemes.execute() };

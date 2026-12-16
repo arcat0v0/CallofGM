@@ -1,30 +1,36 @@
-import { createFileRoute, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
-	FileSpreadsheet,
+	createFileRoute,
+	useNavigate,
+	useRouterState,
+} from "@tanstack/react-router";
+import {
+	ArrowUpDown,
 	LayoutGrid,
 	List,
 	Plus,
 	Search,
 	SlidersHorizontal,
+	Upload,
 	UserPlus,
 	Users,
+	X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { EmptyState } from "@/components/shared/empty-state";
 import { SegmentedControl } from "@/components/shared/segmented-control";
 import { Button } from "@/components/ui/button";
 import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuRadioGroup,
+	DropdownMenuRadioItem,
+	DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
 	InputGroup,
 	InputGroupAddon,
 	InputGroupInput,
 } from "@/components/ui/input-group";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "@/components/ui/select";
 import {
 	Sheet,
 	SheetBody,
@@ -32,7 +38,7 @@ import {
 	SheetHeader,
 	SheetTitle,
 } from "@/components/ui/sheet";
-import { AdminLayout } from "@/features/gm-admin/admin-layout";
+import { AdminWorkbench } from "@/features/gm-admin/admin-workbench";
 import { CreateCharacterDialog } from "@/features/gm-admin/dialogs/create-character-dialog";
 import { ImportCharacterSheetDialog } from "@/features/gm-admin/dialogs/import-character-sheet-dialog";
 import { LibraryNavigation } from "@/features/gm-admin/library-navigation";
@@ -43,7 +49,10 @@ import {
 	parseLibrarySearch,
 	useCharacterLibrary,
 } from "@/features/gm-characters/library-model";
-import { LibraryList, LibraryWall } from "@/features/gm-characters/library-results";
+import {
+	LibraryList,
+	LibraryWall,
+} from "@/features/gm-characters/library-results";
 import {
 	type LibraryFolderState,
 	LibraryFolders,
@@ -116,11 +125,17 @@ function GmCharactersPage() {
 		[navigate],
 	);
 
+	// 浏览器前进、后退时同步输入框，避免旧的搜索内容再次覆盖 URL。
+	useEffect(() => {
+		setQuery(search.q ?? "");
+	}, [search.q]);
+
 	// 搜索输入防抖后写入 URL
 	useEffect(() => {
 		const handle = window.setTimeout(() => {
 			const next = query.trim() || undefined;
-			if (next !== search.q) setSearch({ q: next, sel: undefined });
+			if (next !== search.q)
+				setSearch({ q: next, sel: undefined, detail: undefined });
 		}, 200);
 		return () => window.clearTimeout(handle);
 	}, [query, search.q, setSearch]);
@@ -140,7 +155,18 @@ function GmCharactersPage() {
 		[ruleId, search.kind, search.owner, search.module, search.q, search.sort],
 	);
 	const library = useCharacterLibrary(filters);
-	const { items, facets } = library;
+	const { facets } = library;
+	// 立绘墙将无立绘的人物收在末尾，键盘选择与首项预览也要遵循显示顺序。
+	const items = useMemo(
+		() =>
+			view === "wall"
+				? [
+						...library.items.filter((item) => item.portraitAssetId),
+						...library.items.filter((item) => !item.portraitAssetId),
+					]
+				: library.items,
+		[library.items, view],
+	);
 
 	const ruleCounts = new Map(
 		(facets?.rules ?? []).map((entry) => [entry.ruleId, entry.count]),
@@ -149,11 +175,9 @@ function GmCharactersPage() {
 		id,
 		count: ruleCounts.get(id) ?? 0,
 	}));
-	const ruleTotal = ruleId ? (ruleCounts.get(ruleId) ?? 0) : 0;
-
-	const selectedId =
-		search.sel ?? (wide && !library.loading ? (items[0]?.id ?? null) : null);
-	const selected = items.find((item) => item.id === selectedId) ?? null;
+	const selected =
+		items.find((item) => item.id === search.sel) ?? (wide ? items[0] : null);
+	const selectedId = selected?.id ?? null;
 
 	const folderState: LibraryFolderState = {
 		kind: search.kind,
@@ -177,8 +201,8 @@ function GmCharactersPage() {
 		search.module === "none"
 			? t("gm.library.unlinked")
 			: search.module
-				? (facets?.modules.find((module) => module.id === search.module)?.name ??
-					null)
+				? (facets?.modules.find((module) => module.id === search.module)
+						?.name ?? null)
 				: null,
 	].filter((part): part is string => Boolean(part));
 	const scopeTitle =
@@ -200,29 +224,42 @@ function GmCharactersPage() {
 		[currentHref, navigate],
 	);
 
-	// 选中项变化（含首次加载、从 URL 恢复）时把它滚入可见区域
-	const hasItems = items.length > 0;
+	// biome-ignore lint/correctness/useExhaustiveDependencies: 切换视图或从详情返回时，选中 ID 未变但列表已经重新挂载
 	useEffect(() => {
-		if (!selectedId || !hasItems) return;
+		if (!selectedId) return;
 		resultsRef.current
 			?.querySelector(`[data-character-id="${CSS.escape(selectedId)}"]`)
 			?.scrollIntoView({ block: "nearest" });
-	}, [selectedId, hasItems, view]);
+	}, [selectedId, view, search.detail]);
 
 	// 键盘：/ 聚焦搜索；↑↓ 在结果中移动选中
 	useEffect(() => {
 		function onKey(event: KeyboardEvent) {
-			if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) {
+			if (
+				event.defaultPrevented ||
+				event.metaKey ||
+				event.ctrlKey ||
+				event.altKey
+			) {
 				return;
 			}
-			if (event.key === "/" && !isTypingTarget(event.target)) {
+			if (
+				isTypingTarget(event.target) ||
+				document.querySelector("[role=dialog],[role=menu],[role=listbox]")
+			)
+				return;
+			if (event.key === "/" && searchRef.current) {
 				event.preventDefault();
 				searchRef.current?.focus();
 				return;
 			}
-			if (!wide || isTypingTarget(event.target)) return;
+			if (
+				!wide ||
+				(event.target instanceof Element &&
+					event.target.closest("[role=combobox]"))
+			)
+				return;
 			if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-			if (document.querySelector("[role=dialog],[role=menu]")) return;
 			const index = items.findIndex((item) => item.id === selectedId);
 			const nextIndex =
 				event.key === "ArrowDown"
@@ -232,9 +269,13 @@ function GmCharactersPage() {
 			if (!next || next.id === selectedId) return;
 			event.preventDefault();
 			setSearch({ sel: next.id });
-			resultsRef.current
-				?.querySelector(`[data-character-id="${CSS.escape(next.id)}"]`)
-				?.scrollIntoView({ block: "nearest" });
+			if (resultsRef.current?.contains(document.activeElement)) {
+				resultsRef.current
+					.querySelector<HTMLButtonElement>(
+						`[data-character-id="${CSS.escape(next.id)}"] button`,
+					)
+					?.focus({ preventScroll: true });
+			}
 		}
 		window.addEventListener("keydown", onKey);
 		return () => window.removeEventListener("keydown", onKey);
@@ -253,7 +294,13 @@ function GmCharactersPage() {
 			false,
 		);
 	const changeFolders = (next: LibraryFolderState) =>
-		setSearch({ ...next, sel: undefined });
+		setSearch({
+			kind: next.kind,
+			owner: next.owner,
+			module: next.module,
+			sel: undefined,
+			detail: undefined,
+		});
 	const clearAll = () => {
 		setQuery("");
 		setSearch({
@@ -262,6 +309,7 @@ function GmCharactersPage() {
 			module: undefined,
 			q: undefined,
 			sel: undefined,
+			detail: undefined,
 		});
 	};
 
@@ -276,182 +324,90 @@ function GmCharactersPage() {
 		onLoadMore: library.loadMore,
 	};
 
-	const results = library.error && items.length === 0 ? (
-		<EmptyState
-			icon={Users}
-			title={errorText(library.error, "gm.library.loadFailed")}
-			action={
-				<Button type="button" variant="outline" size="sm" onClick={() => void library.reload()}>
-					{t("gm.library.retry")}
-				</Button>
-			}
-			className="bg-md-surface-container-low"
-		/>
-	) : library.loading && items.length === 0 ? (
-		<div aria-busy className="flex flex-col gap-1 rounded-xl bg-md-surface-container-low p-1">
-			{Array.from({ length: 8 }, (_, index) => (
-				<div
-					key={index}
-					className="h-9 rounded-md bg-md-surface-container motion-safe:animate-pulse max-sm:h-14"
-				/>
-			))}
-		</div>
-	) : library.total === 0 ? (
-		activeFolderCount > 0 || search.q ? (
+	const results =
+		library.error && items.length === 0 ? (
 			<EmptyState
-				icon={Search}
-				title={t("gm.library.noResultsTitle")}
-				action={
-					<div className="flex gap-2">
-						{search.q ? (
-							<Button
-								type="button"
-								variant="text"
-								size="sm"
-								onClick={() => setQuery("")}
-							>
-								{t("gm.library.clearSearch")}
-							</Button>
-						) : null}
-						{activeFolderCount > 0 ? (
-							<Button type="button" variant="outline" size="sm" onClick={clearAll}>
-								{t("gm.library.clearFilters")}
-							</Button>
-						) : null}
-					</div>
-				}
-				className="bg-md-surface-container-low"
-			/>
-		) : (
-			<EmptyState
-				icon={UserPlus}
-				title={t("gm.library.emptyRuleTitle")}
-				description={t("gm.library.emptyRuleHint")}
+				icon={Users}
+				title={errorText(library.error, "gm.library.loadFailed")}
 				action={
 					<Button
 						type="button"
-						variant="tertiarySoft"
+						variant="outline"
 						size="sm"
-						onClick={() => setCreateOpen(true)}
+						onClick={() => void library.reload()}
 					>
-						<Plus />
-						{t("gm.library.create")}
+						{t("gm.library.retry")}
 					</Button>
 				}
 				className="bg-md-surface-container-low"
 			/>
-		)
-	) : view === "wall" ? (
-		<LibraryWall {...resultProps} />
-	) : (
-		<LibraryList {...resultProps} />
-	);
-
-	const viewControls = (
-		<>
-			<Select
-				value={search.sort ?? "updated"}
-				onValueChange={(value) =>
-					setSearch({
-						sort: value === "name" || value === "portrait" ? value : undefined,
-					})
-				}
+		) : library.loading && items.length === 0 ? (
+			<div
+				aria-busy
+				className="flex flex-col gap-1 rounded-xl bg-md-surface-container-low p-1"
 			>
-				<SelectTrigger
-					aria-label={t("gm.library.sortAria")}
-					className="w-auto min-w-0 flex-1 rounded-full px-4 lg:flex-none"
-				>
-					<SelectValue />
-				</SelectTrigger>
-				<SelectContent>
-					<SelectItem value="updated">{t("gm.library.sortUpdated")}</SelectItem>
-					<SelectItem value="name">{t("gm.library.sortName")}</SelectItem>
-					<SelectItem value="portrait">
-						{t("gm.library.sortPortrait")}
-					</SelectItem>
-				</SelectContent>
-			</Select>
-			<SegmentedControl
-				aria-label={t("gm.library.viewAria")}
-				value={view}
-				onValueChange={(value) =>
-					setSearch({ view: value === "wall" ? "wall" : undefined })
-				}
-				itemClassName="whitespace-nowrap px-3"
-				options={[
-					{
-						value: "list",
-						label: (
-							<>
-								<List className="size-4" aria-hidden />
-								<span className="sr-only xl:not-sr-only xl:whitespace-nowrap">
-									{t("gm.library.viewList")}
-								</span>
-							</>
-						),
-					},
-					{
-						value: "wall",
-						label: (
-							<>
-								<LayoutGrid className="size-4" aria-hidden />
-								<span className="sr-only xl:not-sr-only xl:whitespace-nowrap">
-									{t("gm.library.viewWall")}
-								</span>
-							</>
-						),
-					},
-				]}
-			/>
-		</>
-	);
-
-	const toolbar = (
-		<div className="flex items-center gap-2">
-			<InputGroup className="min-w-0 flex-1 rounded-full border-transparent bg-md-surface-container max-lg:h-11">
-				<InputGroupAddon>
-					<Search />
-				</InputGroupAddon>
-				<InputGroupInput
-					ref={searchRef}
-					value={query}
-					onChange={(event) => setQuery(event.target.value)}
-					onKeyDown={(event) => {
-						if (event.key === "Escape") setQuery("");
-					}}
-					placeholder={t("gm.library.searchPlaceholder")}
-					aria-label={t("gm.library.searchAria")}
-				/>
-				<InputGroupAddon className="hidden lg:flex">
-					<kbd className="rounded-sm bg-md-surface-container-high px-2 font-mono text-label-small text-md-on-surface-variant">
-						/
-					</kbd>
-				</InputGroupAddon>
-			</InputGroup>
-			<div className="flex min-w-0 items-center gap-2">
-				{!wide ? (
-					<Button
-						type="button"
-						variant={activeFolderCount > 0 ? "tonal" : "outline"}
-						size="sm"
-						className="h-11 px-3"
-						onClick={() => setFiltersOpen(true)}
-						aria-label={
-							activeFolderCount > 0
-								? t("gm.library.filtersActive", { count: activeFolderCount })
-								: t("gm.library.filters")
-						}
-					>
-						<SlidersHorizontal />
-						{activeFolderCount > 0 ? (
-							<span className="tabular-nums">{activeFolderCount}</span>
-						) : null}
-					</Button>
-				) : null}
-				{wide ? viewControls : null}
+				{[0, 1, 2, 3, 4, 5, 6, 7].map((index) => (
+					<div
+						key={index}
+						className="h-16 rounded-lg bg-surface motion-safe:animate-pulse lg:h-11"
+					/>
+				))}
 			</div>
-		</div>
-	);
+		) : library.total === 0 ? (
+			activeFolderCount > 0 || search.q ? (
+				<EmptyState
+					icon={Search}
+					title={t("gm.library.noResultsTitle")}
+					action={
+						<div className="flex gap-2">
+							{search.q ? (
+								<Button
+									type="button"
+									variant="text"
+									size="sm"
+									onClick={() => setQuery("")}
+								>
+									{t("gm.library.clearSearch")}
+								</Button>
+							) : null}
+							{activeFolderCount > 0 ? (
+								<Button
+									type="button"
+									variant="outline"
+									size="sm"
+									onClick={clearAll}
+								>
+									{t("gm.library.clearFilters")}
+								</Button>
+							) : null}
+						</div>
+					}
+					className="bg-md-surface-container-low"
+				/>
+			) : (
+				<EmptyState
+					icon={UserPlus}
+					title={t("gm.library.emptyRuleTitle")}
+					description={t("gm.library.emptyRuleHint")}
+					action={
+						<Button
+							type="button"
+							variant="tertiarySoft"
+							size="sm"
+							onClick={() => setCreateOpen(true)}
+						>
+							<Plus />
+							{t("gm.library.create")}
+						</Button>
+					}
+					className="bg-md-surface-container-low"
+				/>
+			)
+		) : view === "wall" ? (
+			<LibraryWall {...resultProps} />
+		) : (
+			<LibraryList {...resultProps} />
+		);
 
 	const inspector = selected ? (
 		<CharacterInspector
@@ -472,124 +428,304 @@ function GmCharactersPage() {
 		/>
 	) : null;
 
-	const header = (
-		<div className="flex items-center justify-between gap-3">
-			<div className="flex min-w-0 flex-col gap-0.5 lg:flex-row lg:items-baseline lg:gap-2">
-				<h1 className="truncate text-headline-small-emph text-md-on-surface">
-					{scopeTitle}
-				</h1>
-				{activeFolderCount > 0 || search.q ? (
-					<span className="shrink-0 text-label-large tabular-nums text-md-on-surface-variant">
-						{t("gm.library.count", { count: library.total })}
-					</span>
-				) : null}
-			</div>
-			<div className="flex shrink-0 items-center gap-2">
-				{canImport ? (
-					<Button
-						type="button"
-						variant="tertiarySoft"
-						size="sm"
-						onClick={() => {
-							setImportTargetId(null);
-							setImportOpen(true);
-						}}
-						aria-label={t("gm.library.import")}
-					>
-						<FileSpreadsheet />
-						<span className="hidden sm:inline">{t("gm.library.import")}</span>
-					</Button>
-				) : null}
-				<Button type="button" size="sm" onClick={() => setCreateOpen(true)}>
-					<Plus />
-					{wide ? t("gm.library.create") : t("gm.library.createShort")}
+	const folders = (
+		<LibraryFolders
+			key={ruleId}
+			ruleTotal={ruleId ? (ruleCounts.get(ruleId) ?? 0) : 0}
+			facets={facets}
+			state={folderState}
+			onChange={changeFolders}
+		/>
+	);
+	const sortOptions = [
+		{ value: "updated", label: t("gm.library.sortUpdated") },
+		{ value: "name", label: t("gm.library.sortName") },
+		{ value: "portrait", label: t("gm.library.sortPortrait") },
+	];
+	const sortLabel = sortOptions.find(
+		({ value }) => value === (search.sort ?? "updated"),
+	)?.label;
+	const sort = (
+		<DropdownMenu>
+			<DropdownMenuTrigger asChild>
+				<Button
+					type="button"
+					variant={
+						search.sort && search.sort !== "updated" ? "tonal" : "outline"
+					}
+					size="sm"
+					className="shrink-0 max-lg:h-11 max-lg:justify-start lg:px-3 @max-[33rem]/library:lg:size-10 @max-[33rem]/library:lg:px-0"
+					aria-label={t("gm.library.sortAria")}
+					title={sortLabel}
+				>
+					<ArrowUpDown />
+					<span className="lg:@max-[33rem]/library:sr-only">{sortLabel}</span>
 				</Button>
-			</div>
-		</div>
+			</DropdownMenuTrigger>
+			<DropdownMenuContent align={wide ? "end" : "start"}>
+				<DropdownMenuRadioGroup
+					value={search.sort ?? "updated"}
+					onValueChange={(value) =>
+						setSearch({
+							sort:
+								value === "name" || value === "portrait" ? value : undefined,
+						})
+					}
+				>
+					{sortOptions.map(({ value, label }) => (
+						<DropdownMenuRadioItem key={value} value={value}>
+							{label}
+						</DropdownMenuRadioItem>
+					))}
+				</DropdownMenuRadioGroup>
+			</DropdownMenuContent>
+		</DropdownMenu>
 	);
 
-	return (
-		<AdminLayout bleed>
-			<h2 className="sr-only">{t("gm.library.title")}</h2>
-			{wide ? (
-				<div className="flex h-full min-h-0 gap-3 bg-md-surface p-3 xl:gap-4 xl:p-4">
-					<LibraryNavigation>
-						<LibraryRulePicker
-							rules={ruleOptions}
-							activeRuleId={ruleId ?? ""}
-							onSelect={changeRule}
-						/>
-						<LibraryFolders
-							facets={facets}
-							ruleTotal={ruleTotal}
-							state={folderState}
-							onChange={changeFolders}
-						/>
-					</LibraryNavigation>
-					<section className="flex min-w-0 flex-1 flex-col gap-3">
-						<div className="flex flex-col gap-3 px-1 pt-1">
-							{header}
-							{toolbar}
-						</div>
-						<div ref={resultsRef} data-scroll className="min-h-0 flex-1 overflow-y-auto">
-							{results}
-						</div>
-					</section>
-					<aside
-						data-scroll
-						className="max-h-full w-72 shrink-0 self-start overflow-y-auto rounded-xl bg-md-surface-container-low xl:w-96"
+	const rulePicker = (
+		<LibraryRulePicker
+			rules={ruleOptions}
+			activeRuleId={ruleId ?? ""}
+			onSelect={changeRule}
+		/>
+	);
+	const viewControls = (
+		<SegmentedControl
+			aria-label={t("gm.library.viewAria")}
+			value={view}
+			onValueChange={(value) =>
+				setSearch({ view: value === "wall" ? "wall" : undefined })
+			}
+			className="shrink-0 bg-surface p-0 ring-1 ring-inset ring-md-outline-variant"
+			itemClassName="min-h-10 px-4 text-label-large max-lg:min-h-11 @max-[29rem]/library:w-11 @max-[29rem]/library:px-0"
+			options={[
+				{
+					value: "list",
+					label: (
+						<>
+							<List aria-hidden />
+							<span className="@max-[29rem]/library:sr-only">
+								{t("gm.library.viewList")}
+							</span>
+						</>
+					),
+				},
+				{
+					value: "wall",
+					label: (
+						<>
+							<LayoutGrid aria-hidden />
+							<span className="@max-[29rem]/library:sr-only">
+								{t("gm.library.viewWall")}
+							</span>
+						</>
+					),
+				},
+			]}
+		/>
+	);
+	const searchBar = (
+		<InputGroup className="min-w-0 flex-1 rounded-full border-transparent bg-md-surface-container-high max-lg:h-11">
+			<InputGroupAddon>
+				<Search aria-hidden />
+			</InputGroupAddon>
+			<InputGroupInput
+				ref={searchRef}
+				type="search"
+				className="min-w-0 max-lg:text-body-large [&::-webkit-search-cancel-button]:hidden"
+				value={query}
+				maxLength={100}
+				onChange={(event) => setQuery(event.target.value)}
+				onKeyDown={(event) => {
+					if (event.key === "Escape") setQuery("");
+				}}
+				placeholder={t("gm.library.searchPlaceholder")}
+				aria-label={t("gm.library.searchAria")}
+				aria-keyshortcuts="/"
+			/>
+			{query ? (
+				<InputGroupAddon>
+					<Button
+						type="button"
+						variant="ghost"
+						size="icon-sm"
+						className="size-9 max-lg:size-11"
+						aria-label={t("gm.library.clearSearch")}
+						onClick={() => {
+							setQuery("");
+							searchRef.current?.focus();
+						}}
 					>
-						{inspector ?? (
-							<p className="p-8 text-center text-body-medium text-md-on-surface-variant">
-								{items.length > 0 ? t("gm.library.noSelection") : null}
-							</p>
-						)}
-					</aside>
-				</div>
-			) : search.detail && inspector ? (
-				<div
-					ref={showDetailFromTop}
-					className="min-h-full bg-md-surface px-3 py-2"
-				>
+						<X aria-hidden />
+					</Button>
+				</InputGroupAddon>
+			) : (
+				<InputGroupAddon className="hidden @min-[33rem]/library:lg:flex">
+					<kbd className="rounded-sm bg-md-on-surface/10 px-2 py-0.5 font-sans text-label-medium">
+						/
+					</kbd>
+				</InputGroupAddon>
+			)}
+		</InputGroup>
+	);
+	const showCount = Boolean(search.q || activeFolderCount);
+	const title = wide ? scopeTitle : t("gm.library.title");
+	return (
+		<AdminWorkbench>
+			{!wide && search.detail && inspector ? (
+				<div ref={showDetailFromTop} className="scroll-mt-4">
 					{inspector}
 				</div>
 			) : (
-				<div className="flex min-h-full flex-col gap-2 bg-md-surface px-3 pt-3 pb-2">
-					<div className="flex flex-col gap-3">
-						<LibraryRulePicker
-							compact
-							rules={ruleOptions}
-							activeRuleId={ruleId ?? ""}
-							onSelect={changeRule}
-						/>
-						{header}
-					</div>
-					<div className="sticky top-0 z-20 bg-md-surface py-1">
-						{toolbar}
-					</div>
-					<div ref={resultsRef} className="flex-1">
-						{results}
-					</div>
-					<Sheet open={filtersOpen} onOpenChange={setFiltersOpen}>
-						<SheetContent side="bottom" className="max-h-[80vh]">
-							<SheetHeader>
-								<SheetTitle>{t("gm.library.filters")}</SheetTitle>
-							</SheetHeader>
-							<SheetBody>
-								<div className="flex items-center gap-2 pb-3">
-									{viewControls}
+				<div className="flex min-w-0 gap-3 lg:h-[calc(100dvh-2.5rem)] lg:min-h-96 xl:gap-4">
+					{wide ? (
+						<LibraryNavigation>
+							{rulePicker}
+							{folders}
+						</LibraryNavigation>
+					) : null}
+					<section
+						aria-label={t("gm.library.title")}
+						className="@container/library flex min-h-0 min-w-0 flex-1 flex-col gap-3"
+					>
+						<header className="flex min-w-0 flex-col gap-2 lg:gap-3">
+							<div className="flex min-w-0 items-center justify-between gap-2 lg:pl-1">
+								<div className="flex min-w-0 items-baseline gap-2">
+									<h1
+										className="truncate text-headline-small-emph @min-[45rem]/library:text-headline-medium-emph"
+										title={title}
+									>
+										{title}
+									</h1>
+									{wide && showCount ? (
+										<span
+											role="status"
+											className="shrink-0 text-label-large tabular-nums text-foreground-muted"
+										>
+											{t("gm.library.count", { count: library.total })}
+										</span>
+									) : null}
 								</div>
-								<LibraryFolders
-									facets={facets}
-									ruleTotal={ruleTotal}
-									state={folderState}
-									onChange={(next) => {
-										changeFolders(next);
-									}}
-								/>
-							</SheetBody>
-						</SheetContent>
-					</Sheet>
+								<div className="flex shrink-0 items-center gap-2 [&_button]:min-h-11">
+									{canImport ? (
+										<Button
+											type="button"
+											variant="tertiarySoft"
+											size="sm"
+											className="gm-import-action @max-[32rem]/library:gap-1 @max-[32rem]/library:px-2 @max-[20rem]/library:[&_svg]:hidden"
+											onClick={() => {
+												setImportTargetId(null);
+												setImportOpen(true);
+											}}
+											aria-label={t("gm.library.import")}
+											title={t("gm.library.import")}
+										>
+											<Upload />
+											<span className="@max-[32rem]/library:hidden">
+												{t("gm.library.import")}
+											</span>
+											<span className="@min-[32rem]/library:hidden">
+												{t("gm.library.importShort")}
+											</span>
+										</Button>
+									) : null}
+									<Button
+										type="button"
+										size="sm"
+										onClick={() => setCreateOpen(true)}
+									>
+										<Plus />
+										{t("gm.library.create")}
+									</Button>
+								</div>
+							</div>
+							<div className="flex min-w-0 items-center gap-2">
+								{searchBar}
+								{wide ? (
+									<>
+										{sort}
+										{viewControls}
+									</>
+								) : null}
+							</div>
+						</header>
+						{!wide ? (
+							<fieldset
+								aria-label={t("gm.library.foldersAria")}
+								className="sticky top-0 z-20 -my-1 flex min-w-0 items-center gap-2 bg-background py-1"
+							>
+								{rulePicker}
+								<Button
+									type="button"
+									variant={
+										activeFolderCount || search.sort ? "tonal" : "outline"
+									}
+									size="sm"
+									className="h-11 px-3"
+									onClick={() => setFiltersOpen(true)}
+									aria-label={
+										activeFolderCount > 0
+											? t("gm.library.filtersActive", {
+													count: activeFolderCount,
+												})
+											: t("gm.library.filters")
+									}
+								>
+									<SlidersHorizontal />
+									<span className="max-sm:sr-only">
+										{t("gm.library.filters")}
+									</span>
+									{activeFolderCount > 0 ? (
+										<span className="tabular-nums">{activeFolderCount}</span>
+									) : null}
+								</Button>
+								{viewControls}
+							</fieldset>
+						) : null}
+						<div
+							ref={resultsRef}
+							data-scroll
+							aria-busy={library.loading}
+							className="@container/results min-h-0 min-w-0 flex-1 lg:overflow-y-auto"
+						>
+							{results}
+						</div>
+					</section>
+					{wide && inspector ? (
+						<aside
+							key={selectedId}
+							data-scroll
+							className="max-h-full w-64 shrink-0 self-start overflow-y-auto rounded-xl min-[1152px]:w-72 xl:w-[clamp(18rem,23vw,24rem)]"
+						>
+							{inspector}
+						</aside>
+					) : null}
+					{!wide ? (
+						<Sheet open={filtersOpen} onOpenChange={setFiltersOpen}>
+							<SheetContent side="bottom" className="max-h-[85dvh]">
+								<SheetHeader>
+									<SheetTitle>{t("gm.library.filters")}</SheetTitle>
+								</SheetHeader>
+								<SheetBody>
+									<div className="mb-2 flex items-center justify-between gap-2">
+										{sort}
+										{showCount ? (
+											<Button
+												type="button"
+												size="sm"
+												variant="ghost"
+												className="h-11"
+												onClick={clearAll}
+											>
+												{t("gm.library.clearFilters")}
+											</Button>
+										) : null}
+									</div>
+									{folders}
+								</SheetBody>
+							</SheetContent>
+						</Sheet>
+					) : null}
 				</div>
 			)}
 			<CreateCharacterDialog
@@ -621,6 +757,6 @@ function GmCharactersPage() {
 				updateCharacterId={importTargetId}
 				ruleId={ruleId}
 			/>
-		</AdminLayout>
+		</AdminWorkbench>
 	);
 }

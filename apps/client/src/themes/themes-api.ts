@@ -1,9 +1,16 @@
 import type {
+	ModuleThemeListResponse,
+	ModuleThemeOption,
 	ThemeListResponse,
 	ThemeSummaryDto,
 	UiSettingsDto,
 } from "@cogm/shared";
 import { api } from "@/lib/api";
+
+export async function listModuleThemes(): Promise<ModuleThemeOption[]> {
+	const result = await api<ModuleThemeListResponse>("/gm/themes");
+	return result.items;
+}
 
 export async function listThemes(): Promise<ThemeSummaryDto[]> {
 	const result = await api<ThemeListResponse>("/admin/themes");

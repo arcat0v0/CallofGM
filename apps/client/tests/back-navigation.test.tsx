@@ -158,7 +158,7 @@ describe("back navigation helpers", () => {
 			href: "/gm/modules?rule=coc7e&view=ledger",
 			to: "/gm/modules",
 			search: { rule: "coc7e", view: "ledger" },
-			label: "模组管理",
+			label: "返回模组库",
 		});
 
 		const fromModuleCharacters = resolveBackTarget(
@@ -187,7 +187,7 @@ describe("back navigation helpers", () => {
 		expect(fallback).toEqual({
 			href: "/gm/modules",
 			to: "/gm/modules",
-			label: "模组管理",
+			label: "返回模组库",
 		});
 	});
 });
@@ -562,7 +562,7 @@ describe("hierarchical back navigation integration", () => {
 	test("module and character pages preserve filtered parent routes and safe fallbacks", async () => {
 		const direct = createTestRouter("/gm/module/mod-1");
 		const directBack = await within(direct.view.container).findByRole("link", {
-			name: "模组管理",
+			name: "返回模组库",
 		});
 		expect(directBack.getAttribute("href")).toBe("/gm/modules");
 		cleanup();
@@ -572,7 +572,7 @@ describe("hierarchical back navigation integration", () => {
 		);
 		const modulesBack = await within(
 			fromFilteredModules.view.container,
-		).findByRole("link", { name: "模组管理" });
+		).findByRole("link", { name: "返回模组库" });
 		fireEvent.click(modulesBack);
 		await waitFor(() => {
 			expect(fromFilteredModules.router.state.location.pathname).toBe(

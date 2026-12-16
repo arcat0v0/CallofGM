@@ -1,5 +1,5 @@
-import { ContentLanguageToggle } from "./content-language";
-import type { ComponentProps } from "react";
+import { ChevronDown } from "lucide-react";
+import type { ComponentProps, ReactNode } from "react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
 	Popover,
@@ -11,10 +11,11 @@ import { initialsOf } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useIdentityStore } from "@/stores/identity-store";
 import { ColorSchemeControl } from "./color-scheme-control";
+import { ContentLanguageToggle } from "./content-language";
 
 /**
  * 外壳里的用户菜单：头像触发，内含账号信息与配色切换。
- * 退出登录仍由各外壳自己的按钮提供。
+ * 外壳可通过 children 将账号操作收进菜单。
  */
 function AccountMenu({
 	size = "md",
@@ -23,6 +24,7 @@ function AccountMenu({
 	side = "bottom",
 	align = "end",
 	className,
+	children,
 }: {
 	size?: "sm" | "md";
 	/** 同一节点同时放进移动端顶栏与桌面侧栏时使用：头像 sm，从 md 断点起放大为 md。 */
@@ -32,6 +34,7 @@ function AccountMenu({
 	side?: ComponentProps<typeof PopoverContent>["side"];
 	align?: ComponentProps<typeof PopoverContent>["align"];
 	className?: string;
+	children?: ReactNode;
 }) {
 	const account = useIdentityStore((state) => state.account);
 	const roleLabel = account ? t(`role.${account.role}`) : "";
@@ -47,6 +50,8 @@ function AccountMenu({
 					aria-label={t("account.menu")}
 					className={cn(
 						"focus-visible:ring-focus-ring/50 shrink-0 cursor-pointer rounded-full outline-none focus-visible:ring-4",
+						responsive &&
+							"flex min-h-11 min-w-11 items-center justify-center gap-2 lg:pr-2",
 						className,
 					)}
 				>
@@ -54,23 +59,30 @@ function AccountMenu({
 						size={responsive ? "sm" : size}
 						className={cn(
 							"bg-md-tertiary-container",
-							responsive && "md:size-10",
+							responsive && "bg-md-tertiary md:size-10",
 						)}
 					>
 						<AvatarFallback
 							className={cn(
 								"text-md-on-tertiary-container",
 								responsive
-									? "text-label-medium-emph md:text-label-large-emph"
+									? "text-label-medium-emph text-md-on-tertiary md:text-label-large-emph"
 									: "text-label-large-emph",
 							)}
 						>
 							{avatarText}
 						</AvatarFallback>
 					</Avatar>
+					{responsive && (
+						<ChevronDown aria-hidden className="hidden size-4 lg:block" />
+					)}
 				</button>
 			</PopoverTrigger>
-			<PopoverContent side={side} align={align} className="w-72">
+			<PopoverContent
+				side={side}
+				align={align}
+				className="max-h-(--radix-popover-content-available-height) w-72 max-w-[calc(100vw-1rem)] overflow-y-auto"
+			>
 				<div className="flex flex-col gap-3 p-2">
 					{account ? (
 						<div className="flex min-w-0 flex-col">
@@ -89,6 +101,7 @@ function AccountMenu({
 						<ColorSchemeControl />
 						<ContentLanguageToggle />
 					</div>
+					{children}
 				</div>
 			</PopoverContent>
 		</Popover>

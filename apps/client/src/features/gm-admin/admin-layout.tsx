@@ -1,17 +1,18 @@
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import {
-	AudioLines,
-	ClipboardCheck,
+	Ban,
+	FileText,
 	Layers,
-	Package,
-	Palette,
-	ShieldBan,
-	Swords,
+	LogOut,
+	Music,
+	ShieldCheck,
 	Trash2,
+	UserRound,
 	Users,
-	VenetianMask,
 } from "lucide-react";
 import type { ComponentType, ReactNode } from "react";
+import { Button } from "@/components/ui/button";
+import { AccountProfile } from "@/features/accounts/account-profile";
 import { AccountMenu } from "@/features/preferences/account-menu";
 import { VersionBadge } from "@/features/version/version-badge";
 import { t } from "@/i18n";
@@ -31,29 +32,45 @@ type AdminNavKey =
 	| "trash"
 	| "reviews";
 
+function DieIcon({ className }: { className?: string }) {
+	return (
+		<svg
+			aria-hidden="true"
+			className={className}
+			viewBox="0 0 24 24"
+			fill="none"
+			stroke="currentColor"
+			strokeWidth="1.6"
+			strokeLinejoin="round"
+		>
+			<path d="M12 1.5 22 7v10l-10 5.5L2 17V7Z M2 7l10-1.5L22 7l-4.5 8.5L12 22.5l-5.5-7L2 7Z M6.5 15.5 12 5.5l5.5 10Z M12 1.5v4 M2 17l4.5-1.5 M22 17l-4.5-1.5" />
+		</svg>
+	);
+}
+
 const NAV_ITEMS: {
 	key: AdminNavKey;
 	labelKey: string;
 	icon: ComponentType<{ className?: string }>;
 	to: string;
 }[] = [
-	{ key: "sessions", labelKey: "gm.nav.sessions", icon: Swords, to: "/gm" },
+	{ key: "sessions", labelKey: "gm.nav.sessions", icon: DieIcon, to: "/gm" },
 	{
 		key: "modules",
 		labelKey: "gm.nav.modules",
-		icon: Package,
+		icon: Layers,
 		to: "/gm/modules",
 	},
 	{
 		key: "templates",
 		labelKey: "gm.nav.templates",
-		icon: Layers,
+		icon: FileText,
 		to: "/gm/templates",
 	},
 	{
 		key: "characters",
 		labelKey: "gm.nav.characters",
-		icon: VenetianMask,
+		icon: UserRound,
 		to: "/gm/characters",
 	},
 	{
@@ -62,17 +79,17 @@ const NAV_ITEMS: {
 		icon: Users,
 		to: "/gm/player-accounts",
 	},
-	{ key: "music", labelKey: "gm.nav.music", icon: AudioLines, to: "/gm/music" },
+	{ key: "music", labelKey: "gm.nav.music", icon: Music, to: "/gm/music" },
 	{
 		key: "blacklist",
 		labelKey: "gm.nav.blacklist",
-		icon: ShieldBan,
+		icon: Ban,
 		to: "/gm/blacklist",
 	},
 	{
 		key: "reviews",
 		labelKey: "gm.nav.reviews",
-		icon: ClipboardCheck,
+		icon: ShieldCheck,
 		to: "/gm/reviews",
 	},
 	{ key: "trash", labelKey: "gm.nav.trash", icon: Trash2, to: "/gm/trash" },
@@ -89,7 +106,7 @@ export function adminNavCurrentKey(pathname: string): AdminNavKey | null {
 	if (path === "/gm/modules" || path.startsWith("/gm/module/")) {
 		return "modules";
 	}
-	if (path === "/gm/characters") {
+	if (path === "/gm/characters" || path.startsWith("/gm/characters/")) {
 		return "characters";
 	}
 	if (path === "/gm/player-accounts") {
@@ -148,11 +165,18 @@ function AdminLayout({
 				onNavigate: (to) => void navigate({ to: to as never }),
 				onLogout: () => void handleLogout(),
 				accountMenu: (
-					<AccountMenu
-						responsive
-						initials={t("common.gmShort")}
-						side="right"
-					/>
+					<div className="flex items-center gap-1 md:flex-col lg:flex-row lg:justify-between">
+						<AccountMenu responsive initials={t("common.gmShort")}>
+							<div className="flex flex-col border-t border-md-outline-variant/60 pt-1 [&_button]:min-h-11 [&_button]:justify-start">
+								<AccountProfile label={t("account.profile")} />
+								<Button variant="ghost" size="sm" onClick={handleLogout}>
+									<LogOut />
+									{t("gm.nav.logout")}
+								</Button>
+							</div>
+						</AccountMenu>
+						<VersionBadge className="hidden h-11 px-2 font-sans text-label-medium tabular-nums text-md-on-surface-variant md:inline-flex" />
+					</div>
 				),
 			}}
 		/>
@@ -167,7 +191,7 @@ function AdminLayout({
 		>
 			{children}
 			<footer className="flex justify-end px-4 pt-1 pb-4 md:hidden">
-				<VersionBadge className="h-7 px-2 text-md-on-surface-variant/80 hover:text-md-on-surface" />
+				<VersionBadge className="h-11 px-2 font-sans text-label-medium tabular-nums text-md-on-surface-variant" />
 			</footer>
 		</main>
 	);
@@ -178,9 +202,6 @@ function AdminLayout({
 				name="gm-admin.shell"
 				ctx={{ nodes: { nav, content }, view: { active: current } }}
 			/>
-			<div className="fixed bottom-2 left-0 z-40 hidden w-24 justify-center md:flex">
-				<VersionBadge className="h-6 px-1.5 text-md-on-surface-variant/80 hover:text-md-on-surface" />
-			</div>
 		</GmThemeScope>
 	);
 }
