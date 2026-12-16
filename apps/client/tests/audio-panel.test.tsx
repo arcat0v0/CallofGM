@@ -929,4 +929,17 @@ describe("platform music sources", () => {
 		expect(srcs).toContain("/api/v1/media/cover-a");
 		expect(srcs).toContain("https://p1.music.126.net/track-b.jpg");
 	});
+
+	test("mirrors backfilled bgm coverUrl into active library row when catalog track had null cover", () => {
+		const backfilledUrl = "https://p1.music.126.net/backfilled-cover.jpg";
+		seed({
+			bgm: bgm({ trackId: "track-a", coverUrl: backfilledUrl }),
+			catalogTracks: tracks,
+		});
+		const view = renderPanel();
+
+		const activeRow = view.getByRole("button", { name: "暂停：雨夜车站" });
+		const rowImg = activeRow.querySelector("img");
+		expect(rowImg?.getAttribute("src")).toBe(backfilledUrl);
+	});
 });

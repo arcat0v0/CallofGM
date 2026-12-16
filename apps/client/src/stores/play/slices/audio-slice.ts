@@ -85,9 +85,9 @@ export const createAudioSlice: PlaySliceCreator<AudioSlice> = (set) => ({
 });
 
 export function reduceBgm(
-	_state: PlayState,
+	state: PlayState,
 	payload: Record<string, unknown>,
-): Partial<AudioSlice> {
+): Partial<PlayState> {
 	const bgm = (payload.bgm ?? payload) as BgmState;
 	if (!bgm || typeof bgm !== "object") {
 		return {};
@@ -96,6 +96,27 @@ export function reduceBgm(
 		typeof payload.transitionMs === "number"
 			? payload.transitionMs
 			: audioDefaults.bgmTransitionMs;
+	const nextCoverUrl = bgm.coverUrl ?? null;
+	const nextCoverAssetId = bgm.coverAssetId ?? null;
+	if (bgm.trackId && (nextCoverUrl || nextCoverAssetId)) {
+		const idx = state.catalogTracks.findIndex(
+			(track) => track.id === bgm.trackId,
+		);
+		const existing = idx >= 0 ? state.catalogTracks[idx] : undefined;
+		if (
+			existing &&
+			((nextCoverUrl && !existing.coverUrl) ||
+				(nextCoverAssetId && !existing.coverAssetId))
+		) {
+			const catalogTracks = [...state.catalogTracks];
+			catalogTracks[idx] = {
+				...existing,
+				coverUrl: existing.coverUrl ?? nextCoverUrl,
+				coverAssetId: existing.coverAssetId ?? nextCoverAssetId,
+			};
+			return { bgm, bgmTransitionMs: transitionMs, catalogTracks };
+		}
+	}
 	return { bgm, bgmTransitionMs: transitionMs };
 }
 

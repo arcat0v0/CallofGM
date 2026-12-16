@@ -98,6 +98,7 @@ function AudioLibrary({
 	togglePlay: () => void;
 }) {
 	const tracks = usePlayStore((state) => state.catalogTracks);
+	const bgm = usePlayStore((state) => state.bgm);
 	const catalogStatus = usePlayStore((state) => state.catalogStatus);
 	const reloadCatalog = usePlayStore((state) => state.reloadCatalog);
 	const moduleId = usePlayStore((state) => state.moduleId);
@@ -226,7 +227,16 @@ function AudioLibrary({
 									>
 										{bgmTracks.map((track) => {
 											const active = track.id === currentTrackId;
-											const cover = getTrackCover(track);
+											const trackCover = getTrackCover(track);
+											const bgmCover = active ? getTrackCover(bgm) : null;
+											const cover = {
+												coverAssetId:
+													trackCover.coverAssetId ??
+													bgmCover?.coverAssetId ??
+													null,
+												coverUrl:
+													trackCover.coverUrl ?? bgmCover?.coverUrl ?? null,
+											};
 											const hasCover = Boolean(resolveTrackCoverSrc(cover));
 											const label = t(
 												!active
@@ -268,25 +278,44 @@ function AudioLibrary({
 															coverUrl={cover.coverUrl}
 															playing={active && playing}
 															overlay={
-																<span
-																	aria-hidden="true"
-																	className={cn(
-																		"absolute inset-0 grid place-items-center transition-opacity",
-																		active
-																			? hasCover
-																				? "bg-md-surface-container-lowest/65 text-accent opacity-100"
-																				: "bg-md-surface-container-highest text-accent opacity-100"
-																			: hasCover
-																				? "bg-md-surface-container-lowest/65 text-md-on-surface opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100"
+																hasCover ? (
+																	<>
+																		{active && playing ? (
+																			<span
+																				aria-hidden="true"
+																				className="pointer-events-none absolute right-0.5 bottom-0.5 grid size-4 place-items-center rounded-full bg-md-surface-container-lowest/85 text-accent backdrop-blur-xs transition-opacity group-hover:opacity-0 group-focus-visible:opacity-0"
+																			>
+																				<AudioLines className="size-2.5 motion-safe:animate-pulse" />
+																			</span>
+																		) : null}
+																		<span
+																			aria-hidden="true"
+																			className="absolute inset-0 grid place-items-center bg-md-surface-container-lowest/55 text-md-on-surface opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+																		>
+																			{active && playing ? (
+																				<AudioLines className="size-4 text-accent motion-safe:animate-pulse" />
+																			) : (
+																				<Play className="size-4" />
+																			)}
+																		</span>
+																	</>
+																) : (
+																	<span
+																		aria-hidden="true"
+																		className={cn(
+																			"absolute inset-0 grid place-items-center transition-opacity",
+																			active
+																				? "bg-md-surface-container-highest text-accent opacity-100"
 																				: "bg-md-surface-container-highest text-accent opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100",
-																	)}
-																>
-																	{active && playing ? (
-																		<AudioLines className="size-4 motion-safe:animate-pulse" />
-																	) : (
-																		<Play className="size-4" />
-																	)}
-																</span>
+																		)}
+																	>
+																		{active && playing ? (
+																			<AudioLines className="size-4 motion-safe:animate-pulse" />
+																		) : (
+																			<Play className="size-4" />
+																		)}
+																	</span>
+																)
 															}
 														/>
 														<span className="flex min-w-0 flex-1 flex-col">
