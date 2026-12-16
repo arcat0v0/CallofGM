@@ -115,8 +115,12 @@ export function createCatalogRoutes(container: Container) {
 		container.idGenerator,
 		container.clock,
 		container.musicService,
+		container.audioCoverExtractor,
 	);
-	const updateTrack = new UpdateTrackUseCase(repo);
+	const updateTrack = new UpdateTrackUseCase(
+		repo,
+		container.audioCoverExtractor,
+	);
 
 	const createHandout = new CreateHandoutUseCase(
 		repo,
@@ -266,9 +270,14 @@ export function createCatalogRoutes(container: Container) {
 			),
 		)
 		.patch("/tracks/:id", async ({ params, body, actor }) => {
-			const track = await requireOwnedTrack(params.id, requireGm(actor).userId);
+			const ownerId = requireGm(actor).userId;
+			const track = await requireOwnedTrack(params.id, ownerId);
 			return TrackDto.parse(
-				await updateTrack.execute(track, parseBody(UpdateTrackRequest, body)),
+				await updateTrack.execute(
+					track,
+					parseBody(UpdateTrackRequest, body),
+					ownerId,
+				),
 			);
 		})
 		.delete("/tracks/:id", async ({ params, actor }) => {

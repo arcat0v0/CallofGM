@@ -23,7 +23,10 @@ function neteaseSong(id: number) {
 		name: `曲目 ${id}`,
 		duration: 180000 + id,
 		artists: [{ name: `歌手 ${id}` }],
-		album: { name: `专辑 ${id}` },
+		album: {
+			name: `专辑 ${id}`,
+			picUrl: `http://p2.music.126.net/song-${id}.jpg`,
+		},
 	};
 }
 
@@ -35,7 +38,7 @@ function qqSong(index: number) {
 		name: `QQ 曲目 ${index + 1}`,
 		interval: 180 + index,
 		singer: [{ name: `QQ 歌手 ${index + 1}` }],
-		album: { name: `QQ 专辑 ${index + 1}` },
+		album: { name: `QQ 专辑 ${index + 1}`, mid: `00AlbumMid${index + 1}` },
 	};
 }
 
@@ -160,6 +163,7 @@ describe("official playlist providers", () => {
 				name: `曲目 ${id}`,
 				artists: [`歌手 ${id}`],
 				album: `专辑 ${id}`,
+				coverUrl: `https://p2.music.126.net/song-${id}.jpg`,
 				durationMs: 180000 + id,
 				sourceUrl: `https://music.163.com/song?id=${id}`,
 				availability: "unknown",
@@ -224,6 +228,8 @@ describe("official playlist providers", () => {
 			name: "QQ 曲目 1",
 			artists: ["QQ 歌手 1"],
 			album: "QQ 专辑 1",
+			coverUrl:
+				"https://y.gtimg.cn/music/photo_new/T002R300x300M00000AlbumMid1.jpg",
 			durationMs: 180000,
 			availability: "unknown",
 		});

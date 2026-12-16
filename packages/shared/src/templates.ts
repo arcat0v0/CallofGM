@@ -72,6 +72,8 @@ export const TemplateTrackDto = z.object({
 	name: z.string(),
 	source: TrackSource,
 	audioAssetId: z.string().nullable(),
+	coverAssetId: z.string().nullable().default(null),
+	coverUrl: z.string().url().nullable().default(null),
 	externalId: z.string().nullable(),
 	artists: z.array(z.string()),
 	album: z.string().nullable(),

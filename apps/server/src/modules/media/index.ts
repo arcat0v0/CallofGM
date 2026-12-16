@@ -1,11 +1,14 @@
+export * from "./application/extract-audio-cover";
 export * from "./application/media-ingest";
 export * from "./application/media-objects";
 export * from "./application/ports";
 export * from "./application/read-media";
 export * from "./application/upload-media";
+export * from "./domain/audio-cover-parser";
 export * from "./domain/media-errors";
 export * from "./domain/media-keys";
 export * from "./domain/media-purpose-rules";
+export * from "./infrastructure/audio-cover-sanitizer";
 export { DrizzleMediaRepository } from "./infrastructure/drizzle-media-repository";
 export * from "./infrastructure/local-media-storage";
 export * from "./infrastructure/sharp-image-processor";

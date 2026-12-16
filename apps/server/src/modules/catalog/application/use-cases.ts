@@ -1,4 +1,5 @@
 import { type CreateTrackRequest, MapConfig } from "@cogm/shared";
+import type { AudioCoverExtractor } from "@/modules/media";
 import type { MusicService } from "@/modules/music";
 import type { Clock, IdGenerator } from "@/platform/ports";
 import {
@@ -216,6 +217,7 @@ export class CreateTrackUseCase {
 		private readonly idGenerator: IdGenerator,
 		private readonly clock: Clock,
 		private readonly musicService: MusicService,
+		private readonly audioCoverExtractor?: AudioCoverExtractor,
 	) {}
 
 	async execute(
@@ -224,12 +226,19 @@ export class CreateTrackUseCase {
 	): Promise<CatalogTrack> {
 		if (input.source === "upload") {
 			await requireAudioAsset(this.repo, input.audioAssetId);
+			const coverAssetId =
+				(await this.audioCoverExtractor?.extractCoverAssetId(
+					input.audioAssetId,
+					module.ownerId,
+				)) ?? null;
 			const track: CatalogTrack = {
 				id: this.idGenerator.nextId(),
 				moduleId: module.id,
 				name: input.name,
 				source: "upload",
 				audioAssetId: input.audioAssetId,
+				coverAssetId,
+				coverUrl: null,
 				externalId: null,
 				artists: [],
 				album: null,
@@ -253,6 +262,8 @@ export class CreateTrackUseCase {
 			name: input.name ?? resolved.name,
 			source: input.source,
 			audioAssetId: null,
+			coverAssetId: null,
+			coverUrl: resolved.coverUrl ?? null,
 			externalId: resolved.externalId,
 			artists: resolved.artists,
 			album: resolved.album,
@@ -269,19 +280,35 @@ export class CreateTrackUseCase {
 }
 
 export class UpdateTrackUseCase {
-	constructor(private readonly repo: CatalogRepository) {}
+	constructor(
+		private readonly repo: CatalogRepository,
+		private readonly audioCoverExtractor?: AudioCoverExtractor,
+	) {}
 
 	async execute(
 		track: CatalogTrack,
 		updates: Partial<Omit<CatalogTrack, "id" | "moduleId" | "createdAt">>,
+		ownerId?: string,
 	): Promise<CatalogTrack> {
-		if (updates.audioAssetId) {
+		const nextUpdates = { ...updates };
+		if (nextUpdates.audioAssetId) {
 			if (track.source !== "upload") {
 				throw new TrackSourceUpdateError();
 			}
-			await requireAudioAsset(this.repo, updates.audioAssetId);
+			await requireAudioAsset(this.repo, nextUpdates.audioAssetId);
+			if (
+				nextUpdates.audioAssetId !== track.audioAssetId &&
+				this.audioCoverExtractor &&
+				ownerId
+			) {
+				nextUpdates.coverAssetId =
+					(await this.audioCoverExtractor.extractCoverAssetId(
+						nextUpdates.audioAssetId,
+						ownerId,
+					)) ?? null;
+			}
 		}
-		return this.repo.updateTrack(track.id, updates);
+		return this.repo.updateTrack(track.id, nextUpdates);
 	}
 }
 

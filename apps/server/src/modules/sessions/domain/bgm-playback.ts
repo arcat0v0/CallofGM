@@ -7,6 +7,8 @@ type BgmTrack = {
 	duration: number;
 	source: string;
 	audioAssetId: string | null;
+	coverAssetId?: string | null;
+	coverUrl?: string | null;
 };
 
 export class BgmPlayback {
@@ -108,6 +110,8 @@ export class BgmPlayback {
 		state.name = track.name;
 		state.source = track.source as NonNullable<BgmState["source"]>;
 		state.audioAssetId = track.audioAssetId;
+		state.coverAssetId = track.coverAssetId ?? null;
+		state.coverUrl = track.coverUrl ?? null;
 		state.audioMimeType = undefined;
 		state.playbackUrl =
 			track.source === "upload"

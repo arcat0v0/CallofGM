@@ -34,11 +34,14 @@ import {
 	type MapsRepositoryFactory,
 } from "@/modules/maps";
 import {
+	type AudioCoverExtractor,
 	CleanupExpiredPendingUploadsUseCase,
 	DrizzleMediaRepository,
+	ExtractAudioCoverUseCase,
 	LocalMediaStorage,
 	MediaFileCleaner,
 	type MediaImageProcessor,
+	SharpAudioCoverSanitizer,
 	SharpImageProcessor,
 	type MediaRepository,
 	type MediaStorage,
@@ -150,6 +153,7 @@ export class Container {
 	readonly storageMigration: StorageMigrationService;
 	readonly mediaStorage: MediaStorage;
 	readonly mediaImageProcessor: MediaImageProcessor;
+	readonly audioCoverExtractor: AudioCoverExtractor;
 	readonly mediaFileCleaner: MediaFileCleaner;
 	readonly mediaRepo: MediaRepository;
 	readonly musicTrackAccessRepo: MusicTrackAccessRepository;
@@ -282,6 +286,16 @@ export class Container {
 		this.mediaFileCleaner = new MediaFileCleaner(
 			this.mediaStorage,
 			this.siteSettings,
+		);
+
+		this.audioCoverExtractor = new ExtractAudioCoverUseCase(
+			this.mediaRepo,
+			this.mediaStorage,
+			this.siteSettings,
+			new SharpAudioCoverSanitizer(),
+			this.idGenerator,
+			this.clock,
+			this.mediaImageProcessor,
 		);
 
 		this.storageMigration = new StorageMigrationService(

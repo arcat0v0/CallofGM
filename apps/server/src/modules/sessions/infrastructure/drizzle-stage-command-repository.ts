@@ -28,6 +28,8 @@ export async function loadAudioState(
 			name: tracks.name,
 			source: tracks.source,
 			audioAssetId: tracks.audioAssetId,
+			coverAssetId: tracks.coverAssetId,
+			coverUrl: tracks.coverUrl,
 			audioMimeType: mediaAssets.mimeType,
 		})
 		.from(sessionAudioState)
@@ -50,6 +52,8 @@ export async function loadAudioState(
 		name: row.name ?? undefined,
 		source: (row.source ?? undefined) as BgmState["source"],
 		audioAssetId: row.audioAssetId ?? null,
+		coverAssetId: row.coverAssetId ?? null,
+		coverUrl: row.coverUrl ?? null,
 		audioMimeType: row.audioMimeType ?? undefined,
 		playbackUrl:
 			audio.trackId && row.source
@@ -73,6 +77,9 @@ const playbackTrackColumns = {
 	duration: tracks.duration,
 	source: tracks.source,
 	audioAssetId: tracks.audioAssetId,
+	coverAssetId: tracks.coverAssetId,
+	coverUrl: tracks.coverUrl,
+	externalId: tracks.externalId,
 };
 
 export class DrizzleStageCommandRepository implements StageCommandRepository {
@@ -209,6 +216,13 @@ export class DrizzleStageCommandRepository implements StageCommandRepository {
 			.from(mediaAssets)
 			.where(eq(mediaAssets.id, assetId));
 		return asset?.mimeType;
+	}
+
+	async updateTrackCoverUrl(trackId: string, coverUrl: string): Promise<void> {
+		await this.tx
+			.update(tracks)
+			.set({ coverUrl })
+			.where(eq(tracks.id, trackId));
 	}
 
 	async saveAudioState(

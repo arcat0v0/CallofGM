@@ -19,6 +19,7 @@ export const MusicTrackDto = z.object({
 	name: z.string().min(1),
 	artists: z.array(z.string().min(1)),
 	album: z.string().nullable(),
+	coverUrl: z.string().url().nullable().default(null),
 	durationMs: z.number().int().min(0),
 	sourceUrl: z.string().url(),
 	availability: MusicAvailability,

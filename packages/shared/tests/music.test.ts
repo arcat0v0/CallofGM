@@ -8,6 +8,8 @@ import {
 	ResolveMusicPlaylistRequest,
 	ResolveMusicTrackRequest,
 	SePlayedEvent,
+	TemplateTrackDto,
+	TrackDto,
 } from "../src";
 
 describe("external music protocol", () => {
@@ -78,6 +80,58 @@ describe("external music protocol", () => {
 			availability: "available",
 		});
 		expect(track.availability).toBe("available");
+		expect(track.coverUrl).toBeNull();
+		expect(
+			MusicTrackDto.parse({
+				provider: "netease",
+				externalId: "1913586094",
+				name: "不合群",
+				artists: ["不成风"],
+				album: "不合群",
+				coverUrl: "https://p1.music.126.net/cover.jpg",
+				durationMs: 1000,
+				sourceUrl: "https://music.163.com/song?id=1913586094",
+				availability: "available",
+			}).coverUrl,
+		).toBe("https://p1.music.126.net/cover.jpg");
+		expect(
+			TrackDto.parse({
+				id: "t1",
+				moduleId: "m1",
+				name: "Track",
+				source: "upload",
+				audioAssetId: "a1",
+				externalId: null,
+				artists: [],
+				album: null,
+				sourceUrl: null,
+				type: "bgm",
+				duration: 1000,
+				audioSize: null,
+				audioUploadedAt: null,
+				createdAt: 1,
+			}),
+		).toMatchObject({ coverAssetId: null, coverUrl: null });
+		expect(
+			TemplateTrackDto.parse({
+				id: "tt1",
+				templateId: "tpl1",
+				name: "Track",
+				source: "qq",
+				audioAssetId: null,
+				coverUrl: "https://y.gtimg.cn/music/photo_new/T002R300x300M000abc.jpg",
+				externalId: "002rROE10ibMXN",
+				artists: [],
+				album: null,
+				sourceUrl: null,
+				type: "bgm",
+				duration: 1000,
+				createdAt: 1,
+			}),
+		).toMatchObject({
+			coverAssetId: null,
+			coverUrl: "https://y.gtimg.cn/music/photo_new/T002R300x300M000abc.jpg",
+		});
 		expect(
 			BgmState.parse({
 				trackId: "track-1",
@@ -89,17 +143,28 @@ describe("external music protocol", () => {
 				version: 1,
 				source: "netease",
 				audioAssetId: null,
+				coverAssetId: null,
+				coverUrl: "https://p1.music.126.net/cover.jpg",
 				playbackUrl: "/api/v1/music/tracks/track-1/stream",
-			}).playbackUrl,
-		).toBe("/api/v1/music/tracks/track-1/stream");
+			}),
+		).toMatchObject({
+			playbackUrl: "/api/v1/music/tracks/track-1/stream",
+			coverAssetId: null,
+			coverUrl: "https://p1.music.126.net/cover.jpg",
+		});
 		expect(
 			SePlayedEvent.parse({
 				trackId: "track-2",
 				volume: 80,
 				source: "qq",
+				coverAssetId: null,
+				coverUrl: "https://y.gtimg.cn/music/photo_new/T002R300x300M000abc.jpg",
 				playbackUrl: "/api/v1/music/tracks/track-2/stream",
-			}).source,
-		).toBe("qq");
+			}),
+		).toMatchObject({
+			source: "qq",
+			coverUrl: "https://y.gtimg.cn/music/photo_new/T002R300x300M000abc.jpg",
+		});
 	});
 
 	test("validates playlist pages without inventing totals or availability", () => {

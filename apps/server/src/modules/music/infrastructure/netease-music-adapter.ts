@@ -10,13 +10,47 @@ import type { MusicHttpClient } from "./music-http-client";
 import type { MusicProviderAdapter } from "./provider-adapter";
 import { parseMusicReference, parsePlaylistReference } from "./reference";
 
+const neteaseAlbum = z.object({
+	name: z.string().optional(),
+	picUrl: z.string().nullable().optional(),
+});
+
 const neteaseSearchSong = z.object({
 	id: z.number().int().positive(),
 	name: z.string().min(1),
 	duration: z.number().int().min(0).default(0),
 	artists: z.array(z.object({ name: z.string().min(1) })).default([]),
-	album: z.object({ name: z.string() }).nullable().optional(),
+	album: neteaseAlbum.nullable().optional(),
+	al: neteaseAlbum.nullable().optional(),
 });
+
+function normalizeNeteaseCoverUrl(
+	raw: string | null | undefined,
+): string | null {
+	if (!raw) {
+		return null;
+	}
+	const trimmed = raw.trim();
+	if (!trimmed) {
+		return null;
+	}
+	try {
+		const url = new URL(trimmed);
+		if (url.protocol !== "http:" && url.protocol !== "https:") {
+			return null;
+		}
+		if (
+			url.protocol === "http:" &&
+			(url.hostname === "music.126.net" ||
+				url.hostname.endsWith(".music.126.net"))
+		) {
+			url.protocol = "https:";
+		}
+		return url.toString();
+	} catch {
+		return null;
+	}
+}
 
 const neteaseDetailSong = neteaseSearchSong.extend({
 	dt: z.number().int().min(0).optional(),
@@ -95,7 +129,10 @@ export class NeteaseMusicAdapter implements MusicProviderAdapter {
 				externalId,
 				name: song.data.name,
 				artists: song.data.artists.map((artist) => artist.name),
-				album: song.data.album?.name || null,
+				album: song.data.album?.name || song.data.al?.name || null,
+				coverUrl: normalizeNeteaseCoverUrl(
+					song.data.album?.picUrl ?? song.data.al?.picUrl,
+				),
 				durationMs: song.data.duration,
 				sourceUrl: this.parseSongReference(externalId).sourceUrl,
 				availability: "unknown",
@@ -125,7 +162,10 @@ export class NeteaseMusicAdapter implements MusicProviderAdapter {
 		return {
 			name: song.data.name,
 			artists: song.data.artists.map((artist) => artist.name),
-			album: song.data.album?.name || null,
+			album: song.data.album?.name || song.data.al?.name || null,
+			coverUrl: normalizeNeteaseCoverUrl(
+				song.data.album?.picUrl ?? song.data.al?.picUrl,
+			),
 			durationMs: song.data.dt ?? song.data.duration,
 		};
 	}
@@ -201,7 +241,10 @@ export class NeteaseMusicAdapter implements MusicProviderAdapter {
 				externalId,
 				name: song.name,
 				artists: song.artists.map((artist) => artist.name),
-				album: song.album?.name || null,
+				album: song.album?.name || song.al?.name || null,
+				coverUrl: normalizeNeteaseCoverUrl(
+					song.al?.picUrl ?? song.album?.picUrl,
+				),
 				durationMs: song.dt ?? song.duration,
 				sourceUrl: this.parseSongReference(externalId).sourceUrl,
 				availability: "unknown" as const,

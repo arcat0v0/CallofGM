@@ -23,6 +23,10 @@ export interface MusicService {
 		externalId: string,
 		range?: string,
 	): Promise<Response>;
+	fetchCoverUrl?(
+		provider: MusicProvider,
+		externalId: string,
+	): Promise<string | null>;
 }
 
 export interface MusicTrackAccess {

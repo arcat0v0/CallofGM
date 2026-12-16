@@ -12,12 +12,26 @@ import type { MusicHttpClient } from "./music-http-client";
 import type { MusicProviderAdapter } from "./provider-adapter";
 import { parseMusicReference, parsePlaylistReference } from "./reference";
 
+const QQ_ALBUM_MID = /^[A-Za-z0-9]+$/;
+
+function buildQqCoverUrl(albumMid: string | null | undefined): string | null {
+	if (!albumMid) {
+		return null;
+	}
+	const trimmed = albumMid.trim();
+	if (!QQ_ALBUM_MID.test(trimmed)) {
+		return null;
+	}
+	return `https://y.gtimg.cn/music/photo_new/T002R300x300M000${trimmed}.jpg`;
+}
+
 const qqSearchSong = z.object({
 	songmid: z.string().regex(/^[A-Za-z0-9]{14}$/),
 	songname: z.string().min(1),
 	interval: z.number().int().min(0),
 	singer: z.array(z.object({ name: z.string().min(1) })).default([]),
 	albumname: z.string().optional(),
+	albummid: z.string().nullable().optional(),
 });
 
 const qqDetailSong = z.object({
@@ -25,8 +39,13 @@ const qqDetailSong = z.object({
 	name: z.string().min(1),
 	interval: z.number().int().min(0),
 	singer: z.array(z.object({ name: z.string().min(1) })).default([]),
+	albummid: z.string().nullable().optional(),
 	album: z
-		.object({ name: z.string().optional(), title: z.string().optional() })
+		.object({
+			mid: z.string().nullable().optional(),
+			name: z.string().optional(),
+			title: z.string().optional(),
+		})
 		.optional(),
 });
 
@@ -99,6 +118,7 @@ export class QqMusicAdapter implements MusicProviderAdapter {
 				name: song.data.songname,
 				artists: song.data.singer.map((artist) => artist.name),
 				album: song.data.albumname || null,
+				coverUrl: buildQqCoverUrl(song.data.albummid),
 				durationMs: song.data.interval * 1000,
 				sourceUrl: this.parseSongReference(song.data.songmid).sourceUrl,
 				availability: "unknown",
@@ -133,6 +153,7 @@ export class QqMusicAdapter implements MusicProviderAdapter {
 			name: song.data.name,
 			artists: song.data.singer.map((artist) => artist.name),
 			album: song.data.album?.name || song.data.album?.title || null,
+			coverUrl: buildQqCoverUrl(song.data.album?.mid ?? song.data.albummid),
 			durationMs: song.data.interval * 1000,
 		};
 	}
@@ -227,6 +248,7 @@ export class QqMusicAdapter implements MusicProviderAdapter {
 				name: song.data.name,
 				artists: song.data.singer.map((artist) => artist.name),
 				album: song.data.album?.name || song.data.album?.title || null,
+				coverUrl: buildQqCoverUrl(song.data.album?.mid ?? song.data.albummid),
 				durationMs: song.data.interval * 1000,
 				sourceUrl: this.parseSongReference(song.data.mid).sourceUrl,
 				availability: "unknown" as const,

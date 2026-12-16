@@ -38,6 +38,7 @@ export function buildCommandHandlers(container: Container): CommandHandler[] {
 		...createStageCommandHandlers(
 			container.ruleRegistry,
 			(tx) => new DrizzleStageCommandRepository(tx),
+			container.musicService,
 		),
 		switchScene,
 		new CreateSessionMapHandler(container.mapsRepoFactory),

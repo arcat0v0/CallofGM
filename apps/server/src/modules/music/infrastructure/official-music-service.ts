@@ -89,4 +89,14 @@ export class OfficialMusicService implements MusicService {
 			range,
 		);
 	}
+
+	async fetchCoverUrl(
+		provider: MusicProvider,
+		externalId: string,
+	): Promise<string | null> {
+		const adapter = this.adapters[provider];
+		const { externalId: normalized } = adapter.parseSongReference(externalId);
+		const metadata = await adapter.fetchMetadata(normalized);
+		return metadata.coverUrl;
+	}
 }

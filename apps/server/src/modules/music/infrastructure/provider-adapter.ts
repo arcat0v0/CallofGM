@@ -20,7 +20,9 @@ export interface MusicProviderAdapter {
 	search(query: string, limit: number): Promise<MusicTrackDto[]>;
 	fetchMetadata(
 		externalId: string,
-	): Promise<Pick<MusicTrackDto, "name" | "artists" | "album" | "durationMs">>;
+	): Promise<
+		Pick<MusicTrackDto, "name" | "artists" | "album" | "coverUrl" | "durationMs">
+	>;
 	resolvePlaylist(
 		playlistId: string,
 		sourceUrl: string,

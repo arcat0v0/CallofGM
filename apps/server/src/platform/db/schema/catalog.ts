@@ -108,6 +108,8 @@ export const tracks = sqliteTable(
 		album: text("album"),
 		sourceUrl: text("source_url"),
 		audioAssetId: text("audio_asset_id").references(() => mediaAssets.id),
+		coverAssetId: text("cover_asset_id").references(() => mediaAssets.id),
+		coverUrl: text("cover_url"),
 		type: text("type").notNull(),
 		duration: integer("duration").notNull().default(0),
 		deletedAt: integer("deleted_at"),

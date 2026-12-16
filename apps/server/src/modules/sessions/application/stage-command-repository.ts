@@ -12,6 +12,9 @@ interface PlaybackTrack {
 	duration: number;
 	source: string;
 	audioAssetId: string | null;
+	coverAssetId: string | null;
+	coverUrl: string | null;
+	externalId: string | null;
 }
 
 interface StageTrack extends PlaybackTrack {
@@ -51,6 +54,7 @@ export interface StageCommandRepository {
 	findTrack(trackId: string): Promise<StageTrack | null>;
 	listActiveBgmTracks(moduleId: string): Promise<PlaybackTrack[]>;
 	findAudioMimeType(assetId: string): Promise<string | undefined>;
+	updateTrackCoverUrl(trackId: string, coverUrl: string): Promise<void>;
 	saveAudioState(
 		sessionId: string,
 		state: BgmState,

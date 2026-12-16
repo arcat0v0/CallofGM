@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, lte, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { type ActorContext, holderOfActor } from "@/modules/identity";
 import type { DbClient } from "@/platform/db/client";
 import {
@@ -158,7 +158,10 @@ export class DrizzleMediaRepository implements MediaRepository {
 						? eq(sessionClaims.userId, holder.userId!)
 						: eq(sessionClaims.playerId, holder.playerId!),
 					isNull(sessionClaims.releasedAt),
-					eq(tracks.audioAssetId, assetId),
+					or(
+						eq(tracks.audioAssetId, assetId),
+						eq(tracks.coverAssetId, assetId),
+					),
 				),
 			)
 			.limit(1);

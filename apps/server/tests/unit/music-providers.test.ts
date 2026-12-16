@@ -61,7 +61,17 @@ describe("official music providers", () => {
 							name: "不合群",
 							duration: 123456,
 							artists: [{ name: "不成风" }],
-							album: { name: "不合群" },
+							album: {
+								name: "不合群",
+								picUrl: "http://p1.music.126.net/cover-123.jpg",
+							},
+						},
+						{
+							id: 1913586095,
+							name: "无封面",
+							duration: 100000,
+							artists: [{ name: "歌手" }],
+							al: { name: "专辑", picUrl: "not-a-valid-url" },
 						},
 					],
 				},
@@ -74,8 +84,20 @@ describe("official music providers", () => {
 				name: "不合群",
 				artists: ["不成风"],
 				album: "不合群",
+				coverUrl: "https://p1.music.126.net/cover-123.jpg",
 				durationMs: 123456,
 				sourceUrl: "https://music.163.com/song?id=1913586094",
+				availability: "unknown",
+			},
+			{
+				provider: "netease",
+				externalId: "1913586095",
+				name: "无封面",
+				artists: ["歌手"],
+				album: "专辑",
+				coverUrl: null,
+				durationMs: 100000,
+				sourceUrl: "https://music.163.com/song?id=1913586095",
 				availability: "unknown",
 			},
 		]);
@@ -94,6 +116,15 @@ describe("official music providers", () => {
 								interval: 127,
 								singer: [{ name: "梁静茹" }],
 								albumname: "崇拜",
+								albummid: "001AbCdEfG",
+							},
+							{
+								songmid: "002rROE10ibMXM",
+								songname: "非法专辑ID",
+								interval: 120,
+								singer: [{ name: "梁静茹" }],
+								albumname: "崇拜",
+								albummid: "../evil",
 							},
 						],
 					},
@@ -107,8 +138,21 @@ describe("official music providers", () => {
 				name: "会呼吸的痛",
 				artists: ["梁静茹"],
 				album: "崇拜",
+				coverUrl:
+					"https://y.gtimg.cn/music/photo_new/T002R300x300M000001AbCdEfG.jpg",
 				durationMs: 127000,
 				sourceUrl: "https://y.qq.com/n/ryqq/songDetail/002rROE10ibMXN",
+				availability: "unknown",
+			},
+			{
+				provider: "qq",
+				externalId: "002rROE10ibMXM",
+				name: "非法专辑ID",
+				artists: ["梁静茹"],
+				album: "崇拜",
+				coverUrl: null,
+				durationMs: 120000,
+				sourceUrl: "https://y.qq.com/n/ryqq/songDetail/002rROE10ibMXM",
 				availability: "unknown",
 			},
 		]);
@@ -167,7 +211,7 @@ describe("official music providers", () => {
 							title: "会呼吸的痛",
 							interval: 127,
 							singer: [{ name: "梁静茹" }],
-							album: { name: "崇拜" },
+							album: { name: "崇拜", mid: "004QqAlbumMid" },
 						},
 					],
 				});
@@ -201,11 +245,16 @@ describe("official music providers", () => {
 			name: "会呼吸的痛",
 			artists: ["梁静茹"],
 			album: "崇拜",
+			coverUrl:
+				"https://y.gtimg.cn/music/photo_new/T002R300x300M000004QqAlbumMid.jpg",
 			durationMs: 127000,
 			availability: "available",
 		});
 		expect(seen.at(-1)).toBe(
 			"https://sjy6.stream.qqmusic.qq.com/C400002rROE10ibMXN.m4a?vkey=temporary",
+		);
+		expect(await service.fetchCoverUrl("qq", "002rROE10ibMXN")).toBe(
+			"https://y.gtimg.cn/music/photo_new/T002R300x300M000004QqAlbumMid.jpg",
 		);
 	});
 

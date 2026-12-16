@@ -44,6 +44,8 @@ export interface TemplateTrackRecord {
 	name: string;
 	source: TrackSource;
 	audioAssetId: string | null;
+	coverAssetId: string | null;
+	coverUrl: string | null;
 	externalId: string | null;
 	artists: string[];
 	album: string | null;
@@ -85,6 +87,8 @@ export interface TemplateSnapshot {
 		name: string;
 		source?: TrackSource;
 		audioAssetId: string | null;
+		coverAssetId?: string | null;
+		coverUrl?: string | null;
 		externalId?: string | null;
 		artists?: string[];
 		album?: string | null;

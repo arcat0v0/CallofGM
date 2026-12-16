@@ -11,6 +11,7 @@ import {
 } from "@cogm/shared";
 import { ExpressionNotFoundError } from "@/modules/chat";
 import { ForbiddenError } from "@/modules/identity";
+import type { MusicService } from "@/modules/music";
 import type {
 	CommandHandler,
 	CommandHandlerContext,
@@ -177,6 +178,31 @@ export class UpdateStageLayoutHandler implements CommandHandler {
 	}
 }
 
+const COVER_BACKFILL_TIMEOUT_MS = 1200;
+
+async function fetchCoverUrlWithTimeout(
+	musicService: MusicService,
+	provider: "netease" | "qq",
+	externalId: string,
+): Promise<string | null> {
+	if (!musicService.fetchCoverUrl) {
+		return null;
+	}
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	try {
+		return await Promise.race([
+			musicService.fetchCoverUrl(provider, externalId).catch(() => null),
+			new Promise<null>((resolve) => {
+				timer = setTimeout(() => resolve(null), COVER_BACKFILL_TIMEOUT_MS);
+			}),
+		]);
+	} finally {
+		if (timer !== undefined) {
+			clearTimeout(timer);
+		}
+	}
+}
+
 /**
  * audio:bgm — 权威 BGM 控制（播放/暂停/seek/音量/循环）。
  * 所有指令携带 expectedVersion 做乐观并发控制，陈旧指令不得覆盖新状态。
@@ -185,7 +211,10 @@ export class UpdateBgmHandler implements CommandHandler {
 	readonly type = "audio:bgm" as const;
 	readonly allowedStatuses = ["preparing", "active"] as const;
 
-	constructor(private readonly repoFactory: StageCommandRepositoryFactory) {}
+	constructor(
+		private readonly repoFactory: StageCommandRepositoryFactory,
+		private readonly musicService?: MusicService,
+	) {}
 
 	async execute(
 		ctx: CommandHandlerContext,
@@ -308,6 +337,24 @@ export class UpdateBgmHandler implements CommandHandler {
 		const next = playback.toSnapshot();
 		if (next.source === "upload" && next.audioAssetId) {
 			next.audioMimeType = await repo.findAudioMimeType(next.audioAssetId);
+		} else if (
+			this.musicService?.fetchCoverUrl &&
+			next.trackId &&
+			(next.source === "netease" || next.source === "qq") &&
+			!next.coverUrl
+		) {
+			const playingTrack = await repo.findTrack(next.trackId);
+			if (playingTrack?.externalId && !playingTrack.coverUrl) {
+				const backfilled = await fetchCoverUrlWithTimeout(
+					this.musicService,
+					next.source,
+					playingTrack.externalId,
+				);
+				if (backfilled) {
+					await repo.updateTrackCoverUrl(playingTrack.id, backfilled);
+					next.coverUrl = backfilled;
+				}
+			}
 		}
 
 		await repo.saveAudioState(ctx.sessionId, next, now, () =>
@@ -366,6 +413,8 @@ export class PlaySeHandler implements CommandHandler {
 						trackId: track.id,
 						volume: input.volume ?? 100,
 						audioAssetId: track.audioAssetId,
+						coverAssetId: track.coverAssetId,
+						coverUrl: track.coverUrl,
 						audioMimeType,
 						source: track.source as BgmState["source"],
 						playbackUrl:
@@ -510,11 +559,12 @@ export class UpdateNpcStateVisibilityHandler implements CommandHandler {
 export function createStageCommandHandlers(
 	ruleRegistry: RuleRegistry,
 	repoFactory: StageCommandRepositoryFactory,
+	musicService?: MusicService,
 ): CommandHandler[] {
 	return [
 		new SetExpressionHandler(repoFactory),
 		new UpdateStageLayoutHandler(repoFactory),
-		new UpdateBgmHandler(repoFactory),
+		new UpdateBgmHandler(repoFactory, musicService),
 		new PlaySeHandler(repoFactory),
 		new UpdateSessionSettingsHandler(repoFactory, ruleRegistry),
 		new UpdateNpcStateVisibilityHandler(ruleRegistry, repoFactory),

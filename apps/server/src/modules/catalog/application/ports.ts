@@ -33,6 +33,8 @@ export interface CatalogTrack {
 	name: string;
 	source: TrackSource;
 	audioAssetId: string | null;
+	coverAssetId: string | null;
+	coverUrl: string | null;
 	externalId: string | null;
 	artists: string[];
 	album: string | null;

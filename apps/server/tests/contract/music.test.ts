@@ -83,6 +83,15 @@ class ControlledMusicService implements MusicService {
 		});
 	}
 
+	async fetchCoverUrl(provider: "netease" | "qq", externalId: string) {
+		if (externalId === "fail-cover") {
+			throw new Error("metadata fetch failed");
+		}
+		return provider === "netease"
+			? `https://p1.music.126.net/backfill-${externalId}.jpg`
+			: `https://y.gtimg.cn/music/photo_new/T002R300x300M000${externalId}.jpg`;
+	}
+
 	private metadata(
 		provider: "netease" | "qq",
 		reference: string,
@@ -95,6 +104,10 @@ class ControlledMusicService implements MusicService {
 			name: `${provider}-${reference}`,
 			artists: ["Public Artist"],
 			album: "Public Album",
+			coverUrl:
+				provider === "netease"
+					? "https://p1.music.126.net/netease-cover.jpg"
+					: "https://y.gtimg.cn/music/photo_new/T002R300x300M000qqcover.jpg",
 			durationMs: 180000,
 			sourceUrl:
 				provider === "netease"
@@ -249,6 +262,8 @@ describe("external music workflow", () => {
 			source: "netease",
 			externalId: "1913586094",
 			audioAssetId: null,
+			coverAssetId: null,
+			coverUrl: "https://p1.music.126.net/netease-cover.jpg",
 			name: "netease-https://music.163.com/song?id=1913586094",
 			artists: ["Public Artist"],
 			album: "Public Album",
@@ -347,6 +362,8 @@ describe("external music workflow", () => {
 			trackId,
 			source: "netease",
 			audioAssetId: null,
+			coverAssetId: null,
+			coverUrl: "https://p1.music.126.net/netease-cover.jpg",
 			playbackUrl: `/api/v1/music/tracks/${trackId}/stream`,
 			playing: true,
 			version: 1,
@@ -406,6 +423,8 @@ describe("external music workflow", () => {
 			trackId,
 			playing: false,
 			version: 4,
+			coverAssetId: null,
+			coverUrl: "https://p1.music.126.net/netease-cover.jpg",
 			playbackUrl: `/api/v1/music/tracks/${trackId}/stream`,
 		});
 		expect(snapshot.payload.bgm.seekOffsetMs).toBe(12345);
@@ -423,8 +442,31 @@ describe("external music workflow", () => {
 			trackId: seTrackId,
 			source: "qq",
 			volume: 70,
+			coverAssetId: null,
+			coverUrl:
+				"https://y.gtimg.cn/music/photo_new/T002R300x300M000qqcover.jpg",
 			playbackUrl: `/api/v1/music/tracks/${seTrackId}/stream`,
 		});
+
+		// Backfill coverUrl lazily when playing an already-saved platform track with null coverUrl
+		await ctx.container.catalogRepo.updateTrack(trackId, { coverUrl: null });
+		sendCommand(
+			gm,
+			"audio:bgm",
+			{ action: "play", trackId, restart: true, expectedVersion: 4 },
+			"external-backfill",
+		);
+		const backfilled = await reconnected.waitFor(
+			(message) =>
+				message.type === "audio:bgm" && message.payload.bgm.version === 5,
+		);
+		expect(backfilled.payload.bgm.coverUrl).toBe(
+			"https://p1.music.126.net/backfill-1913586094.jpg",
+		);
+		const refreshed = await ctx.container.catalogRepo.findTrackById(trackId);
+		expect(refreshed?.coverUrl).toBe(
+			"https://p1.music.126.net/backfill-1913586094.jpg",
+		);
 		await Promise.all([closeWs(gm), closeWs(reconnected)]);
 	});
 });

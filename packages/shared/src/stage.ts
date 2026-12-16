@@ -206,6 +206,8 @@ export const BgmState = z.object({
 		.regex(/^\/api\/v1\//)
 		.optional(),
 	audioAssetId: z.string().nullable().optional(),
+	coverAssetId: z.string().nullable().optional(),
+	coverUrl: z.string().nullable().optional(),
 });
 export type BgmState = z.infer<typeof BgmState>;
 
@@ -222,6 +224,8 @@ export const SePlayedEvent = z.object({
 	volume: z.number().int().min(0).max(100),
 	audioMimeType: z.string().optional(),
 	audioAssetId: z.string().nullable().optional(),
+	coverAssetId: z.string().nullable().optional(),
+	coverUrl: z.string().nullable().optional(),
 	source: TrackSource.optional(),
 	playbackUrl: z
 		.string()
