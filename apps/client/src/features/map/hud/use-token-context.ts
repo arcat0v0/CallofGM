@@ -13,6 +13,11 @@ export interface TokenContext {
 	state: unknown;
 }
 
+/** 只使用服务端按席位裁剪后下发的卡片。公开的 NPC 状态不代表人物卡可见。 */
+export function canOpenSheet(character: SnapshotCharacter | undefined, isGm: boolean) {
+	return character?.sheet != null && (isGm || character.kind === "pc");
+}
+
 /** 取 token 的人物与规则：HUD 与环形菜单经它读取规则钩子，不认识具体规则 */
 export function useTokenContext(token: TokenDoc | undefined): TokenContext {
 	const session = useMapSession();

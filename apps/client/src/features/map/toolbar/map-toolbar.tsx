@@ -6,6 +6,9 @@ import {
 	Lamp,
 	Volume2,
 	ChevronDown,
+	ChevronLeft,
+	Ellipsis,
+	Crosshair,
 	CloudFog,
 	Gauge,
 	ImagePlus,
@@ -19,14 +22,15 @@ import {
 	UserPlus,
 	X,
 } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ToolDock, ToolDockButton } from "@/components/shared/tool-dock";
 import { t, useI18nVersion } from "@/i18n";
+import { useMediaQuery } from "@/lib/use-media-query";
 import { cn } from "@/lib/utils";
 import { DrawingPanel } from "../drawings/drawing-panel";
 import { RegionPanel } from "../regions/region-panel";
 import { EditPanel } from "../edit/edit-panel";
-import type { MapToolbarMode, MapToolMode } from "../engine/tools";
+import type { MapToolbarMode } from "../engine/tools";
 import { FogPanel } from "../fog/fog-panel";
 import { RulerPanel } from "../hud/ruler-panel";
 import { TemplatePanel } from "../hud/template-panel";
@@ -40,6 +44,7 @@ import { useCollectionVersion, useToolMode } from "../scene-tools/use-observable
 import { LayersPanel } from "./layers-panel";
 import { PingPanel, PlacePanel, ViewPanel } from "./entry-panels";
 import { LevelSelect } from "./level-select";
+import { LocateMyToken } from "./locate-my-token";
 import { SceneConfigPanel } from "./scene-config-panel";
 import {
 	fallbackMode,
@@ -47,6 +52,7 @@ import {
 	resolveToolbar,
 	type ToolbarPanelId,
 } from "./toolbar-model";
+import { DockAction, type ToolAction, ToolGroups } from "./tool-groups";
 import { useBoxMode } from "./use-toolbar";
 
 const MODE_ICONS: Record<Exclude<MapToolbarMode, "template">, LucideIcon> = {
@@ -108,13 +114,7 @@ export interface MapToolbarProps {
  *   没有写死的偏移量。
  * - 组件只依赖 `MapSession`，宿主（团内画布、模组编辑器）用一个铺满地图的相对定位容器放它即可。
  */
-export function MapToolbar({
-	session,
-	variant,
-	capabilities,
-	floating,
-	className,
-}: MapToolbarProps) {
+export function MapToolbar({ session, variant, capabilities, floating, className }: MapToolbarProps) {
 	useI18nVersion();
 	// 席位、团设置、场景变化会改变可用工具
 	useCollectionVersion(session);
@@ -122,7 +122,7 @@ export function MapToolbar({
 	const selection = useEngineSelection(session);
 	const boxMode = useBoxMode(session);
 	const { shape } = useTemplateSettings(session.measure.templates);
-	const [openPanel, setOpenPanel] = useState<ToolbarPanelId | null>(null);
+	const [openPanel, setOpenPanel] = useState<ToolbarPanelId | "more" | null>(null);
 	const [expanded, setExpanded] = useState(true);
 
 	const resolved = resolveToolbar(
@@ -144,126 +144,182 @@ export function MapToolbar({
 
 	// 入口面板对应的权限被收回（席位变化等）：关掉它
 	useEffect(() => {
-		if (openPanel && !resolved.panels.includes(openPanel)) {
+		if (openPanel && openPanel !== "more" && !resolved.panels.includes(openPanel)) {
 			setOpenPanel(null);
 		}
 	}, [openPanel, resolved.panels]);
-
-	function iconFor(toolMode: MapToolMode): LucideIcon {
-		if (toolMode === "template") {
-			return TEMPLATE_SHAPE_ICONS[shape];
-		}
-		// 额外模式（网格对齐）不在工具栏里，折叠态显示浏览图标
-		return MODE_ICONS[toolMode as Exclude<MapToolbarMode, "template">] ?? MousePointer2;
-	}
 
 	function switchMode(next: MapToolbarMode) {
 		setOpenPanel(null);
 		engine.setToolMode(mode === next && next !== "select" ? "select" : next);
 	}
 
-	function modeButton(toolMode: MapToolbarMode) {
-		return (
-			<ToolDockButton
-				key={toolMode}
-				icon={iconFor(toolMode)}
-				label={t(MODE_LABEL_KEYS[toolMode])}
-				showLabel={false}
-				active={mode === toolMode && openPanel === null}
-				onClick={() => switchMode(toolMode)}
-			/>
-		);
+	const rail = variant === "rail";
+	const touch = useMediaQuery("(pointer: coarse)");
+	const coarsePointer = useMediaQuery("(any-pointer: coarse)");
+	const showBox = resolved.boxSelect && (touch || coarsePointer);
+	const hint = t(
+		touch ? (boxMode ? "map.controls.boxSelectHint" : "map.controls.touchHint") : "map.controls.desktopHint",
+	);
+	const panelRef = useRef<HTMLFieldSetElement>(null);
+	const placeRef = useRef<HTMLButtonElement>(null);
+	const moreRef = useRef<HTMLButtonElement>(null);
+	const closePanel = () => {
+		setOpenPanel(null);
+		const trigger = openPanel === "place" ? placeRef : moreRef;
+		trigger.current?.focus({ preventScroll: true });
+	};
+
+	useEffect(() => {
+		if (openPanel && expanded) {
+			// 手机打开目录时不要唤起软键盘。
+			const root = panelRef.current;
+			const input = !touch && openPanel === "place" && root?.querySelector("input");
+			(input || root)?.focus({ preventScroll: true });
+		}
+	}, [openPanel, expanded, touch]);
+
+	function toolAction(id: MapToolbarMode): ToolAction {
+		return {
+			icon: id === "template" ? TEMPLATE_SHAPE_ICONS[shape] : MODE_ICONS[id],
+			label: t(MODE_LABEL_KEYS[id]),
+			active: mode === id,
+			onClick: () => switchMode(id),
+		};
+	}
+	function panelAction(id: ToolbarPanelId): ToolAction {
+		return {
+			icon: PANEL_ICONS[id],
+			label: t(`map.panels.${id}`),
+			active: openPanel === id,
+			onClick: () => {
+				if (id === "place" && mode !== "select") engine.setToolMode("select");
+				setOpenPanel(openPanel === id ? null : id);
+			},
+		};
 	}
 
-	const otherPanels = resolved.panels.filter((id) => id !== "place");
-	const buttons = (
-		<>
-			{session.store.permissions.isGm && levels.length > 0 && <LevelSelect
+	const level =
+		session.store.permissions.isGm && levels.length > 0 ? (
+			<LevelSelect
 				label={t("map.level.current")}
-				className={variant === "rail" ? "w-12 shrink-0 px-1" : "w-28 shrink-0"}
+				className={rail ? "w-full shrink-0 gap-0 px-1 text-label-medium" : "shrink-0"}
 				levels={levels}
 				value={session.store.getLevelId?.() ?? null}
 				onChange={(id) => session.store.setLevelId?.(id ?? null)}
-			/>}
-			{modeButton("select")}
+			/>
+		) : null;
+	const markup = resolved.modes.filter((id) => ["template", "drawing", "note"].includes(id)).map(toolAction);
+	if (resolved.panels.includes("ping")) markup.push(panelAction("ping"));
+	const edit = resolved.modes
+		.filter((id) => ["tile", "fog", "wall", "light", "sound", "region"].includes(id))
+		.map(toolAction);
+	if (resolved.panels.includes("scene")) edit.push(panelAction("scene"));
+	const display = resolved.panels.filter((id) => id === "layers" || id === "view").map(panelAction);
+	const hasMore = markup.length + edit.length + display.length > 0 || (!rail && !!level);
+	const current =
+		mode === "align" ? { label: t("gm.module.mapWizard.align.title"), icon: Crosshair } : toolAction(mode);
+	const secondary = mode !== "select" && mode !== "ruler" ? current : null;
+	const moreLabel = t("map.toolbar.more");
+	const moreOpen = openPanel === "more";
+	const placeOpen = openPanel === "place";
+	const moreActive = secondary ?? (openPanel && !moreOpen && !placeOpen ? panelAction(openPanel) : null);
+	const clear = selection.length ? (
+		<ToolDockButton
+			icon={X}
+			label={t("map.controls.clearSelection")}
+			showLabel={!rail}
+			className="min-h-11 min-w-11"
+			onClick={() => engine.setSelection([])}
+		/>
+	) : null;
+	const buttons = (
+		<>
+			<DockAction
+				rail={rail}
+				action={{ ...toolAction("select"), active: mode === "select" && !placeOpen }}
+				caption={t("map.toolbar.select")}
+				title={hint}
+			/>
 			{resolved.panels.includes("place") ? (
-				<ToolDockButton
-					icon={PANEL_ICONS.place}
-					label={t("map.panels.place")}
-					showLabel={variant === "drawer"}
-					className="text-md-tertiary"
-					active={openPanel === "place"}
-					onClick={() => {
-						if (mode !== "select") engine.setToolMode("select");
-						setOpenPanel(openPanel === "place" ? null : "place");
+				<DockAction ref={placeRef} rail={rail} action={panelAction("place")} primary expanded={placeOpen} />
+			) : session.host.kind === "session" && !session.store.permissions.isGm ? (
+				<LocateMyToken session={session} rail={rail} onSelect={() => switchMode("select")} />
+			) : null}
+			{resolved.modes.includes("ruler") ? (
+				<DockAction rail={rail} action={toolAction("ruler")} title={t("map.measure.rulerHint")} />
+			) : null}
+			{showBox ? (
+				<DockAction
+					rail={rail}
+					title={t("map.controls.boxSelectHint")}
+					action={{
+						icon: BoxSelect,
+						label: t("map.controls.boxSelect"),
+						active: boxMode,
+						onClick: () => {
+							if (mode !== "select") engine.setToolMode("select");
+							setOpenPanel(null);
+							session.selectSettings.setBoxMode(!boxMode);
+						},
 					}}
 				/>
 			) : null}
-			{resolved.modes.filter((id) => id !== "select").map(modeButton)}
-			{resolved.boxSelect ? (
-				<ToolDockButton
-					icon={BoxSelect}
-					label={t("map.controls.boxSelect")}
-					title={t("map.controls.boxSelectHint")}
-					showLabel={false}
-					active={boxMode}
-					onClick={() => session.selectSettings.setBoxMode(!boxMode)}
+			{hasMore ? (
+				<DockAction
+					ref={moreRef}
+					rail={rail}
+					expanded={moreOpen}
+					caption={moreActive?.label ?? t("map.toolbar.moreShort")}
+					description={t("map.toolbar.current", { name: current.label })}
+					action={{
+						icon: moreActive?.icon ?? Ellipsis,
+						label: moreLabel,
+						active: !!moreActive,
+						onClick: () => setOpenPanel(moreOpen ? null : "more"),
+					}}
 				/>
 			) : null}
-			{selection.length > 0 ? (
-				<ToolDockButton
-					icon={X}
-					label={t("map.controls.clearSelection")}
-					showLabel={false}
-					onClick={() => engine.setSelection([])}
-				/>
-			) : null}
-			{otherPanels.length > 0 ? (
-				<span
-					aria-hidden
-					className={cn(
-						"bg-md-outline-variant/60 shrink-0",
-						variant === "rail" ? "my-0.5 h-px w-6" : "mx-0.5 h-6 w-px",
-					)}
-				/>
-			) : null}
-			{otherPanels.map((panel) => {
-				const Icon = PANEL_ICONS[panel];
-				return (
-					<ToolDockButton
-						key={panel}
-						icon={Icon}
-						label={t(`map.panels.${panel}`)}
-						showLabel={false}
-						active={openPanel === panel}
-						onClick={() => setOpenPanel(openPanel === panel ? null : panel)}
-					/>
-				);
-			})}
+			{rail && level}
+			{rail || !hasMore ? clear : null}
+			<ToolDockButton
+				icon={rail ? ChevronLeft : ChevronDown}
+				label={t("map.toolbar.collapse")}
+				showLabel={false}
+				className="min-h-11 min-w-11"
+				onClick={() => setExpanded(false)}
+			/>
 		</>
 	);
 
-	const closePanel = () => setOpenPanel(null);
 	const hasMode = (toolMode: MapToolbarMode) => resolved.modes.includes(toolMode);
 	let panel: ReactNode = null;
-	if (openPanel === "layers") {
+	if (moreOpen && hasMore) {
 		panel = (
-			<LayersPanel
-				session={session}
-				hiddenToggles={capabilities?.hiddenLayerToggles}
+			<ToolGroups
+				markup={markup}
+				edit={edit}
+				display={display}
+				level={
+					!rail && (
+						<>
+							{level}
+							{clear}
+						</>
+					)
+				}
+				hint={hint}
 				onClose={closePanel}
 			/>
+		);
+	} else if (openPanel === "layers") {
+		panel = (
+			<LayersPanel session={session} hiddenToggles={capabilities?.hiddenLayerToggles} onClose={closePanel} />
 		);
 	} else if (openPanel === "scene") {
-		panel = (
-			<SceneConfigPanel
-				session={session}
-				saveConfig={capabilities?.saveConfig}
-				onClose={closePanel}
-			/>
-		);
-	} else if (openPanel === "place") {
-		panel = <PlacePanel session={session} onClose={closePanel} />;
+		panel = <SceneConfigPanel session={session} saveConfig={capabilities?.saveConfig} onClose={closePanel} />;
+	} else if (placeOpen && resolved.panels.includes("place")) {
+		panel = <PlacePanel key={session.store.getSceneId()} session={session} onClose={closePanel} />;
 	} else if (openPanel === "ping") {
 		panel = <PingPanel session={session} onClose={closePanel} />;
 	} else if (openPanel === "view") {
@@ -286,77 +342,79 @@ export function MapToolbar({
 		panel = <EditPanel key={mode} session={session} mode={mode} />;
 	}
 
-	if (variant === "rail") {
-		return (
-			<div
-				data-slot="map-toolbar"
-				data-variant="rail"
-				className={cn(
-					"pointer-events-none grid size-full grid-cols-[auto_minmax(0,1fr)] gap-2 p-3",
-					className,
-				)}
-			>
-				<ToolDock
-					label={t("map.toolbar.label")}
-					orientation="vertical"
-					className="pointer-events-auto max-h-full self-start overflow-y-auto overscroll-contain p-1 [scrollbar-width:none]"
-				>
-					{buttons}
-				</ToolDock>
-				<div className="relative min-h-0 min-w-0">
-					{panel ? (
-						<div className="absolute inset-y-0 left-0 flex w-[min(20rem,100%)] items-start">
-							{panel}
-						</div>
-					) : null}
-					{floating ? (
-						<div className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-center">
-							{floating}
-						</div>
-					) : null}
-				</div>
-			</div>
-		);
-	}
+	const dock = (
+		<ToolDock
+			label={t("map.toolbar.label")}
+			orientation={rail ? "vertical" : "horizontal"}
+			className={cn(
+				"pointer-events-auto z-15 min-h-0 max-w-full self-start rounded-lg p-1",
+				!rail && expanded && "w-full shrink-0",
+				rail
+					? "max-h-full w-22 gap-0.5 overflow-y-auto overscroll-contain [scrollbar-width:thin]"
+					: "flex-wrap justify-center gap-0",
+			)}
+		>
+			{expanded ? (
+				buttons
+			) : (
+				<DockAction
+					rail={rail}
+					caption={current.label}
+					title={t("map.toolbar.expand")}
+					description={t("map.toolbar.current", { name: current.label })}
+					action={{ icon: current.icon, label: t("map.toolbar.expand"), onClick: () => setExpanded(true) }}
+				/>
+			)}
+		</ToolDock>
+	);
+	const options = panel ? (
+		<fieldset
+			aria-label={t("map.tools.label")}
+			ref={panelRef}
+			tabIndex={-1}
+			onKeyDown={(event) => {
+				if (event.key === "Escape" && openPanel && !event.defaultPrevented) {
+					event.stopPropagation();
+					closePanel();
+				}
+			}}
+			className={cn(
+				"z-15 flex min-h-0 min-w-0 items-start outline-none",
+				rail ? "absolute inset-y-0 left-0 w-[min(20rem,100%)]" : "max-h-[60%] w-full",
+			)}
+		>
+			{panel}
+		</fieldset>
+	) : null;
 
 	return (
 		<div
 			data-slot="map-toolbar"
-			data-variant="drawer"
+			data-variant={variant}
 			className={cn(
-				"pointer-events-none flex size-full min-h-0 flex-col justify-end gap-2 p-2",
+				"pointer-events-none size-full min-h-0 gap-2 p-2",
+				rail ? "grid grid-cols-[auto_minmax(0,1fr)] grid-rows-[minmax(0,1fr)]" : "flex flex-col justify-end",
 				className,
 			)}
 		>
-			{panel ? (
-				<div className="flex max-h-[65%] min-h-0 w-full">{panel}</div>
-			) : null}
-			{floating}
-			{expanded ? (
-				<ToolDock
-					label={t("map.toolbar.label")}
-					className="pointer-events-auto w-full max-w-full justify-start overflow-x-auto overscroll-contain p-1 [scrollbar-width:none]"
-				>
-					<ToolDockButton
-						icon={ChevronDown}
-						label={t("map.toolbar.collapse")}
-						showLabel={false}
-						onClick={() => setExpanded(false)}
-					/>
-					{buttons}
-				</ToolDock>
+			{rail ? (
+				<>
+					{dock}
+					<div className="relative min-h-0 min-w-0">
+						{options}
+						{floating ? (
+							<div className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-center">
+								{floating}
+							</div>
+						) : null}
+					</div>
+				</>
 			) : (
-				<ToolDock
-					label={t("map.toolbar.label")}
-					className="pointer-events-auto self-start p-1"
-				>
-					<ToolDockButton
-						icon={iconFor(mode)}
-						label={t("map.toolbar.expand")}
-						showLabel={false}
-						onClick={() => setExpanded(true)}
-					/>
-				</ToolDock>
+				<>
+					{options}
+					{floating}
+					{dock}
+				</>
 			)}
 		</div>
 	);

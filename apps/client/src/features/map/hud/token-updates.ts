@@ -9,8 +9,15 @@ import type { TokenDoc } from "../tokens/token-geometry";
 export type TokenPatch = Partial<TokenData> & { hidden?: boolean };
 
 export function tokensOf(session: MapSession, ids: readonly string[]): TokenDoc[] {
-	const wanted = new Set(ids);
-	return session.store.getDocs("tokens").filter((token) => wanted.has(token.id));
+	if (!ids.length) return [];
+	// 保持选择顺序，最后点选的棋子才是操作条和批量编辑的锚点。
+	const byId = new Map(session.store.getDocs("tokens").map((token) => [token.id, token]));
+	const result: TokenDoc[] = [];
+	for (const id of new Set(ids)) {
+		const token = byId.get(id);
+		if (token && (!token.hidden || session.store.permissions.isGm)) result.push(token);
+	}
+	return result;
 }
 
 /** 这些 token 里，当前用户能把 `patch` 里的字段改掉的那些 */
@@ -27,17 +34,18 @@ export function editableTokens(
 export async function updateTokens(
 	session: MapSession,
 	tokens: readonly TokenDoc[],
-	patch: TokenPatch,
+	patch: TokenPatch | ((token: TokenDoc) => TokenPatch),
 ): Promise<void> {
-	const targets = editableTokens(session, tokens, Object.keys(patch));
-	if (targets.length === 0) {
-		return;
-	}
+	const { permissions } = session.store;
+	const changes = tokens.flatMap((token) => {
+		const fields = typeof patch === "function" ? patch(token) : patch;
+		return permissions.canUpdate("tokens", token, Object.keys(fields))
+			? [{ id: token.id, ...fields }]
+			: [];
+	});
+	if (!changes.length) return;
 	try {
-		await session.store.update(
-			"tokens",
-			targets.map((token) => ({ id: token.id, ...patch })),
-		);
+		await session.store.update("tokens", changes);
 	} catch (error) {
 		session.engine.reportCommandError(error);
 	}

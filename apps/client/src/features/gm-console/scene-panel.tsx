@@ -1,7 +1,6 @@
 import type { CreateSessionMapCommand } from "@cogm/shared";
 import { Link } from "@tanstack/react-router";
 import {
-	ArrowUpRight,
 	Check,
 	Image as ImageIcon,
 	Map as MapIcon,
@@ -9,7 +8,7 @@ import {
 	Search,
 	Settings2,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -21,38 +20,61 @@ import { MapSceneWizard } from "@/features/gm-modules/map-wizard/map-scene-wizar
 import { t } from "@/i18n";
 import { mediaVariantUrl } from "@/lib/api";
 import { sendSessionCommand } from "@/lib/session-socket";
+import { useMediaQuery } from "@/lib/use-media-query";
 import { cn } from "@/lib/utils";
 import { waitForMapCommand } from "@/stores/play/slices/map-slice";
 import { usePlayStore } from "@/stores/play-store";
-import { useInFloatingToolSlot } from "./gm-floating-window";
 import { GmPanelShell } from "./gm-panel-fields";
 import { type SceneOption, sceneOptions } from "./scene-options";
 
 function ScenePanel({ onClose }: { onClose: () => void }) {
 	const [query, setQuery] = useState("");
 	const [creating, setCreating] = useState(false);
-	const [switching, setSwitching] = useState(false);
-	const inFloatingToolSlot = useInFloatingToolSlot();
+	const [switching, setSwitching] = useState<string | null>(null);
+	const [expandedId, setExpandedId] = useState<string | null>(null);
 	const scenes = usePlayStore((state) => state.catalogScenes);
 	const maps = usePlayStore((state) => state.sessionMaps);
 	const ruleId = usePlayStore((state) => state.ruleId);
 	const status = usePlayStore((state) => state.status);
 	const connected = usePlayStore((state) => state.connected);
+	const isGm = usePlayStore((state) => state.viewer.isGm);
 	const catalogStatus = usePlayStore((state) => state.catalogStatus);
 	const reloadCatalog = usePlayStore((state) => state.reloadCatalog);
 	const current = usePlayStore((state) => state.scene);
 	const moduleId = usePlayStore((state) => state.moduleId);
 	const sessionId = usePlayStore((state) => state.sessionId);
+	const shortLandscape = useMediaQuery(
+		"(min-width: 540px) and (max-width: 1023px) and (max-height: 540px)",
+	);
 	const fromSession = sessionId
 		? `/gm/session/${encodeURIComponent(sessionId)}`
 		: undefined;
+	const manage = moduleId ? (
+		<Button
+			asChild
+			variant="tertiary"
+			size="sm"
+			className="bg-md-surface-container-highest max-lg:h-11"
+		>
+			<Link
+				to="/gm/module/$moduleId"
+				params={{ moduleId }}
+				search={fromSession ? { from: fromSession } : undefined}
+			>
+				<Settings2 className="size-4" />
+				{t("gm.workbench.manageScenes")}
+			</Link>
+		</Button>
+	) : null;
 	const canSwitch =
-		connected && (status === "preparing" || status === "active");
+		isGm && connected && (status === "preparing" || status === "active");
 	const options = useMemo(() => sceneOptions(scenes, maps), [scenes, maps]);
 	const search = query.trim().toLowerCase();
-	const filtered = options.filter((scene) =>
-		scene.name.toLowerCase().includes(search),
-	);
+	const filtered = options
+		.filter((scene) => scene.name.toLowerCase().includes(search))
+		.sort(
+			(a, b) => Number(b.id === current?.id) - Number(a.id === current?.id),
+		);
 
 	async function createMap(command: CreateSessionMapCommand) {
 		const id = sendSessionCommand("scene-map:create", command);
@@ -62,16 +84,13 @@ function ScenePanel({ onClose }: { onClose: () => void }) {
 	}
 
 	async function switchTo(scene: SceneOption) {
-		if (scene.id === current?.id) {
-			onClose();
-			return;
-		}
+		if (!canSwitch || switching || scene.id === current?.id) return;
 		const id = sendSessionCommand("scene:switch", scene.command);
 		if (!id) {
 			toast.error(t("play.notConnected"));
 			return;
 		}
-		setSwitching(true);
+		setSwitching(scene.id);
 		try {
 			await waitForMapCommand(id);
 			onClose();
@@ -81,54 +100,31 @@ function ScenePanel({ onClose }: { onClose: () => void }) {
 				toast.error(t("gm.workbench.sceneSwitchFailed"));
 			}
 		} finally {
-			setSwitching(false);
+			setSwitching(null);
 		}
 	}
 
 	return (
 		<GmPanelShell
+			className="max-lg:[@media(max-height:540px)]:max-h-[calc(100dvh-84px)] max-lg:[@media(max-height:540px)]:gap-2 max-lg:[@media(max-height:540px)]:p-3"
 			title={t("gm.workbench.sceneTitle")}
 			subtitle={t(
-				status === "waiting"
-					? "gm.workbench.sceneWaiting"
-					: "gm.workbench.sceneSubtitle",
+				!connected
+					? "play.notConnected"
+					: status === "waiting"
+						? "gm.workbench.sceneWaiting"
+						: "gm.workbench.sceneSubtitle",
 			)}
 			onClose={onClose}
 			footer={
-				<div
-					className={cn(
-						"flex items-center gap-3",
-						inFloatingToolSlot ? "justify-end" : "justify-between",
-					)}
-				>
-					{!inFloatingToolSlot ? (
-						<span className="text-md-on-surface-variant text-label-medium">
-							{t("gm.workbench.sceneHint")}
-						</span>
-					) : null}
-					{moduleId ? (
-						<Button
-							asChild
-							variant="tertiary"
-							size="sm"
-							className="bg-md-surface-container-highest h-9"
-						>
-							<Link
-								to="/gm/module/$moduleId"
-								params={{ moduleId }}
-								search={fromSession ? { from: fromSession } : undefined}
-							>
-								<Settings2 className="size-4" />
-								{t("gm.workbench.manageScenes")}
-							</Link>
-						</Button>
-					) : null}
-				</div>
+				manage && !shortLandscape ? (
+					<div className="flex justify-end">{manage}</div>
+				) : null
 			}
 		>
 			<div className="flex shrink-0 items-center gap-2">
 				<InputGroup className="h-10 min-w-0 flex-1 rounded-lg">
-					<InputGroupAddon className="[&_svg]:size-5">
+					<InputGroupAddon className="max-[360px]:hidden [&_svg]:size-5">
 						<Search />
 					</InputGroupAddon>
 					<InputGroupInput
@@ -137,20 +133,24 @@ function ScenePanel({ onClose }: { onClose: () => void }) {
 						aria-label={t("gm.workbench.sceneSearch")}
 						placeholder={t("gm.workbench.sceneSearch")}
 						className="text-label-large"
-						onInput={(event) => setQuery(event.currentTarget.value)}
+						onInput={(event) => {
+							setQuery(event.currentTarget.value);
+							setExpandedId(null);
+						}}
 					/>
 				</InputGroup>
 				<Button
 					type="button"
 					variant="primary"
 					size="sm"
-					className="h-10 shrink-0 gap-1 px-3"
-					disabled={!canSwitch || switching}
+					className="h-10 shrink-0 gap-1 px-3 max-lg:h-11"
+					disabled={!canSwitch || switching !== null}
 					onClick={() => setCreating(true)}
 				>
 					<MapPlus />
 					{t("gm.workbench.newMap")}
 				</Button>
+				{shortLandscape ? manage : null}
 			</div>
 
 			{creating && canSwitch ? (
@@ -170,7 +170,7 @@ function ScenePanel({ onClose }: { onClose: () => void }) {
 			<div
 				data-slot={filtered.length > 3 ? "gm-scroll-fade-bottom" : undefined}
 				className={cn(
-					"-mt-1.5 -mr-2 -mb-1.5 -ml-1.5 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain pt-1.5 pr-2 pl-1.5",
+					"-mt-1.5 -mr-2 -mb-1.5 -ml-1.5 flex min-h-20 flex-1 flex-col gap-1.5 overflow-y-auto overscroll-contain pt-1.5 pr-2 pl-1.5",
 					filtered.length > 3 ? "pb-6" : "pb-1.5",
 				)}
 			>
@@ -181,81 +181,160 @@ function ScenePanel({ onClose }: { onClose: () => void }) {
 							: t(search ? "gm.workbench.sceneEmpty" : "gm.workbench.noScenes")}
 					</p>
 				) : (
-					filtered.map((scene) => {
-						const active = scene.id === current?.id;
-						const isMap = scene.kind === "map";
-						return (
-							<button
-								key={scene.id}
-								type="button"
-								aria-current={active ? "true" : undefined}
-								disabled={!canSwitch || switching}
-								onClick={() => void switchTo(scene)}
-								className={cn(
-									"flex min-h-20 w-full shrink-0 items-center gap-3.5 rounded-lg-inc p-2 text-left outline-none transition-colors duration-200 ease-standard-fast-effects focus-visible:ring-4 focus-visible:ring-focus-ring/50",
-									active
-										? "bg-md-secondary-container border-md-secondary/35 text-md-on-secondary-container border"
-										: "bg-md-surface-container text-md-on-surface hover:bg-md-surface-container-high border border-md-outline-variant/50",
-								)}
-							>
-								<span className="bg-md-surface-container-highest relative block h-16 w-26 shrink-0 overflow-hidden rounded-lg">
-									{scene.thumbnail ? (
-										<img
-											src={mediaVariantUrl(scene.thumbnail, "thumb")}
-											alt=""
-											loading="lazy"
-											className="size-full object-cover"
-										/>
-									) : isMap ? (
-										<span className="grid size-full place-items-center bg-md-tertiary-container text-md-on-tertiary-container">
-											<MapIcon className="size-6" />
-										</span>
-									) : (
-										<ImageIcon className="text-md-on-surface-variant absolute top-1/2 left-1/2 size-5 -translate-x-1/2 -translate-y-1/2" />
-									)}
-								</span>
-								<span className="flex min-w-0 flex-1 flex-col gap-1">
-									<span className="truncate font-sans text-title-small-emph">
-										{scene.name}
-									</span>
-									<span
-										className={cn(
-											"text-label-medium",
-											active
-												? "text-md-on-secondary-container font-medium"
-												: "text-md-on-surface-variant",
-										)}
-									>
-										{scene.sessionOnly
-											? t("gm.workbench.sessionMap")
-											: t(
-													isMap
-														? "gm.module.sceneKindMap"
-														: "gm.module.sceneKindStage",
-												)}
-										{active ? ` · ${t("gm.workbench.presenting")}` : null}
-									</span>
-								</span>
-								<span
-									className={cn(
-										"grid size-8 shrink-0 place-items-center rounded-full",
-										active
-											? "bg-md-secondary text-md-on-secondary"
-											: "bg-md-tertiary-container text-md-on-tertiary-container",
-									)}
-								>
-									{active ? (
-										<Check className="size-4" />
-									) : (
-										<ArrowUpRight className="size-4" />
-									)}
-								</span>
-							</button>
-						);
-					})
+					filtered.map((scene) => (
+						<SceneRow
+							key={scene.id}
+							scene={scene}
+							active={scene.id === current?.id}
+							expanded={expandedId === scene.id}
+							onBrowse={() =>
+								setExpandedId(expandedId === scene.id ? null : scene.id)
+							}
+							disabled={!canSwitch || switching !== null}
+							switching={switching === scene.id}
+							onSwitch={() => void switchTo(scene)}
+						/>
+					))
 				)}
 			</div>
 		</GmPanelShell>
+	);
+}
+
+function sceneSource(scene: SceneOption) {
+	if (scene.kind === "stage") return t("gm.workbench.sceneModuleStage");
+	if (scene.source === "session") return t("gm.workbench.sessionMap");
+	return t(
+		scene.source === "copy"
+			? "gm.workbench.sceneSavedMap"
+			: "gm.workbench.sceneModuleMap",
+	);
+}
+
+function SceneRow({
+	scene,
+	active,
+	expanded,
+	onBrowse,
+	disabled,
+	switching,
+	onSwitch,
+}: {
+	scene: SceneOption;
+	active: boolean;
+	expanded: boolean;
+	onBrowse: () => void;
+	disabled: boolean;
+	switching: boolean;
+	onSwitch: () => void;
+}) {
+	const [failedAsset, setFailedAsset] = useState<string | null>(null);
+	const row = useRef<HTMLDivElement>(null);
+	useEffect(() => {
+		if (expanded) row.current?.scrollIntoView({ block: "nearest" });
+	}, [expanded]);
+	const thumbnail =
+		scene.thumbnail && scene.thumbnail !== failedAsset
+			? mediaVariantUrl(scene.thumbnail, "thumb")
+			: null;
+	const Icon = scene.kind === "map" ? MapIcon : ImageIcon;
+	const caption = thumbnail
+		? t(
+				scene.kind === "map"
+					? "gm.workbench.sceneMapThumbnail"
+					: "gm.workbench.sceneThumbnail",
+			)
+		: t("gm.workbench.sceneNoThumbnail");
+
+	return (
+		<div
+			ref={row}
+			className={cn(
+				"shrink-0 scroll-mb-4 rounded-lg border p-1",
+				active
+					? "border-md-secondary/35 bg-segment text-segment-foreground"
+					: "border-md-outline-variant/50 bg-surface text-foreground",
+			)}
+		>
+			<div className="flex items-center gap-1 pr-1">
+				<button
+					type="button"
+					aria-current={active ? "true" : undefined}
+					aria-expanded={expanded}
+					onClick={onBrowse}
+					className="flex min-w-0 flex-1 items-center gap-2 rounded-md p-1 text-left outline-none transition-colors duration-150 ease-standard-fast-effects hover:bg-md-on-surface/10 focus-visible:ring-4 focus-visible:ring-focus-ring/50"
+				>
+					<span className="grid h-10 w-16 shrink-0 place-items-center overflow-hidden rounded-sm bg-md-tertiary-container text-md-on-tertiary-container max-[360px]:w-11">
+						{thumbnail ? (
+							<img
+								src={thumbnail}
+								alt=""
+								loading="lazy"
+								className="size-full object-cover"
+								onError={() => setFailedAsset(scene.thumbnail)}
+							/>
+						) : (
+							<Icon className="size-5" />
+						)}
+					</span>
+					<span className="min-w-0">
+						<span
+							className={cn(
+								"block text-title-small-emph",
+								expanded ? "wrap-anywhere" : "truncate",
+							)}
+							title={scene.name}
+						>
+							{scene.name}
+						</span>
+						<span
+							className={cn(
+								"block text-label-medium",
+								!active && "text-foreground-muted",
+								!expanded && "truncate",
+							)}
+						>
+							{sceneSource(scene)}
+						</span>
+					</span>
+				</button>
+				{active ? (
+					<span className="flex shrink-0 items-center gap-1 px-1 text-label-medium-emph">
+						<Check className="size-4 max-[360px]:hidden" />
+						{t("gm.workbench.sceneCurrent")}
+					</span>
+				) : (
+					<Button
+						type="button"
+						variant="accentSoft"
+						size="sm"
+						className="px-3 max-lg:h-11"
+						aria-label={t("gm.workbench.sceneSwitchTo", { name: scene.name })}
+						disabled={disabled}
+						onClick={onSwitch}
+					>
+						{t(
+							switching
+								? "gm.workbench.sceneSwitching"
+								: "gm.workbench.sceneSwitch",
+						)}
+					</Button>
+				)}
+			</div>
+			{expanded ? (
+				<figure className="space-y-1 p-1 text-center text-label-medium">
+					{thumbnail ? (
+						<img
+							src={thumbnail}
+							alt=""
+							className="h-28 w-full rounded-md bg-background object-contain"
+							onError={() => setFailedAsset(scene.thumbnail)}
+						/>
+					) : null}
+					<figcaption>{caption}</figcaption>
+				</figure>
+			) : null}
+		</div>
 	);
 }
 

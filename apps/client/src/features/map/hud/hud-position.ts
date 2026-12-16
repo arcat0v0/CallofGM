@@ -14,6 +14,41 @@ export interface Size {
 	height: number;
 }
 
+/** 操作条优先居中放在棋子上方，避开下方名牌。纵向空间不足时再换到左右。 */
+export function placeTokenActions(
+	anchor: ScreenRect,
+	bar: Size,
+	container: Size,
+	others: readonly ScreenRect[] = [],
+): { left: number; top: number; side: "top" | "bottom" | "left" | "right" } {
+	const margin = 8;
+	const gap = 14;
+	const maxTop = Math.max(margin, container.height - bar.height - margin);
+	const above = Math.min(maxTop, anchor.y - gap - bar.height);
+	const below = Math.max(margin, anchor.y + anchor.height + gap);
+	const center = anchor.x + (anchor.width - bar.width) / 2;
+	const left = Math.max(margin, Math.min(center, container.width - bar.width - margin));
+	const clear = (top: number) => !others.some((rect) =>
+		rect.x < left + bar.width && rect.x + rect.width > left &&
+		rect.y < top + bar.height && rect.y + rect.height > top,
+	);
+	if (above >= margin && clear(above)) return { left, top: above, side: "top" };
+	if (below <= maxTop && clear(below)) return { left, top: below, side: "bottom" };
+	if (!others.length) return placeFloatingPanel(anchor, bar, container);
+
+	// 主棋子上下都被挡住时，改用整组选区的外沿，避免盖住其他棋子。
+	let { x, y } = anchor;
+	let right = x + anchor.width;
+	let bottom = y + anchor.height;
+	for (const rect of others) {
+		x = Math.min(x, rect.x);
+		y = Math.min(y, rect.y);
+		right = Math.max(right, rect.x + rect.width);
+		bottom = Math.max(bottom, rect.y + rect.height);
+	}
+	return placeTokenActions({ x, y, width: right - x, height: bottom - y }, bar, container);
+}
+
 export function placeFloatingPanel(
 	anchor: ScreenRect,
 	panel: Size,

@@ -116,9 +116,9 @@ export function PlacePanel({
 			title={t("map.place.title")}
 			label={t("map.place.title")}
 			onClose={onClose}
-			className="max-h-[min(32rem,100%)]"
+			className="max-h-[min(32rem,100%)] gap-2"
 		>
-			<TokenPlacementPanel session={session} className="min-h-0 flex-1" />
+			<TokenPlacementPanel session={session} onPlaced={onClose} className="shrink-0" />
 		</PanelShell>
 	);
 }

@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { createGrid, PrototypeToken } from "@cogm/shared";
+import { createGrid, defaultMapConfig, PrototypeToken } from "@cogm/shared";
+import type { MapSession } from "../src/features/map/map-session";
+import type { SceneDocStoreChange } from "../src/features/map/store/scene-doc-store";
+import { placeToken } from "../src/features/map/tokens/placement-actions";
 import {
 	findFreeCenter,
 	parsePrototypeToken,
@@ -144,5 +147,94 @@ describe("prototype parsing", () => {
 		expect(parsePrototypeToken("{")).toBeNull();
 		expect(parsePrototypeToken(null)).toBeNull();
 		expect(parsePrototypeToken(JSON.stringify({ width: -4 }))).toBeNull();
+	});
+});
+
+function placementSession(create: () => Promise<string[]>) {
+	const docs = new Set<string>();
+	const selections: string[][] = [];
+	const modes: string[] = [];
+	const listeners = new Set<(change: SceneDocStoreChange) => void>();
+	const session = {
+		host: { getRuleId: () => null },
+		engine: {
+			config: defaultMapConfig(),
+			getView: () => ({ center: { x: 700, y: 400 } }),
+			canvasBounds: canvas,
+			setToolMode: (mode: string) => modes.push(mode),
+			setSelection: (selection: string[]) => selections.push(selection),
+		},
+		store: {
+			create,
+			permissions: { isGm: true },
+			getSceneId: () => "scene",
+			getDocs: () => [],
+			getDoc: (_: string, id: string) => docs.has(id) ? { id } : undefined,
+			subscribe(listener: (change: SceneDocStoreChange) => void) {
+				listeners.add(listener);
+				return () => listeners.delete(listener);
+			},
+		},
+	} as unknown as MapSession;
+	function emit(change: SceneDocStoreChange) {
+		for (const listener of listeners) listener(change);
+	}
+	function publish(id: string) {
+		docs.add(id);
+		emit({ type: "docs", collection: "tokens", added: [], updated: [], removedIds: [] });
+	}
+	return { session, selections, modes, listeners, emit, publish };
+}
+
+describe("placeToken 等待服务端回执与可见文档", () => {
+	test("回执先到，其他棋子的广播不会抢走选择", async () => {
+		const s = placementSession(async () => ["new"]);
+		const result = placeToken(s.session, pc);
+		await Promise.resolve();
+		s.publish("other");
+		expect(s.selections).toEqual([]);
+		s.publish("new");
+		expect(await result).toEqual(["new"]);
+		expect(s.modes).toEqual(["select"]);
+		expect(s.selections).toEqual([["new"]]);
+		expect(s.listeners.size).toBe(0);
+	});
+
+	test("文档先到时须等创建成功才选中", async () => {
+		const s = placementSession(async () => ["new"]);
+		const result = placeToken(s.session, pc);
+		s.publish("new");
+		expect(s.selections).toEqual([]);
+		await result;
+		expect(s.selections).toEqual([["new"]]);
+		expect(s.listeners.size).toBe(0);
+	});
+
+	test("创建失败或缺少 ID 时保留当前选择", async () => {
+		for (const create of [async () => { throw new Error("denied"); }, async () => []]) {
+			const s = placementSession(create);
+			s.publish("other");
+			await expect(placeToken(s.session, pc)).rejects.toThrow();
+			expect(s.modes).toEqual([]);
+			expect(s.selections).toEqual([]);
+			expect(s.listeners.size).toBe(0);
+		}
+	});
+
+	test("切图、切楼层、面板关闭、引擎销毁后不处理旧回执", async () => {
+		for (const change of ["scene", "level", "close", "destroy"]) {
+			const s = placementSession(async () => ["new"]);
+			const controller = new AbortController();
+			const result = placeToken(s.session, pc, { signal: controller.signal });
+			if (change === "scene") s.emit({ type: "reset" });
+			if (change === "level") s.emit({ type: "reset", levelChanged: true });
+			if (change === "close") controller.abort();
+			if (change === "destroy") Object.assign(s.session.engine, { isDestroyed: true });
+			s.publish("new");
+			expect(await result).toEqual([]);
+			expect(s.modes).toEqual([]);
+			expect(s.selections).toEqual([]);
+			expect(s.listeners.size).toBe(0);
+		}
 	});
 });

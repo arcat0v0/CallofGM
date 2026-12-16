@@ -9,7 +9,7 @@ export type SceneOption = {
 	name: string;
 	kind: "stage" | "map";
 	thumbnail: string | null;
-	sessionOnly: boolean;
+	source: "module" | "copy" | "session";
 	command: SwitchSceneCommand;
 };
 
@@ -32,7 +32,7 @@ export function sceneOptions(
 					? background.assetId
 					: null
 				: scene.bgAssetId,
-			sessionOnly: false,
+			source: instance ? "copy" : "module",
 			command: instance
 				? { sessionSceneId: instance.id }
 				: { sceneId: scene.id },
@@ -49,7 +49,7 @@ export function sceneOptions(
 				name: map.name,
 				kind: "map",
 				thumbnail: null,
-				sessionOnly: true,
+				source: "session",
 				command: { sessionSceneId: map.id },
 			}),
 		);

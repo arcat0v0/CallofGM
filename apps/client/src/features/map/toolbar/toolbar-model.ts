@@ -2,7 +2,7 @@
  * 地图工具栏的内容判定（纯函数）：按权限矩阵与「能力配置」算出要显示哪些工具模式与面板入口。
  *
  * 权限只决定入口是否可用，最终裁决永远在服务端；能力配置由嵌入方（团内、模组编辑器）声明，
- * 例如模组编辑器没有 ping 与「放置 token」，可以关掉对应入口。
+ * 例如模组编辑器没有临时通道，不能 ping。
  */
 import type { MapConfig } from "@cogm/shared";
 import {
@@ -47,7 +47,7 @@ export interface MapToolbarCapabilities {
 	modes?: readonly MapToolbarMode[];
 	/** 面板入口白名单（再与权限 / 环境取交集） */
 	panels?: readonly ToolbarPanelId[];
-	/** 显示触屏用的「框选」开关（默认显示） */
+	/** 允许触屏显示「框选」开关（默认允许） */
 	boxSelect?: boolean;
 	/** 图层开关里要隐藏的项（如模组编辑器没有迷雾预览） */
 	hiddenLayerToggles?: readonly LayerToggleId[];

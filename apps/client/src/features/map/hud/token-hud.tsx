@@ -1,4 +1,3 @@
-import { Lamp } from "lucide-react";
 import {
 	TokenDisplayMode,
 	type TokenDisposition,
@@ -6,15 +5,20 @@ import {
 import {
 	BookOpen,
 	Crosshair,
+	EyeOff,
 	HeartPulse,
+	Lamp,
+	Minus,
 	RotateCcw,
 	RotateCw,
+	SlidersHorizontal,
 	Trash2,
 	X,
 } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { SegmentedControl } from "@/components/shared/segmented-control";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { FilterChip } from "@/components/ui/chip";
 import { IconButton } from "@/components/ui/icon-button";
 import { Label } from "@/components/ui/label";
@@ -29,12 +33,12 @@ import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
-import { sceneToScreen } from "../engine/view";
+import { transformForView } from "../engine/view";
 import type { MapViewInfo } from "../engine/layers";
 import type { MapSession } from "../map-session";
 import { tokenBounds, type TokenDoc } from "../tokens/token-geometry";
 import { canViewDisplayMode, nameplateText } from "../tokens/token-display";
-import { type Size, placeFloatingPanel } from "./hud-position";
+import { type Size, placeFloatingPanel, placeTokenActions } from "./hud-position";
 import { TokenNumberField } from "./token-number-field";
 import { TokenStatusPicker } from "./token-status-picker";
 import {
@@ -43,7 +47,7 @@ import {
 	type TokenPatch,
 	updateTokens,
 } from "./token-updates";
-import { useTokenContext } from "./use-token-context";
+import { canOpenSheet, useTokenContext } from "./use-token-context";
 
 const DISPOSITIONS: readonly TokenDisposition[] = [
 	"friendly",
@@ -62,6 +66,7 @@ const DISPOSITION_DOT: Record<TokenDisposition, string> = {
 
 const MAX_BARS = 3;
 const MAX_STATUSES = 24;
+const BAR_ESTIMATE: Size = { width: 230, height: 46 };
 const PANEL_ESTIMATE: Size = { width: 288, height: 360 };
 
 function normalizeDegrees(value: number): number {
@@ -74,8 +79,10 @@ export interface TokenHudProps {
 	tokens: readonly TokenDoc[];
 	view: MapViewInfo;
 	targets: readonly string[];
-	onOpenSheet: (characterId: string) => void;
-	onEditState: (characterId: string) => void;
+	expanded: boolean;
+	onExpandedChange: (open: boolean) => void;
+	onOpenSheet: (tokenId: string, characterId: string) => void;
+	onEditState: (tokenId: string, characterId: string) => void;
 	onEditSenses: (tokenId: string) => void;
 	onDelete: (ids: readonly string[]) => void;
 	onClose: () => void;
@@ -91,6 +98,8 @@ export function TokenHud({
 	tokens,
 	view,
 	targets,
+	expanded,
+	onExpandedChange,
 	onOpenSheet,
 	onEditState,
 	onEditSenses,
@@ -100,11 +109,35 @@ export function TokenHud({
 	const primary = tokens[tokens.length - 1];
 	const { character, rule, state } = useTokenContext(primary);
 	const panelRef = useRef<HTMLDivElement>(null);
-	const [panelSize, setPanelSize] = useState<Size>(PANEL_ESTIMATE);
+	const [panelSize, setPanelSize] = useState<Size>(
+		expanded ? PANEL_ESTIMATE : BAR_ESTIMATE,
+	);
+	const [inset, setInset] = useState({ left: 0, bottom: 0 });
+	const toggleRef = useRef<HTMLButtonElement>(null);
+	const focusToggle = useRef(false);
 
 	useLayoutEffect(() => {
 		const panel = panelRef.current;
-		if (panel) {
+		if (!panel) return;
+		// 只测量同一画布里的工具坞，不把整个透明覆盖层算作遮挡。
+		const host = panel.parentElement;
+		const dock = host?.querySelector<HTMLElement>('[data-slot="map-toolbar"] [role="toolbar"]');
+		if (focusToggle.current) {
+			toggleRef.current?.focus({ preventScroll: true });
+			focusToggle.current = false;
+		}
+		function measure() {
+			if (!panel?.offsetWidth || !panel.offsetHeight) return;
+			if (host && dock) {
+				const frame = host.getBoundingClientRect();
+				const rect = dock.getBoundingClientRect();
+				const vertical = dock.getAttribute("aria-orientation") === "vertical";
+				const left = vertical ? Math.max(0, rect.right - frame.left) : 0;
+				const bottom = vertical ? 0 : Math.max(0, frame.bottom - rect.top);
+				setInset((current) =>
+					current.left === left && current.bottom === bottom ? current : { left, bottom },
+				);
+			}
 			const next = { width: panel.offsetWidth, height: panel.offsetHeight };
 			setPanelSize((current) =>
 				current.width === next.width && current.height === next.height
@@ -112,26 +145,41 @@ export function TokenHud({
 					: next,
 			);
 		}
-	});
+		measure();
+		if (typeof ResizeObserver === "undefined") return;
+		const observer = new ResizeObserver(measure);
+		observer.observe(panel);
+		if (dock) observer.observe(dock);
+		if (host) observer.observe(host);
+		return () => observer.disconnect();
+	}, [expanded]);
 
 	const grid = session.engine.config.grid;
 	const position = useMemo(() => {
 		if (!primary) {
 			return null;
 		}
-		const bounds = tokenBounds(primary, grid.size);
-		const topLeft = sceneToScreen(bounds, view.view, view.screen);
-		return placeFloatingPanel(
-			{
-				x: topLeft.x,
-				y: topLeft.y,
-				width: bounds.width * view.view.scale,
-				height: bounds.height * view.view.scale,
-			},
-			panelSize,
-			view.screen,
-		);
-	}, [primary, grid.size, view, panelSize]);
+		const transform = transformForView(view.view, view.screen);
+		// 多选时给棋子下方的名牌预留一行及内边距，随地图缩放。
+		const fontSize = Math.max(13, Math.min(40, grid.size * 0.22));
+		const plateHeight = !expanded && tokens.length > 1 ? 4 + fontSize * 2 : 0;
+		function screenBounds(token: TokenDoc) {
+			const bounds = tokenBounds(token, grid.size);
+			return {
+				x: bounds.x * transform.scale + transform.x - inset.left,
+				y: bounds.y * transform.scale + transform.y,
+				width: bounds.width * transform.scale,
+				height: (bounds.height + plateHeight) * transform.scale,
+			};
+		}
+		const width = view.screen.width - inset.left;
+		const height = view.screen.height - inset.bottom;
+		const anchor = screenBounds(primary);
+		const { left, top } = expanded
+			? placeFloatingPanel(anchor, panelSize, { width, height })
+			: placeTokenActions(anchor, panelSize, { width, height }, tokens.slice(0, -1).map(screenBounds));
+		return { left: left + inset.left, top, maxWidth: width - 16, maxHeight: height - 16 };
+	}, [primary, tokens, grid.size, view, panelSize, expanded, inset]);
 
 	if (!primary || !position) {
 		return null;
@@ -142,11 +190,123 @@ export function TokenHud({
 	const canDelete = tokens.some((token) =>
 		session.store.permissions.canDelete("tokens", token),
 	);
+	const targeted = tokens.every((token) => targets.includes(token.id));
+	const apply = (patch: TokenPatch) => void updateTokens(session, tokens, patch);
+	// 整组相对旋转时保留每枚棋子各自的朝向，数值输入仍表示绝对角度。
+	const rotate = (degrees: number) =>
+		void updateTokens(session, tokens, (token) => ({
+			rotation: normalizeDegrees(token.rotation + degrees),
+		}));
+	const targetLabel = targeted ? t("map.hud.untarget") : t("map.hud.target");
+	const actions = (
+		<>
+			<IconButton
+				size="xs"
+				variant="text"
+				selected={targeted}
+				aria-label={targetLabel}
+				title={targetLabel}
+				onClick={() => {
+					const ids = new Set(tokens.map((token) => token.id));
+					const current = session.engine.getTargets();
+					session.engine.setTargets(
+						targeted
+							? current.filter((id) => !ids.has(id))
+							: [...new Set([...current, ...ids])],
+					);
+				}}
+				className={cn(targeted && "bg-map-target text-md-on-error")}
+			>
+				<Crosshair />
+			</IconButton>
+			{character && tokens.length === 1 && canOpenSheet(character, session.store.permissions.isGm) ? (
+				<IconButton
+					size="xs"
+					variant="text"
+					className="text-md-on-surface"
+					aria-label={t("map.hud.openSheet")}
+					title={t("map.hud.openSheet")}
+					onClick={() => onOpenSheet(primary.id, character.characterId)}
+				>
+					<BookOpen />
+				</IconButton>
+			) : null}
+			{character && tokens.length === 1 && session.store.permissions.isGm ? (
+				<IconButton
+					size="xs"
+					variant="text"
+					className="text-md-on-surface"
+					aria-label={t("map.hud.editState")}
+					title={t("map.hud.editState")}
+					onClick={() => onEditState(primary.id, character.characterId)}
+				>
+					<HeartPulse />
+				</IconButton>
+			) : null}
+		</>
+	);
+
+	function setExpanded(open: boolean) {
+		focusToggle.current = true;
+		onExpandedChange(open);
+	}
+
+	if (!expanded) {
+		return (
+			<div
+				ref={panelRef}
+				role="group"
+				aria-label={t("map.hud.actions")}
+				data-slot="token-actions"
+				style={position}
+				className="stage-glass shadow-overlay pointer-events-auto absolute z-10 flex w-max flex-wrap items-center justify-center gap-1 overflow-auto overscroll-contain rounded-xl p-1.5"
+				onKeyDown={(event) => {
+					if (event.key === "Escape") {
+						event.stopPropagation();
+						onClose();
+						session.engine.canvas?.focus({ preventScroll: true });
+					}
+				}}
+			>
+				{tokens.length > 1 ? (
+					<span className="text-label-medium-emph text-md-secondary px-2 tabular-nums">
+						{t("map.hud.multiple", { count: tokens.length })}
+					</span>
+				) : primary.hidden ? (
+					<EyeOff aria-label={t("map.hud.hidden")} className="text-warning mx-1 size-4" />
+				) : null}
+				{actions}
+				{canRotate ? (
+					<IconButton
+						size="xs"
+						variant="text"
+						className="text-md-on-surface"
+						aria-label={t("map.hud.rotateRight")}
+						title={t("map.hud.rotateRight")}
+						onClick={() => rotate(45)}
+					>
+						<RotateCw />
+					</IconButton>
+				) : null}
+				<Button
+					ref={toggleRef}
+					type="button"
+					size="xs"
+					variant="tonal"
+					aria-expanded={false}
+					className="gap-1 px-3"
+					onClick={() => setExpanded(true)}
+				>
+					<SlidersHorizontal />
+					{t("map.hud.properties")}
+				</Button>
+			</div>
+		);
+	}
+
 	const effects = rule?.statusEffects?.list() ?? [];
 	const barFields = rule?.tokenBars?.fields() ?? [];
 	const stateStatusIds = rule?.statusEffects?.activeIds(state) ?? [];
-	const targeted = tokens.every((token) => targets.includes(token.id));
-	const apply = (patch: TokenPatch) => void updateTokens(session, tokens, patch);
 	// 名字遵循名牌显示规则：选中等同悬停，非所有者看不到「仅所有者」的名字
 	const nameVisible = canViewDisplayMode(primary.displayName, {
 		isOwner: session.store.permissions.ownsToken(primary),
@@ -177,7 +337,7 @@ export function TokenHud({
 				variant="tonal"
 				aria-label={t("map.hud.rotateLeft")}
 				disabled={!canRotate}
-				onClick={() => apply({ rotation: normalizeDegrees(primary.rotation - 45) })}
+				onClick={() => rotate(-45)}
 			>
 				<RotateCcw />
 			</IconButton>
@@ -186,7 +346,7 @@ export function TokenHud({
 				variant="tonal"
 				aria-label={t("map.hud.rotateRight")}
 				disabled={!canRotate}
-				onClick={() => apply({ rotation: normalizeDegrees(primary.rotation + 45) })}
+				onClick={() => rotate(45)}
 			>
 				<RotateCw />
 			</IconButton>
@@ -199,8 +359,14 @@ export function TokenHud({
 			role="group"
 			aria-label={t("map.hud.label")}
 			data-slot="token-hud"
-			style={{ left: position.left, top: position.top }}
-			className="stage-glass shadow-overlay text-md-on-surface pointer-events-auto absolute z-10 flex max-h-[calc(100%-16px)] w-72 flex-col gap-3 overflow-y-auto overscroll-contain rounded-xl p-3"
+			onKeyDown={(event) => {
+				if (event.key === "Escape" && event.currentTarget.contains(event.target as Node)) {
+					event.stopPropagation();
+					setExpanded(false);
+				}
+			}}
+			style={position}
+			className="stage-glass shadow-overlay text-md-on-surface pointer-events-auto absolute z-10 flex w-72 flex-col gap-3 overflow-y-auto overscroll-contain rounded-xl p-3"
 		>
 			<header className="flex items-center gap-2">
 				<span
@@ -217,6 +383,17 @@ export function TokenHud({
 					</Badge>
 				) : null}
 				<IconButton
+					ref={toggleRef}
+					size="xs"
+					variant="tonal"
+					aria-label={t("map.hud.collapse")}
+					title={t("map.hud.collapse")}
+					aria-expanded
+					onClick={() => setExpanded(false)}
+				>
+					<Minus />
+				</IconButton>
+				<IconButton
 					size="xs"
 					variant="text"
 					aria-label={t("map.hud.close")}
@@ -227,48 +404,17 @@ export function TokenHud({
 			</header>
 
 			<div className="flex items-center gap-1.5">
-				<IconButton
-					size="xs"
-					selected={targeted}
-					aria-label={targeted ? t("map.hud.untarget") : t("map.hud.target")}
-					title={targeted ? t("map.hud.untarget") : t("map.hud.target")}
-					onClick={() => {
-						const ids = tokens.map((token) => token.id);
-						session.engine.setTargets(
-							targeted
-								? session.engine.getTargets().filter((id) => !ids.includes(id))
-								: [...new Set([...session.engine.getTargets(), ...ids])],
-						);
-					}}
-					className={cn(targeted && "bg-map-target text-md-on-error")}
-				>
-					<Crosshair />
-				</IconButton>
-				{character?.sheet != null && tokens.length === 1 ? (
-					<IconButton
-						size="xs"
-						variant="tonal"
-						aria-label={t("map.hud.openSheet")}
-						title={t("map.hud.openSheet")}
-						onClick={() => onOpenSheet(character.characterId)}
-					>
-						<BookOpen />
-					</IconButton>
-				) : null}
-				{character && tokens.length === 1 && session.store.permissions.isGm ? (
-					<IconButton
-						size="xs"
-						variant="tonal"
-						aria-label={t("map.hud.editState")}
-						title={t("map.hud.editState")}
-						onClick={() => onEditState(character.characterId)}
-					>
-						<HeartPulse />
-					</IconButton>
-				) : null}
+				{actions}
 				{tokens.length === 1 && session.store.permissions.isGm ? (
-					<IconButton size="xs" variant="tonal" aria-label="视野与光照" title="视野与光照"
-						onClick={() => onEditSenses(primary.id)}><Lamp /></IconButton>
+					<IconButton
+						size="xs"
+						variant="tonal"
+						aria-label={t("map.hud.senses")}
+						title={t("map.hud.senses")}
+						onClick={() => onEditSenses(primary.id)}
+					>
+						<Lamp />
+					</IconButton>
 				) : null}
 				{canDelete ? (
 					<IconButton

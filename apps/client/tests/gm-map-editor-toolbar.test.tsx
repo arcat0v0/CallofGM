@@ -94,6 +94,7 @@ describe("MapToolbar inside the module editor", () => {
 	test("has the editing tools and place / scene entries but no ping (no temp channel)", () => {
 		const { session, capabilities } = moduleSession();
 		const view = render(<MapToolbar session={session} variant="rail" capabilities={capabilities} />);
+		fireEvent.click(view.getByRole("button", { name: "更多工具" }));
 		const labels = names(view);
 		for (const name of ["贴图", "笔记", "迷雾", "场景设置", "放置 token"]) {
 			expect(labels).toContain(name);
@@ -115,6 +116,7 @@ describe("MapToolbar inside the module editor", () => {
 	test("scene settings save through the module REST API instead of the session command", async () => {
 		const { session, store, patches, capabilities } = moduleSession();
 		const view = render(<MapToolbar session={session} variant="rail" capabilities={capabilities} />);
+		fireEvent.click(view.getByRole("button", { name: "更多工具" }));
 		fireEvent.click(view.getByRole("button", { name: "场景设置" }));
 		// 提示语说的是保存到模组，而不是团内的「不回写模组」
 		expect(view.queryByText(/保存到模组里的这张地图/)).not.toBeNull();

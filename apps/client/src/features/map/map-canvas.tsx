@@ -1,7 +1,6 @@
 import { LevelSceneDocStore } from "./store/level-scene-doc-store";
 import { ImageOff } from "lucide-react";
 import {
-	type DragEvent,
 	type ReactNode,
 	useEffect,
 	useMemo,
@@ -35,11 +34,7 @@ import type { SceneDocStore } from "./store/scene-doc-store";
 import { MapToolbar } from "./toolbar/map-toolbar";
 import type { MapToolbarCapabilities } from "./toolbar/toolbar-model";
 import { useTurnHighlightSync } from "./turn/turn-sync";
-import {
-	decodeTokenSource,
-	placeToken,
-	TOKEN_SOURCE_MIME,
-} from "./tokens/placement-actions";
+import { tokenDropHandlers } from "./placement/token-drag";
 
 type CanvasStatus = {
 	background: BackgroundStatus;
@@ -223,7 +218,7 @@ function MapCanvas({
 					created.destroy();
 					return;
 				}
-				engine = created; (window as any).__eng = created; // TMPDEBUG
+				engine = created;
 				const next: MapSession = {
 					engine: created,
 					store: createdStore,
@@ -275,26 +270,7 @@ function MapCanvas({
 		};
 	}, [tier, env]);
 
-	/** 把资料库 / 团内人物条目拖到地图上放置（GM；Shift 放下时不吸附网格） */
-	async function onDrop(event: DragEvent<HTMLDivElement>) {
-		const raw = event.dataTransfer.getData(TOKEN_SOURCE_MIME);
-		if (!session || !raw) {
-			return;
-		}
-		event.preventDefault();
-		const source = decodeTokenSource(raw);
-		if (!source || !session.store.permissions.isGm) {
-			return;
-		}
-		try {
-			await placeToken(session, source, {
-				point: session.engine.clientToScene(event.clientX, event.clientY),
-				snap: !event.shiftKey,
-			});
-		} catch (error) {
-			toast.error(errorText(error, "map.place.failed"));
-		}
-	}
+	const allowDrop = controls && (capabilities?.panels?.includes("place") ?? true);
 
 	return (
 		<SchemeIsland>
@@ -305,13 +281,7 @@ function MapCanvas({
 					ref={hostRef}
 					data-slot="map-canvas"
 					className="absolute inset-0 touch-none [&>canvas]:block [&>canvas]:outline-none"
-					onDragOver={(event) => {
-						if (event.dataTransfer.types.includes(TOKEN_SOURCE_MIME)) {
-							event.preventDefault();
-							event.dataTransfer.dropEffect = "copy";
-						}
-					}}
-					onDrop={(event) => void onDrop(event)}
+					{...tokenDropHandlers(allowDrop ? session : null)}
 				/>
 				<MapSessionProvider value={session}>
 					{portraits ? (

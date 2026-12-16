@@ -3,9 +3,8 @@
  *
  * 桌面交互约定：
  * - 左键点 token：选中；Shift+点：追加 / 取消；拖动已选 token：整组移动（吸附网格，按住 Shift 临时关闭吸附）；
- * - 空白处左键拖动 = 平移画面（与以往一致），**Shift+左键拖动 = 框选**（追加到已有选择）；
- *   触屏没有修饰键，改用「框选」开关（`SelectToolSettings.boxMode`）：开启后空白处单指拖动即框选；
- * - 右键 / 中键拖动平移，滚轮缩放（视口处理，本工具不接管）；
+ * - 空白处左键拖动框选，Shift 追加；触屏单指默认平移，打开 boxMode 后框选；
+ * - 右键点 token 查看属性，双击查看人物卡；右键 / 中键 / 空格加左键拖动平移，滚轮缩放由视口处理；
  * - 点空白处取消选择；方向键移动一格；Delete / Backspace 请求删除；`T` 切换目标；Esc 取消拖动或清空选择；
  * - 触屏长按 token 打开环形菜单（`token-menu` 事件），长按空白处转发 `long-press`（ping 预留）。
  *
@@ -52,6 +51,9 @@ export type SelectToolEngine = Pick<
 	MapEngine,
 	| "config"
 	| "canvasBounds"
+	| "getHiddenLayers"
+	| "canSeeWorld"
+	| "isTokenConcealed"
 	| "getSelection"
 	| "setSelection"
 	| "getTargets"
@@ -60,7 +62,9 @@ export type SelectToolEngine = Pick<
 	| "getHover"
 	| "setHover"
 	| "reportCommandError"
-> & { events: Pick<MapEngine["events"], "emit">; canSeeWorld?: MapEngine["canSeeWorld"]; isTokenConcealed?: MapEngine["isTokenConcealed"] };
+> & {
+	events: Pick<MapEngine["events"], "emit">;
+};
 
 export type SelectToolStore = Pick<
 	SceneDocStore,
@@ -113,6 +117,16 @@ export interface SelectToolDeps {
 /** 鼠标拖动判定阈值（屏幕像素）；触屏手指抖动大，阈值更宽 */
 export const DRAG_SLOP_MOUSE_PX = 4;
 export const DRAG_SLOP_TOUCH_PX = 10;
+const DOUBLE_CLICK_MS = 350;
+
+function distance(a: MapPoint, b: MapPoint): number {
+	return Math.hypot(a.x - b.x, a.y - b.y);
+}
+
+function isPlainMouseClick(event: MapPointerEvent): boolean {
+	return event.pointerType === "mouse" && event.button === 0 &&
+		!event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey;
+}
 
 type TokenGesture = {
 	kind: "token";
@@ -123,6 +137,7 @@ type TokenGesture = {
 	startScreen: MapPoint;
 	origins: DragOrigin[];
 	onTap: ClickSelectionOutcome["onTap"];
+	clickStarted: number | null;
 	dragging: boolean;
 	longPressed: boolean;
 	scheduler: DragPreviewScheduler | null;
@@ -135,7 +150,6 @@ type BoxGesture = {
 	startWorld: MapPoint;
 	startScreen: MapPoint;
 	additive: boolean;
-	base: string[];
 	moved: boolean;
 };
 
@@ -150,6 +164,9 @@ function buildScheduler(store: SelectToolStore): DragPreviewScheduler {
 
 export class SelectTool implements MapTool {
 	private gesture: Gesture | null = null;
+	private lastClick: { id: string; at: number; screen: MapPoint } | null = null;
+	/** 右键始终交给视口拖动，只记录点按候选。 */
+	private rightPress: { id: string; screen: MapPoint; pointerId: number } | null = null;
 	private hovering = false;
 
 	constructor(private readonly deps: SelectToolDeps) {}
@@ -171,11 +188,13 @@ export class SelectTool implements MapTool {
 	}
 
 	private tokens(): readonly TokenDoc[] {
-		const tokens = this.deps.store.getDocs("tokens");
-		const { engine } = this.deps;
-		return engine.canSeeWorld
-			? tokens.filter((token) => !engine.isTokenConcealed?.(token.id) && engine.canSeeWorld!(tokenCenter(token, engine.config.grid.size)))
-			: tokens;
+		const { engine, store } = this.deps;
+		if (engine.getHiddenLayers().includes("tokens")) return [];
+		return store.getDocs("tokens").filter((token) =>
+			(!token.hidden || store.permissions.isGm) &&
+			!engine.isTokenConcealed(token.id) &&
+			engine.canSeeWorld(tokenCenter(token, engine.config.grid.size)),
+		);
 	}
 
 	private origin(token: TokenDoc, grid: MapGrid): DragOrigin {
@@ -207,6 +226,16 @@ export class SelectTool implements MapTool {
 	}
 
 	onPointerDown(event: MapPointerEvent): boolean {
+		this.rightPress = null;
+		const plainClick = isPlainMouseClick(event);
+		if (!plainClick) this.lastClick = null;
+		if (event.pointerType === "mouse" && event.button === 2 && event.isPrimary) {
+			const hit = pickTopToken(this.tokens(), this.grid.size, event.world);
+			if (hit) {
+				this.rightPress = { id: hit.id, screen: event.screen, pointerId: event.pointerId };
+			}
+			return false;
+		}
 		if (event.button !== 0 || !event.isPrimary) {
 			return false;
 		}
@@ -229,6 +258,7 @@ export class SelectTool implements MapTool {
 				startScreen: event.screen,
 				origins: this.movableOrigins(outcome.selection, grid),
 				onTap: outcome.onTap,
+				clickStarted: plainClick ? event.original?.timeStamp ?? performance.now() : null,
 				dragging: false,
 				longPressed: false,
 				scheduler: null,
@@ -236,7 +266,8 @@ export class SelectTool implements MapTool {
 			};
 			return true;
 		}
-		if (settings.boxMode || event.shiftKey) {
+		this.lastClick = null;
+		if (event.pointerType === "mouse" || settings.boxMode || event.shiftKey) {
 			this.gesture = {
 				kind: "box",
 				pointerId: event.pointerId,
@@ -244,7 +275,6 @@ export class SelectTool implements MapTool {
 				startScreen: event.screen,
 				// Shift 追加到已有选择；开关模式（触屏）从头框选
 				additive: event.shiftKey,
-				base: [...engine.getSelection()],
 				moved: false,
 			};
 			return true;
@@ -255,6 +285,9 @@ export class SelectTool implements MapTool {
 	onPointerMove(event: MapPointerEvent): void {
 		const gesture = this.gesture;
 		if (!gesture) {
+			if (this.rightPress && distance(this.rightPress.screen, event.screen) > DRAG_SLOP_MOUSE_PX) {
+				this.rightPress = null;
+			}
 			this.updateHover(event);
 			return;
 		}
@@ -278,11 +311,7 @@ export class SelectTool implements MapTool {
 	}
 
 	private moveBox(gesture: BoxGesture, event: MapPointerEvent): void {
-		const distance = Math.hypot(
-			event.screen.x - gesture.startScreen.x,
-			event.screen.y - gesture.startScreen.y,
-		);
-		if (!gesture.moved && distance <= DRAG_SLOP_MOUSE_PX) {
+		if (!gesture.moved && distance(gesture.startScreen, event.screen) <= DRAG_SLOP_MOUSE_PX) {
 			return;
 		}
 		gesture.moved = true;
@@ -293,17 +322,19 @@ export class SelectTool implements MapTool {
 		if (gesture.longPressed) {
 			return;
 		}
+		if (event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) {
+			gesture.clickStarted = null;
+		}
 		if (!gesture.dragging) {
 			const slop =
 				gesture.pointerType === "mouse" ? DRAG_SLOP_MOUSE_PX : DRAG_SLOP_TOUCH_PX;
-			const distance = Math.hypot(
-				event.screen.x - gesture.startScreen.x,
-				event.screen.y - gesture.startScreen.y,
-			);
-			if (distance <= slop || gesture.origins.length === 0) {
-				return;
-			}
+			if (distance(gesture.startScreen, event.screen) <= slop) return;
+			// 不可移动的棋子也可能发生拖动，不能把它算入双击。
+			gesture.clickStarted = null;
+			this.lastClick = null;
+			if (gesture.origins.length === 0) return;
 			gesture.dragging = true;
+			this.deps.engine.events.emit("token-dragging", { active: true });
 			gesture.scheduler = (this.deps.createScheduler ?? buildScheduler)(
 				this.deps.store,
 			);
@@ -333,23 +364,21 @@ export class SelectTool implements MapTool {
 
 	onPointerUp(event: MapPointerEvent): void {
 		const gesture = this.gesture;
+		if (!gesture || gesture.pointerId !== event.pointerId) return;
 		this.gesture = null;
-		if (!gesture) {
-			return;
-		}
+		const { engine } = this.deps;
 		if (gesture.kind === "box") {
 			this.deps.overlay.show(null);
 			if (!gesture.moved) {
-				// 框选开关打开时点一下空白处，同样取消选择（Shift 点按不清）
 				if (!gesture.additive) {
-					this.deps.engine.setSelection([]);
+					engine.setSelection([]);
 				}
 				return;
 			}
 			const rect = normalizeRect(gesture.startWorld, event.world);
 			const boxed = tokensInRect(this.tokens(), this.grid.size, rect);
-			this.deps.engine.setSelection(
-				mergeBoxSelection(gesture.base, boxed, gesture.additive),
+			engine.setSelection(
+				mergeBoxSelection(engine.getSelection(), boxed, gesture.additive),
 			);
 			return;
 		}
@@ -357,13 +386,37 @@ export class SelectTool implements MapTool {
 			return;
 		}
 		if (gesture.dragging) {
+			engine.events.emit("token-dragging", { active: false });
 			void this.commitDrag(gesture);
 			return;
 		}
-		const { engine } = this.deps;
-		engine.setSelection(
-			applyTapOutcome(engine.getSelection(), gesture.hitId, gesture.onTap),
-		);
+		if (this.isDoubleClick(gesture, event)) {
+			this.openToken(gesture.hitId, "sheet");
+		} else if (engine.getSelection().includes(gesture.hitId)) {
+			engine.setSelection(
+				applyTapOutcome(engine.getSelection(), gesture.hitId, gesture.onTap),
+			);
+		}
+	}
+
+	private isDoubleClick(gesture: TokenGesture, event: MapPointerEvent): boolean {
+		const previous = this.lastClick;
+		this.lastClick = null;
+		const now = event.original?.timeStamp ?? performance.now();
+		if (
+			gesture.clickStarted === null || !isPlainMouseClick(event) ||
+			now - gesture.clickStarted > DOUBLE_CLICK_MS ||
+			distance(gesture.startScreen, event.screen) > DRAG_SLOP_MOUSE_PX ||
+			pickTopToken(this.tokens(), this.grid.size, event.world)?.id !== gesture.hitId
+		) return false;
+		if (
+			previous?.id === gesture.hitId && now - previous.at <= DOUBLE_CLICK_MS &&
+			distance(previous.screen, event.screen) <= DRAG_SLOP_MOUSE_PX
+		) {
+			return true;
+		}
+		this.lastClick = { id: gesture.hitId, at: now, screen: event.screen };
+		return false;
 	}
 
 	onPointerCancel(): void {
@@ -372,6 +425,8 @@ export class SelectTool implements MapTool {
 
 	/** 放弃进行中的手势：位置回到文档值，预览清除，框选隐藏 */
 	private abort(): void {
+		this.lastClick = null;
+		this.rightPress = null;
 		const gesture = this.gesture;
 		this.gesture = null;
 		if (!gesture) {
@@ -382,16 +437,34 @@ export class SelectTool implements MapTool {
 			return;
 		}
 		if (gesture.dragging) {
+			this.deps.engine.events.emit("token-dragging", { active: false });
 			this.deps.interaction.clear(gesture.origins.map((origin) => origin.id));
 			gesture.scheduler?.finish();
 		}
 	}
 
 	onTap(event: MapPointerEvent): void {
+		const press = this.rightPress;
+		this.rightPress = null;
+		if (
+			event.button === 2 && event.pointerType === "mouse" &&
+			press && event.pointerId === press.pointerId &&
+			distance(press.screen, event.screen) <= DRAG_SLOP_MOUSE_PX &&
+			pickTopToken(this.tokens(), this.grid.size, event.world)?.id === press.id
+		) {
+			this.openToken(press.id, "properties");
+			return;
+		}
 		// 空白处点按：取消选择（Shift 点按不清）
-		if (!event.shiftKey && this.deps.engine.getSelection().length > 0) {
+		if (event.button === 0 && !event.shiftKey && this.deps.engine.getSelection().length > 0) {
 			this.deps.engine.setSelection([]);
 		}
+	}
+
+	private openToken(tokenId: string, action: "properties" | "sheet"): void {
+		const { engine } = this.deps;
+		engine.setSelection([tokenId]);
+		engine.events.emit("token-open", { tokenId, action });
 	}
 
 	onLongPress(event: MapPointerEvent): boolean {
@@ -458,6 +531,8 @@ export class SelectTool implements MapTool {
 	// ---------- 键盘 ----------
 
 	onKeyDown(event: KeyboardEvent): boolean {
+		this.lastClick = null;
+		if (this.gesture?.kind === "token") this.gesture.clickStarted = null;
 		const { engine } = this.deps;
 		if (event.key === "Escape") {
 			if (this.gesture) {

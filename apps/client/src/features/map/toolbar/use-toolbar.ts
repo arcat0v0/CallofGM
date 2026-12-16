@@ -14,7 +14,7 @@ export function useHiddenLayers(session: MapSession): readonly MapLayerId[] {
 	return hidden;
 }
 
-/** 订阅「框选」开关（触屏代替 Shift 拖动） */
+/** 订阅触屏的单指框选开关 */
 export function useBoxMode(session: MapSession): boolean {
 	const [boxMode, setBoxMode] = useState(session.selectSettings.boxMode);
 	useEffect(() => {

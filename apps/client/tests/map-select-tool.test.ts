@@ -93,6 +93,7 @@ function harness(options: {
 	let targets: readonly string[] = [];
 	let hover: string | null = null;
 	const emitted: Emitted[] = [];
+	const openedWith: string[][] = [];
 	const errors: unknown[] = [];
 	const updates: UpdateCall[] = [];
 	const previews: Array<{ id: string; position: { x: number; y: number } | null; gmOnly: boolean }> = [];
@@ -100,6 +101,9 @@ function harness(options: {
 
 	const engine = {
 		config,
+		canSeeWorld: () => true,
+		isTokenConcealed: () => false,
+		getHiddenLayers: () => [],
 		canvasBounds: { x: 0, y: 0, width: 1000, height: 800 },
 		getSelection: () => selection,
 		setSelection: (ids: readonly string[]) => {
@@ -125,7 +129,10 @@ function harness(options: {
 		},
 		reportCommandError: (error: unknown) => errors.push(error),
 		events: {
-			emit: (type: string, payload: unknown) => emitted.push({ type, payload }),
+			emit: (type: string, payload: unknown) => {
+				if (type === "token-open") openedWith.push([...selection]);
+				emitted.push({ type, payload });
+			},
 		},
 	} as unknown as SelectToolEngine;
 
@@ -164,6 +171,7 @@ function harness(options: {
 		settings,
 		engine,
 		emitted,
+		openedWith,
 		errors,
 		updates,
 		previews,
@@ -196,10 +204,11 @@ describe("select tool: clicking", () => {
 		expect(h.selection()).toEqual([]);
 	});
 
-	test("non-primary buttons and empty space leave the gesture to the viewport", () => {
+	test("middle, right and empty single-finger drags leave the gesture to the viewport", () => {
 		const h = harness({ tokens });
 		expect(h.tool.onPointerDown(event(150, 150, { button: 2 }))).toBe(false);
-		expect(h.tool.onPointerDown(event(700, 700))).toBe(false);
+		expect(h.tool.onPointerDown(event(150, 150, { button: 1 }))).toBe(false);
+		expect(h.tool.onPointerDown(event(700, 700, { pointerType: "touch" }))).toBe(false);
 		expect(h.selection()).toEqual([]);
 	});
 
@@ -215,12 +224,136 @@ describe("select tool: clicking", () => {
 	});
 });
 
+describe("select tool: desktop token actions", () => {
+	const tokens = [token({ id: "a", x: 100, y: 100 }), token({ id: "b", x: 300, y: 100 })];
+	const right = { button: 2, buttons: 2 };
+
+	function click(tool: SelectTool, x = 150, extra: Partial<MapPointerEvent> = {}) {
+		const down = event(x, 150, extra);
+		const up = { ...down, buttons: 0 };
+		if (tool.onPointerDown(down)) tool.onPointerUp(up);
+		else tool.onTap(up);
+	}
+
+	test("right-click selects only the hit before requesting properties, without the touch menu", () => {
+		const h = harness({ tokens });
+		h.engine.setSelection(["a", "b"]);
+		click(h.tool, 350, right);
+		expect(h.openedWith).toEqual([["b"]]);
+		expect(h.emitted).toEqual([{ type: "token-open", payload: { tokenId: "b", action: "properties" } }]);
+		expect(h.updates).toHaveLength(0);
+	});
+
+	test("right drag returning to its start, middle click and empty right click preserve selection", () => {
+		const h = harness({ tokens });
+		h.engine.setSelection(["b"]);
+		const start = event(150, 150, right);
+		expect(h.tool.onPointerDown(start)).toBe(false);
+		expect(h.selection()).toEqual(["b"]);
+		h.tool.onPointerMove(event(155, 150, right));
+		h.tool.onPointerMove(start);
+		h.tool.onTap(start);
+		click(h.tool, 150, { button: 1 });
+		click(h.tool, 650, right);
+		expect(h.selection()).toEqual(["b"]);
+		expect(h.emitted).toHaveLength(0);
+		expect(h.updates).toHaveLength(0);
+	});
+
+	test("a quick second click on the same token selects it alone before requesting the sheet", () => {
+		const h = harness({ tokens });
+		click(h.tool);
+		expect(h.emitted).toHaveLength(0);
+		h.engine.setSelection(["b", "a"]);
+		click(h.tool, 152);
+		expect(h.openedWith).toEqual([["a"]]);
+		expect(h.emitted).toEqual([{ type: "token-open", payload: { tokenId: "a", action: "sheet" } }]);
+	});
+
+	test("different tokens, distant clicks, slow clicks, touch and modified clicks never form a double click", () => {
+		for (const extra of [{ shiftKey: true }, { ctrlKey: true }, { altKey: true }, { metaKey: true }, { pointerType: "touch" }] as const) {
+			const h = harness({ tokens });
+			click(h.tool);
+			click(h.tool, 150, extra);
+			click(h.tool);
+			expect(h.openedWith).toEqual([]);
+		}
+		const h = harness({ tokens });
+		click(h.tool);
+		click(h.tool, 350);
+		click(h.tool, 380);
+		click(h.tool, 150, { original: { timeStamp: 1 } as MapPointerEvent["original"] });
+		click(h.tool, 150, { original: { timeStamp: 1001 } as MapPointerEvent["original"] });
+		expect(h.openedWith).toEqual([]);
+	});
+
+	test("a cancelled press or a drag out and back breaks double clicks, even on read-only tokens", () => {
+		for (const actor of [GM, OBSERVER]) {
+			const h = harness({ tokens, actor });
+			click(h.tool);
+			h.tool.onPointerDown(event(150, 150));
+			h.tool.onPointerMove(event(170, 150));
+			h.tool.onPointerMove(event(150, 150));
+			h.tool.onPointerUp(event(150, 150));
+			click(h.tool);
+			h.tool.onPointerCancel();
+			click(h.tool);
+			expect(h.openedWith).toEqual([]);
+			if (actor === OBSERVER) expect(h.emitted).toEqual([]);
+		}
+	});
+
+	test("visibility is rechecked on release for both actions", () => {
+		const h = harness({ tokens });
+		click(h.tool);
+		h.tool.onPointerDown(event(150, 150));
+		h.engine.canSeeWorld = () => false;
+		h.tool.onPointerUp(event(150, 150));
+		h.engine.canSeeWorld = () => true;
+		h.tool.onPointerDown(event(150, 150, right));
+		h.engine.isTokenConcealed = (id) => id === "a";
+		h.tool.onTap(event(150, 150, right));
+		expect(h.openedWith).toEqual([]);
+	});
+});
+
 describe("select tool: box select", () => {
 	const tokens = [
 		token({ id: "a", x: 100, y: 100 }),
 		token({ id: "b", x: 300, y: 100 }),
 		token({ id: "c", x: 700, y: 600 }),
 	];
+
+	test("plain mouse drag replaces the selection, a click clears it, Shift-click preserves it", () => {
+		const h = harness({ tokens });
+		h.engine.setSelection(["c"]);
+		expect(h.tool.onPointerDown(event(450, 250))).toBe(true);
+		h.tool.onPointerMove(event(50, 50));
+		h.tool.onPointerUp(event(50, 50));
+		expect(h.selection()).toEqual(["a", "b"]);
+		h.tool.onPointerDown(event(50, 50, { shiftKey: true }));
+		h.tool.onPointerUp(event(50, 50));
+		expect(h.selection()).toEqual(["a", "b"]);
+		h.tool.onPointerDown(event(50, 50));
+		h.tool.onPointerUp(event(52, 50));
+		expect(h.selection()).toEqual([]);
+		expect(h.emitted).toEqual([]);
+	});
+
+	test("box selection excludes hidden, concealed and out-of-sight tokens", () => {
+		const h = harness({ actor: PLAYER, tokens: [...tokens, token({ id: "d", x: 500, y: 100, hidden: true })] });
+		h.engine.isTokenConcealed = (id) => id === "b";
+		h.engine.canSeeWorld = (point) => point.x < 700;
+		h.tool.onPointerDown(event(50, 50));
+		h.tool.onPointerMove(event(900, 750));
+		h.tool.onPointerUp(event(900, 750));
+		expect(h.selection()).toEqual(["a"]);
+		h.engine.getHiddenLayers = () => ["tokens"];
+		h.tool.onPointerDown(event(50, 50));
+		h.tool.onPointerMove(event(900, 750));
+		h.tool.onPointerUp(event(900, 750));
+		expect(h.selection()).toEqual([]);
+	});
 
 	test("shift-drag on empty space box-selects, adding to the selection", () => {
 		const h = harness({ tokens });
@@ -264,6 +397,30 @@ describe("select tool: box select", () => {
 
 describe("select tool: dragging and committing", () => {
 	const tokens = [token({ id: "a", x: 100, y: 100 }), token({ id: "b", x: 300, y: 100 })];
+
+	test("drag notifications pair once on release, cancel, Escape or teardown, before the commit resolves", () => {
+		for (const finish of ["release", "cancel", "escape", "deactivate", "destroy"]) {
+			const h = harness({ tokens });
+			h.tool.onPointerDown(event(150, 150));
+			h.tool.onPointerMove(event(152, 150));
+			expect(h.emitted).toEqual([]);
+			h.tool.onPointerMove(event(250, 150));
+			h.tool.onPointerMove(event(260, 150));
+			expect(h.emitted).toEqual([{ type: "token-dragging", payload: { active: true } }]);
+			switch (finish) {
+				case "release": h.tool.onPointerUp(event(260, 150)); break;
+				case "cancel": h.tool.onPointerCancel(); break;
+				case "escape": h.tool.onKeyDown(key("Escape")); break;
+				case "deactivate": h.tool.deactivate(); break;
+				case "destroy": h.tool.destroy(); break;
+			}
+			h.tool.destroy();
+			expect(h.emitted).toEqual([
+				{ type: "token-dragging", payload: { active: true } },
+				{ type: "token-dragging", payload: { active: false } },
+			]);
+		}
+	});
 
 	test("a drag moves the token live, snaps, then commits one update on release", async () => {
 		const h = harness({ tokens });

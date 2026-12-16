@@ -1,8 +1,10 @@
 import type { LucideIcon } from "lucide-react";
 import {
 	BookOpen,
+	ChevronDown,
 	Dices,
 	Headphones,
+	Image as ImageIcon,
 	Map as MapIcon,
 	Music2,
 	ScrollText,
@@ -12,12 +14,14 @@ import {
 import { useEffect, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { ToolDock, ToolDockButton } from "@/components/shared/tool-dock";
+import { Button } from "@/components/ui/button";
 import type { VoiceController } from "@/features/voice/voice-controller";
 import { VoicePanelBody } from "@/features/voice/voice-panel";
 import { VoiceSpeakerOverlay } from "@/features/voice/voice-speaker-overlay";
 import { ContentLibrary } from "@/features/content-library/content-library";
 import { TurnTrackerPanel } from "@/features/turn-tracker/turn-tracker-panel";
 import { t } from "@/i18n";
+import { cn } from "@/lib/utils";
 import { getRuleComponent } from "@/rules/registry";
 import { usePlayStore } from "@/stores/play-store";
 import { AudioPanel } from "./audio-panel";
@@ -96,6 +100,67 @@ const TOOLS: Array<{
 		wide: true,
 	},
 ];
+
+function SceneDockButton({
+	active,
+	disabled,
+	label,
+	onClick,
+}: {
+	active: boolean;
+	disabled: boolean;
+	label: string;
+	onClick: () => void;
+}) {
+	// 地图改名时只有实例随 scene:map-updated 更新。
+	const mapName = usePlayStore((state) => state.mapScene?.name);
+	const stageName = usePlayStore((state) => state.scene?.name);
+	const name = mapName ?? stageName;
+	const summary = name
+		? t("gm.workbench.sceneSummary", {
+				kind: t(
+					mapName ? "gm.module.sceneKindMap" : "gm.module.sceneKindStage",
+				),
+				name,
+			})
+		: undefined;
+	const Icon = summary && !mapName ? ImageIcon : MapIcon;
+	return (
+		<Button
+			type="button"
+			variant={active ? "tonal" : "ghost"}
+			size="sm"
+			aria-label={label}
+			aria-description={summary}
+			aria-expanded={active}
+			title={summary ?? label}
+			disabled={disabled}
+			onClick={onClick}
+			className={cn(
+				"h-10 gap-2 px-3 text-label-medium max-lg:flex-col max-lg:gap-0.5 max-lg:px-1 max-lg:text-label-small",
+				!active && "text-foreground-muted hover:text-foreground",
+			)}
+		>
+			<Icon className={cn(!active && "text-md-tertiary")} />
+			<span className="flex max-w-36 flex-col items-start">
+				<span className="flex items-center gap-1">
+					{label}
+					<ChevronDown className="max-lg:hidden lg:size-3.5!" />
+				</span>
+				{summary ? (
+					<span
+						className={cn(
+							"max-w-full truncate text-label-medium-emph max-lg:hidden",
+							!active && "text-md-secondary",
+						)}
+					>
+						{summary}
+					</span>
+				) : null}
+			</span>
+		</Button>
+	);
+}
 
 function GmToolDock({ voice }: { voice: VoiceController }) {
 	const { activeTool, closeTool, toggleTool } = useGmTool();
@@ -208,6 +273,23 @@ function GmToolDock({ voice }: { voice: VoiceController }) {
 							const active =
 								activeTool === tool.id || (tool.id === "voice" && voiceJoined);
 							const label = t(tool.labelKey);
+							if (tool.id === "scene") {
+								const collapsed =
+									active && desktopFloating && floating?.layout.tool.collapsed;
+								return (
+									<SceneDockButton
+										key={tool.id}
+										label={label}
+										active={active && !collapsed}
+										disabled={ended}
+										onClick={() =>
+											collapsed
+												? floating.expandFromOrb("tool")
+												: toggleTool("scene")
+										}
+									/>
+								);
+							}
 							return (
 								<ToolDockButton
 									key={tool.id}
@@ -215,7 +297,7 @@ function GmToolDock({ voice }: { voice: VoiceController }) {
 									label={label}
 									active={active}
 									disabled={ended}
-									wideOnlyLabel={tool.id !== "scene"}
+									wideOnlyLabel
 									className="max-lg:flex-col max-lg:gap-0.5 max-lg:px-1 max-lg:[&>span]:inline max-lg:[&>span]:text-label-small min-[1440px]:gap-1 min-[1440px]:px-2"
 									onClick={() => toggleTool(tool.id)}
 								/>
@@ -241,7 +323,13 @@ function GmToolDock({ voice }: { voice: VoiceController }) {
 							</GmFloatingToolSlotProvider>
 						</GmFloatingWindow>
 					) : !isPlayerPreview ? (
-						<div className="fixed inset-x-3 top-16 z-40 flex justify-center lg:absolute lg:inset-x-auto lg:top-[calc(100%_+_12px)] lg:left-1/2 lg:z-30 lg:-translate-x-1/2">
+						<div
+							className={cn(
+								"fixed inset-x-3 top-16 z-40 flex justify-center lg:absolute lg:inset-x-auto lg:top-[calc(100%_+_12px)] lg:left-1/2 lg:z-30 lg:-translate-x-1/2",
+								activeTool === "scene" &&
+									"max-lg:[@media(max-height:540px)]:top-2",
+							)}
+						>
 							{panel}
 						</div>
 					) : null

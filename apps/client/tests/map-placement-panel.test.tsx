@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, mock, test } from "bun:test";
 import type { CharacterDto, SnapshotCharacter } from "@cogm/shared";
-import { cleanup, render, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+
+import type { MapSession } from "../src/features/map/map-session";
+import { tokenDropHandlers } from "../src/features/map/placement/token-drag";
+import { TOKEN_SOURCE_MIME } from "../src/features/map/tokens/placement-actions";
 
 const realApi = await import("../src/lib/api");
 const requested: string[] = [];
@@ -115,5 +119,99 @@ describe("TokenPlacementPanel takes its sources from the host", () => {
 		expect(requested).toContain("/gm/modules/module-1/characters");
 		expect(requested).toContain("/gm/characters");
 		expect(host.characters).toBe(EMPTY_LIST);
+	});
+});
+
+function renderPlacement() {
+	const store = {
+		getDocs: () => [],
+		getDoc: (_: string, id: string) => id === "created" ? { id } : undefined,
+		subscribe: () => () => {},
+		getSceneId: () => "map",
+		permissions: { isGm: true },
+		create: mock(async (_collection: string, _docs: unknown[]) => ["created"]),
+	};
+	const engine = {
+		getView: () => ({ center: { x: 555, y: 850 } }),
+		config: defaultMapConfig(),
+		canvasBounds: { x: 0, y: 0, width: 2000, height: 1500 },
+		clientToScene: (x: number, y: number) => ({ x: x - 20, y: y - 100 }),
+		setToolMode: mock(() => {}),
+		setSelection: mock(() => {}),
+		canvas: { focus: mock(() => {}) },
+	};
+	const session = {
+		engine,
+		store,
+		host: { kind: "module", tokens: {}, getRuleId: () => "rule-a" },
+	} as unknown as MapSession;
+	const onPlaced = mock(() => {});
+	const view = render(
+		<>
+			<TokenPlacementPanel session={session} onPlaced={onPlaced} />
+			<div data-testid="canvas" {...tokenDropHandlers(session)} />
+		</>,
+	);
+	return { view, store, engine, onPlaced, canvas: view.getByTestId("canvas") };
+}
+
+function dragEvent(type: string, transfer: DataTransfer) {
+	return Object.assign(new Event(type, { bubbles: true, cancelable: true }), {
+		dataTransfer: transfer, clientX: 353, clientY: 544, shiftKey: true,
+	});
+}
+
+describe("人物目录", () => {
+	test("筛选后整行按钮可放到视野中央，成功后交还画布焦点", async () => {
+		const { view, store, engine, onPlaced } = renderPlacement();
+		await view.findByRole("button", { name: "放置 地精" });
+		const search = view.getByRole("searchbox", { name: "搜索名称" });
+		fireEvent.input(search, { target: { value: "不存在" } });
+		expect(view.queryByText("没有匹配的人物")).toBeTruthy();
+		fireEvent.input(search, { target: { value: " 兽 " } });
+		expect(view.queryByText("地精")).toBeNull();
+		fireEvent.click(view.getByRole("button", { name: "放置 兽人" }));
+		await waitFor(() => expect(onPlaced).toHaveBeenCalledTimes(1));
+		expect(store.create.mock.calls[0]?.[1][0]).toMatchObject({
+			spawn: { characterId: "n-orc" }, x: 500, y: 800,
+		});
+		expect(engine.setSelection).toHaveBeenCalledWith(["created"]);
+		expect(engine.canvas.focus).toHaveBeenCalledTimes(1);
+	});
+
+	test("原生拖放在画布上换算落点，Shift 保留精确位置，同一次拖动只放一次", async () => {
+		const { view, store, canvas, onPlaced } = renderPlacement();
+		const row = await view.findByRole("button", { name: "放置 地精" });
+		expect(row.getAttribute("draggable")).toBe("true");
+		const transfer = new DataTransfer();
+		fireEvent(row, dragEvent("dragstart", transfer));
+		expect(transfer.types).toContain(TOKEN_SOURCE_MIME);
+		expect(transfer.effectAllowed).toBe("copy");
+		expect(fireEvent(canvas, dragEvent("dragover", transfer))).toBe(false);
+		fireEvent(canvas, dragEvent("drop", transfer));
+		fireEvent(canvas, dragEvent("drop", transfer));
+		await waitFor(() => expect(onPlaced).toHaveBeenCalledTimes(1));
+		expect(store.create).toHaveBeenCalledTimes(1);
+		expect(store.create.mock.calls[0]?.[1][0]).toMatchObject({
+			spawn: { characterId: "n-goblin" }, x: 283, y: 394,
+		});
+	});
+
+	test("忽略外来拖放、跨场景拖放、失去 GM 权限和已取消的拖放", async () => {
+		const { view, store, canvas } = renderPlacement();
+		const row = await view.findByRole("button", { name: "放置 地精" });
+		const transfer = new DataTransfer();
+		transfer.setData(TOKEN_SOURCE_MIME, "external");
+		fireEvent(canvas, dragEvent("drop", transfer));
+		fireEvent(row, dragEvent("dragstart", transfer));
+		store.getSceneId = () => "different";
+		fireEvent(canvas, dragEvent("drop", transfer));
+		store.getSceneId = () => "map";
+		store.permissions.isGm = false;
+		fireEvent(canvas, dragEvent("drop", transfer));
+		fireEvent(row, dragEvent("dragend", transfer));
+		store.permissions.isGm = true;
+		fireEvent(canvas, dragEvent("drop", transfer));
+		expect(store.create).not.toHaveBeenCalled();
 	});
 });

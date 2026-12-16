@@ -409,6 +409,17 @@ describe("GM floating window interactions", () => {
 		await waitFor(() => {
 			expect(document.querySelector('[data-gm-orb="tool"]')).not.toBeNull();
 		});
+		// Clicking the scene shortcut restores a collapsed switcher in one step.
+		const sceneButton = view.getByRole("button", { name: "场景与地图" });
+		expect(sceneButton.getAttribute("aria-expanded")).toBe("false");
+		fireEvent.click(sceneButton);
+		await waitFor(() => {
+			expect(document.querySelector('[data-gm-window="tool"]')).not.toBeNull();
+		});
+		expect(sceneButton.getAttribute("aria-expanded")).toBe("true");
+		fireEvent.click(
+			document.querySelector<HTMLButtonElement>('[data-gm-collapse="tool"]')!,
+		);
 
 		// Click 全展 to expand all six windows.
 		const toggleAll = view.container.querySelector<HTMLButtonElement>(

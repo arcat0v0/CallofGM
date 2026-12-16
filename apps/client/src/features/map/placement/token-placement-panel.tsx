@@ -1,27 +1,21 @@
-import type { CharacterDto, SnapshotCharacter } from "@cogm/shared";
-import { Plus, Search } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import type { CharacterDto, MapPoint, SnapshotCharacter } from "@cogm/shared";
+import { GripVertical, Plus, Search } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-	InputGroup,
-	InputGroupAddon,
-	InputGroupInput,
-} from "@/components/ui/input-group";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { t, useI18nVersion } from "@/i18n";
 import { fetchAllPages, mediaVariantUrl } from "@/lib/api";
 import { errorText } from "@/lib/errors";
+import { useMediaQuery } from "@/lib/use-media-query";
 import { cn } from "@/lib/utils";
 import { useExternalList } from "../host/use-external-list";
-import type { MapSession } from "../map-session";
+import { type MapSession, useTokenDocsVersion } from "../map-session";
 import { parsePrototypeToken, type PlacementSource } from "../tokens/placement";
-import {
-	encodeTokenSource,
-	linkedSource,
-	placeToken,
-	TOKEN_SOURCE_MIME,
-} from "../tokens/placement-actions";
+import { linkedSource, PlacementSyncError, placeToken } from "../tokens/placement-actions";
+import { beginTokenDrag, endTokenDrag } from "./token-drag";
 
 interface PlacementEntry {
 	key: string;
@@ -44,10 +38,7 @@ function sessionEntries(
 			return {
 				key: `session:${character.characterId}`,
 				name: character.name,
-				image:
-					source.kind === "linked" && source.img
-						? mediaVariantUrl(source.img, "thumb")
-						: null,
+				image: source.kind === "linked" && source.img ? mediaVariantUrl(source.img, "thumb") : null,
 				badge: t("map.place.linked"),
 				onMap: onMapCharacterIds.has(character.characterId),
 				source,
@@ -59,13 +50,15 @@ function sessionEntries(
  * 放置 token 面板（GM）：列出团内人物（关联 token）与 NPC 资料库（每次放置生成独立实例）。
  * 点「放置」落在当前视野中央（已占用的格子会错开），也可把条目拖到地图上直接落点。
  * 自成一体，只依赖 `MapSession`（数据来源由 `session.host.tokens` 注入：团内是 play store 里的人物，
- * 模组编辑器没有团内人物、并把本模组关联的 NPC 置顶），任务 10 的 GM 工具栏可以直接复用。
+ * 模组编辑器没有团内人物、并把本模组关联的 NPC 置顶）。
  */
 export function TokenPlacementPanel({
 	session,
+	onPlaced,
 	className,
 }: {
 	session: MapSession;
+	onPlaced?: () => void;
 	className?: string;
 }) {
 	useI18nVersion();
@@ -74,29 +67,24 @@ export function TokenPlacementPanel({
 	const ruleId = session.host.getRuleId();
 	const isModule = session.host.kind === "module";
 	const [library, setLibrary] = useState<CharacterDto[] | null>(null);
-	const [moduleNpcIds, setModuleNpcIds] = useState<ReadonlySet<string>>(
-		() => new Set(),
-	);
+	const [moduleNpcIds, setModuleNpcIds] = useState<ReadonlySet<string>>(() => new Set());
 	const [query, setQuery] = useState("");
 	const [pending, setPending] = useState<string | null>(null);
-	const [docsVersion, setDocsVersion] = useState(0);
+	const docsVersion = useTokenDocsVersion(session);
+	const touch = useMediaQuery("(pointer: coarse)");
+	const request = useRef<AbortController | null>(null);
 
-	useEffect(
-		() =>
-			session.store.subscribe((change) => {
-				if (change.type === "docs" && change.collection === "tokens") {
-					setDocsVersion((current) => current + 1);
-				}
-			}),
-		[session],
-	);
+	useEffect(() => {
+		return () => {
+			endTokenDrag(session);
+			request.current?.abort();
+		};
+	}, [session]);
 
 	useEffect(() => {
 		let cancelled = false;
 		const linked = moduleId
-			? fetchAllPages<CharacterDto>(
-					`/gm/modules/${encodeURIComponent(moduleId)}/characters`,
-				)
+			? fetchAllPages<CharacterDto>(`/gm/modules/${encodeURIComponent(moduleId)}/characters`)
 			: Promise.resolve<CharacterDto[]>([]);
 		void Promise.all([fetchAllPages<CharacterDto>("/gm/characters"), linked])
 			.then(([items, linkedItems]) => {
@@ -132,16 +120,10 @@ export function TokenPlacementPanel({
 	}, [session, docsVersion]);
 
 	const keyword = query.trim().toLowerCase();
-	const matches = useCallback(
-		(name: string) => name.toLowerCase().includes(keyword),
-		[keyword],
-	);
+	const matches = useCallback((name: string) => name.toLowerCase().includes(keyword), [keyword]);
 
 	const sessionList = useMemo(
-		() =>
-			sessionEntries(characters, onMap, instances).filter((entry) =>
-				matches(entry.name),
-			),
+		() => sessionEntries(characters, onMap, instances).filter((entry) => matches(entry.name)),
 		[characters, onMap, instances, matches],
 	);
 	const { moduleList, libraryList } = useMemo(() => {
@@ -149,165 +131,147 @@ export function TokenPlacementPanel({
 			.filter(
 				(character) =>
 					character.kind === "npc" &&
+					character.originType !== "token-instance" &&
 					(ruleId === null || character.ruleId === ruleId) &&
 					matches(character.name),
 			)
-			.map<PlacementEntry & { id: string }>((character) => ({
-				id: character.id,
-				key: `library:${character.id}`,
-				name: character.name,
-				image: null,
-				badge: t("map.place.instance"),
-				// 模组模板里的 token 直接引用资料库 NPC，可以标出「已在地图上」；团内的 token 指向独立实例
-				onMap: isModule && onMap.has(character.id),
-				source: {
-					kind: "spawn" as const,
-					characterId: character.id,
+			.map<PlacementEntry & { id: string }>((character) => {
+				const prototype = parsePrototypeToken(character.prototypeTokenJson);
+				return {
+					id: character.id,
+					key: `library:${character.id}`,
 					name: character.name,
-					prototype: parsePrototypeToken(character.prototypeTokenJson),
-				},
-			}));
+					image: prototype?.img ? mediaVariantUrl(prototype.img, "thumb") : null,
+					badge: t("map.place.instance"),
+					// 模组模板里的 token 直接引用资料库 NPC，可以标出「已在地图上」；团内的 token 指向独立实例
+					onMap: isModule && onMap.has(character.id),
+					source: {
+						kind: "spawn" as const,
+						characterId: character.id,
+						name: character.name,
+						prototype,
+					},
+				};
+			});
 		return {
 			moduleList: entries.filter((entry) => moduleNpcIds.has(entry.id)),
 			libraryList: entries.filter((entry) => !moduleNpcIds.has(entry.id)),
 		};
 	}, [library, ruleId, matches, moduleNpcIds, onMap, isModule]);
 
-	async function place(entry: PlacementEntry) {
-		if (pending) {
-			return;
-		}
+	async function place(entry: PlacementEntry, point?: MapPoint, snap = true) {
+		if (request.current) return;
+		const controller = new AbortController();
+		request.current = controller;
 		setPending(entry.key);
 		try {
-			await placeToken(session, entry.source);
+			const ids = await placeToken(session, entry.source, { point, snap, signal: controller.signal });
+			if (controller.signal.aborted || !ids.length) return;
 			toast.success(t("map.place.placed", { name: entry.name }));
+			onPlaced?.();
+			session.engine.canvas.focus({ preventScroll: true });
 		} catch (error) {
-			toast.error(errorText(error, "map.place.failed"));
+			if (!controller.signal.aborted) {
+				toast.error(
+					error instanceof PlacementSyncError
+						? t("map.place.syncUnconfirmed")
+						: errorText(error, "map.place.failed"),
+				);
+			}
 		} finally {
-			setPending(null);
+			request.current = null;
+			if (!controller.signal.aborted) setPending(null);
 		}
 	}
 
+	const groups = [
+		{ title: t("map.place.sessionCharacters"), entries: sessionList },
+		{ title: t("map.place.moduleNpcs"), entries: moduleList },
+		{ title: t("map.place.libraryNpcs"), entries: libraryList },
+	].filter(({ entries }) => entries.length > 0);
 	return (
-		<div className={cn("flex min-h-0 flex-col gap-3", className)}>
-			<p className="text-md-on-surface-variant text-label-medium">
-				{t(isModule ? "map.place.descriptionModule" : "map.place.description")}
-			</p>
-			<InputGroup className="h-10">
+		<div className={cn("flex min-w-0 flex-col gap-2", className)}>
+			<InputGroup className="h-11 shrink-0">
 				<InputGroupAddon>
 					<Search />
 				</InputGroupAddon>
 				<InputGroupInput
+					type="search"
 					value={query}
 					aria-label={t("map.place.search")}
 					placeholder={t("map.place.search")}
-					onChange={(event) => setQuery(event.target.value)}
+					onInput={(event) => setQuery(event.currentTarget.value)}
 				/>
 			</InputGroup>
-			<div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain pr-1">
-				{sessionCharacters ? (
-					<PlacementGroup
-						title={t("map.place.sessionCharacters")}
-						entries={sessionList}
-						pending={pending}
-						onPlace={place}
-					/>
+			<p className="text-foreground-muted text-body-small">
+				{t(touch ? "map.place.touch" : "map.place.description")}
+				{isModule && t("map.place.descriptionModule")}
+			</p>
+			<div className="flex min-h-20 flex-col gap-3 overflow-y-auto overscroll-contain px-1 pb-1">
+				{groups.map(({ title, entries }) => (
+					<section key={title} className="flex min-w-0 flex-col gap-1">
+						<h3 className="text-foreground-muted text-label-medium-emph">{title}</h3>
+						{entries.map((entry) => (
+							<Button
+								key={entry.key}
+								type="button"
+								size="sm"
+								shape="square"
+								variant="tertiary"
+								className="h-auto min-h-14 w-full min-w-0 cursor-grab justify-start gap-2 bg-field px-2 py-2 text-left active:cursor-grabbing focus-visible:ring-inset focus-visible:ring-offset-0"
+								disabled={pending !== null}
+								draggable={pending === null}
+								aria-label={`${t("map.place.action")} ${entry.name}`}
+								aria-description={entry.onMap ? `${entry.badge}，${t("map.place.onMap")}` : entry.badge}
+								onClick={() => void place(entry)}
+								onDragStart={(event) => {
+									beginTokenDrag(
+										session,
+										event.dataTransfer,
+										(point, snap) => void place(entry, point, snap),
+									);
+								}}
+								onDragEnd={() => endTokenDrag(session)}
+							>
+								<span title={t("map.place.drag")} className="text-foreground-muted">
+									<GripVertical aria-hidden />
+								</span>
+								<Avatar
+									shape={entry.source.kind === "linked" ? "circle" : "square"}
+									className="bg-md-tertiary-container"
+								>
+									{entry.image && <AvatarImage src={entry.image} alt="" draggable={false} />}
+									<AvatarFallback className="text-md-on-tertiary-container text-title-medium-emph">
+										{Array.from(entry.name)[0]}
+									</AvatarFallback>
+								</Avatar>
+								<span className="flex min-w-0 flex-1 flex-col gap-0.5">
+									<span className="truncate text-label-large-emph" title={entry.name}>
+										{entry.name}
+									</span>
+									<span className="flex flex-wrap items-center gap-1 text-foreground-muted text-label-small">
+										{entry.badge}
+										{entry.onMap && (
+											<Badge variant="soft" tone="success" size="sm">
+												{t("map.place.onMap")}
+											</Badge>
+										)}
+									</span>
+								</span>
+								<span className="flex items-center gap-0.5 text-accent text-label-medium-emph">
+									<Plus />
+									{t(pending === entry.key ? "map.place.placing" : "map.place.action")}
+								</span>
+							</Button>
+						))}
+					</section>
+				))}
+				{library === null || groups.length === 0 ? (
+					<p role="status" className="text-foreground-muted text-body-small">
+						{t(library === null ? "map.place.loading" : keyword ? "map.place.noMatch" : "map.place.empty")}
+					</p>
 				) : null}
-				{moduleId ? (
-					<PlacementGroup
-						title={t("map.place.moduleNpcs")}
-						entries={moduleList}
-						pending={pending}
-						onPlace={place}
-						loading={library === null}
-					/>
-				) : null}
-				<PlacementGroup
-					title={t("map.place.libraryNpcs")}
-					entries={libraryList}
-					pending={pending}
-					onPlace={place}
-					loading={library === null}
-				/>
 			</div>
 		</div>
-	);
-}
-
-function PlacementGroup({
-	title,
-	entries,
-	pending,
-	loading,
-	onPlace,
-}: {
-	title: string;
-	entries: readonly PlacementEntry[];
-	pending: string | null;
-	loading?: boolean;
-	onPlace: (entry: PlacementEntry) => void;
-}) {
-	return (
-		<section className="flex flex-col gap-1.5">
-			<h3 className="text-md-on-surface-variant text-label-medium-emph">{title}</h3>
-			{entries.length === 0 && !loading ? (
-				<p className="text-md-on-surface-variant text-body-small">
-					{t("map.place.empty")}
-				</p>
-			) : (
-				entries.map((entry) => (
-					<fieldset
-						key={entry.key}
-						aria-label={entry.name}
-						draggable
-						onDragStart={(event) => {
-							event.dataTransfer.setData(
-								TOKEN_SOURCE_MIME,
-								encodeTokenSource(entry.source),
-							);
-							event.dataTransfer.effectAllowed = "copy";
-						}}
-						className="bg-md-surface-container-high flex min-w-0 items-center gap-3 rounded-xl px-3 py-2"
-					>
-						<span className="bg-md-surface-container-highest text-md-on-surface-variant relative grid size-9 shrink-0 place-items-center overflow-hidden rounded-full text-label-medium-emph">
-							{entry.image ? (
-								<img
-									src={entry.image}
-									alt=""
-									draggable={false}
-									className="size-full object-cover"
-								/>
-							) : (
-								entry.name.slice(0, 1)
-							)}
-						</span>
-						<span className="flex min-w-0 flex-1 flex-col">
-							<span className="truncate text-body-medium">{entry.name}</span>
-							<span className="flex flex-wrap items-center gap-1">
-								<Badge variant="soft" size="sm">
-									{entry.badge}
-								</Badge>
-								{entry.onMap ? (
-									<Badge variant="soft" tone="success" size="sm">
-										{t("map.place.onMap")}
-									</Badge>
-								) : null}
-							</span>
-						</span>
-						<Button
-							type="button"
-							size="xs"
-							variant="tonal"
-							disabled={pending !== null}
-							aria-label={`${t("map.place.action")} ${entry.name}`}
-							onClick={() => onPlace(entry)}
-						>
-							<Plus />
-							{t("map.place.action")}
-						</Button>
-					</fieldset>
-				))
-			)}
-		</section>
 	);
 }

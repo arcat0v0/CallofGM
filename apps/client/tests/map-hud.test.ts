@@ -3,6 +3,7 @@ import type { SceneActor, SceneDocPolicyContext } from "@cogm/shared";
 import {
 	clampRingCenter,
 	placeFloatingPanel,
+	placeTokenActions,
 	ringPositions,
 } from "../src/features/map/hud/hud-position";
 import {
@@ -19,6 +20,47 @@ const container = { width: 1000, height: 700 };
 const panel = { width: 288, height: 360 };
 
 describe("floating HUD placement", () => {
+	const bar = { width: 240, height: 46 };
+	test("操作条居中贴在棋子上方，顶部空间不足翻到下方", () => {
+		const anchor = { x: 460, y: 150, width: 80, height: 80 };
+		expect(placeTokenActions(anchor, bar, container)).toEqual({
+			left: 380, top: 90, side: "top",
+		});
+		expect(placeTokenActions({ ...anchor, y: 6 }, bar, container)).toEqual({
+			left: 380, top: 100, side: "bottom",
+		});
+	});
+
+	test("1440×900 工作台框选两枚 24px 棋子时，操作条避开上一枚棋子和两枚名牌", () => {
+		// 截图中的棋子中心为 (732, 528)、(852, 600)，操作条宽 276px，名牌预留 12px。
+		const screen = { width: 1440, height: 900 };
+		const actions = { width: 276, height: 46 };
+		const first = { x: 720, y: 516, width: 24, height: 36 };
+		const last = { x: 840, y: 588, width: 24, height: 36 };
+		expect(placeTokenActions(last, actions, screen).top).toBe(528);
+		const placed = placeTokenActions(last, actions, screen, [first]);
+		expect(placed.top).toBeGreaterThanOrEqual(last.y + last.height);
+		expect(placed.top + actions.height).toBeLessThanOrEqual(screen.height - 8);
+
+		// 下方空间不足时，应回到整组选区上方。
+		const low = placeTokenActions(last, actions, { ...screen, height: 650 }, [first]);
+		expect(low.top + actions.height).toBeLessThanOrEqual(first.y);
+	});
+
+	test("操作条在画布四角不越界，超大棋子上下均放不下则换到侧面", () => {
+		for (const x of [-30, 960]) {
+			for (const y of [-30, 650]) {
+				const pos = placeTokenActions({ x, y, width: 80, height: 80 }, bar, container);
+				expect(pos.top).toBeGreaterThanOrEqual(8);
+				expect(pos.left).toBeGreaterThanOrEqual(8);
+				expect(pos.left + bar.width).toBeLessThanOrEqual(container.width - 8);
+				expect(pos.top + bar.height).toBeLessThanOrEqual(container.height - 8);
+			}
+		}
+		const tall = { x: 850, y: 0, width: 120, height: 680 };
+		expect(placeTokenActions(tall, bar, container).side).toBe("left");
+	});
+
 	test("prefers the right of the token and aligns to its top", () => {
 		const placed = placeFloatingPanel({ x: 200, y: 150, width: 80, height: 80 }, panel, container);
 		expect(placed).toEqual({ left: 294, top: 150, side: "right" });

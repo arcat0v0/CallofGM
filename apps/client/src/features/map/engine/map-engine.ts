@@ -89,6 +89,10 @@ export interface MapEngineEvents {
 	"delete-request": { ids: readonly string[] };
 	/** 触屏长按 token：打开环形菜单；`screen` 为相对画布的屏幕坐标 */
 	"token-menu": { tokenId: string; screen: MapPoint };
+	/** 桌面右键查看棋子属性，双击查看关联人物。由 HUD 根据当前可见数据决定是否打开。 */
+	"token-open": { tokenId: string; action: "properties" | "sheet" };
+	/** 实际拖动棋子期间收起浮动操作条，避免挡住落点。 */
+	"token-dragging": { active: boolean };
 	/** 长按空白处（触屏与按住不动的指针）：预留给 ping（任务 9），选择工具只负责转发 */
 	"long-press": {
 		world: MapPoint;
@@ -614,12 +618,13 @@ export class MapEngine {
 
 	/** 切换交互模式；该模式尚无工具时只记录期望值，工具注册后自动激活 */
 	setToolMode(mode: MapToolMode): void {
+		this.press.cancel();
+		this.cancelCapture();
 		this.desiredTool = mode;
 		this.switcher.set(mode);
 		if (this.switcher.mode !== mode) {
 			this.switcher.clear();
 		}
-		this.cancelCapture();
 		this.events.emit("tool", { mode });
 	}
 
@@ -1068,12 +1073,19 @@ export class MapEngine {
 	private bindInput(): void {
 		const { viewport, app } = this;
 		const canvas = app.canvas;
+		let spaceHeld = false;
+		const releaseSpace = () => {
+			spaceHeld = false;
+			window.removeEventListener("keydown", onSpaceDown);
+		};
+		this.bag.add(this.events.on("tool", releaseSpace));
 
 		const onDown = (event: FederatedPointerEvent) => {
 			canvas.focus({ preventScroll: true });
 			this.scheduler.invalidate();
 			// 多指手势（捏合缩放）打断工具接管与点按 / 长按判定，把控制权还给视口
 			const otherPointer =
+				viewport.input.count() > 1 ||
 				(this.capturedPointer !== null && event.pointerId !== this.capturedPointer) ||
 				(this.press.pointerId !== null && event.pointerId !== this.press.pointerId);
 			if (otherPointer) {
@@ -1083,6 +1095,13 @@ export class MapEngine {
 			}
 			const info = this.toolEvent(event);
 			this.lastPointer = info;
+			if (this.switcher.mode === "select" && info.pointerType === "mouse") {
+				// 快捷操作打断上次点击；空格平移和门、笔记等独立交互不登记空地点按。
+				const shortcut = info.button === 0 && (info.altKey || info.ctrlKey || info.metaKey);
+				const passThrough = !shortcut && (event.target !== viewport || (spaceHeld && info.button === 0));
+				if (shortcut || passThrough) this.switcher.tool?.onPointerCancel?.();
+				if (passThrough) return;
+			}
 			if (event.altKey && event.button === 0 && info.pointerType === "mouse") {
 				this.events.emit("alt-click", {
 					world: info.world,
@@ -1093,7 +1112,7 @@ export class MapEngine {
 			}
 			this.press.down(event.pointerId, info.screen, performance.now(), () => {
 				const latest = this.lastPointer ?? info;
-				this.switcher.tool?.onLongPress?.(latest);
+				this.activeTool()?.onLongPress?.(latest);
 			});
 			if (this.beginChord(info)) {
 				this.capturedPointer = event.pointerId;
@@ -1151,6 +1170,10 @@ export class MapEngine {
 		viewport.on("pointerup", onUp);
 		viewport.on("pointerupoutside", onUp);
 		viewport.on("pointercancel", onCancel);
+		// 视口的平移阈值小于长按容差，短距离平移也不能触发空地点击。
+		viewport.on("drag-start", () => {
+			if (this.switcher.mode === "select") this.press.cancel();
+		});
 
 		const onLeave = () => {
 			this.lastPointerScreen = null;
@@ -1163,10 +1186,48 @@ export class MapEngine {
 				event.preventDefault();
 			}
 		};
+		// 在 document 冒泡时才为本次空格注册 window 监听，使按键说话等常驻快捷键
+		// 始终先处理同一事件。地图只接管未被消费的空格，不依赖语音模块或加载顺序。
+		const queueSpaceDown = (event: KeyboardEvent) => {
+			if (event.code !== "Space" && event.key !== " ") return;
+			// 上次事件若在 document 被停止传播，清掉尚未执行的一次性监听。
+			if (!event.repeat) releaseSpace();
+			window.addEventListener("keydown", onSpaceDown, { once: true });
+		};
+		const onSpaceDown = (event: KeyboardEvent) => {
+			if (
+				(event.code !== "Space" && event.key !== " ") ||
+				this.switcher.mode !== "select" || this.gestureTool ||
+				!event.cancelable || event.defaultPrevented || event.isComposing ||
+				event.ctrlKey || event.metaKey || event.altKey
+			) return;
+			// 首次点击前允许鼠标悬停的地图响应，其他有焦点的控件始终自行处理。
+			const hovering = event.target === document.body && this.lastPointerScreen &&
+				this.isInsideCanvas(this.lastPointerScreen);
+			if (event.target !== canvas && !hovering) return;
+			if (!event.repeat) spaceHeld = true;
+			if (spaceHeld) event.preventDefault();
+		};
+		const onSpaceUp = (event: KeyboardEvent) => {
+			if (event.code === "Space" || event.key === " ") releaseSpace();
+		};
+		const resetInput = () => {
+			releaseSpace();
+			this.press.cancel();
+			viewport.input.clear();
+			if (this.capturedPointer !== null) this.cancelCapture();
+			else if (this.switcher.mode === "select") this.switcher.tool?.onPointerCancel?.();
+		};
 		// 上下文丢失后恢复时绘图缓冲是空的
 		const onContextRestored = () => this.scheduler.invalidate();
 		canvas.addEventListener("pointerleave", onLeave);
 		canvas.addEventListener("keydown", onKeyDown);
+		document.addEventListener("keydown", queueSpaceDown);
+		window.addEventListener("keyup", onSpaceUp, true);
+		window.addEventListener("blur", resetInput);
+		canvas.addEventListener("blur", resetInput);
+		canvas.addEventListener("pointercancel", resetInput);
+		canvas.addEventListener("touchcancel", resetInput);
 		canvas.addEventListener("webglcontextrestored", onContextRestored);
 
 		const onViewportMoved = () => this.scheduleViewEmit();
@@ -1176,6 +1237,13 @@ export class MapEngine {
 		this.bag.add(() => {
 			canvas.removeEventListener("pointerleave", onLeave);
 			canvas.removeEventListener("keydown", onKeyDown);
+			document.removeEventListener("keydown", queueSpaceDown);
+			releaseSpace();
+			window.removeEventListener("keyup", onSpaceUp, true);
+			window.removeEventListener("blur", resetInput);
+			canvas.removeEventListener("blur", resetInput);
+			canvas.removeEventListener("pointercancel", resetInput);
+			canvas.removeEventListener("touchcancel", resetInput);
 			canvas.removeEventListener("webglcontextrestored", onContextRestored);
 		});
 	}
