@@ -1,4 +1,9 @@
 import { Pause, Volume2, X } from "lucide-react";
+import {
+	getTrackCover,
+	resolveTrackCoverSrc,
+	TrackCover,
+} from "@/components/shared/track-cover";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { t } from "@/i18n";
@@ -27,6 +32,8 @@ export function AuditionBar({
 	const kind = t(
 		track.type === "bgm" ? "gm.music.dockLoop" : "gm.music.dockOnce",
 	);
+	const cover = getTrackCover(track);
+	const hasCover = Boolean(resolveTrackCoverSrc(cover));
 
 	return (
 		<section
@@ -48,19 +55,29 @@ export function AuditionBar({
 			>
 				<Pause fill="currentColor" />
 			</Button>
-			<div className="col-start-2 row-start-1 flex min-w-0 flex-col md:col-auto md:row-auto">
-				<span className="truncate text-body-large-emph text-md-on-surface">
-					{track.name}
-				</span>
-				<span className="truncate text-label-small text-md-on-surface-variant">
-					<span className="hidden md:inline">{kind}</span>
-					<span className="tabular-nums md:hidden">
-						{track.type === "bgm"
-							? t("gm.music.sectionBgm")
-							: t("gm.music.sectionSe")}{" "}
-						· {elapsed} / {total}
+			<div className="col-start-2 row-start-1 flex min-w-0 items-center gap-2.5 md:col-auto md:row-auto">
+				{hasCover ? (
+					<TrackCover
+						size="sm"
+						coverAssetId={cover.coverAssetId}
+						coverUrl={cover.coverUrl}
+						playing
+					/>
+				) : null}
+				<div className="flex min-w-0 flex-1 flex-col">
+					<span className="truncate text-body-large-emph text-md-on-surface">
+						{track.name}
 					</span>
-				</span>
+					<span className="truncate text-label-small text-md-on-surface-variant">
+						<span className="hidden md:inline">{kind}</span>
+						<span className="tabular-nums md:hidden">
+							{track.type === "bgm"
+								? t("gm.music.sectionBgm")
+								: t("gm.music.sectionSe")}{" "}
+							· {elapsed} / {total}
+						</span>
+					</span>
+				</div>
 			</div>
 			<div className="col-span-full mt-1 flex min-w-0 items-center gap-3 md:col-span-1 md:mt-0">
 				<span className="hidden text-label-medium tabular-nums text-md-on-surface-variant md:inline">

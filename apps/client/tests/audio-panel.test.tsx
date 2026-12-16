@@ -897,4 +897,31 @@ describe("platform music sources", () => {
 		expect(usePlayStore.getState().audioRetryRevision).toBe(revision + 1);
 		expect(usePlayStore.getState().audioPlaybackStatus).toBe("loading");
 	});
+
+	test("uses cohesive single-accent palette and renders cover art in now-playing and library", () => {
+		const tracksWithCovers = tracks.map((track) =>
+			track.id === "track-a"
+				? { ...track, coverAssetId: "cover-a" }
+				: track.id === "track-b"
+					? { ...track, coverUrl: "https://p1.music.126.net/track-b.jpg" }
+					: track,
+		);
+		seed({ catalogTracks: tracksWithCovers });
+		const view = renderPanel();
+
+		const fadeButton = view.getByRole("button", { name: "淡出至无声" });
+		expect(fadeButton.getAttribute("data-variant")).toBe("tertiary");
+
+		const modeGroup = view.getByRole("radiogroup", { name: "播放模式" });
+		expect(modeGroup.getAttribute("data-variant")).toBe("subtle");
+
+		const activeRow = view.getByRole("button", { name: "暂停：雨夜车站" });
+		expect(activeRow.getAttribute("data-variant")).toBe("ghost");
+		expect(activeRow.className).toContain("bg-md-primary/14");
+
+		const imgs = Array.from(view.container.querySelectorAll("img"));
+		const srcs = imgs.map((img) => img.getAttribute("src"));
+		expect(srcs).toContain("/api/v1/media/cover-a");
+		expect(srcs).toContain("https://p1.music.126.net/track-b.jpg");
+	});
 });

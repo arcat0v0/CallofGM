@@ -1,4 +1,8 @@
 import { Music2, Volume2, VolumeX } from "lucide-react";
+import {
+	resolveTrackCoverSrc,
+	TrackCover,
+} from "@/components/shared/track-cover";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { LocalVolumeControl } from "@/features/session-stage/local-volume-control";
@@ -7,6 +11,9 @@ import { cn } from "@/lib/utils";
 
 function SceneAudioStatus({
 	trackName,
+	coverUrl,
+	coverAssetId,
+	playing = false,
 	volume = 64,
 	showProgress = true,
 	compact = false,
@@ -17,6 +24,9 @@ function SceneAudioStatus({
 	className,
 }: {
 	trackName: string;
+	coverUrl?: string | null;
+	coverAssetId?: string | null;
+	playing?: boolean;
 	volume?: number;
 	showProgress?: boolean;
 	compact?: boolean;
@@ -28,6 +38,15 @@ function SceneAudioStatus({
 }) {
 	const showLocalVolume =
 		localVolume !== undefined && onLocalVolumeChange !== undefined;
+	const hasCover = Boolean(resolveTrackCoverSrc({ coverAssetId, coverUrl }));
+	const musicIcon = (
+		<Music2
+			className={cn(
+				"shrink-0 text-accent-hover",
+				compact ? "size-3.5" : "size-[15px]",
+			)}
+		/>
+	);
 	return (
 		<div
 			className={cn(
@@ -40,12 +59,18 @@ function SceneAudioStatus({
 				className,
 			)}
 		>
-			<Music2
-				className={cn(
-					"shrink-0 text-md-tertiary",
-					compact ? "size-3.5" : "size-[15px]",
-				)}
-			/>
+			{hasCover ? (
+				<TrackCover
+					size={compact ? "xs" : "sm"}
+					shape="circle"
+					coverAssetId={coverAssetId}
+					coverUrl={coverUrl}
+					playing={playing}
+					fallbackIcon={musicIcon}
+				/>
+			) : (
+				musicIcon
+			)}
 			<span
 				className={cn(
 					"text-foreground min-w-0 flex-1 truncate font-sans",

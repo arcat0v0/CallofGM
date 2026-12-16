@@ -2,6 +2,11 @@ import type { MusicProvider, MusicTrackDto, TrackDto } from "@cogm/shared";
 import { ExternalLink, LoaderCircle, Search } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import {
+	getTrackCover,
+	resolveTrackCoverSrc,
+	TrackCover,
+} from "@/components/shared/track-cover";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SelectItem } from "@/components/ui/select";
@@ -35,16 +40,27 @@ function MusicCandidate({
 	disabled: boolean;
 	onAdd: () => void;
 }) {
+	const cover = getTrackCover(candidate);
+	const hasCover = Boolean(resolveTrackCoverSrc(cover));
 	return (
 		<article className="bg-md-surface-container-low flex flex-col gap-2 rounded-xl p-3">
 			<div className="flex items-start justify-between gap-3">
-				<div className="flex min-w-0 flex-1 flex-col gap-0.5">
-					<h5 className="text-md-on-surface truncate text-label-large-emph">
-						{candidate.name}
-					</h5>
-					<p className="text-md-on-surface-variant truncate text-body-small">
-						{candidate.artists.join(" / ") || t("gm.workbench.unknownArtist")}
-					</p>
+				<div className="flex min-w-0 flex-1 items-center gap-3">
+					{hasCover ? (
+						<TrackCover
+							size="md"
+							coverAssetId={cover.coverAssetId}
+							coverUrl={cover.coverUrl}
+						/>
+					) : null}
+					<div className="flex min-w-0 flex-1 flex-col gap-0.5">
+						<h5 className="text-md-on-surface truncate text-label-large-emph">
+							{candidate.name}
+						</h5>
+						<p className="text-md-on-surface-variant truncate text-body-small">
+							{candidate.artists.join(" / ") || t("gm.workbench.unknownArtist")}
+						</p>
+					</div>
 				</div>
 				<span className="text-md-on-surface-variant font-mono text-label-small tabular-nums">
 					{formatDurationMmSs(candidate.durationMs)}

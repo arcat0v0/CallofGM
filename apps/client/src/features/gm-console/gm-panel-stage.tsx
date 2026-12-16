@@ -24,6 +24,11 @@ import {
 import type { DragEvent, KeyboardEvent } from "react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
+import {
+	getTrackCover,
+	resolveTrackCoverSrc,
+	TrackCover,
+} from "@/components/shared/track-cover";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -927,6 +932,11 @@ function AudioMiniCard() {
 	const floating = useOptionalGmFloating();
 	const desktopFloating = Boolean(floating?.isDesktop && floating.portalHost);
 	const hasTrack = Boolean(current || bgm?.trackId);
+	const currentCover = getTrackCover(current);
+	const bgmCover = getTrackCover(bgm);
+	const coverAssetId = currentCover.coverAssetId ?? bgmCover.coverAssetId;
+	const coverUrl = currentCover.coverUrl ?? bgmCover.coverUrl;
+	const hasCover = Boolean(resolveTrackCoverSrc({ coverAssetId, coverUrl }));
 	const trackTitle = current?.name ?? bgm?.name ?? t("gm.console.audioNone");
 	const subtitle = hasTrack
 		? bgm?.playing
@@ -961,7 +971,14 @@ function AudioMiniCard() {
 		) : (
 			<div className="flex flex-col gap-1">
 			<div className="flex items-center gap-2.5">
-				{!desktopFloating ? (
+				{hasCover ? (
+					<TrackCover
+						size="sm"
+						coverAssetId={coverAssetId}
+						coverUrl={coverUrl}
+						playing={Boolean(bgm?.playing)}
+					/>
+				) : !desktopFloating ? (
 					<Music2 className="text-md-on-surface-variant size-5 shrink-0" />
 				) : null}
 				<span className="flex min-w-0 flex-1 flex-col">

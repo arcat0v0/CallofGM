@@ -11,6 +11,11 @@ import {
 import { Activity, type ReactNode, useState } from "react";
 import { EmptyState } from "@/components/shared/empty-state";
 import {
+	getTrackCover,
+	resolveTrackCoverSrc,
+	TrackCover,
+} from "@/components/shared/track-cover";
+import {
 	Alert,
 	AlertAction,
 	AlertContent,
@@ -221,6 +226,8 @@ function AudioLibrary({
 									>
 										{bgmTracks.map((track) => {
 											const active = track.id === currentTrackId;
+											const cover = getTrackCover(track);
+											const hasCover = Boolean(resolveTrackCoverSrc(cover));
 											const label = t(
 												!active
 													? "gm.workbench.playTrack"
@@ -236,14 +243,14 @@ function AudioLibrary({
 												<li key={track.id} className="relative">
 													<Button
 														type="button"
-														variant={active ? "tonal" : "ghost"}
+														variant="ghost"
 														size="sm"
 														shape="square"
 														className={cn(
-															"group h-auto min-h-12 w-full justify-start gap-3 rounded-md px-3 py-2 text-left disabled:opacity-60",
-															active && "pr-14",
+															"group h-auto min-h-12 w-full justify-start gap-3 rounded-md px-2.5 py-2 text-left disabled:opacity-60",
+															active && "pr-12",
 															active
-																? "disabled:bg-md-secondary-container! disabled:text-md-on-secondary-container!"
+																? "bg-md-primary/14 text-md-on-surface ring-1 ring-inset ring-md-primary/25 hover:bg-md-primary/18 disabled:bg-md-primary/14! disabled:text-md-on-surface!"
 																: "text-md-on-surface hover:bg-md-on-surface/8 disabled:bg-transparent! disabled:text-md-on-surface!",
 														)}
 														aria-label={label}
@@ -255,48 +262,50 @@ function AudioLibrary({
 															active ? togglePlay() : playTrack(track.id)
 														}
 													>
-														<span className="grid size-5 shrink-0 place-items-center">
-															{active && playing ? (
-																<AudioLines
-																	className="size-5 motion-safe:animate-pulse"
+														<TrackCover
+															size="md"
+															coverAssetId={cover.coverAssetId}
+															coverUrl={cover.coverUrl}
+															playing={active && playing}
+															overlay={
+																<span
 																	aria-hidden="true"
-																/>
-															) : active ? (
-																<Play className="size-5" aria-hidden="true" />
-															) : (
-																<Play
-																	className="text-md-on-surface-variant group-hover:text-accent size-5"
-																	aria-hidden="true"
-																/>
-															)}
-														</span>
+																	className={cn(
+																		"absolute inset-0 grid place-items-center transition-opacity",
+																		active
+																			? hasCover
+																				? "bg-md-surface-container-lowest/65 text-accent opacity-100"
+																				: "bg-md-surface-container-highest text-accent opacity-100"
+																			: hasCover
+																				? "bg-md-surface-container-lowest/65 text-md-on-surface opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100"
+																				: "bg-md-surface-container-highest text-accent opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100",
+																	)}
+																>
+																	{active && playing ? (
+																		<AudioLines className="size-4 motion-safe:animate-pulse" />
+																	) : (
+																		<Play className="size-4" />
+																	)}
+																</span>
+															}
+														/>
 														<span className="flex min-w-0 flex-1 flex-col">
 															<span
 																className={cn(
 																	"truncate text-label-large",
-																	active && "font-semibold",
+																	active && "font-semibold text-md-primary",
 																)}
 															>
 																{track.name}
 															</span>
-															<span
-																className={cn(
-																	"truncate text-body-small",
-																	!active && "text-md-on-surface-variant",
-																)}
-															>
+															<span className="text-md-on-surface-variant truncate text-body-small">
 																{trackSourceLabel(track.source)}
 																{track.artists.length
 																	? ` · ${track.artists.join(" / ")}`
 																	: ""}
 															</span>
 														</span>
-														<span
-															className={cn(
-																"shrink-0 font-mono text-label-medium tabular-nums",
-																!active && "text-md-on-surface-variant",
-															)}
-														>
+														<span className="text-md-on-surface-variant shrink-0 font-mono text-label-medium tabular-nums">
 															{formatDurationMmSs(track.duration)}
 														</span>
 													</Button>
@@ -305,7 +314,7 @@ function AudioLibrary({
 															type="button"
 															variant="ghost"
 															size="icon-sm"
-															className="text-md-on-secondary-container hover:bg-md-on-surface/8 absolute! top-1/2 right-1.5 size-9 -translate-y-1/2 disabled:bg-transparent! disabled:opacity-60"
+															className="text-md-on-surface-variant hover:bg-md-on-surface/10 hover:text-md-on-surface absolute! top-1/2 right-1.5 size-9 -translate-y-1/2 disabled:bg-transparent! disabled:opacity-60"
 															aria-label={restartLabel}
 															title={restartLabel}
 															aria-disabled={commandPending || undefined}
@@ -335,7 +344,7 @@ function AudioLibrary({
 								) : (
 									<div
 										className={cn(
-											"grid grid-cols-2 content-start gap-2 p-2 md:min-h-0 md:flex-1",
+											"bg-md-surface-container grid grid-cols-2 content-start gap-2 rounded-lg-inc p-2 md:min-h-0 md:flex-1",
 											SCROLL_AREA,
 										)}
 									>
@@ -346,7 +355,7 @@ function AudioLibrary({
 												variant="tertiary"
 												size="sm"
 												shape="square"
-												className="min-h-12 min-w-0 justify-start rounded-lg px-3 disabled:bg-default! disabled:text-default-foreground! disabled:opacity-50"
+												className="bg-md-surface-container-high border-md-outline-variant/35 hover:bg-md-surface-container-highest min-h-12 min-w-0 justify-start rounded-lg border px-3 disabled:bg-md-surface-container-high! disabled:text-default-foreground! disabled:opacity-50"
 												aria-label={t("gm.workbench.playSoundEffect", {
 													name: effect.name,
 												})}

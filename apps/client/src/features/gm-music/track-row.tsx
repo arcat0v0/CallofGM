@@ -10,6 +10,11 @@ import {
 	Zap,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import {
+	getTrackCover,
+	resolveTrackCoverSrc,
+	TrackCover,
+} from "@/components/shared/track-cover";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -88,6 +93,8 @@ export function TrackRow({
 	const serial = String(number).padStart(2, "0");
 	const nextType = track.type === "bgm" ? "se" : "bgm";
 	const showCheckbox = selecting || selected;
+	const cover = getTrackCover(track);
+	const hasCover = Boolean(resolveTrackCoverSrc(cover));
 
 	return (
 		<div
@@ -137,42 +144,52 @@ export function TrackRow({
 			>
 				{active ? <Pause fill="currentColor" /> : <Play fill="currentColor" />}
 			</Button>
-			<div className="flex min-w-0 flex-col justify-center py-1.5 md:flex-row md:items-baseline md:justify-start md:gap-2.5 md:py-0">
-				{renaming ? (
-					<Input
-						value={name}
-						autoFocus
-						aria-label={t("gm.music.renameAria", { name: track.name })}
-						onInput={(event) => setName(event.currentTarget.value)}
-						onBlur={() => onRenameCommit(name)}
-						onKeyDown={(event) => {
-							if (event.key === "Enter") {
-								onRenameCommit(name);
-							}
-							if (event.key === "Escape") {
-								onRenameCancel();
-							}
-						}}
-						className="h-8 text-body-large"
+			<div className="flex min-w-0 items-center gap-2.5 py-1.5 md:py-0">
+				{hasCover ? (
+					<TrackCover
+						size="sm"
+						coverAssetId={cover.coverAssetId}
+						coverUrl={cover.coverUrl}
+						playing={active}
 					/>
-				) : (
-					<button
-						type="button"
-						onClick={onToggleAudition}
-						tabIndex={-1}
-						className="min-w-0 max-w-full truncate text-left text-body-large-emph text-md-on-surface outline-none md:max-w-[70%]"
-					>
-						{track.name}
-					</button>
-				)}
-				<span className="hidden min-w-0 truncate text-body-small text-md-on-surface-variant md:block">
-					{meta}
-				</span>
-				<span className="truncate text-body-small text-md-on-surface-variant md:hidden">
-					<span className="tabular-nums">{duration}</span>
-					{meta ? ` · ${meta}` : ""}
-					{sourceTag ? ` · ${sourceTag}` : ""}
-				</span>
+				) : null}
+				<div className="flex min-w-0 flex-1 flex-col justify-center md:flex-row md:items-baseline md:justify-start md:gap-2.5">
+					{renaming ? (
+						<Input
+							value={name}
+							autoFocus
+							aria-label={t("gm.music.renameAria", { name: track.name })}
+							onInput={(event) => setName(event.currentTarget.value)}
+							onBlur={() => onRenameCommit(name)}
+							onKeyDown={(event) => {
+								if (event.key === "Enter") {
+									onRenameCommit(name);
+								}
+								if (event.key === "Escape") {
+									onRenameCancel();
+								}
+							}}
+							className="h-8 text-body-large"
+						/>
+					) : (
+						<button
+							type="button"
+							onClick={onToggleAudition}
+							tabIndex={-1}
+							className="min-w-0 max-w-full truncate text-left text-body-large-emph text-md-on-surface outline-none md:max-w-[70%]"
+						>
+							{track.name}
+						</button>
+					)}
+					<span className="hidden min-w-0 truncate text-body-small text-md-on-surface-variant md:block">
+						{meta}
+					</span>
+					<span className="truncate text-body-small text-md-on-surface-variant md:hidden">
+						<span className="tabular-nums">{duration}</span>
+						{meta ? ` · ${meta}` : ""}
+						{sourceTag ? ` · ${sourceTag}` : ""}
+					</span>
+				</div>
 			</div>
 			<span className="hidden truncate text-right text-label-medium text-md-on-surface-variant md:block">
 				{sourceTag}

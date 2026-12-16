@@ -1,5 +1,6 @@
 import type { PlayViewport } from "@cogm/theme-sdk";
 import { Volume2, VolumeX } from "lucide-react";
+import { getTrackCover } from "@/components/shared/track-cover";
 import { Button } from "@/components/ui/button";
 import { t } from "@/i18n";
 import { bgmShowsProgress, bgmStatusLabel } from "@/lib/audio-status";
@@ -10,6 +11,12 @@ import { SceneAudioStatus } from "./scene-audio-status";
 
 function SceneAudioControl({ variant }: { variant: PlayViewport }) {
 	const bgm = usePlayStore((state) => state.bgm);
+	const catalogTracks = usePlayStore((state) => state.catalogTracks);
+	const currentTrack = catalogTracks.find((track) => track.id === bgm?.trackId);
+	const trackCover = getTrackCover(currentTrack);
+	const bgmCover = getTrackCover(bgm);
+	const coverAssetId = trackCover.coverAssetId ?? bgmCover.coverAssetId;
+	const coverUrl = trackCover.coverUrl ?? bgmCover.coverUrl;
 	const muted = usePlayStore((state) => state.muted);
 	const setMuted = usePlayStore((state) => state.setMuted);
 	const localVolume = usePlayStore((state) => state.localVolume);
@@ -62,6 +69,9 @@ function SceneAudioControl({ variant }: { variant: PlayViewport }) {
 		<SceneAudioStatus
 			className={quietVolumeFill}
 			trackName={bgmStatusLabel(bgm)}
+			coverAssetId={coverAssetId}
+			coverUrl={coverUrl}
+			playing={Boolean(bgm?.playing)}
 			volume={muted ? 0 : (bgm?.volume ?? 0)}
 			showProgress={bgmShowsProgress(bgm)}
 			muted={muted}

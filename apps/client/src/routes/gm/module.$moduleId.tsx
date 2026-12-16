@@ -64,6 +64,11 @@ import { AdminLayout } from "@/features/gm-admin/admin-layout";
 import { InviteLinksDialog } from "@/features/gm-admin/invite-links-dialog";
 import { trackSourceLabel } from "@/features/gm-console/gm-audio";
 import { MusicSourcePanel } from "@/features/gm-console/music-source-panel";
+import {
+	getTrackCover,
+	resolveTrackCoverSrc,
+	TrackCover,
+} from "@/components/shared/track-cover";
 import { ModuleCharactersTab } from "@/features/gm-modules/characters-tab";
 import { ModuleHandoutsTab } from "@/features/gm-modules/handouts-tab";
 import {
@@ -175,6 +180,8 @@ function TrackStudioRow({
 	]
 		.filter(Boolean)
 		.join(" · ");
+	const cover = getTrackCover(track);
+	const hasCover = Boolean(resolveTrackCoverSrc(cover));
 
 	return (
 		<li
@@ -212,6 +219,15 @@ function TrackStudioRow({
 					<Play className="ml-0.5 size-3.5 fill-current" />
 				)}
 			</Button>
+
+			{hasCover ? (
+				<TrackCover
+					size="sm"
+					coverAssetId={cover.coverAssetId}
+					coverUrl={cover.coverUrl}
+					playing={previewing}
+				/>
+			) : null}
 
 			{renaming ? (
 				<form

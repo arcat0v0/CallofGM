@@ -1,8 +1,6 @@
 import type { BgmPlaybackMode } from "@cogm/shared";
 import {
-	AudioWaveform,
 	CircleAlert,
-	Music2,
 	Pause,
 	Play,
 	Repeat1,
@@ -20,6 +18,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { SegmentedControl } from "@/components/shared/segmented-control";
+import { getTrackCover, TrackCover } from "@/components/shared/track-cover";
 import {
 	Alert,
 	AlertContent,
@@ -130,6 +129,10 @@ function AudioPanel({ onClose }: { onClose: () => void }) {
 		: t("gm.workbench.muteBgm");
 
 	const title = current?.name ?? bgm?.name ?? t("gm.console.audioNone");
+	const currentCover = getTrackCover(current);
+	const bgmCover = getTrackCover(bgm);
+	const coverAssetId = currentCover.coverAssetId ?? bgmCover.coverAssetId;
+	const coverUrl = currentCover.coverUrl ?? bgmCover.coverUrl;
 	const meta = [
 		trackSourceLabel(current?.source ?? bgm?.source ?? "upload"),
 		current?.artists.length ? current.artists.join(" / ") : null,
@@ -197,21 +200,12 @@ function AudioPanel({ onClose }: { onClose: () => void }) {
 				>
 					<div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-3">
 						<div className="flex min-w-0 flex-1 basis-56 items-center gap-4">
-							<div
-								aria-hidden="true"
-								className={cn(
-									"grid size-14 shrink-0 place-items-center rounded-lg transition-colors",
-									playing && connected
-										? "bg-md-tertiary-container text-md-on-tertiary-container"
-										: "bg-md-surface-container-highest text-md-on-surface-variant",
-								)}
-							>
-								{playing ? (
-									<AudioWaveform className="size-6 motion-safe:animate-pulse" />
-								) : (
-									<Music2 className="size-6" />
-								)}
-							</div>
+							<TrackCover
+								size="lg"
+								coverAssetId={coverAssetId}
+								coverUrl={coverUrl}
+								playing={playing && connected}
+							/>
 							<div className="flex min-w-0 flex-1 flex-col gap-1">
 								{hasCurrent ? (
 									<>
@@ -395,7 +389,7 @@ function AudioPanel({ onClose }: { onClose: () => void }) {
 						</div>
 						<SplitButton
 							type="button"
-							variant="accentSoft"
+							variant="tertiary"
 							size="xs"
 							groupClassName="@max-md:flex @max-md:w-full"
 							className="@max-md:flex-1"
@@ -448,7 +442,8 @@ function AudioPanel({ onClose }: { onClose: () => void }) {
 						<SegmentedControl<BgmPlaybackMode>
 							aria-label={t("gm.workbench.playbackModeTitle")}
 							value={mode}
-							className="w-full gap-1 bg-md-surface-container-highest"
+							variant="subtle"
+							className="w-full gap-1"
 							itemClassName="min-h-10 px-3 [&_svg]:size-4"
 							onValueChange={(nextMode) => {
 								if (!commandPending && nextMode !== mode) {

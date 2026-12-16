@@ -8,6 +8,11 @@ import { ExternalLink, LoaderCircle } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
+	getTrackCover,
+	resolveTrackCoverSrc,
+	TrackCover,
+} from "@/components/shared/track-cover";
+import {
 	Alert,
 	AlertContent,
 	AlertDescription,
@@ -323,6 +328,8 @@ function PlaylistSourcePanel({
 							{items.map((candidate) => {
 								const key = playlistTrackKey(provider, candidate.externalId);
 								const exists = existingKeys.has(key);
+								const cover = getTrackCover(candidate);
+								const hasCover = Boolean(resolveTrackCoverSrc(cover));
 								return (
 									<li
 										key={key}
@@ -348,6 +355,13 @@ function PlaylistSourcePanel({
 											})}
 											className="mt-1"
 										/>
+										{hasCover ? (
+											<TrackCover
+												size="md"
+												coverAssetId={cover.coverAssetId}
+												coverUrl={cover.coverUrl}
+											/>
+										) : null}
 										<label
 											htmlFor={`playlist-${key}`}
 											className="flex min-h-11 min-w-0 flex-1 cursor-pointer flex-col gap-0.5"
