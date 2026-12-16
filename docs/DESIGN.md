@@ -188,6 +188,8 @@
 - 对比度遵循三级体系（standard / medium / high），默认 standard，至少满足 WCAG AA。
 - 语义色（danger/warning/success）映射到 MD3 的 error 角色 + tertiary 扩展角色，不脱离色调体系另造颜色。
 
+全站的 `Logo` 组件使用 A05「夜灯」尖帽版（`/brand/cogm-logo.svg`）。深浅模式均保留原图的深紫底、奶油白帽子和金黄屏风，不添加调色滤镜。默认标签页图标使用为小尺寸单独调整的 `/favicon.svg`。
+
 ### 字体排印
 
 - 采用 M3 字阶：**15 baseline + 15 emphasized 共 30 种样式**，同一标尺（Display → Label）。Emphasized = 更高字重 + 微调，用于标题、主按钮、选中态、未读提示；**与 baseline 混用，组件默认仍用 baseline**。

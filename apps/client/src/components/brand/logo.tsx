@@ -1,16 +1,12 @@
 import type * as React from "react";
 
-function Logo({
-	className,
-	...props
-}: Omit<React.ImgHTMLAttributes<HTMLImageElement>, "src">) {
+function Logo(props: Omit<React.ImgHTMLAttributes<HTMLImageElement>, "src">) {
 	return (
 		<img
-			src="/brand/cogm-logo.webp"
+			src="/brand/cogm-logo.svg"
 			alt="CoGM"
-			width={1024}
-			height={1024}
-			className={className}
+			width={256}
+			height={256}
 			{...props}
 		/>
 	);
