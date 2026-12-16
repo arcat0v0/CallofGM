@@ -32,16 +32,43 @@
 		}
 
 		/* 将竖版的 852 × 1846 坐标映射回同一个 SVG 视口。 */
-		.home-circle path {
-			transform: scale(calc(1585 / 852), calc(992 / 1846)) var(--mobile-position);
+		.home-circle-seat > g {
+			transform: scale(calc(1585 / 852), calc(992 / 1846))
+				var(--mobile-position);
 		}
 
-		.home-circle g:nth-child(n+5):nth-child(-n+7) path {
+		.home-circle-seat:nth-child(n + 5):nth-child(-n + 7) > g {
 			translate: 0 1%;
 		}
 
-		.home-page[data-state="error"] .home-circle g:nth-child(n+5):nth-child(-n+7) path {
+		.home-page[data-state="error"]
+			.home-circle-seat:nth-child(n + 5):nth-child(-n + 7)
+			> g {
 			translate: 0 5%;
+		}
+	}
+
+	/* 两侧座位在竖版中出画，将纹样稍微向内收。 */
+	@container (width < 34rem) or ((width < 48rem) and (height >= 44rem)) {
+		.home-circle-die,
+		.home-circle-stars {
+			transform-box: fill-box;
+			transform-origin: center;
+			scale: 0.85;
+		}
+
+		.home-circle-die {
+			translate: -22px;
+		}
+		.home-circle-stars {
+			translate: 11px;
+		}
+	}
+
+	@container (width < 22.5rem) {
+		.home-circle-die,
+		.home-circle-stars {
+			display: none;
 		}
 	}
 
@@ -51,16 +78,16 @@
 			height: max(40rem, 100%);
 		}
 
-		.home-circle g:nth-child(-n+3) {
+		.home-circle-seat:nth-child(-n + 3) {
 			transform-origin: 50% 20%;
 			scale: 1 0.55;
 		}
 
-		.home-circle g:nth-child(4n) path {
+		.home-circle-seat:nth-child(4n) > g {
 			translate: 0 -2%;
 		}
 
-		.home-circle g:nth-child(n+5):nth-child(-n+7) {
+		.home-circle-seat:nth-child(n + 5):nth-child(-n + 7) {
 			transform-origin: 50% 74%;
 			scale: 1 0.7;
 		}
@@ -74,33 +101,65 @@
 	}
 
 	/* 短横屏用左右弧线围住表单，顶底色块让出页眉和页脚。 */
-	@container (width >= 34rem) and (height < 44rem) and ((width < 48rem) or (height < 34rem)) {
+	@container (width >= 34rem) and (height < 44rem) and (
+		(width < 48rem) or (height < 34rem)
+	) {
 		.home-circle > svg {
 			width: min(100%, 82rem);
 			height: 100%;
 		}
 
-		.home-circle g:nth-child(1) path { transform: translate(-209px, 99px); }
-		.home-circle g:nth-child(2) path { transform: translate(209px, 0) scale(.76, .56); }
-		.home-circle g:nth-child(3) path { transform: translate(253px, 97px); }
-		.home-circle g:nth-child(4) path { transform: translate(211px, 123px); }
-		.home-circle g:nth-child(5) path { transform: translate(230px, 117px); }
-		.home-circle g:nth-child(6) path { transform: translate(255px, 321px) scale(.7, .58); }
-		.home-circle g:nth-child(7) path { transform: translate(-248px, 87px); }
-		.home-circle g:nth-child(8) path { transform: translate(-185px, 103px); }
+		.home-circle-seat:nth-child(1) > g {
+			transform: translate(-209px, 99px);
+		}
+		.home-circle-seat:nth-child(2) > g {
+			transform: translate(209px, 0) scale(0.76, 0.56);
+		}
+		.home-circle-seat:nth-child(3) > g {
+			transform: translate(253px, 97px);
+		}
+		.home-circle-seat:nth-child(4) > g {
+			transform: translate(211px, 123px);
+		}
+		.home-circle-seat:nth-child(5) > g {
+			transform: translate(230px, 117px);
+		}
+		.home-circle-seat:nth-child(6) > g {
+			transform: translate(255px, 321px) scale(0.7, 0.58);
+		}
+		.home-circle-seat:nth-child(7) > g {
+			transform: translate(-248px, 87px);
+		}
+		.home-circle-seat:nth-child(8) > g {
+			transform: translate(-185px, 103px);
+		}
 	}
 
 	@container (height < 34rem) and (width >= 34rem) {
-		.home-circle g:nth-child(6) path { transform: translate(761px, 426px) scale(.46, .55); }
+		.home-circle-seat:nth-child(6) > g {
+			transform: translate(761px, 426px) scale(0.46, 0.55);
+		}
 	}
 
 	@container (width >= 48rem) and (34rem <= height < 44rem) {
-		.home-circle > svg { height: calc(100% - 6rem); }
-		.home-circle g:nth-child(1) path { transform: translate(0, -12px); }
-		.home-circle g:nth-child(2) path { transform: translate(0, -48px) scale(1, .58); }
-		.home-circle g:nth-child(3) path { transform: translate(186px, -14px) scale(.87, .9); }
-		.home-circle g:nth-child(5) path { transform: translate(48px, 0); }
-		.home-circle g:nth-child(6) path { transform: translate(112px, 130px) scale(.86, .89); }
+		.home-circle > svg {
+			height: calc(100% - 6rem);
+		}
+		.home-circle-seat:nth-child(1) > g {
+			transform: translate(0, -12px);
+		}
+		.home-circle-seat:nth-child(2) > g {
+			transform: translate(0, -48px) scale(1, 0.58);
+		}
+		.home-circle-seat:nth-child(3) > g {
+			transform: translate(186px, -14px) scale(0.87, 0.9);
+		}
+		.home-circle-seat:nth-child(5) > g {
+			transform: translate(48px, 0);
+		}
+		.home-circle-seat:nth-child(6) > g {
+			transform: translate(112px, 130px) scale(0.86, 0.89);
+		}
 	}
 
 	@media (prefers-reduced-motion: no-preference) {
@@ -109,23 +168,24 @@
 				var(--ease-expressive-default-spatial);
 		}
 
-		.home-circle path {
+		.home-circle-seat > g {
 			transition: translate var(--duration-expressive-default-spatial)
 				var(--ease-expressive-default-spatial);
 		}
 
-		.home-circle g {
+		.home-circle-seat {
 			--arrival: calc(var(--seat) * var(--duration-home-stagger));
-			--period: calc(var(--duration-home-drift) + var(--seat) * var(--duration-expressive-fast-effects));
+			--period: calc(
+				var(--duration-home-drift) +
+				var(--seat) *
+				var(--duration-expressive-fast-effects)
+			);
 			transform-origin: center;
 			animation:
 				home-circle-enter var(--duration-expressive-default-spatial)
-					var(--ease-expressive-default-spatial) var(--arrival) backwards,
-				home-circle-drift var(--period) var(--ease-expressive-slow-effects) var(--arrival) infinite;
-		}
-
-		.home-page:has(input:focus) .home-circle > svg {
-			scale: 0.975;
+				var(--ease-expressive-default-spatial) var(--arrival) backwards,
+				home-circle-drift var(--period) var(--ease-expressive-slow-effects)
+				var(--arrival) infinite;
 		}
 
 		.home-page[data-state="error"] .home-circle > svg {
@@ -136,6 +196,10 @@
 		.home-page[data-state="leaving"] .home-circle > svg {
 			animation: home-circle-exit var(--duration-expressive-slow-effects)
 				var(--ease-expressive-slow-effects) forwards;
+		}
+
+		.home-page:has(input:focus) .home-circle > svg {
+			scale: 0.975;
 		}
 	}
 }
@@ -148,14 +212,24 @@
 }
 
 @keyframes home-circle-drift {
-	25% { translate: 0 -0.35%; }
-	75% { translate: 0 0.35%; }
+	25% {
+		translate: 0 -0.35%;
+	}
+	75% {
+		translate: 0 0.35%;
+	}
 }
 
 @keyframes home-circle-error {
-	20% { rotate: -1deg; }
-	45% { rotate: 0.8deg; }
-	70% { rotate: -0.4deg; }
+	20% {
+		rotate: -1deg;
+	}
+	45% {
+		rotate: 0.8deg;
+	}
+	70% {
+		rotate: -0.4deg;
+	}
 }
 
 @keyframes home-circle-exit {

@@ -95,7 +95,7 @@
 
 ### 入口页 `/`（20「围坐一桌」× 海岛晚霞）
 
-- [桌面构图](../design/targets/home-circle/v3/desktop.png)与[手机构图](../design/targets/home-circle/v3/mobile.png)采用同一组八枚纯色矢量图形。图形环绕入团区，仅作装饰。窄屏让两侧图形延伸出画，优先保证文字、输入框与错误提示可读。
+- [桌面构图](../design/targets/home-circle/v3/desktop.png)与[手机构图](../design/targets/home-circle/v3/mobile.png)采用同一组八枚矢量图形，环绕入团区，仅作装饰。每枚图形在纯色底上叠加一组纹样，复用夜灯的奶油白和深紫色。骰点、星轨、月牙等纹样随所在图形一起移动。窄屏让两侧底形延伸出画，纹样向内收，宽度小于 22.5rem 时隐藏两侧纹样。
 - 左上角使用全站共用的 `Logo` 组件与衬线字标。标志在手机上为 40px，平板与桌面为 48px。右上角的账号登录与页脚版本、授权署名使用 14px 字号，点击区至少高 44px。
 - 「加入跑团」复用 MD3 强调字阶，随容器宽度从手机的 Display Small（36px）切换为平板的 Display Medium（45px）及桌面的 Display Large（57px）。说明分别使用 Body Medium（14px）与 Body Large（16px）。图稿仅供构图参考，字号与配色以本文为准。
 - 输入框和「进入」按钮均使用 16px 字号及 56px 高度，随系统字号缩放。表单在手机上分行，在容器宽度达到 48rem 时并排，整体最宽 32rem。窄屏为错误提示预留两行空间。
