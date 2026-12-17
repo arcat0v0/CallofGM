@@ -3,7 +3,7 @@
  *
  * - 手绘 / 矩形 / 椭圆：左键拖动绘制（工具接管手势），松手后一次 `scene-doc:create`；
  *   矩形与椭圆按住 Shift 约束为正方 / 正圆，按住 Alt 以起点为中心。
- * - 多边形：逐点点按添加顶点（拖动仍是平移），点回首个顶点、双击、Enter 或面板上的「完成」闭合；Backspace 撤销上一点。
+ * - 多边形：逐点点按添加顶点（拖动仍是平移），点回首个顶点、双击、Enter 或面板上的「完成」闭合；右键点按或 Backspace 撤销上一点。
  * - 文字：面板里输入内容后点按地图放置。
  * - 选取：点按选中绘图（只能选自己能删除的），Delete / Backspace 删除。
  *
@@ -161,7 +161,11 @@ export class DrawingTool implements MapTool {
 	onPointerMove(event: MapPointerEvent): void {
 		const gesture = this.gesture;
 		if (!gesture) {
-			if (this.deps.settings.shape === "polygon" && this.vertices.length > 0) {
+			if (
+				this.deps.settings.shape === "polygon" &&
+				this.vertices.length > 0 &&
+				(event.buttons & 6) === 0
+			) {
 				this.cursor = event.world;
 				this.preview();
 			}
@@ -217,6 +221,15 @@ export class DrawingTool implements MapTool {
 
 	onTap(event: MapPointerEvent): void {
 		const { shape } = this.deps.settings;
+		if (event.button === 2) {
+			if (shape === "polygon" && this.canDraw) {
+				this.undoPolygonVertex();
+			}
+			return;
+		}
+		if (event.button !== 0) {
+			return;
+		}
 		if (shape === "select") {
 			this.selectAt(event.world);
 		} else if (shape === "polygon" && this.canDraw) {
@@ -275,6 +288,20 @@ export class DrawingTool implements MapTool {
 		this.cursor = event.world;
 		this.deps.settings.setPendingVertices(this.vertices.length / 2);
 		this.preview();
+	}
+
+	private undoPolygonVertex(): boolean {
+		if (this.vertices.length === 0) {
+			return false;
+		}
+		this.vertices = this.vertices.slice(0, -2);
+		this.lastTap = null;
+		if (this.vertices.length === 0) {
+			this.cursor = null;
+		}
+		this.deps.settings.setPendingVertices(this.vertices.length / 2);
+		this.preview();
+		return true;
 	}
 
 	finishPolygon(): void {
@@ -385,10 +412,7 @@ export class DrawingTool implements MapTool {
 			return true;
 		}
 		if (event.key === "Backspace" || event.key === "Delete") {
-			if (settings.shape === "polygon" && this.vertices.length > 0) {
-				this.vertices = this.vertices.slice(0, -2);
-				settings.setPendingVertices(this.vertices.length / 2);
-				this.preview();
+			if (settings.shape === "polygon" && this.undoPolygonVertex()) {
 				return true;
 			}
 			if (settings.selectedId !== null) {

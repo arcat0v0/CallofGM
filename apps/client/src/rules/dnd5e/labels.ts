@@ -2,6 +2,10 @@ import { dnd5e } from "@cogm/shared";
 import { t } from "@/i18n";
 
 export type DndSheet = dnd5e.CharacterSheet;
+export function activityLabel(type: string, name = type): string {
+	if (name === "GM Adjudication") return t("dndManualCast.adjudication");
+	return name === type ? t("dnd5e.activity." + type) : name;
+}
 export type DndAbility = dnd5e.Ability;
 export type DndSkill = dnd5e.Skill;
 

@@ -1,5 +1,6 @@
 import type { SessionSnapshotPayload } from "@cogm/shared";
 import { create } from "zustand";
+import { publishLiveChatMessage } from "@/features/map/speech/live-speech-bus";
 import { applyCommandReply } from "./play/command-reply-handlers";
 import { applyDirectEvent, applyEvent } from "./play/event-handlers";
 import {
@@ -90,6 +91,12 @@ const createCoordinatorSlice: PlaySliceCreator<CoordinatorSlice> = (
 			typeof message.eventId === "number" &&
 			"type" in message
 		) {
+			const before = get();
+			const isLiveChat =
+				before.snapshotReady &&
+				message.type === "chat:message" &&
+				!("replayed" in message && message.replayed === true) &&
+				message.eventId > before.lastEventId;
 			set((state) => ({
 				lastEventId: Math.max(state.lastEventId, message.eventId),
 				...applyEvent(
@@ -100,6 +107,9 @@ const createCoordinatorSlice: PlaySliceCreator<CoordinatorSlice> = (
 					"occurredAt" in message ? message.occurredAt : undefined,
 				),
 			}));
+			if (isLiveChat) {
+				publishLiveChatMessage(message, before.sessionId);
+			}
 			return;
 		}
 		applyDirectEvent(set, message.type, message.payload);

@@ -19,6 +19,7 @@ import {
 import {
 	ABILITIES,
 	abilityLabel,
+	activityLabel,
 	backgroundLabel,
 	checkLabel,
 	classLabel,
@@ -245,7 +246,7 @@ export const dnd5eComponent: RuleComponent = {
 			return card
 				? {
 						speaker: card.actor,
-						body: card.entry + " · " + card.activity,
+						body: card.entry + " · " + activityLabel(card.type, card.activity),
 						groupedRequestIds: card.requests.map(({ id }) => id),
 					}
 				: null;

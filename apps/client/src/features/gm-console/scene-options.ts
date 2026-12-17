@@ -1,4 +1,5 @@
 import type {
+	MapConfig,
 	SceneDto,
 	SessionSnapshotPayload,
 	SwitchSceneCommand,
@@ -11,6 +12,8 @@ export type SceneOption = {
 	thumbnail: string | null;
 	source: "module" | "copy" | "session";
 	command: SwitchSceneCommand;
+	/** 模组地图配置；舞台或未关联模组的团内地图为 null */
+	map?: MapConfig | null;
 };
 
 /** 同一张地图仅列一次，优先打开已经保存棋子位置的团内实例。 */
@@ -36,6 +39,7 @@ export function sceneOptions(
 			command: instance
 				? { sessionSceneId: instance.id }
 				: { sceneId: scene.id },
+			map: scene.kind === "map" ? (scene.map ?? null) : null,
 		};
 	});
 	// 本团新建的地图没有模板。原模组场景移除后，团内副本也仍可访问。
@@ -51,6 +55,7 @@ export function sceneOptions(
 				thumbnail: null,
 				source: "session",
 				command: { sessionSceneId: map.id },
+				map: null,
 			}),
 		);
 	return [...standalone, ...catalog];

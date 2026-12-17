@@ -325,7 +325,7 @@ function parseTemplateWeapons(
 			damage,
 			range: text(worksheet[address("AA")]),
 			attacks: text(worksheet[address("AE")]),
-			ammo: ammo !== null && ammo >= 0 && ammo <= 999 ? ammo : null,
+			ammo: ammo !== null && ammo >= 0 && ammo <= coc7e.MAX_WEAPON_AMMO ? ammo : null,
 			malfunction:
 				malfunction !== null && malfunction >= 0 && malfunction <= 999
 					? malfunction

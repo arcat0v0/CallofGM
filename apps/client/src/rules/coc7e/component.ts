@@ -30,6 +30,7 @@ import {
 	statusLabels,
 } from "./sheet-data";
 import { Coc7eSheetViewer } from "./sheet-viewer";
+import { Coc7eRuleEventCard } from "./spell-card";
 import { CocStateEditor } from "./state-editor";
 import { coc7eStatusEffects, coc7eTokenBars } from "./token";
 
@@ -256,6 +257,7 @@ export const coc7eComponent: RuleComponent = {
 	buildCheckDiceAnimation,
 	renderCheckCardExtra: CocCheckCard,
 	turnTrackerControls: Coc7eTurnTrackerControls,
+	ruleEventCard: Coc7eRuleEventCard,
 	formatRuleEvent: formatCoc7eRuleEvent,
 	formatLegacyEvent: formatCoc7eLegacyEvent,
 };

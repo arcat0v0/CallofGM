@@ -5,13 +5,13 @@ import {
 	Play,
 	Plus,
 	SkipForward,
-	Square,
 	UserMinus,
 } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { EndEncounterButton } from "@/features/turn-tracker/end-encounter-button";
 import { t } from "@/i18n";
 import type { RuleTurnTrackerControlsProps } from "../types";
 import { DndChoiceGrid, DndSelectField } from "./editor-controls";
@@ -29,8 +29,10 @@ function parseInitiative(value: string): number | undefined {
 function DndEncounterManager({
 	state,
 	characters,
+	canEnd,
 }: Pick<RuleTurnTrackerControlsProps, "characters"> & {
 	state: dnd5e.EncounterState;
+	canEnd: boolean;
 }) {
 	const [selectedId, setSelectedId] = useState("");
 	const [initiative, setInitiative] = useState("");
@@ -65,15 +67,11 @@ function DndEncounterManager({
 					<SkipForward data-icon="inline-start" />
 					{t("dnd5e.encounter.next")}
 				</Button>
-				<Button
-					type="button"
-					variant="dangerSoft"
-					size="sm"
-					onClick={() => sendDndAction({ action: "encounter-end" })}
-				>
-					<Square data-icon="inline-start" />
-					{t("dnd5e.encounter.end")}
-				</Button>
+				<EndEncounterButton
+					label={t("dnd5e.encounter.end")}
+					canEnd={canEnd}
+					onConfirm={() => sendDndAction({ action: "encounter-end" })}
+				/>
 			</div>
 
 			{selected ? (
@@ -253,7 +251,13 @@ function DndTurnTrackerControls({
 	if (!isGm) return null;
 	const parsed = dnd5e.EncounterState.safeParse(ruleState);
 	if (view?.active && parsed.success) {
-		return <DndEncounterManager state={parsed.data} characters={characters} />;
+		return (
+			<DndEncounterManager
+				state={parsed.data}
+				characters={characters}
+				canEnd={Boolean(isGm && view?.active)}
+			/>
+		);
 	}
 	const selected = (
 		participantIds ??

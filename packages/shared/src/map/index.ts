@@ -1,4 +1,5 @@
 export * from "./config";
+export * from "./distance-unit";
 export * from "./docs";
 export * from "./fog-exploration";
 export * from "./geometry";
@@ -11,3 +12,4 @@ export * from "./regions";
 export * from "./senses";
 
 export * from "./levels";
+export * from "./preview";

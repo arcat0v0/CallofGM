@@ -9,6 +9,7 @@ export * from "./senses";
 export * from "./progression";
 export * from "./runtime-activities";
 export * from "./runtime-effects";
+export * from "./projectiles";
 export * from "./catalog-refs";
 export type { CatalogRow, DndCatalog } from "./content-catalog";
 export { createCatalog, emptyCatalog } from "./content-catalog";

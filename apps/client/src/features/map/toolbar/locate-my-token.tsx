@@ -1,8 +1,8 @@
-import { levelOfDoc, tokenCenter } from "@cogm/shared";
+import { tokenCenter } from "@cogm/shared";
 import { LocateFixed } from "lucide-react";
 import { useSyncExternalStore } from "react";
 import { t } from "@/i18n";
-import { isRevealed } from "../fog/fog-compose";
+import { visibleTokens } from "../tokens/visible-tokens";
 import type { MapSession } from "../map-session";
 import { DockAction } from "./tool-groups";
 
@@ -10,19 +10,8 @@ import { DockAction } from "./tool-groups";
 function myToken({ engine, store }: MapSession) {
 	const { permissions } = store;
 	if (engine.isDestroyed || permissions.isGm || !store.getSceneId()) return;
-	if (engine.getHiddenLayers().includes("tokens")) return;
-	const { config } = engine;
-	if (config.tokenVision && engine.getVisibleVision() === null) return;
-	const level = store.getLevelId?.() ?? null;
-	const fog = config.fog.enabled ? store.getDocs("fogReveals") : null;
 	const selected = engine.getSelection();
-	const visible = store.getDocs("tokens").filter((token) => {
-		if (token.hidden || levelOfDoc(config, token) !== level || !permissions.ownsToken(token)) return false;
-		const center = tokenCenter(token, config.grid.size);
-		return (
-			!engine.isTokenConcealed(token.id) && engine.canSeeWorld(center) && (!fog || isRevealed(fog, center))
-		);
-	});
+	const visible = visibleTokens(engine, store, true);
 	return visible.find(({ id }) => selected.includes(id)) ?? visible[0];
 }
 

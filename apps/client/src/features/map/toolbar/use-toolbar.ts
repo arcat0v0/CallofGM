@@ -25,3 +25,25 @@ export function useBoxMode(session: MapSession): boolean {
 	}, [session]);
 	return boxMode;
 }
+
+/** 订阅目标模式的多选追加开关 */
+export function useTargetAdditive(session: MapSession): boolean {
+	const read = () => session.selectSettings.targetAdditive ?? false;
+	const [additive, setAdditive] = useState(read);
+	useEffect(() => {
+		setAdditive(read());
+		return session.selectSettings.subscribe(() => setAdditive(read()));
+	}, [session]);
+	return additive;
+}
+
+/** 订阅 GM 本机「无约束移动（穿墙拖动）」开关 */
+export function useFreeMove(session: MapSession): boolean {
+	const read = () => session.selectSettings.freeMove ?? false;
+	const [freeMove, setFreeMove] = useState(read);
+	useEffect(() => {
+		setFreeMove(read());
+		return session.selectSettings.subscribe(() => setFreeMove(read()));
+	}, [session]);
+	return freeMove;
+}

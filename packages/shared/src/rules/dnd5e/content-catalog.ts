@@ -1,3 +1,4 @@
+import { registerLegacyAmmoFallbacks } from "./ammo";
 import { selectionId, type CatalogField } from "./catalog-refs";
 import { ABILITIES, type Ability, type Skill } from "./gameplay";
 import {
@@ -25,6 +26,7 @@ export type WeaponEntry = {
 	properties: readonly string[];
 	flatDamage: number;
 	versatileDie?: AttackDamage["sides"];
+	range?: { normal: number; long?: number };
 };
 
 const weaponProperties = new Map([
@@ -141,6 +143,7 @@ export function createCatalog(rows: readonly CatalogRow[]) {
 	}[] = [];
 	const gear: { name: string; weight?: number; priceGp?: number }[] = [];
 	const byRef = new Map(rows.map((row) => [key(row), row]));
+	registerLegacyAmmoFallbacks(byRef, rows);
 	const nameOf = (
 		row: CatalogRow,
 		ref: { packId?: string; entryId: string } | undefined,
@@ -214,6 +217,17 @@ export function createCatalog(rows: readonly CatalogRow[]) {
 					(value) => value.type === "attack",
 				);
 				const fixed = fixedDamage(attack?.damage?.[0]);
+				const rawRange = data.range ?? attack?.range;
+				const unitFactor = { foot: 1, mile: 5280, meter: 3.28084, kilometer: 3280.84 } as const;
+				const range =
+					rawRange?.type === "distance"
+						? {
+								normal: Math.round(rawRange.value * unitFactor[rawRange.unit]),
+								...(rawRange.long !== undefined
+									? { long: Math.round(rawRange.long * unitFactor[rawRange.unit]) }
+									: {}),
+							}
+						: undefined;
 				if (fixed)
 					weapons[id("weaponIds", row)] = {
 						name,
@@ -224,6 +238,7 @@ export function createCatalog(rows: readonly CatalogRow[]) {
 						properties: (data.properties ?? []).map(
 							(value) => weaponProperties.get(value) ?? value,
 						),
+						...(range ? { range } : {}),
 					};
 				break;
 			}

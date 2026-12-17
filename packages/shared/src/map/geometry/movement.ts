@@ -11,6 +11,25 @@ export interface MovementHit<W extends WallData = WallData> {
 	t: number;
 }
 
+export interface MovementPathSegment<W extends WallData = WallData> {
+	index: number;
+	from: MapPoint;
+	to: MapPoint;
+	hit: MovementHit<W> | null;
+}
+
+/** 去掉相邻的重复点 */
+export function dedupeMapPoints(points: readonly MapPoint[]): MapPoint[] {
+	const result: MapPoint[] = [];
+	for (const point of points) {
+		const last = result[result.length - 1];
+		if (!last || last.x !== point.x || last.y !== point.y) {
+			result.push(point);
+		}
+	}
+	return result;
+}
+
 export function blocksFrom(wall: WallData, origin: MapPoint): boolean {
 	if (wall.direction === "both") return true;
 	const [ax, ay, bx, by] = wall.c;
@@ -33,4 +52,41 @@ export function testMovement<W extends WallData>(from: MapPoint, to: MapPoint, w
 		closest = { point: pointAt(from, to, hit[0]), wall, t: hit[0] };
 	}
 	return closest;
+}
+
+/** 逐段检查折线路径的墙体阻挡（去重后与测量段序号一一对应） */
+export function testMovementPath<W extends WallData>(
+	points: readonly MapPoint[],
+	walls: WallSource<W>,
+): MovementPathSegment<W>[] {
+	const clean = dedupeMapPoints(points);
+	const segments: MovementPathSegment<W>[] = [];
+	for (let index = 1; index < clean.length; index += 1) {
+		const from = clean[index - 1]!;
+		const to = clean[index]!;
+		segments.push({
+			index: index - 1,
+			from,
+			to,
+			hit: testMovement(from, to, walls),
+		});
+	}
+	return segments;
+}
+
+/** 返回折线路径中第一个被墙阻挡的段，全部通畅返回 null */
+export function firstBlockedMovement<W extends WallData>(
+	points: readonly MapPoint[],
+	walls: WallSource<W>,
+): MovementPathSegment<W> | null {
+	const clean = dedupeMapPoints(points);
+	for (let index = 1; index < clean.length; index += 1) {
+		const from = clean[index - 1]!;
+		const to = clean[index]!;
+		const hit = testMovement(from, to, walls);
+		if (hit) {
+			return { index: index - 1, from, to, hit };
+		}
+	}
+	return null;
 }

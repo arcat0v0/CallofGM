@@ -33,6 +33,10 @@ export const DIAGONAL_RULES = [
 ] as const;
 export type DiagonalRule = (typeof DIAGONAL_RULES)[number];
 
+/** 棋子移动方式：步行 / 飞行 */
+export const TOKEN_MOVEMENT_MODES = ["walk", "fly"] as const;
+export type TokenMovementMode = (typeof TOKEN_MOVEMENT_MODES)[number];
+
 /** 吸附模式：`center` 格心、`vertex` 格顶点、`center-vertex` 二者中较近者、`none` 不吸附。 */
 export type SnapMode = "none" | "center" | "vertex" | "center-vertex";
 
@@ -80,8 +84,12 @@ export interface MeasurementPolicy {
 	rangeProfiles?: readonly { id: string; label: string }[];
 	/** 模板覆盖判定：`center` 格心在形状内；`touch` 格心或任一顶点在形状内 */
 	templateCoverage: "center" | "touch";
-	/** 单段移动消耗（困难地形倍率等）；缺省按距离计 */
-	movementCost?(segment: { distance: number; terrainMultiplier: number }): number;
+	/** 单段移动消耗（困难地形倍率与移动方式等）；缺省按距离计 */
+	movementCost?(segment: {
+		distance: number;
+		terrainMultiplier: number;
+		movementMode?: TokenMovementMode;
+	}): number;
 }
 
 /** 规则未提供策略时的中性后备：精确欧氏距离，不含任何规则判定 */

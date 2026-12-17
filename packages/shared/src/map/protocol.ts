@@ -40,6 +40,7 @@ export const MAP_TEMP_MESSAGE_TYPES = [
 	"map:ping",
 	"map:ruler",
 	"map:drag-preview",
+	"map:targets",
 ] as const;
 export type MapTempMessageType = (typeof MAP_TEMP_MESSAGE_TYPES)[number];
 
@@ -64,6 +65,9 @@ export const MapRulerMessage = z.object({
 	/** 仅 GM 可见（GM 私下测量） */
 	gmOnly: z.boolean().optional(),
 });
+/** 单次目标共享最多携带的棋子数 */
+export const MAX_SHARED_TARGETS = 32;
+
 export const MapDragPreviewMessage = z.object({
 	type: z.literal("map:drag-preview"),
 	sceneId: z.string().min(1),
@@ -73,12 +77,19 @@ export const MapDragPreviewMessage = z.object({
 	/** 拖动的是 GM 隐藏的 token：只发给 GM，避免经预览泄露其位置 */
 	gmOnly: z.boolean().optional(),
 });
+export const MapTargetsMessage = z.object({
+	type: z.literal("map:targets"),
+	sceneId: z.string().min(1).max(64),
+	/** 空数组表示主动关闭或清空共享目标；服务端按当前活动地图与非隐藏 token 权威过滤 */
+	tokenIds: z.array(z.string().min(1).max(64)).max(MAX_SHARED_TARGETS),
+});
 
 export const MapTempClientMessage = z.discriminatedUnion("type", [
 	MapCursorMessage,
 	MapPingMessage,
 	MapRulerMessage,
 	MapDragPreviewMessage,
+	MapTargetsMessage,
 ]);
 export type MapTempClientMessage = z.infer<typeof MapTempClientMessage>;
 
@@ -109,6 +120,7 @@ export function holderColor(holderKey: string): string {
 /** 拖动预览最高频率 */
 export const MAP_DRAG_PREVIEW_HZ = 15;
 export const MAP_CURSOR_HZ = 10;
+export const MAP_TARGETS_HZ = 5;
 
 /** 仅 GM 可见，回滚后已归档记录不再占用一次性触发器。 */
 export const RegionTriggeredEvent = z.object({

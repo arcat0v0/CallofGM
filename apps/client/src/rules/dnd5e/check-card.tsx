@@ -1,3 +1,4 @@
+import { dnd5e } from "@cogm/shared";
 import { t } from "@/i18n";
 import type { RuleCheckCardProps } from "../types";
 import { damageLabel, signed } from "./labels";
@@ -8,6 +9,7 @@ export function DndCheckCard({
 	check,
 }: RuleCheckCardProps) {
 	const d20 = check.d20;
+	const detail = dnd5e.CheckResult.safeParse(d20).data;
 	return (
 		<div className="relative z-1 flex min-w-0 flex-col gap-3">
 			<div className="flex items-center justify-between gap-2 border-b border-paper-line pb-1.5 font-mono text-label-small text-paper-ink-2">
@@ -37,6 +39,13 @@ export function DndCheckCard({
 						: null}
 				</span>
 			</div>
+			{detail && (detail.distanceFeet !== undefined || detail.rangeBand || (detail.cover && detail.cover !== "none")) ? (
+				<div className="flex flex-wrap gap-2 text-label-small text-paper-ink-2">
+					{detail.distanceFeet !== undefined ? <span>{detail.distanceFeet} ft</span> : null}
+					{detail.rangeBand && detail.rangeBand !== "normal" ? <span>{t("dndCombat.rangeBand." + detail.rangeBand)}</span> : null}
+					{detail.cover && detail.cover !== "none" ? <span>{t("dndCombat.coverBadge." + detail.cover)}</span> : null}
+				</div>
+			) : null}
 			{d20?.damage ? (
 				<p className="text-body-medium">
 					{t("chat.d20Damage", {

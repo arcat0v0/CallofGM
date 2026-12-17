@@ -14,6 +14,7 @@ import {
 import { t } from "@/i18n";
 import { sendSessionCommand } from "@/lib/session-socket";
 import type { RuleCheckPanelProps } from "../types";
+import { Coc7eAttackLauncher } from "./attack-launcher";
 import {
 	cocAttributeKeys,
 	difficultyLabel,
@@ -22,7 +23,7 @@ import {
 	skillValue,
 } from "./sheet-data";
 
-type CheckType = "skill" | "attribute" | "luck" | "san";
+type CheckType = "skill" | "attribute" | "luck" | "san" | "attack";
 type DiceMode = "none" | "bonus-1" | "bonus-2" | "penalty-1" | "penalty-2";
 
 function diceModeOf(bonusDice: number, penaltyDice: number): DiceMode {
@@ -46,6 +47,7 @@ export function CocCheckPanel({ characters, onClose }: RuleCheckPanelProps) {
 	const [penaltyDice, setPenaltyDice] = useState(0);
 	const [hidden, setHidden] = useState(true);
 	const [sanLoss, setSanLoss] = useState("1/1d6");
+	const [sanReason, setSanReason] = useState("");
 	const selected =
 		characters.find((character) => character.characterId === characterId) ??
 		characters.find((character) => character.kind === "pc") ??
@@ -65,9 +67,14 @@ export function CocCheckPanel({ characters, onClose }: RuleCheckPanelProps) {
 	const diceMode = diceModeOf(bonusDice, penaltyDice);
 	const ready = Boolean(selected);
 	const sanReady = sanLoss.trim().length > 0;
+	const selectedState = selected ? parseCocState(selected.state) : null;
+	const selectedSanity = selectedState
+		? (selectedState.sanity ??
+			coc7e.createInitialCoc7eSanityTracker(selectedState.san))
+		: null;
 	const targetValue = selected
 		? type === "san"
-			? parseCocState(selected.state)?.san
+			? selectedState?.san
 			: skillValue(selected, resolvedSkill)
 		: null;
 	const summary = selected
@@ -98,10 +105,15 @@ export function CocCheckPanel({ characters, onClose }: RuleCheckPanelProps) {
 			return;
 		}
 		if (type === "san") {
+			const cleanReason = sanReason.trim();
 			send("rule:action", {
 				action: "san-check",
 				characterId: selected.characterId,
-				input: { sanLossExpression: sanLoss, hidden },
+				input: {
+					sanLossExpression: sanLoss,
+					...(cleanReason ? { reason: cleanReason } : {}),
+					hidden,
+				},
 			});
 			return;
 		}
@@ -117,12 +129,16 @@ export function CocCheckPanel({ characters, onClose }: RuleCheckPanelProps) {
 		if (!selected) {
 			return;
 		}
+		const cleanReason = sanReason.trim();
 		send("check:request", {
 			characterId: selected.characterId,
 			skillKey: type === "san" ? "san" : resolvedSkill,
 			options:
 				type === "san"
-					? { sanLossExpression: sanLoss }
+					? {
+							sanLossExpression: sanLoss,
+							...(cleanReason ? { reason: cleanReason } : {}),
+						}
 					: { difficulty, bonusDice, penaltyDice },
 			hidden,
 		});
@@ -139,6 +155,7 @@ export function CocCheckPanel({ characters, onClose }: RuleCheckPanelProps) {
 				subtitle={t("gm.workbench.checkSubtitle")}
 				onClose={onClose}
 				footer={
+					type === "attack" ? undefined : (
 					<div className="flex flex-col gap-3">
 						<div className="flex items-center justify-between gap-2">
 							<p className="text-md-on-surface min-w-0 truncate text-label-medium">
@@ -188,6 +205,7 @@ export function CocCheckPanel({ characters, onClose }: RuleCheckPanelProps) {
 							</div>
 						</div>
 					</div>
+					)
 				}
 			>
 				<div className="flex items-stretch gap-2">
@@ -205,6 +223,7 @@ export function CocCheckPanel({ characters, onClose }: RuleCheckPanelProps) {
 						</SelectItem>
 						<SelectItem value="luck">{t("coc7e.workbench.luckCheck")}</SelectItem>
 						<SelectItem value="san">{t("coc7e.workbench.sanCheck")}</SelectItem>
+						<SelectItem value="attack">{t("coc7e.combat.attackTab")}</SelectItem>
 					</GmSelectField>
 					<GmSelectField
 						label={t("gm.workbench.checkTarget")}
@@ -225,7 +244,13 @@ export function CocCheckPanel({ characters, onClose }: RuleCheckPanelProps) {
 					</GmSelectField>
 				</div>
 
-				{type !== "san" ? (
+				{type === "attack" ? (
+					<Coc7eAttackLauncher
+						attacker={selected}
+						characters={characters}
+						isGm={true}
+					/>
+				) : type !== "san" ? (
 					<>
 						{type !== "luck" ? (
 							<GmSelectField
@@ -283,16 +308,42 @@ export function CocCheckPanel({ characters, onClose }: RuleCheckPanelProps) {
 						</div>
 					</>
 				) : (
-					<GmField label={t("coc7e.workbench.sanLoss")}>
-						<Input
-							value={sanLoss}
-							aria-label={t("coc7e.gm.sanLossAria")}
-							className="h-7 rounded-none border-0 bg-transparent px-0 py-0 text-label-large hover:bg-transparent focus-visible:ring-0"
-							onChange={(event) => setSanLoss(event.target.value)}
-						/>
-					</GmField>
+					<div className="flex flex-col gap-2">
+						<GmField label={t("coc7e.workbench.sanLoss")}>
+							<Input
+								value={sanLoss}
+								aria-label={t("coc7e.gm.sanLossAria")}
+								className="h-7 rounded-none border-0 bg-transparent px-0 py-0 text-label-large hover:bg-transparent focus-visible:ring-0"
+								onChange={(event) => setSanLoss(event.target.value)}
+							/>
+						</GmField>
+						<GmField label={t("coc7e.sanity.reasonLabel")}>
+							<Input
+								value={sanReason}
+								aria-label={t("coc7e.sanity.reasonLabel")}
+								placeholder={t("coc7e.sanity.reasonPlaceholder")}
+								className="h-7 rounded-none border-0 bg-transparent px-0 py-0 text-label-large hover:bg-transparent focus-visible:ring-0"
+								onChange={(event) => setSanReason(event.target.value)}
+							/>
+						</GmField>
+						{selectedSanity ? (
+							<div className="text-md-on-surface-variant flex items-center justify-between px-1 text-label-small">
+								<span>
+									{t("coc7e.sanity.dailySummary", {
+										loss: selectedSanity.dailyLoss,
+										threshold:
+											coc7e.coc7eEffectiveDailyThreshold(selectedSanity),
+									})}
+								</span>
+								<span>
+									{t("coc7e.sanity.dailyStart")} {selectedSanity.dailyStartSan}
+								</span>
+							</div>
+						) : null}
+					</div>
 				)}
 
+				{type !== "attack" ? (
 				<div className="bg-md-primary-container/40 border-md-primary/25 flex items-center gap-3 rounded-lg border p-3.5 2xl:gap-4 2xl:p-4">
 					<EyeOff className="text-md-primary size-5 shrink-0" />
 					<div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -309,6 +360,7 @@ export function CocCheckPanel({ characters, onClose }: RuleCheckPanelProps) {
 						onCheckedChange={(checked) => setHidden(Boolean(checked))}
 					/>
 				</div>
+				) : null}
 			</GmPanelShell>
 		</div>
 	);

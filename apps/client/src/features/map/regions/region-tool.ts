@@ -85,16 +85,13 @@ export class RegionTool implements MapTool {
 			if (change.type === "reset") this.state.set({ selected: null, points: [] });
 			if (change.type !== "docs" || change.collection === "regions") this.paint();
 		}), engine.events.on("viewport", this.paint));
-		engine.canvas.addEventListener("contextmenu", this.contextMenu);
 		this.paint();
 	}
 	destroy(): void {
 		this.state.set({ selected: null, points: [] });
 		this.off.forEach((off) => off());
-		this.ctx.engine.canvas.removeEventListener("contextmenu", this.contextMenu);
 		this.graphics.destroy();
 	}
-	private contextMenu = (event: MouseEvent) => { event.preventDefault(); this.finish(); };
 	private finish() { this.press = undefined; finishRegion(this.ctx.engine, this.ctx.store); }
 
 	private paint = () => {
@@ -129,14 +126,13 @@ export class RegionTool implements MapTool {
 
 	onPointerDown(event: MapPointerEvent): boolean {
 		if (!this.ctx.store.permissions.isGm) return false;
-		if (event.button === 2) { this.finish(); return true; }
-		if (event.button !== 0) return false;
+		if (event.button !== 0 || !event.isPrimary) return false;
 		this.press = this.snap(event);
 		this.hover = this.press;
 		return true;
 	}
 	onPointerMove(event: MapPointerEvent): void {
-		if (!this.press && this.state.get().points.length === 0) return;
+		if (!this.press && (this.state.get().points.length === 0 || (event.buttons & 6) !== 0)) return;
 		this.hover = this.snap(event);
 		this.paint();
 	}
@@ -179,8 +175,16 @@ export class RegionTool implements MapTool {
 		this.paint();
 	}
 	onPointerCancel(): void { this.press = undefined; this.paint(); }
-	onLongPress(): boolean {
-		if (this.state.get().kind !== "polygon") return false;
+	onTap(event: MapPointerEvent): void {
+		if (!this.ctx.store.permissions.isGm || event.button !== 2) return;
+		const { mode, kind, points } = this.state.get();
+		if (mode !== "draw" || kind !== "polygon" || points.length === 0) return;
+		this.state.set({ points: points.slice(0, -1) });
+	}
+	onLongPress(event: MapPointerEvent): boolean {
+		if (event.pointerType === "mouse") return false;
+		const { mode, kind } = this.state.get();
+		if (mode !== "draw" || kind !== "polygon") return false;
 		this.finish();
 		return true;
 	}

@@ -1,6 +1,6 @@
 import { coc7e } from "@cogm/shared";
-import { Dices, Search } from "lucide-react";
-import { useMemo } from "react";
+import { Brain, Dices, Search, Sparkles } from "lucide-react";
+import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -11,6 +11,9 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { t } from "@/i18n";
 import type { RuleSessionSheetProps } from "../types";
+import { Coc7eAttackLauncher } from "./attack-launcher";
+import { CocSanitySection } from "./sanity-panel";
+import { CocSpellSection } from "./spell-panel";
 import {
 	cocAttributeEntries,
 	cocAttributeKeys,
@@ -26,6 +29,8 @@ import {
 
 export function CocSessionSheet({
 	target,
+	characters,
+	isGm,
 	search,
 	onSearchChange,
 	canPerform,
@@ -33,9 +38,20 @@ export function CocSessionSheet({
 }: RuleSessionSheetProps) {
 	const sheet = parseCocSheet(target.sheet);
 	const state = parseCocState(target.state);
+	const [activeTab, setActiveTab] = useState("stats");
 	const derived = sheet ? deriveStats(sheet) : null;
 	const overview = sheet ? cocOverview(sheet, true) : [];
 	const sections = sheet ? sheetSections(sheet) : [];
+	const activeSanityFlow = state?.sanity?.activeFlow ?? null;
+	const pendingSpellCount =
+		state?.spellState?.history.filter((entry) => entry.status === "pending")
+			.length ?? 0;
+	const hasSpellsTab =
+		Boolean(state) &&
+		Boolean(
+			(sheet?.spells.length ?? 0) > 0 ||
+				(state?.spellState?.history.length ?? 0) > 0,
+		);
 	const skillKeys = useMemo(
 		() => skillKeysFor(target).filter((key) => !cocAttributeKeys.includes(key)),
 		[target],
@@ -76,16 +92,41 @@ export function CocSessionSheet({
 				) : null}
 			</div>
 			{state ? (
-				<div className="grid grid-cols-3 gap-2 text-center text-label-medium">
-					<div className="bg-md-error-container text-md-on-error-container rounded-lg py-1.5">
-						HP {state.hp}/{state.maxHp}
+				<div className="flex flex-col gap-2">
+					<div className="grid grid-cols-3 gap-2 text-center text-label-medium">
+						<div className="bg-md-error-container text-md-on-error-container rounded-lg py-1.5">
+							HP {state.hp}/{state.maxHp}
+						</div>
+						<div className="bg-md-secondary-container text-md-on-secondary-container rounded-lg py-1.5">
+							MP {state.mp}/{state.maxMp}
+						</div>
+						<div className="bg-md-tertiary-container text-md-on-tertiary-container rounded-lg py-1.5">
+							SAN {state.san}/{state.maxSan}
+						</div>
 					</div>
-					<div className="bg-md-secondary-container text-md-on-secondary-container rounded-lg py-1.5">
-						MP {state.mp}/{state.maxMp}
-					</div>
-					<div className="bg-md-tertiary-container text-md-on-tertiary-container rounded-lg py-1.5">
-						SAN {state.san}/{state.maxSan}
-					</div>
+					{activeSanityFlow ? (
+						<Button
+							type="button"
+							variant="dangerSoft"
+							size="sm"
+							className="h-9 w-full justify-between gap-2 px-3"
+							onClick={() => setActiveTab("sanity")}
+						>
+							<span className="flex min-w-0 items-center gap-1.5 truncate">
+								<Brain className="size-4 shrink-0" />
+								<span className="truncate">
+									{activeSanityFlow.phase === "pending_int"
+										? t("coc7e.sanity.pendingIntTitle")
+										: activeSanityFlow.phase === "bout_active"
+											? t("coc7e.sanity.boutActiveTitle")
+											: t("coc7e.sanity.madnessPendingTitle")}
+								</span>
+							</span>
+							<Badge variant="soft" tone="danger" size="sm">
+								{t("coc7e.sanity.tabLabel")}
+							</Badge>
+						</Button>
+					) : null}
 				</div>
 			) : null}
 			<Button
@@ -129,9 +170,40 @@ export function CocSessionSheet({
 					</span>
 				</span>
 			</Button>
-			<Tabs defaultValue="stats" className="gap-3">
-				<TabsList className="w-full">
+			<Tabs value={activeTab} onValueChange={setActiveTab} className="gap-3">
+				<TabsList data-wrap="true" className="flex w-full flex-wrap justify-start gap-1 rounded-3xl">
 					<TabsTrigger value="stats">{t("sheet.statsTab")}</TabsTrigger>
+					{canPerform ? (
+						<TabsTrigger value="combat">{t("coc7e.combat.attackTab")}</TabsTrigger>
+					) : null}
+					{state ? (
+						<TabsTrigger value="sanity" className="gap-1.5">
+							<Brain className="size-3.5" aria-hidden="true" />
+							<span>{t("coc7e.sanity.tabLabel")}</span>
+							{activeSanityFlow ? (
+								<Badge variant="soft" tone="danger" size="sm">
+									{activeSanityFlow.phase === "pending_int"
+										? t("coc7e.sanity.pendingIntBadge")
+										: t("coc7e.sanity.pendingBadgeShort")}
+								</Badge>
+							) : null}
+						</TabsTrigger>
+					) : null}
+					{hasSpellsTab ? (
+						<TabsTrigger value="spells" className="gap-1.5">
+							<Sparkles className="size-3.5" aria-hidden="true" />
+							<span>{t("coc7e.spell.tabLabel")}</span>
+							{pendingSpellCount > 0 ? (
+								<Badge variant="soft" tone="warning" size="sm">
+									{pendingSpellCount}
+								</Badge>
+							) : sheet.spells.length > 0 ? (
+								<Badge variant="soft" tone="default" size="sm">
+									{sheet.spells.length}
+								</Badge>
+							) : null}
+						</TabsTrigger>
+					) : null}
 					<TabsTrigger value="records">{t("sheet.recordsTab")}</TabsTrigger>
 				</TabsList>
 				<TabsContent value="stats" className="flex flex-col gap-3">
@@ -219,6 +291,37 @@ export function CocSessionSheet({
 						</p>
 					) : null}
 				</TabsContent>
+				{canPerform ? (
+					<TabsContent value="combat" className="flex flex-col gap-3">
+						<Coc7eAttackLauncher
+							attacker={target}
+							characters={characters}
+							isGm={isGm}
+							disabled={!canPerform}
+						/>
+					</TabsContent>
+				) : null}
+				{state ? (
+					<TabsContent value="sanity" className="flex flex-col gap-3">
+						<CocSanitySection
+							characterId={target.characterId}
+							state={state}
+							mode="player"
+							canPerform={canPerform}
+						/>
+					</TabsContent>
+				) : null}
+				{state && hasSpellsTab ? (
+					<TabsContent value="spells" className="flex flex-col gap-3">
+						<CocSpellSection
+							characterId={target.characterId}
+							sheet={sheet}
+							state={state}
+							mode="player"
+							canPerform={canPerform}
+						/>
+					</TabsContent>
+				) : null}
 				<TabsContent value="records" className="flex flex-col gap-4">
 					{sections.length === 0 ? (
 						<p className="text-foreground-tertiary text-body-medium">

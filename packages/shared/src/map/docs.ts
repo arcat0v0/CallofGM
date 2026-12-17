@@ -1,4 +1,5 @@
 import { MapDocumentLevelId } from "./config";
+import { TOKEN_MOVEMENT_MODES } from "./types";
 import { z } from "zod";
 
 const Coordinate = z.number().finite().min(-1_000_000).max(1_000_000);
@@ -46,6 +47,8 @@ export const TokenDisposition = z.enum([
 	"secret",
 ]);
 export type TokenDisposition = z.infer<typeof TokenDisposition>;
+
+export const TokenMovementModeSchema = z.enum(TOKEN_MOVEMENT_MODES);
 
 // ---------- 各集合的数据字段（不含 id / sort / hidden / createdBy） ----------
 
@@ -110,6 +113,7 @@ export const TokenData = z.object({
 	height: z.number().min(0.25).max(20).default(1),
 	rotation: Degrees.default(0),
 	elevation: z.number().finite().min(-10_000).max(10_000).default(0),
+	movementMode: TokenMovementModeSchema.default("walk"),
 	img: AssetId.nullable().default(null),
 	name: z.string().trim().max(80).default(""),
 	displayName: TokenDisplayMode.default("owner-hover"),
@@ -139,6 +143,7 @@ export const PrototypeToken = z.object({
 	displayName: TokenDisplayMode.default("owner-hover"),
 	displayBars: TokenDisplayMode.default("owner-hover"),
 	disposition: TokenDisposition.default("neutral"),
+	movementMode: TokenMovementModeSchema.default("walk"),
 	bars: z.array(z.string().max(32)).max(3).default([]),
 	light: TokenLight.prefault({}),
 	sight: TokenSight.prefault({}),
@@ -306,8 +311,19 @@ export const RegionTriggerAction = z.discriminatedUnion("type", [
 ]);
 export type RegionTriggerAction = z.infer<typeof RegionTriggerAction>;
 
+const TerrainMultiplier = z.number().finite().min(1).max(100);
+export const DifficultTerrainModeMultipliers = z.object({
+	walk: TerrainMultiplier.optional(),
+	fly: TerrainMultiplier.optional(),
+});
+export type DifficultTerrainModeMultipliers = z.infer<typeof DifficultTerrainModeMultipliers>;
+
 export const RegionBehavior = z.discriminatedUnion("type", [
-	z.object({ type: z.literal("difficultTerrain"), multiplier: z.number().min(1).max(100) }),
+	z.object({
+		type: z.literal("difficultTerrain"),
+		multiplier: TerrainMultiplier,
+		modeMultipliers: DifficultTerrainModeMultipliers.optional(),
+	}),
 	z.object({
 		type: z.literal("trigger"),
 		events: z.array(RegionTriggerEvent).min(1).max(4),
@@ -449,6 +465,20 @@ export const TokenSpawn = z.object({
 	characterId: z.string().min(1).max(64),
 });
 export type TokenSpawn = z.infer<typeof TokenSpawn>;
+
+/** 棋子多段移动路径最多点数（含真实起点、中间路点与终点，与标尺上限对齐） */
+export const MAX_TOKEN_MOVE_PATH_POINTS = 64;
+/** 棋子更新命令中允许提交的中间路点上限（不含起点与终点） */
+export const MAX_TOKEN_MOVE_WAYPOINTS = MAX_TOKEN_MOVE_PATH_POINTS - 2;
+
+/**
+ * 棋子多段移动命令附带的临时中间路点（棋子左上角场景坐标，不含起点与终点）。
+ * 仅在 `scene-doc:update` 的 token 补丁中由服务端校验并用于碰撞与区域判定，严禁持久化到文档。
+ */
+export const TokenMovePath = z
+	.array(z.object({ x: Coordinate, y: Coordinate }))
+	.max(MAX_TOKEN_MOVE_WAYPOINTS);
+export type TokenMovePath = z.infer<typeof TokenMovePath>;
 
 // ---------- 事件 ----------
 

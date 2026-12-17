@@ -3,6 +3,13 @@ import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogHeader,
+	DialogTitle,
+} from "@/components/ui/dialog";
+import {
 	Drawer,
 	DrawerContent,
 	DrawerDescription,
@@ -11,9 +18,12 @@ import {
 } from "@/components/ui/drawer";
 import { CharacterSheetPanel } from "@/features/session-live/character-sheet-panel";
 import { GmStateEditor } from "@/features/gm-console/gm-state-editor";
+import { TurnTrackerPanel } from "@/features/turn-tracker/turn-tracker-panel";
 import { t, useI18nVersion } from "@/i18n";
 import { errorText } from "@/lib/errors";
 import { useMediaQuery } from "@/lib/use-media-query";
+import { getRuleComponent } from "@/rules/registry";
+import { usePlayStore } from "@/stores/play-store";
 import type { MapViewInfo } from "../engine/layers";
 import { useExternalList } from "../host/use-external-list";
 import {
@@ -25,6 +35,10 @@ import {
 } from "../map-session";
 import { TokenSensesDialog } from "../edit/token-senses-dialog";
 import { useToolMode } from "../scene-tools/use-observable";
+import {
+	focusActiveCombatant,
+	visibleActiveCombatantToken,
+} from "../turn/turn-sync";
 import { TokenHud } from "./token-hud";
 import { TokenRingMenu, type RingAction, type RingItem } from "./token-ring-menu";
 import { TokenStatusPicker } from "./token-status-picker";
@@ -41,26 +55,35 @@ import type { TokenDoc } from "../tokens/token-geometry";
 
 /** 主指针是触屏（粗糙指针）的设备用长按环形菜单，其余（含无指针信息的环境）用浮动 HUD */
 const COARSE_POINTER = "(pointer: coarse)";
+const NARROW_VIEWPORT = "(max-width: 639px)";
 
 type Overlay =
 	| { kind: "properties"; tokenId?: string }
 	| { kind: "ring"; tokenId: string; center: { x: number; y: number } }
 	| { kind: "sheet" | "state"; tokenId: string; characterId: string }
 	| { kind: "senses" | "status"; tokenId: string }
+	| { kind: "turn" }
 	| { kind: "delete"; ids: readonly string[] };
 
 /** 操作条是桌面默认态。属性、触屏菜单与对话框互斥，共用同一份选择与权限。 */
 export function TokenHudHost() {
 	useI18nVersion();
-	const session = useMapSession();
+	const rawSession = useMapSession();
+	const session = rawSession && !rawSession.engine.isDestroyed ? rawSession : null;
 	const selecting = useToolMode(session) === "select";
 	const selection = useEngineSelection(session);
 	const targets = useEngineTargets(session);
 	const version = useTokenDocsVersion(session);
 	const coarsePointer = useMediaQuery(COARSE_POINTER, false);
+	const narrowViewport = useMediaQuery(NARROW_VIEWPORT, false);
 	const characters = useExternalList(session?.host.characters);
+	const turnTracker = usePlayStore((state) => state.turnTracker);
+	const sessionRuleId = usePlayStore((state) => state.ruleId);
+	const sessionRuleState = usePlayStore((state) => state.ruleState);
+	const sessionStatus = usePlayStore((state) => state.status);
 	const [overlay, setOverlay] = useState<Overlay | null>(null);
 	const [dragging, setDragging] = useState(false);
+	const [visionVersion, setVisionVersion] = useState(0);
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: version 变化代表 token 文档有更新
 	const tokens = useMemo(
@@ -68,10 +91,23 @@ export function TokenHudHost() {
 		[session, selection, version],
 	);
 
+	const isSession = session?.host.kind === "session";
+	const isGm = session?.store.permissions.isGm ?? false;
+	const visible = selecting && !dragging && tokens.length > 0;
+	const sessionRule = isSession ? getRuleComponent(sessionRuleId) : null;
+	const canOpenTurnTracker = Boolean(
+		isSession &&
+			sessionStatus !== "ended" &&
+			sessionRule?.turnTrackerControls &&
+			(isGm ||
+				turnTracker?.active ||
+				Boolean(sessionRule.playerTurnTrackerLabel?.(sessionRuleState))),
+	);
+
 	useEffect(() => {
 		setOverlay(null);
 		setDragging(false);
-		if (!session) return;
+		if (!session || session.engine.isDestroyed) return;
 		const { events } = session.engine;
 		const close = () => setOverlay(null);
 		const offs = [
@@ -104,14 +140,45 @@ export function TokenHudHost() {
 		};
 	}, [session]);
 
+	// 仅在团内有进行中战斗且 HUD 可见时跟踪视野与图层变化，保证「定位当前行动者」可见性实时准确
+	useEffect(() => {
+		if (
+			!session ||
+			session.engine.isDestroyed ||
+			!isSession ||
+			!visible ||
+			!turnTracker?.active
+		) {
+			return;
+		}
+		const bump = () => setVisionVersion((current) => current + 1);
+		const offVision = session.engine.events.on("vision", bump);
+		const offLayers = session.engine.events.on("layers", bump);
+		return () => {
+			offVision();
+			offLayers();
+		};
+	}, [session, isSession, visible, turnTracker?.active]);
+
+	// biome-ignore lint/correctness/useExhaustiveDependencies: version/visionVersion 触发重新判断可见行动者
+	const canFocusActiveTurn = useMemo(
+		() =>
+			Boolean(
+				session &&
+					!session.engine.isDestroyed &&
+					isSession &&
+					turnTracker?.active &&
+					visibleActiveCombatantToken(session, turnTracker, selection) !== null,
+			),
+		[session, isSession, turnTracker, selection, version, visionVersion],
+	);
+
 	const token = overlay && "tokenId" in overlay
 		? tokens.find((entry) => entry.id === overlay.tokenId)
 		: undefined;
 	const character = overlay && "characterId" in overlay && token?.characterId === overlay.characterId
 		? characters.find((entry) => entry.characterId === overlay.characterId)
 		: undefined;
-	const isGm = session?.store.permissions.isGm ?? false;
-	const visible = selecting && !dragging && tokens.length > 0;
 	const deletable = overlay?.kind === "delete"
 		? tokens.filter((entry) =>
 				overlay.ids.includes(entry.id) && session?.store.permissions.canDelete("tokens", entry),
@@ -131,6 +198,8 @@ export function TokenHudHost() {
 			case "senses":
 			case "status":
 				return isGm && !!token;
+			case "turn":
+				return canOpenTurnTracker;
 			case "delete":
 				return deletable.length > 0;
 			default:
@@ -159,6 +228,12 @@ export function TokenHudHost() {
 		onOpenSheet: (tokenId: string, characterId: string) => setOverlay({ kind: "sheet", tokenId, characterId }),
 		onEditState: (tokenId: string, characterId: string) => setOverlay({ kind: "state", tokenId, characterId }),
 		onEditSenses: (tokenId: string) => setOverlay({ kind: "senses", tokenId }),
+		onOpenTurnTracker: () => setOverlay({ kind: "turn" }),
+		onFocusActiveTurn: () => {
+			if (isSession && !session.engine.isDestroyed) {
+				focusActiveCombatant(session, turnTracker, selection);
+			}
+		},
 		onDelete: (ids: readonly string[]) => setOverlay({ kind: "delete", ids }),
 	};
 
@@ -178,6 +253,14 @@ export function TokenHudHost() {
 	if (overlay?.kind === "senses" && token) {
 		return <TokenSensesDialog key={token.id} token={token} session={session} onClose={close} />;
 	}
+	if (overlay?.kind === "turn") {
+		return (
+			<TurnTrackerOverlay
+				useDrawer={coarsePointer || narrowViewport}
+				onClose={close}
+			/>
+		);
+	}
 	if (overlay?.kind === "delete") {
 		return <DeleteConfirm session={session} tokens={deletable} onClose={close} />;
 	}
@@ -194,6 +277,8 @@ export function TokenHudHost() {
 				center={overlay.center}
 				view={view}
 				targeted={targets.includes(token.id)}
+				canOpenTurnTracker={canOpenTurnTracker}
+				onOpenProperties={(tokenId) => setOverlay({ kind: "properties", tokenId })}
 				onClose={close}
 				onStatus={(tokenId) => setOverlay({ kind: "status", tokenId })}
 			/>
@@ -209,24 +294,38 @@ export function TokenHudHost() {
 			view={view}
 			targets={targets}
 			expanded={expanded}
+			turnTracker={isSession ? turnTracker : null}
+			canOpenTurnTracker={canOpenTurnTracker}
+			canFocusActiveTurn={canFocusActiveTurn}
 			onExpandedChange={(open) => setOverlay(open ? { kind: "properties" } : null)}
-			onClose={() => session.engine.setSelection([])}
+			onClose={() => {
+				if (!session.engine.isDestroyed) {
+					session.engine.setSelection([]);
+				}
+			}}
 		/>
 	);
 }
 
 function useViewInfo(session: MapSession | null, enabled: boolean): MapViewInfo | null {
-	const [view, setView] = useState<MapViewInfo | null>(null);
+	const [state, setState] = useState<{ session: MapSession; view: MapViewInfo } | null>(null);
 	useEffect(() => {
-		if (!session || !enabled) {
-			setView(null);
+		if (!session || !enabled || session.engine.isDestroyed) {
+			setState(null);
 			return;
 		}
-		setView(session.engine.viewInfo());
-		return session.engine.events.on("viewport", setView);
+		setState({ session, view: session.engine.viewInfo() });
+		return session.engine.events.on("viewport", (info) => {
+			if (!session.engine.isDestroyed) {
+				setState({ session, view: info });
+			}
+		});
 	}, [session, enabled]);
-	// 刚启用的那次渲染里 state 还是 null：直接读一次当前视图，避免 HUD 晚一帧出现
-	return enabled && session ? (view ?? session.engine.viewInfo()) : null;
+	if (!enabled || !session || session.engine.isDestroyed) {
+		return null;
+	}
+	// 刚启用或切换新会话的那次渲染里 state 还是旧会话或 null：直接读一次当前视图，避免 HUD 晚一帧出现
+	return state?.session === session ? state.view : session.engine.viewInfo();
 }
 
 function RingHost({
@@ -235,10 +334,13 @@ function RingHost({
 	center,
 	view,
 	targeted,
+	canOpenTurnTracker,
 	onClose,
 	onOpenSheet,
 	onEditState,
 	onEditSenses,
+	onOpenTurnTracker,
+	onOpenProperties,
 	onStatus,
 	onDelete,
 }: {
@@ -247,15 +349,22 @@ function RingHost({
 	center: { x: number; y: number };
 	view: MapViewInfo;
 	targeted: boolean;
+	canOpenTurnTracker: boolean;
 	onClose: () => void;
 	onOpenSheet: (tokenId: string, characterId: string) => void;
 	onEditState: (tokenId: string, characterId: string) => void;
 	onEditSenses: (tokenId: string) => void;
+	onOpenTurnTracker: () => void;
+	onOpenProperties: (tokenId: string) => void;
 	onStatus: (tokenId: string) => void;
 	onDelete: (ids: readonly string[]) => void;
 }) {
 	const { character, rule } = useTokenContext(token);
 	const { permissions } = session.store;
+	const canRotate = editableTokens(session, [token], ["rotation"]).length > 0;
+	const canChangeMovement =
+		editableTokens(session, [token], ["movementMode"]).length > 0;
+	const isFlying = (token.movementMode ?? "walk") === "fly";
 	const items: RingItem[] = [
 		{ action: "target", label: targeted ? t("map.hud.untarget") : t("map.hud.target"), active: targeted },
 	];
@@ -265,13 +374,37 @@ function RingHost({
 	if (permissions.isGm && character) {
 		items.push({ action: "hp", label: t("map.ring.hp") });
 	}
-	if (editableTokens(session, [token], ["rotation"]).length > 0) {
+	if (canOpenTurnTracker) {
+		items.push({ action: "combat", label: t("map.fastHud.ringCombat") });
+	}
+	if (canRotate) {
 		items.push({ action: "rotate", label: t("map.ring.rotate") });
+	}
+	if (canChangeMovement) {
+		items.push({
+			action: "movement",
+			label: isFlying
+				? t("map.movement.switchToWalk")
+				: t("map.movement.switchToFly"),
+			active: isFlying,
+		});
+	}
+	if (permissions.isGm) {
+		items.push({
+			action: "hidden",
+			label: token.hidden ? t("map.fastHud.showToken") : t("map.fastHud.hideToken"),
+			active: token.hidden,
+		});
 	}
 	if (canOpenSheet(character, permissions.isGm)) {
 		items.push({ action: "sheet", label: t("map.hud.openSheet") });
 	}
-	if (permissions.isGm) items.push({ action: "senses", label: t("map.hud.senses") });
+	if (permissions.isGm || canRotate) {
+		items.push({ action: "properties", label: t("map.fastHud.ringProperties") });
+	}
+	if (permissions.isGm && items.length < 8) {
+		items.push({ action: "senses", label: t("map.hud.senses") });
+	}
 	if (permissions.canDelete("tokens", token)) {
 		items.push({ action: "delete", label: t("map.hud.delete"), danger: true });
 	}
@@ -280,7 +413,9 @@ function RingHost({
 		onClose();
 		switch (action) {
 			case "target":
-				session.engine.toggleTarget(token.id);
+				if (!session.engine.isDestroyed) {
+					session.engine.toggleTarget(token.id);
+				}
 				break;
 			case "status":
 				onStatus(token.id);
@@ -288,13 +423,27 @@ function RingHost({
 			case "hp":
 				if (character) onEditState(token.id, character.characterId);
 				break;
+			case "combat":
+				onOpenTurnTracker();
+				break;
 			case "rotate":
 				void updateTokens(session, [token], {
 					rotation: (((token.rotation + 45) % 360) + 360) % 360,
 				});
 				break;
+			case "movement":
+				void updateTokens(session, [token], {
+					movementMode: isFlying ? "walk" : "fly",
+				});
+				break;
+			case "hidden":
+				void updateTokens(session, [token], { hidden: !token.hidden });
+				break;
 			case "sheet":
 				if (character) onOpenSheet(token.id, character.characterId);
+				break;
+			case "properties":
+				onOpenProperties(token.id);
 				break;
 			case "senses":
 				onEditSenses(token.id);
@@ -313,6 +462,55 @@ function RingHost({
 			onSelect={select}
 			onClose={onClose}
 		/>
+	);
+}
+
+function TurnTrackerOverlay({
+	useDrawer,
+	onClose,
+}: {
+	useDrawer: boolean;
+	onClose: () => void;
+}) {
+	if (useDrawer) {
+		return (
+			<Drawer
+				open
+				onOpenChange={(open) => {
+					if (!open) onClose();
+				}}
+			>
+				<DrawerContent>
+					<DrawerHeader>
+						<DrawerTitle>{t("turnTracker.title")}</DrawerTitle>
+						<DrawerDescription>
+							{t("map.fastHud.turnTrackerDescription")}
+						</DrawerDescription>
+					</DrawerHeader>
+					<div className="max-h-[70dvh] overflow-y-auto px-4 pb-6">
+						<TurnTrackerPanel onFocusToken={onClose} />
+					</div>
+				</DrawerContent>
+			</Drawer>
+		);
+	}
+	return (
+		<Dialog
+			open
+			onOpenChange={(open) => {
+				if (!open) onClose();
+			}}
+		>
+			<DialogContent className="max-h-[82dvh] max-w-md overflow-y-auto">
+				<DialogHeader>
+					<DialogTitle>{t("turnTracker.title")}</DialogTitle>
+					<DialogDescription>
+						{t("map.fastHud.turnTrackerDescription")}
+					</DialogDescription>
+				</DialogHeader>
+				<TurnTrackerPanel onFocusToken={onClose} />
+			</DialogContent>
+		</Dialog>
 	);
 }
 

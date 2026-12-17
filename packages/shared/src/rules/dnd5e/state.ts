@@ -72,10 +72,16 @@ export const PublicSessionState = SessionState.pick({
 	.partial();
 export type PublicSessionState = z.infer<typeof PublicSessionState>;
 
-/** GM 通过通用 `state:edit` 提交的状态编辑：目前只支持直接设定当前 HP */
-export const StateEditInput = z.object({
-	hp: z.number().int().min(0).optional(),
-});
+/** GM 通过通用 `state:edit` 提交的状态编辑：支持直接设定或相对调整当前 HP */
+export const StateEditInput = z
+	.object({
+		hp: z.number().int().min(0).optional(),
+		hpDelta: z.number().int().safe().optional(),
+	})
+	.refine((edit) => edit.hp === undefined || edit.hpDelta === undefined, {
+		message: "hp and hpDelta cannot be combined",
+		path: ["hpDelta"],
+	});
 export type StateEditInput = z.infer<typeof StateEditInput>;
 
 /** SRD 5.1 exhaustion effects are cumulative. */

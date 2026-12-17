@@ -2,6 +2,7 @@ import { Eraser, EyeOff, Magnet, MapPinPlus, Undo2 } from "lucide-react";
 import { useMemo } from "react";
 import { IconButton } from "@/components/ui/icon-button";
 import { t } from "@/i18n";
+import { formatKeyLabel, useMapKeybindings } from "../engine/keybindings";
 import type { MapSession } from "../map-session";
 import { createMeasureContext } from "../measure/measure-context";
 import { rulerLabels, totalLabelText } from "../measure/ruler-labels";
@@ -18,6 +19,7 @@ export function RulerPanel({ session }: { session: MapSession }) {
 	const { ruler, getPolicy } = session.measure;
 	const version = useCollectionVersion(session, "regions");
 	const snapshot = useRulerSnapshot(ruler);
+	const keybindings = useMapKeybindings();
 	const isGm = session.store.permissions.isGm;
 	// 画布窄 / 矮（手机）：面板压成「读数标题 + 按钮」两行，不显示键盘快捷键说明
 	const compact = isCompactCanvas(useCanvasSize(session));
@@ -40,7 +42,14 @@ export function RulerPanel({ session }: { session: MapSession }) {
 		lastWaypoint !== undefined &&
 		(end.x !== lastWaypoint.x || end.y !== lastWaypoint.y);
 
-	const hint = active ? t("map.ruler.hintPlaced") : t("map.ruler.hintIdle");
+	const addKey = formatKeyLabel(keybindings.addWaypoint);
+	const undoKey = formatKeyLabel(keybindings.undoWaypoint);
+	const rulerKey = formatKeyLabel(keybindings.toggleRuler);
+	const zoomInKey = formatKeyLabel(keybindings.zoomIn);
+	const zoomOutKey = formatKeyLabel(keybindings.zoomOut);
+	const hint = active
+		? t("map.keys.rulerHintPlaced", { add: addKey, undo: undoKey })
+		: t("map.ruler.hintIdle");
 	const readout = labels.total ? totalLabelText(labels.total) : null;
 
 	return (
@@ -122,7 +131,13 @@ export function RulerPanel({ session }: { session: MapSession }) {
 			</div>
 			{compact ? null : (
 				<p className="text-md-on-surface-variant text-label-small">
-					{t("map.ruler.shortcuts")}
+					{t("map.keys.rulerShortcuts", {
+						add: addKey,
+						undo: undoKey,
+						ruler: rulerKey,
+						zoomIn: zoomInKey,
+						zoomOut: zoomOutKey,
+					})}
 				</p>
 			)}
 		</MeasurePanel>

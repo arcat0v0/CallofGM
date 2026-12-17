@@ -1,9 +1,11 @@
-import { Maximize } from "lucide-react";
+import { resolveLevelInitialView } from "@cogm/shared";
+import { Maximize, Scan } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { t, useI18nVersion } from "@/i18n";
 import type { MapSession } from "../map-session";
 import { PanelShell, ToggleRow } from "../scene-tools/panel-parts";
 import { availableLayerToggles, isLayerToggleVisible, type LayerToggleId } from "./layer-toggles";
+import { useCollectionVersion } from "../scene-tools/use-observable";
 import { useHiddenLayers } from "./use-toolbar";
 
 /**
@@ -21,6 +23,10 @@ export function LayersPanel({
 	onClose?: () => void;
 }) {
 	useI18nVersion();
+	useCollectionVersion(session);
+	const config = session.store.getMapConfig();
+	const levelId = session.store.getLevelId?.() ?? null;
+	const initial = config ? resolveLevelInitialView(config, levelId) : undefined;
 	const hidden = useHiddenLayers(session);
 	const toggles = availableLayerToggles(session.store.permissions.isGm).filter(
 		(toggle) => !hiddenToggles.includes(toggle.id),
@@ -57,6 +63,20 @@ export function LayersPanel({
 				<Maximize />
 				{t("map.layers.fit")}
 			</Button>
+			{initial && (
+				<Button
+					type="button"
+					size="xs"
+					variant="tonal"
+					onClick={() => session.engine.focusOn(
+						{ x: initial.x, y: initial.y },
+						{ scale: initial.scale },
+					)}
+				>
+					<Scan />
+					{t("map.layers.initial")}
+				</Button>
+			)}
 		</PanelShell>
 	);
 }

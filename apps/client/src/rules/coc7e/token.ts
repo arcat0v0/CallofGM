@@ -11,8 +11,9 @@ import { t } from "@/i18n";
 import type {
 	RuleStatusEffect,
 	RuleStatusEffects,
-	RuleTokenBars,
+	RuleTokenBarEdit,
 	RuleTokenBarField,
+	RuleTokenBars,
 	RuleTokenBarValue,
 } from "../types";
 
@@ -30,12 +31,64 @@ const BAR_FIELDS: ReadonlyArray<
 	RuleTokenBarField & {
 		current: "hp" | "mp" | "san";
 		max: "maxHp" | "maxMp" | "maxSan";
+		delta: "hpDelta" | "mpDelta" | "sanDelta";
 	}
 > = [
-	{ key: "hp", label: "HP", tone: "danger", current: "hp", max: "maxHp" },
-	{ key: "mp", label: "MP", tone: "info", current: "mp", max: "maxMp" },
-	{ key: "san", label: "SAN", tone: "tertiary", current: "san", max: "maxSan" },
+	{
+		key: "hp",
+		label: "HP",
+		tone: "danger",
+		current: "hp",
+		max: "maxHp",
+		delta: "hpDelta",
+	},
+	{
+		key: "mp",
+		label: "MP",
+		tone: "info",
+		current: "mp",
+		max: "maxMp",
+		delta: "mpDelta",
+	},
+	{
+		key: "san",
+		label: "SAN",
+		tone: "tertiary",
+		current: "san",
+		max: "maxSan",
+		delta: "sanDelta",
+	},
 ];
+
+const editCoc7eTokenBar: RuleTokenBarEdit = (state, key, input) => {
+	const field = BAR_FIELDS.find((candidate) => candidate.key === key);
+	const view = stateView(state);
+	if (!field || !view) {
+		return null;
+	}
+	const current = view[field.current];
+	const max = view[field.max];
+	if (typeof current !== "number" || typeof max !== "number") {
+		return null;
+	}
+	if (input.mode === "delta") {
+		if (!Number.isSafeInteger(input.amount)) {
+			return null;
+		}
+		return {
+			value: Math.min(max, Math.max(0, current + input.amount)),
+			edit: { [field.delta]: input.amount },
+		};
+	}
+	if (!Number.isSafeInteger(input.value)) {
+		return null;
+	}
+	const value = Math.min(max, Math.max(0, input.value));
+	return {
+		value,
+		edit: { [field.current]: value },
+	};
+};
 
 export const coc7eTokenBars: RuleTokenBars = {
 	fields: () =>
@@ -53,6 +106,7 @@ export const coc7eTokenBars: RuleTokenBars = {
 			? null
 			: { current, max };
 	},
+	edit: editCoc7eTokenBar,
 };
 
 const STATUS_EFFECTS: ReadonlyArray<

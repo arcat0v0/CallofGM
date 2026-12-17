@@ -1,5 +1,5 @@
 import { Smile } from "lucide-react";
-import { type ReactNode, useCallback, useLayoutEffect, useRef } from "react";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -48,12 +48,17 @@ function MessageList({
 			? undefined
 			: messages.find((message) => message.eventId === activeDiceId);
 	const containerRef = useRef<HTMLDivElement | null>(null);
+	const contentRef = useRef<HTMLDivElement | null>(null);
 	const anchor = useRef<{
 		firstId: string | undefined;
 		height: number;
 		top: number;
 	} | null>(null);
 	const stick = useRef(stickToBottom);
+	const firstIdRef = useRef<string | undefined>(messages[0]?.id);
+	const loadingOlderRef = useRef(loadingOlder);
+	firstIdRef.current = messages[0]?.id;
+	loadingOlderRef.current = loadingOlder;
 
 	const rememberPosition = useCallback(() => {
 		const container = containerRef.current;
@@ -61,14 +66,38 @@ function MessageList({
 			return;
 		}
 		anchor.current = {
-			firstId: messages[0]?.id,
+			firstId: firstIdRef.current,
 			height: container.scrollHeight,
 			top: container.scrollTop,
 		};
 		stick.current =
 			container.scrollHeight - container.scrollTop - container.clientHeight <
 			48;
-	}, [messages]);
+	}, []);
+
+	const scrollToBottomIfStuck = useCallback(() => {
+		const container = containerRef.current;
+		if (
+			!container ||
+			!stickToBottom ||
+			!stick.current ||
+			loadingOlderRef.current
+		) {
+			return;
+		}
+		const maxScrollTop = Math.max(
+			0,
+			container.scrollHeight - container.clientHeight,
+		);
+		if (container.scrollTop < maxScrollTop) {
+			container.scrollTop = maxScrollTop;
+		}
+		anchor.current = {
+			firstId: firstIdRef.current,
+			height: container.scrollHeight,
+			top: container.scrollTop,
+		};
+	}, [stickToBottom]);
 
 	useLayoutEffect(() => {
 		const container = containerRef.current;
@@ -77,20 +106,44 @@ function MessageList({
 		}
 		const previous = anchor.current;
 		const firstId = messages[0]?.id;
-		if (stickToBottom && stick.current) {
-			container.scrollTop = container.scrollHeight;
-		} else if (
-			previous &&
+		const prepended =
+			previous !== null &&
 			previous.firstId !== undefined &&
-			firstId !== previous.firstId
-		) {
+			firstId !== undefined &&
+			firstId !== previous.firstId &&
+			messages.some((message) => message.id === previous.firstId);
+		if (prepended) {
 			const grown = container.scrollHeight - previous.height;
 			if (grown > 0) {
 				container.scrollTop = previous.top + grown;
 			}
+		} else if (stickToBottom && stick.current) {
+			container.scrollTop = Math.max(
+				0,
+				container.scrollHeight - container.clientHeight,
+			);
 		}
 		rememberPosition();
 	}, [messages, stickToBottom, rememberPosition]);
+
+	useEffect(() => {
+		if (!stickToBottom || typeof ResizeObserver === "undefined") {
+			return;
+		}
+		const container = containerRef.current;
+		const content = contentRef.current;
+		if (!container || !content) {
+			return;
+		}
+		const observer = new ResizeObserver(() => {
+			scrollToBottomIfStuck();
+		});
+		observer.observe(content);
+		observer.observe(container);
+		return () => {
+			observer.disconnect();
+		};
+	}, [stickToBottom, scrollToBottomIfStuck]);
 
 	const grouped = new Set(messages.flatMap((message) => message.groupedRequestIds ?? []));
 	const visibleMessages = messages.filter((message) => !message.requestId || !grouped.has(message.requestId));
@@ -103,8 +156,13 @@ function MessageList({
 			data-slot="message-list"
 			ref={containerRef}
 			onScroll={rememberPosition}
-			className={cn("flex flex-col gap-3", className)}
+			className={cn("flex flex-col", className)}
 		>
+			<div
+				data-slot="message-list-content"
+				ref={contentRef}
+				className="flex min-w-0 shrink-0 flex-col gap-3"
+			>
 			{showOlderControl ? (
 				<div className="flex shrink-0 justify-center">
 					{hasOlderHistory ? (
@@ -244,6 +302,7 @@ function MessageList({
 						: undefined
 				}
 			/>
+			</div>
 		</div>
 	);
 }

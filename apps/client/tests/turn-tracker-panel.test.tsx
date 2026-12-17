@@ -1,7 +1,15 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import type { TurnTrackerView } from "@cogm/shared";
+import {
+	defaultMapConfig,
+	FogRevealData,
+	TokenData,
+	type TurnTrackerView,
+} from "@cogm/shared";
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react";
 import { setActiveMapSession } from "../src/features/map/active-session";
+import { TypedEmitter } from "../src/features/map/engine/emitter";
+import type { MapEngineEvents } from "../src/features/map/engine/map-engine";
+import { createScenePermissions } from "../src/features/map/store/scene-doc-store";
 import { TurnTrackerPanel } from "../src/features/turn-tracker/turn-tracker-panel";
 import { coc7eComponent } from "../src/rules/coc7e/component";
 import { dnd5rComponent } from "../src/rules/dnd5r/component";
@@ -148,20 +156,48 @@ describe("TurnTrackerPanel", () => {
 	});
 
 	test("团内显示地图时，点击在地图上有 token 的参战者让地图平移到它，没有 token 的不可点", () => {
+		const events = new TypedEmitter<MapEngineEvents>();
 		const focused: unknown[] = [];
+		const config = defaultMapConfig({
+			grid: {
+				type: "square",
+				size: 100,
+				distance: 5,
+				units: "ft",
+				color: "#000000",
+				alpha: 0.4,
+				offsetX: 0,
+				offsetY: 0,
+			},
+		});
 		const tokens = [
-			{ id: "t-a", characterId: "c-a", x: 100, y: 200, width: 1, height: 1 },
+			{
+				...TokenData.parse({ x: 100, y: 200, width: 1, height: 1, name: "艾琳", characterId: "c-a" }),
+				id: "t-a",
+				sort: 0,
+				hidden: false,
+				createdBy: null,
+			},
 		];
 		let closed = 0;
 		setActiveMapSession({
 			engine: {
-				config: { grid: { type: "square", size: 100, distance: 5, units: "ft", offsetX: 0, offsetY: 0 } },
+				events,
+				config,
+				getHiddenLayers: () => [],
+				getVisibleVision: () => ({}),
+				isTokenConcealed: () => false,
+				canSeeWorld: () => true,
 				focusOn: (point: unknown) => {
 					focused.push(point);
 				},
 			},
 			store: {
-				getDocs: () => tokens,
+				permissions: createScenePermissions(
+					{ isGm: true, userId: "gm", seatRole: null, characterId: null },
+					{ allowPlayerDrawings: true },
+				),
+				getDocs: (collection: string) => (collection === "tokens" ? tokens : []),
 				subscribe: () => () => undefined,
 			},
 		} as never);
@@ -194,5 +230,207 @@ describe("TurnTrackerPanel", () => {
 		snapshotFor(true, view);
 		const panel = render(<TurnTrackerPanel />);
 		expect(panel.queryAllByRole("button")).toEqual([]);
+	});
+
+	test("团内追踪列表遵守迷雾/视野可见性、单次渲染仅扫描一次且点击时复核并遵从减少动态效果", () => {
+		const events = new TypedEmitter<MapEngineEvents>();
+		const focused: Array<{ point: unknown; options: unknown }> = [];
+		const config = defaultMapConfig({
+			grid: {
+				type: "square",
+				size: 100,
+				distance: 5,
+				units: "m",
+				color: "#000000",
+				alpha: 0.4,
+				offsetX: 0,
+				offsetY: 0,
+			},
+			fog: { enabled: true },
+		});
+		const tokens = [
+			{
+				...TokenData.parse({ x: 100, y: 200, name: "艾琳", characterId: "c-a" }),
+				id: "t-a",
+				sort: 0,
+				hidden: false,
+				createdBy: null,
+			},
+			{
+				...TokenData.parse({ x: 600, y: 200, name: "雾中敌人", characterId: "c-b" }),
+				id: "t-b",
+				sort: 0,
+				hidden: false,
+				createdBy: null,
+			},
+			{
+				...TokenData.parse({ x: 120, y: 200, name: "隐藏伏兵", characterId: "c-c" }),
+				id: "t-c",
+				sort: 0,
+				hidden: true,
+				createdBy: null,
+			},
+		];
+		const playerView: TurnTrackerView = {
+			mode: "initiative",
+			round: 1,
+			active: true,
+			combatants: [
+				{
+					id: "a",
+					characterId: "c-a",
+					tokenId: null,
+					name: "艾琳",
+					kind: "pc",
+					hidden: false,
+					acting: false,
+					order: 18,
+					badges: [],
+				},
+				{
+					id: "b",
+					characterId: "c-b",
+					tokenId: null,
+					name: "雾中敌人",
+					kind: "npc",
+					hidden: false,
+					acting: true,
+					order: 12,
+					badges: [],
+				},
+				{
+					id: "c",
+					characterId: "c-c",
+					tokenId: null,
+					name: "隐藏伏兵",
+					kind: "npc",
+					hidden: false,
+					acting: false,
+					order: 10,
+					badges: [],
+				},
+				{
+					id: "d",
+					characterId: "c-none",
+					tokenId: null,
+					name: "场外支援",
+					kind: "npc",
+					hidden: false,
+					acting: false,
+					order: 8,
+					badges: [],
+				},
+			],
+		};
+		let renderCount = 0;
+		registerRuleComponent({
+			...coc7eComponent,
+			metadata: { ...coc7eComponent.metadata, id: "test-tracker" },
+			turnTrackerControls: () => {
+				renderCount += 1;
+				return <div data-testid="controls" />;
+			},
+		});
+		let tokenReads = 0;
+		let aVisible = true;
+		let bVisible = false;
+		let closed = 0;
+		setActiveMapSession({
+			engine: {
+				events,
+				config,
+				getHiddenLayers: () => [],
+				getVisibleVision: () => ({}),
+				isTokenConcealed: (id: string) =>
+					(id === "t-a" && !aVisible) || (id === "t-b" && !bVisible),
+				canSeeWorld: () => true,
+				focusOn: (point: unknown, options: unknown) => {
+					focused.push({ point, options });
+				},
+			},
+			store: {
+				permissions: createScenePermissions(
+					{ isGm: false, userId: "u1", seatRole: "pc", characterId: "c-a" },
+					{ allowPlayerDrawings: true },
+				),
+				getDocs: (collection: string) => {
+					if (collection === "tokens") {
+						tokenReads += 1;
+						return tokens;
+					}
+					// 仅揭开 t-a 所在区域的手动迷雾，t-b 仍在迷雾后
+					return [
+						{
+							...FogRevealData.parse({
+								mode: "reveal",
+								polygon: [0, 0, 300, 0, 300, 400, 0, 400],
+							}),
+							id: "fog-1",
+							sort: 0,
+							hidden: false,
+							createdBy: null,
+						},
+					];
+				},
+				subscribe: () => () => undefined,
+			},
+		} as never);
+
+		const originalMatchMedia = window.matchMedia;
+		window.matchMedia = ((query: string) => ({
+			matches: query.includes("prefers-reduced-motion"),
+			media: query,
+			onchange: null,
+			addListener: () => {},
+			removeListener: () => {},
+			addEventListener: () => {},
+			removeEventListener: () => {},
+			dispatchEvent: () => false,
+		})) as typeof window.matchMedia;
+
+		try {
+			snapshotFor(false, playerView);
+			const panel = render(
+				<TurnTrackerPanel
+					onFocusToken={() => {
+						closed += 1;
+					}}
+				/>,
+			);
+			// 区分 React 挂载渲染次数与逐行遍历：4 个参战者每次渲染仅扫描 1 次 tokens
+			expect(renderCount).toBeGreaterThanOrEqual(1);
+			expect(tokenReads).toBe(renderCount);
+			expect(tokenReads).toBeLessThan(playerView.combatants.length);
+
+			const items = within(panel.getByRole("list")).getAllByRole("listitem");
+			// 可见的艾琳是按钮，迷雾后/隐藏/无棋子的参战者都不是按钮
+			const aButton = within(items[0] as HTMLElement).getByRole("button");
+			expect(within(items[1] as HTMLElement).queryByRole("button")).toBeNull();
+			expect(within(items[2] as HTMLElement).queryByRole("button")).toBeNull();
+			expect(within(items[3] as HTMLElement).queryByRole("button")).toBeNull();
+
+			// 点击时复核：渲染后、点击前目标突然进入不可见状态 -> 拒绝定位且不关闭面板
+			aVisible = false;
+			fireEvent.click(aButton);
+			expect(focused).toEqual([]);
+			expect(closed).toBe(0);
+
+			// 恢复可见后点击 -> 正常定位，且遵守 prefers-reduced-motion（animate: false）
+			aVisible = true;
+			fireEvent.click(aButton);
+			expect(focused).toEqual([{ point: { x: 150, y: 250 }, options: { animate: false } }]);
+			expect(closed).toBe(1);
+
+			// 视野事件触发后只重算 1 次（不是按 4 行重复扫 4 次），艾琳隐身后按钮消失
+			tokenReads = 0;
+			aVisible = false;
+			act(() => events.emit("vision", undefined));
+			expect(tokenReads).toBe(1);
+			expect(within(panel.getByRole("list")).queryAllByRole("button")).toEqual([]);
+		} finally {
+			window.matchMedia = originalMatchMedia;
+			cleanup();
+			act(() => setActiveMapSession(null));
+		}
 	});
 });

@@ -402,7 +402,10 @@ export class Container {
 						options,
 					),
 			},
-			this.cursorSettings(),
+			this.mapTempSettings(),
+		);
+		this.connectionRegistry.onUnregister((conn) =>
+			this.mapTempChannel.forgetConnection(conn.connectionId),
 		);
 		this.sessionCommandExecutor.registerHandlers(commandHandlers);
 		this.snapshotBuilder = new BuildSessionSnapshotUseCase(
@@ -412,8 +415,8 @@ export class Container {
 		);
 	}
 
-	/** 团设置「共享光标」的短缓存读取，避免每条光标消息都查库 */
-	private cursorSettings() {
+	/** 地图临时通道的服务端权威校验（共享光标短缓存 + 共享目标实时校验） */
+	private mapTempSettings() {
 		const cache = new Map<string, { value: boolean; at: number }>();
 		return {
 			shareCursors: async (sessionId: string): Promise<boolean> => {
@@ -426,6 +429,82 @@ export class Container {
 				const value = session ? session.shareCursors === 1 : false;
 				cache.set(sessionId, { value, at: now });
 				return value;
+			},
+			authorizeSharedTargets: async ({
+				sessionId,
+				sceneId,
+				connection,
+				tokenIds,
+			}: {
+				sessionId: string;
+				sceneId: string;
+				connection: {
+					holderKey: string;
+					isGm: boolean;
+					seatRole: "pc" | "ob" | null;
+				};
+				tokenIds: readonly string[];
+			}) => {
+				const session = await this.sessionsRepo.findActiveSessionById(sessionId);
+				if (
+					!session ||
+					session.status === "ended" ||
+					session.currentSessionSceneId !== sceneId
+				) {
+					return { allowed: false, publicTokenIds: [] };
+				}
+				if (connection.isGm) {
+					const gmUserId = connection.holderKey.startsWith("gm:")
+						? connection.holderKey.slice(3)
+						: null;
+					if (!gmUserId || session.ownerId !== gmUserId) {
+						return { allowed: false, publicTokenIds: [] };
+					}
+				} else {
+					if (
+						connection.seatRole !== "pc" ||
+						!connection.holderKey.startsWith("user:")
+					) {
+						return { allowed: false, publicTokenIds: [] };
+					}
+					const userId = connection.holderKey.slice(5);
+					if (!userId) {
+						return { allowed: false, publicTokenIds: [] };
+					}
+					const holder = {
+						holderKind: "user" as const,
+						userId,
+						playerId: null,
+					};
+					const [claim, kick] = await Promise.all([
+						this.sessionsRepo.findActiveClaimByHolder(sessionId, holder),
+						this.sessionsRepo.findActiveSessionKick(sessionId, holder),
+					]);
+					if (kick || !claim || claim.role !== "pc") {
+						return { allowed: false, publicTokenIds: [] };
+					}
+				}
+				const uniqueIds = [...new Set(tokenIds)];
+				if (uniqueIds.length === 0) {
+					return { allowed: true, publicTokenIds: [] };
+				}
+				const mapsRepo = this.mapsRepoFactory(this.db);
+				const scene = await mapsRepo.findSessionScene(sessionId, sceneId);
+				if (!scene) {
+					return { allowed: false, publicTokenIds: [] };
+				}
+				const docs = await mapsRepo.findDocs(
+					{ kind: "session", id: scene.id },
+					"tokens",
+					uniqueIds,
+				);
+				const publicSet = new Set(
+					docs.filter((doc) => !doc.hidden).map((doc) => doc.id),
+				);
+				return {
+					allowed: true,
+					publicTokenIds: uniqueIds.filter((id) => publicSet.has(id)),
+				};
 			},
 		};
 	}

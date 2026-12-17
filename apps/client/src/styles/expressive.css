@@ -458,6 +458,10 @@
 		padding: var(--spacing);
 		background: var(--color-md-surface-container-high);
 	}
+	[data-slot="tabs-list"][data-wrap="true"] {
+		height: auto;
+		min-height: var(--spacing-m3-touch);
+	}
 	[data-slot="tabs-trigger"] {
 		position: relative;
 		z-index: 1;

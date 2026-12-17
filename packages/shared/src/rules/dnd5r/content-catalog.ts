@@ -30,6 +30,7 @@ export type WeaponEntry = {
 	properties: readonly string[];
 	flatDamage: number;
 	versatileDie?: AttackDamage["sides"];
+	range?: { normal: number; long?: number };
 };
 
 const weaponProperties = new Map([
@@ -229,6 +230,17 @@ export function createCatalog(input: readonly CatalogRow[], originalRows: readon
 					(value) => value.type === "attack",
 				);
 				const fixed = fixedDamage(attack?.damage?.[0]);
+				const rawRange = data.range ?? attack?.range;
+				const unitFactor = { foot: 1, mile: 5280, meter: 3.28084, kilometer: 3280.84 } as const;
+				const range =
+					rawRange?.type === "distance"
+						? {
+								normal: Math.round(rawRange.value * unitFactor[rawRange.unit]),
+								...(rawRange.long !== undefined
+									? { long: Math.round(rawRange.long * unitFactor[rawRange.unit]) }
+									: {}),
+							}
+						: undefined;
 				if (fixed)
 					weapons[id("weaponIds", row)] = {
 						name, originalName,
@@ -240,6 +252,7 @@ export function createCatalog(input: readonly CatalogRow[], originalRows: readon
 						properties: (data.properties ?? []).map(
 							(value) => weaponProperties.get(value) ?? value,
 						),
+						...(range ? { range } : {}),
 					};
 				break;
 			}

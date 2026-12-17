@@ -5,7 +5,9 @@ import { TypedEmitter } from "../src/features/map/engine/emitter";
 import type { MapEngineEvents } from "../src/features/map/engine/map-engine";
 import type { MapToolMode } from "../src/features/map/engine/tools";
 import type { MapSession } from "../src/features/map/map-session";
+import { emptyTempState } from "../src/features/map/store/map-state";
 import { createScenePermissions, type SceneDocStoreChange } from "../src/features/map/store/scene-doc-store";
+import { SelectToolSettings } from "../src/features/map/tokens/select-tool";
 import { MapToolbar } from "../src/features/map/toolbar/map-toolbar";
 import type { MapToolbarCapabilities } from "../src/features/map/toolbar/toolbar-model";
 
@@ -13,14 +15,20 @@ afterEach(cleanup);
 
 const GM: SceneActor = { isGm: true, userId: "gm", seatRole: null, characterId: null };
 const PLAYER: SceneActor = { isGm: false, userId: "u1", seatRole: "pc", characterId: "pc1" };
+const OB: SceneActor = { isGm: false, userId: "u2", seatRole: "ob", characterId: null };
 
 const TEMPLATE_SNAPSHOT = { shape: "circle" } as const;
 
-function fakeSession(actor: SceneActor, options: { temp?: boolean; allowPlayerDrawings?: boolean } = {}) {
+function fakeSession(
+	actor: SceneActor,
+	options: { temp?: boolean; allowPlayerDrawings?: boolean; hostKind?: "session" | "module" | "preview" } = {},
+) {
 	const events = new TypedEmitter<MapEngineEvents>();
 	const modeCalls: MapToolMode[] = [];
 	const layerCalls: Array<[string, boolean]> = [];
 	const config = defaultMapConfig();
+	let targets: readonly string[] = [];
+	const setSelectionCalls: Array<readonly string[]> = [];
 	const engine = {
 		events,
 		toolMode: "select" as MapToolMode,
@@ -29,12 +37,20 @@ function fakeSession(actor: SceneActor, options: { temp?: boolean; allowPlayerDr
 			modeCalls.push(mode);
 		},
 		getSelection: () => [] as string[],
-		setSelection: () => undefined,
+		setSelection: (ids: readonly string[]) => {
+			setSelectionCalls.push(ids);
+		},
+		getTargets: () => targets,
+		setTargets: (ids: readonly string[]) => {
+			targets = ids;
+			events.emit("targets", { ids });
+		},
 		getHiddenLayers: () => [] as string[],
 		setLayerVisible: (id: string, visible: boolean) => {
 			layerCalls.push([id, visible]);
 		},
 		fitScene: () => undefined,
+		viewInfo: () => ({ screen: { width: 1024, height: 768 } }),
 		config,
 		// 每个变量名解析成不同的颜色（色板用颜色值作 key）
 		colors: {
@@ -44,12 +60,16 @@ function fakeSession(actor: SceneActor, options: { temp?: boolean; allowPlayerDr
 			}),
 		},
 	};
+	const tempState = emptyTempState();
 	const store = {
 		kind: "session" as const,
 		permissions: createScenePermissions(actor, {
 			allowPlayerDrawings: options.allowPlayerDrawings ?? true,
 		}),
-		temp: options.temp === false ? null : {},
+		temp: options.temp === false ? null : {
+			getState: () => tempState,
+			subscribe: () => () => undefined,
+		},
 		subscribe: () => () => undefined,
 		getMapConfig: () => config,
 		getSceneId: () => "test-map",
@@ -58,14 +78,14 @@ function fakeSession(actor: SceneActor, options: { temp?: boolean; allowPlayerDr
 	const session = {
 		engine,
 		store,
-		selectSettings: { boxMode: false, subscribe: () => () => undefined, setBoxMode: () => undefined },
+		selectSettings: new SelectToolSettings(),
 		measure: {
 			templates: { subscribe: () => () => undefined, getSnapshot: () => TEMPLATE_SNAPSHOT },
 		},
 		sceneTools: {},
-		host: { kind: "session", getRuleId: () => null },
+		host: { kind: options.hostKind ?? "session", getRuleId: () => null },
 	} as unknown as MapSession;
-	return { session, modeCalls, layerCalls };
+	return { session, modeCalls, layerCalls, setSelectionCalls, targets: () => targets };
 }
 
 function openMore(view: ReturnType<typeof render>) {
@@ -113,7 +133,7 @@ describe("定位我的棋子", () => {
 		for (const variant of ["rail", "drawer"] as const) {
 			const { session, modeCalls, focusOn, setSelection } = playerMap();
 			const view = render(<MapToolbar session={session} variant={variant} />);
-			expect(names(view).slice(0, 3)).toEqual(["浏览与选择", "定位我的棋子", "标尺"]);
+			expect(names(view).slice(0, 4)).toEqual(["浏览与选择", "定位我的棋子", "指定目标", "标尺"]);
 			expect(view.container.textContent).not.toContain("秘密名字");
 			const locate = view.getByRole("button", { name: "定位我的棋子" });
 			expect(locate.textContent).toBe("我的");
@@ -205,7 +225,7 @@ describe("MapToolbar", () => {
 		expect(view.getByRole("toolbar", { name: "地图工具栏" }).getAttribute("aria-orientation")).toBe(
 			"vertical",
 		);
-		expect(names(view)).toEqual(["浏览与选择", "放置 token", "标尺", "更多工具", "收起工具栏"]);
+		expect(names(view)).toEqual(["浏览与选择", "无约束移动", "放置 token", "指定目标", "标尺", "地图对象", "更多工具", "收起工具栏"]);
 		expect(view.getByRole("button", { name: "放置 token" }).textContent).toContain("放置 token");
 		expect(view.getByRole("button", { name: "浏览与选择" }).title).toContain("右键拖动平移");
 		openMore(view);
@@ -219,13 +239,36 @@ describe("MapToolbar", () => {
 		expect(names(view)).not.toContain("框选");
 	});
 
+	test("GM 从主栏或手机更多工具直接搜索对象，Esc 返回入口，切换画布工具关闭目录", () => {
+		for (const variant of ["rail", "drawer"] as const) {
+			const { session } = fakeSession(GM);
+			const view = render(<MapToolbar session={session} variant={variant} />);
+			const showDirectory = () => {
+				if (variant === "drawer") openMore(view);
+				fireEvent.click(view.getByRole("button", { name: "地图对象" }));
+				return view.getByRole("searchbox");
+			};
+			const search = showDirectory();
+			expect(document.activeElement).toBe(search);
+			fireEvent.keyDown(search, { key: "Escape" });
+			expect(view.queryByRole("searchbox")).toBeNull();
+			expect(document.activeElement).toBe(view.getByRole("button", {
+				name: variant === "rail" ? "地图对象" : "更多工具",
+			}));
+			showDirectory();
+			act(() => session.engine.events.emit("tool", { mode: "select" }));
+			expect(view.queryByRole("searchbox")).toBeNull();
+			view.unmount();
+		}
+	});
+
 	test("玩家只看到被允许的工具和显示设置", () => {
 		const { session } = fakeSession(PLAYER);
 		const view = render(<MapToolbar session={session} variant="rail" />);
-		expect(names(view)).toEqual(["浏览与选择", "标尺", "更多工具", "收起工具栏"]);
+		expect(names(view)).toEqual(["浏览与选择", "指定目标", "标尺", "更多工具", "收起工具栏"]);
 		openMore(view);
 		expect(names(view)).toEqual([
-			"浏览与选择", "标尺", "更多工具", "收起工具栏", "收起选项", "关闭面板",
+			"浏览与选择", "指定目标", "标尺", "更多工具", "收起工具栏", "收起选项", "关闭面板",
 			"测量模板", "绘图", "指向提示", "图层", "显示与画质",
 		]);
 	});
@@ -306,6 +349,18 @@ describe("MapToolbar", () => {
 
 		fireEvent.click(view.getByRole("button", { name: "关闭面板" }));
 		expect(view.queryByRole("group", { name: "图层" })).toBeNull();
+	});
+
+	test("图层面板可按保存的中心和比例回到本机初始视角", () => {
+		const { session } = fakeSession(PLAYER);
+		const focusOn = mock(() => {});
+		Object.assign(session.engine, { focusOn });
+		session.store.getMapConfig = () => defaultMapConfig({ initialView: { x: 505, y: 217, scale: 0.6 } });
+		const view = render(<MapToolbar session={session} variant="rail" />);
+		openMore(view);
+		fireEvent.click(view.getByRole("button", { name: "图层" }));
+		fireEvent.click(view.getByRole("button", { name: "回到初始视角" }));
+		expect(focusOn).toHaveBeenCalledWith({ x: 505, y: 217 }, { scale: 0.6 });
 	});
 
 	test("玩家的图层面板里没有迷雾开关", () => {
@@ -389,8 +444,98 @@ describe("触控与键盘", () => {
 
 			const player = render(<MapToolbar session={playerMap().session} variant="drawer" />);
 			expect(names(player)).toEqual([
-				"浏览与选择", "定位我的棋子", "标尺", "框选", "更多工具", "收起工具栏",
+				"浏览与选择", "定位我的棋子", "指定目标", "标尺", "框选", "更多工具", "收起工具栏",
 			]);
+		} finally {
+			window.matchMedia = original;
+		}
+	});
+
+	test("目标模式：OB 与非团内宿主不显示；GM/PC 可进入、查看旁白提示并清空目标且不改选择", () => {
+		for (const { actor, hostKind } of [
+			{ actor: OB, hostKind: "session" as const },
+			{ actor: GM, hostKind: "module" as const },
+			{ actor: GM, hostKind: "preview" as const },
+		]) {
+			const { session } = fakeSession(actor, { hostKind });
+			const view = render(<MapToolbar session={session} variant="rail" />);
+			expect(names(view)).not.toContain("指定目标");
+			view.unmount();
+		}
+
+		const { session, modeCalls, setSelectionCalls, targets } = fakeSession(PLAYER);
+		Object.assign(session.engine, {
+			toolMode: "target" as MapToolMode,
+			getSelection: () => ["own"],
+		});
+		session.engine.setTargets(["e1", "e2"]);
+		const view = render(<MapToolbar session={session} variant="drawer" />);
+
+		const targetButton = view.getByRole("button", { name: "指定目标" });
+		expect(targetButton.textContent).toBe("目标");
+		expect(targetButton.getAttribute("aria-pressed")).toBe("true");
+		expect(targetButton.getAttribute("aria-description")).toContain("点击棋子替换或取消目标");
+		// 目标模式为主栏按钮，不误亮「更多工具」，也不显示「取消选择」以免误清移动选择
+		expect(view.getByRole("button", { name: "更多工具" }).getAttribute("aria-pressed")).toBe("false");
+		expect(view.queryByRole("button", { name: "取消选择" })).toBeNull();
+
+		const panel = view.getByRole("group", { name: "指定目标" });
+		expect(panel.textContent).toContain("已指定 2 个目标");
+		const additiveToggle = view.getByRole("button", { name: "多选追加" });
+		expect(additiveToggle.getAttribute("aria-pressed")).toBe("false");
+		fireEvent.click(additiveToggle);
+		expect(additiveToggle.getAttribute("aria-pressed")).toBe("true");
+		expect(session.selectSettings.targetAdditive).toBe(true);
+		fireEvent.click(view.getByRole("button", { name: "清空目标" }));
+		expect(targets()).toEqual([]);
+		expect(setSelectionCalls).toEqual([]);
+		expect(panel.textContent).toContain("未指定目标");
+
+		// 窄屏画布下隐藏长说明段落，保留紧凑计数、多选追加与清空按钮不遮地图
+		Object.assign(session.engine, {
+			viewInfo: () => ({ screen: { width: 360, height: 420 } }),
+		});
+		act(() => {
+			session.engine.events.emit("viewport", {
+				screen: { width: 360, height: 420 },
+			} as never);
+		});
+		expect(panel.textContent).not.toContain("退出目标模式自动关闭");
+		expect(additiveToggle.getAttribute("aria-pressed")).toBe("true");
+
+		// 收起工具栏时显示当前目标工具名与旁白描述
+		fireEvent.click(view.getByRole("button", { name: "收起工具栏" }));
+		const expand = view.getByRole("button", { name: "展开工具栏" });
+		expect(expand.textContent).toBe("指定目标");
+		expect(expand.getAttribute("aria-description")).toBe("当前工具为指定目标");
+		fireEvent.click(expand);
+
+		// 再次点击目标按钮退出回选择模式
+		fireEvent.click(view.getByRole("button", { name: "指定目标" }));
+		expect(modeCalls.at(-1)).toBe("select");
+	});
+
+	test("触屏目标模式下切换框选保持在目标模式并给出触屏旁白提示", () => {
+		const original = window.matchMedia;
+		window.matchMedia = (query: string) => {
+			const result = original.call(window, query);
+			Object.defineProperty(result, "matches", { value: query === "(pointer: coarse)" });
+			return result;
+		};
+		try {
+			const { session, modeCalls } = fakeSession(PLAYER);
+			Object.assign(session.engine, { toolMode: "target" as MapToolMode });
+			const boxUpdates: boolean[] = [];
+			session.selectSettings.setBoxMode = (on) => {
+				boxUpdates.push(on);
+			};
+			const view = render(<MapToolbar session={session} variant="drawer" />);
+			expect(view.getByRole("button", { name: "指定目标" }).getAttribute("aria-description")).toContain(
+				"双指缩放平移",
+			);
+			fireEvent.click(view.getByRole("button", { name: "框选" }));
+			expect(modeCalls).toEqual([]);
+			expect(boxUpdates).toEqual([true]);
 		} finally {
 			window.matchMedia = original;
 		}

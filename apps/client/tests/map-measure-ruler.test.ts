@@ -8,6 +8,7 @@ import {
 	type MapPoint,
 	type MeasurementPolicy,
 	NEUTRAL_MEASUREMENT_POLICY,
+	RegionData,
 } from "@cogm/shared";
 import { gridFromConfig } from "../src/features/map/engine/renderers/grid-lines";
 import {
@@ -16,6 +17,14 @@ import {
 	type MapToolRegistration,
 	ToolRegistry,
 } from "../src/features/map/engine/tools";
+import {
+	getTokenDragRuler,
+	publishTokenDragRuler,
+} from "../src/features/map/measure/drag-ruler";
+import {
+	type LabelSize,
+	placeTokenLabel,
+} from "../src/features/map/measure/label-pool";
 import { createMeasureContext } from "../src/features/map/measure/measure-context";
 import {
 	COMPACT_CANVAS_HEIGHT_PX,
@@ -45,6 +54,7 @@ import {
 	snapRulerPoint,
 	startRuler,
 } from "../src/features/map/measure/ruler-model";
+import { collectDrawRulers } from "../src/features/map/measure/ruler-renderer";
 import {
 	RULER_SLOP_MOUSE_PX,
 	RULER_SLOP_TOUCH_PX,
@@ -115,7 +125,12 @@ describe("ruler model", () => {
 		state = addRulerWaypoint(state);
 		expect(state.waypoints).toEqual([p(50, 50), p(250, 50), p(250, 250)]);
 		state = moveRulerEnd(state, p(450, 250));
-		expect(rulerPath(state)).toEqual([p(50, 50), p(250, 50), p(250, 250), p(450, 250)]);
+		expect(rulerPath(state)).toEqual([
+			p(50, 50),
+			p(250, 50),
+			p(250, 250),
+			p(450, 250),
+		]);
 
 		state = removeRulerWaypoint(state);
 		expect(rulerPath(state)).toEqual([p(50, 50), p(250, 50), p(450, 250)]);
@@ -148,10 +163,14 @@ describe("ruler model", () => {
 		expect(snapRulerPoint(square, p(130, 170), true)).toEqual(p(150, 150));
 		expect(snapRulerPoint(square, p(130, 170), false)).toEqual(p(130, 170));
 		const gridless = gridFromConfig(config({ type: "gridless" }).grid);
-		expect(snapRulerPoint(gridless, p(130.5, 170.5), true)).toEqual(p(130.5, 170.5));
+		expect(snapRulerPoint(gridless, p(130.5, 170.5), true)).toEqual(
+			p(130.5, 170.5),
+		);
 		const hex = gridFromConfig(config({ type: "hex-rows-odd" }).grid);
 		const center = hex.getCenter(hex.getOffset(p(300, 300)));
-		expect(snapRulerPoint(hex, p(center.x + 3, center.y - 2), true)).toEqual(center);
+		expect(snapRulerPoint(hex, p(center.x + 3, center.y - 2), true)).toEqual(
+			center,
+		);
 	});
 
 	test("Shift inverts the snap default", () => {
@@ -189,7 +208,9 @@ describe("ruler labels per measurement policy", () => {
 			config({ distance: 1, units: "m" }),
 			coc7e.coc7eMeasurementPolicy,
 		);
-		expect(rulerLabels(ctx, [p(50, 50), p(250, 250)]).total?.text).toBe("2.8 m");
+		expect(rulerLabels(ctx, [p(50, 50), p(250, 250)]).total?.text).toBe(
+			"2.8 m",
+		);
 	});
 
 	test("dnd5r measures equidistant five-foot squares", () => {
@@ -198,7 +219,9 @@ describe("ruler labels per measurement policy", () => {
 		const labels = rulerLabels(ctx, path);
 		expect(labels.total?.text).toBe("20 ft");
 		// a pure diagonal costs one square per step
-		expect(rulerLabels(ctx, [p(50, 50), p(350, 350)]).total?.text).toBe("15 ft");
+		expect(rulerLabels(ctx, [p(50, 50), p(350, 350)]).total?.text).toBe(
+			"15 ft",
+		);
 	});
 
 	test("the scene may pick another diagonal rule the policy allows", () => {
@@ -208,7 +231,9 @@ describe("ruler labels per measurement policy", () => {
 		);
 		expect(alternating.diagonals).toBe("alternating-1-2-1");
 		// 3 diagonal steps cost 1 + 2 + 1 squares
-		expect(rulerLabels(alternating, [p(50, 50), p(350, 350)]).total?.text).toBe("20 ft");
+		expect(rulerLabels(alternating, [p(50, 50), p(350, 350)]).total?.text).toBe(
+			"20 ft",
+		);
 
 		// coc7e allows equidistant too
 		const equi = createMeasureContext(
@@ -233,7 +258,10 @@ describe("ruler labels per measurement policy", () => {
 			dnd5r.dnd5rMeasurementPolicy,
 		);
 		expect(scene.units).toBe("尺");
-		const blank = createMeasureContext(config({ units: "" }), dnd5r.dnd5rMeasurementPolicy);
+		const blank = createMeasureContext(
+			config({ units: "" }),
+			dnd5r.dnd5rMeasurementPolicy,
+		);
 		expect(blank.units).toBe("ft");
 	});
 
@@ -246,7 +274,10 @@ describe("ruler labels per measurement policy", () => {
 	test("multi-segment paths label every segment and the total", () => {
 		const ctx = createMeasureContext(config(), dnd5r.dnd5rMeasurementPolicy);
 		const labels = rulerLabels(ctx, [p(50, 50), p(350, 50), p(350, 250)]);
-		expect(labels.segments.map((segment) => segment.text)).toEqual(["15 ft", "10 ft"]);
+		expect(labels.segments.map((segment) => segment.text)).toEqual([
+			"15 ft",
+			"10 ft",
+		]);
 		expect(labels.segments[0]?.at).toEqual(p(200, 50));
 		expect(labels.total?.text).toBe("25 ft");
 		expect(labels.total?.at).toEqual(p(350, 250));
@@ -258,7 +289,10 @@ describe("ruler labels per measurement policy", () => {
 			...coc7e.coc7eMeasurementPolicy,
 			rangeBand: (distance) => (distance <= 3 ? "近距离" : "远距离"),
 		};
-		const ctx = createMeasureContext(config({ distance: 1, units: "m" }), banded);
+		const ctx = createMeasureContext(
+			config({ distance: 1, units: "m" }),
+			banded,
+		);
 		const near = rulerLabels(ctx, [p(50, 50), p(250, 50)]);
 		expect(near.total?.band).toBe("近距离");
 		expect(totalLabelText(near.total!)).toBe("2 m · 近距离");
@@ -293,6 +327,41 @@ describe("ruler labels per measurement policy", () => {
 			p(2, 2),
 			p(1, 1),
 		]);
+	});
+
+	test("ordinary rulers show geometric distance while movement labels apply difficult terrain cost", () => {
+		const region = RegionData.parse({
+			shapes: [{ type: "rect", x: 100, y: 0, width: 100, height: 100 }],
+			behaviors: [{ type: "difficultTerrain", multiplier: 2 }],
+		});
+		const banded: MeasurementPolicy = {
+			...dnd5r.dnd5rMeasurementPolicy,
+			rangeBand: (distance) => (distance <= 10 ? "近" : "远"),
+		};
+		const ctx = createMeasureContext(
+			config({ distance: 5, units: "ft" }),
+			banded,
+			[region],
+		);
+		const path = [p(50, 50), p(250, 50)];
+		const distance = rulerLabels(ctx, path);
+		expect(distance.total?.text).toBe("10 ft");
+		expect(distance.total?.band).toBe("近");
+		const movement = rulerLabels(ctx, path, "movement");
+		expect(movement.total?.text).toBe("15 ft");
+		expect(movement.result.total).toBe(15);
+		expect(movement.total?.band).toBe("近");
+		expect(movement.segments).toEqual([]);
+	});
+
+	test("movement labels stay geometric for rules without terrain cost or regions", () => {
+		const ctx = createMeasureContext(
+			config({ distance: 1, units: "m" }),
+			coc7e.coc7eMeasurementPolicy,
+		);
+		expect(
+			rulerLabels(ctx, [p(0, 50), p(200, 50)], "movement").total?.text,
+		).toBe("2 m");
 	});
 });
 
@@ -622,7 +691,12 @@ function key(name: string): KeyboardEvent {
 	return { key: name } as KeyboardEvent;
 }
 
-function toolHarness(options: { transient?: boolean; policyGrid?: Partial<MapConfig["grid"]> } = {}) {
+function toolHarness(
+	options: {
+		transient?: boolean;
+		policyGrid?: Partial<MapConfig["grid"]>;
+	} = {},
+) {
 	const sent: Sent[] = [];
 	const fake = fakeClock();
 	const controller = new RulerController({
@@ -692,7 +766,10 @@ describe("ruler tool", () => {
 		expect(h.path()).toEqual([p(150, 150), p(350, 150)]);
 		h.tool.onPointerDown(event(350, 150));
 		h.tool.onPointerUp(event(350, 150));
-		expect(h.controller.getSnapshot().state.waypoints).toEqual([p(150, 150), p(350, 150)]);
+		expect(h.controller.getSnapshot().state.waypoints).toEqual([
+			p(150, 150),
+			p(350, 150),
+		]);
 		h.tool.onPointerMove(event(350, 450, { buttons: 0 }));
 		h.tool.onPointerDown(event(350, 450));
 		h.tool.onPointerUp(event(350, 450));
@@ -713,7 +790,10 @@ describe("ruler tool", () => {
 		expect(h.path()).toEqual([p(150, 150)]);
 		h.tool.onPointerDown(event(450, 150, touch));
 		h.tool.onPointerUp(event(450, 150, touch));
-		expect(h.controller.getSnapshot().state.waypoints).toEqual([p(150, 150), p(450, 150)]);
+		expect(h.controller.getSnapshot().state.waypoints).toEqual([
+			p(150, 150),
+			p(450, 150),
+		]);
 		// a drag from the placed ruler extends from the last waypoint
 		h.tool.onPointerDown(event(460, 160, touch));
 		h.tool.onPointerMove(event(450, 400, touch));
@@ -751,7 +831,10 @@ describe("ruler tool", () => {
 		h.tool.onPointerMove(event(450, 150));
 		expect(h.tool.onKeyDown(key(" "))).toBe(true);
 		h.tool.onPointerMove(event(450, 450));
-		expect(h.controller.getSnapshot().state.waypoints).toEqual([p(150, 150), p(450, 150)]);
+		expect(h.controller.getSnapshot().state.waypoints).toEqual([
+			p(150, 150),
+			p(450, 150),
+		]);
 		expect(h.path()).toEqual([p(150, 150), p(450, 150), p(450, 450)]);
 		expect(h.tool.onKeyDown(key("Backspace"))).toBe(true);
 		expect(h.path()).toEqual([p(150, 150), p(450, 450)]);
@@ -782,7 +865,9 @@ describe("ruler tool", () => {
 	test("secondary buttons and extra pointers leave the gesture to the viewport", () => {
 		const h = toolHarness();
 		expect(h.tool.onPointerDown(event(150, 150, { button: 2 }))).toBe(false);
-		expect(h.tool.onPointerDown(event(150, 150, { isPrimary: false }))).toBe(false);
+		expect(h.tool.onPointerDown(event(150, 150, { isPrimary: false }))).toBe(
+			false,
+		);
 		expect(h.controller.getSnapshot().phase).toBe("idle");
 	});
 
@@ -817,6 +902,145 @@ describe("ruler tool", () => {
 	});
 });
 
+describe("token drag label placement", () => {
+	const visible = { x: 0, y: 0, width: 800, height: 600 };
+	const labelSize: LabelSize = { width: 60, height: 24 };
+
+	test("places the label above the token by its real half height plus gap at any zoom", () => {
+		const normal = placeTokenLabel({
+			center: p(400, 300),
+			tokenSize: { width: 100, height: 100 },
+			labelSize,
+			viewScale: 1,
+			visible,
+			gap: 8,
+			margin: 8,
+		});
+		expect(normal).toEqual({ side: "above", at: p(400, 230) });
+		const zoomed = placeTokenLabel({
+			center: p(400, 300),
+			tokenSize: { width: 100, height: 100 },
+			labelSize,
+			viewScale: 2,
+			visible,
+			gap: 8,
+			margin: 8,
+		});
+		expect(zoomed.side).toBe("above");
+		expect(zoomed.at.y).toBeCloseTo(240);
+	});
+
+	test("switches to the visible side near the top and stays above near the bottom", () => {
+		const top = placeTokenLabel({
+			center: p(400, 30),
+			tokenSize: { width: 100, height: 100 },
+			labelSize,
+			viewScale: 1,
+			visible,
+			gap: 8,
+			margin: 8,
+		});
+		expect(top).toEqual({ side: "below", at: p(400, 100) });
+		const bottom = placeTokenLabel({
+			center: p(400, 570),
+			tokenSize: { width: 100, height: 100 },
+			labelSize,
+			viewScale: 1,
+			visible,
+			gap: 8,
+			margin: 8,
+		});
+		expect(bottom).toEqual({ side: "above", at: p(400, 500) });
+	});
+
+	test("huge tokens and viewport edges keep the label inside visible bounds", () => {
+		const huge = placeTokenLabel({
+			center: p(400, 300),
+			tokenSize: { width: 2000, height: 2000 },
+			labelSize,
+			viewScale: 1,
+			visible,
+			gap: 8,
+			margin: 8,
+		});
+		expect(huge.side).toBe("above");
+		expect(huge.at.y).toBeGreaterThanOrEqual(8 + 12);
+		expect(huge.at.y).toBeLessThanOrEqual(600 - 8 - 12);
+		const nearRight = placeTokenLabel({
+			center: p(790, 300),
+			tokenSize: { width: 100, height: 100 },
+			labelSize: { width: 80, height: 24 },
+			viewScale: 1,
+			visible,
+			gap: 8,
+			margin: 8,
+		});
+		expect(nearRight.at.x).toBe(800 - 8 - 40);
+		const nearLeft = placeTokenLabel({
+			center: p(-50, 300),
+			tokenSize: { width: 100, height: 100 },
+			labelSize,
+			viewScale: 1,
+			visible,
+			gap: 8,
+			margin: 8,
+		});
+		expect(nearLeft.at.x).toBe(8 + 30);
+	});
+});
+
+describe("ruler renderer drag source", () => {
+	test("the local drag ruler joins the draw list without touching remote temp rulers", () => {
+		const engine = {};
+		const local = {
+			phase: "idle",
+			state: EMPTY_RULER,
+			path: [],
+			snap: true,
+			gmOnly: false,
+		} as const;
+		const remote = {
+			peer: {
+				waypoints: [p(0, 0), p(100, 0)],
+				color: "red",
+				name: "Peer",
+				gmOnly: false,
+				updatedAt: 0,
+				holderKey: "peer",
+				isGm: false,
+			},
+		};
+		const list = () =>
+			collectDrawRulers({
+				remote,
+				local,
+				drag: getTokenDragRuler(engine),
+				selectionColor: 0x112233,
+				resolveColor: () => 0x445566,
+			});
+		expect(list().map((ruler) => [ruler.key, ruler.kind])).toEqual([
+			["peer", "ruler"],
+		]);
+		publishTokenDragRuler(engine, {
+			path: [p(50, 50), p(250, 50)],
+			size: { width: 100, height: 100 },
+		});
+		expect(list().map((ruler) => [ruler.key, ruler.kind])).toEqual([
+			["peer", "ruler"],
+			["token-drag", "drag"],
+		]);
+		expect(list()[1]).toMatchObject({
+			path: [p(50, 50), p(250, 50)],
+			tokenSize: { width: 100, height: 100 },
+			owner: null,
+		});
+		expect(Object.keys(remote)).toEqual(["peer"]);
+		expect(remote.peer.waypoints).toEqual([p(0, 0), p(100, 0)]);
+		publishTokenDragRuler(engine, null);
+		expect(list().map((ruler) => ruler.key)).toEqual(["peer"]);
+	});
+});
+
 describe("ruler Ctrl-drag registration", () => {
 	test("the chord is offered for the listed modes only", () => {
 		const registry = new ToolRegistry();
@@ -840,10 +1064,17 @@ describe("measure panel layout", () => {
 		expect(isCompactCanvas({ width: 374, height: 338 })).toBe(true);
 		expect(isCompactCanvas({ width: 1280, height: 800 })).toBe(false);
 		// narrow desktop windows and short landscape phones are compact too
-		expect(isCompactCanvas({ width: COMPACT_CANVAS_WIDTH_PX - 1, height: 900 })).toBe(true);
-		expect(isCompactCanvas({ width: 900, height: COMPACT_CANVAS_HEIGHT_PX - 1 })).toBe(true);
 		expect(
-			isCompactCanvas({ width: COMPACT_CANVAS_WIDTH_PX, height: COMPACT_CANVAS_HEIGHT_PX }),
+			isCompactCanvas({ width: COMPACT_CANVAS_WIDTH_PX - 1, height: 900 }),
+		).toBe(true);
+		expect(
+			isCompactCanvas({ width: 900, height: COMPACT_CANVAS_HEIGHT_PX - 1 }),
+		).toBe(true);
+		expect(
+			isCompactCanvas({
+				width: COMPACT_CANVAS_WIDTH_PX,
+				height: COMPACT_CANVAS_HEIGHT_PX,
+			}),
 		).toBe(false);
 	});
 });

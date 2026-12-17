@@ -1,5 +1,15 @@
 import {
-	DoorToggleCommand, docsOnLevel, levelOfDoc, regionMovementTransitions, TokenData, tokenCenter,
+	createGrid,
+	DoorToggleCommand,
+	docsOnLevel,
+	levelOfDoc,
+	measureMovementPath,
+	NEUTRAL_MEASUREMENT_POLICY,
+	regionMovementPathTransitions,
+	resolveDiagonals,
+	TokenData,
+	type TokenMovementSummary,
+	tokenCenter,
 	type MapConfig,
 	SceneDocCreateCommand,
 	SceneDocDeleteCommand,
@@ -103,7 +113,7 @@ export class SceneDocHandler implements CommandHandler {
 			collection === "notes"
 				? await repo.listHandoutAudiences(ctx.sessionId)
 				: NO_HANDOUT_AUDIENCES;
-		return this.run(service, scene.id, collection, docs, audiences, ctx, repo, mapConfig);
+		return this.run(service, scene.id, collection, docs, audiences, ctx, repo, mapConfig, actor);
 	}
 
 	private async run(
@@ -115,10 +125,12 @@ export class SceneDocHandler implements CommandHandler {
 		ctx: CommandHandlerContext,
 		repo: ReturnType<MapsRepositoryFactory>,
 		mapConfig: MapConfig,
+		actor: SceneActor,
 	): Promise<CommandHandlerResult> {
 		let events: ProducedEvent[];
 		let charactersChanged = false;
 		let ids: string[];
+		const movements: TokenMovementSummary[] = [];
 		if (this.mode === "create") {
 			const result = await service.create(collection, docs);
 			events = buildCreatedEvents(sceneId, collection, result.docs, audiences);
@@ -128,22 +140,71 @@ export class SceneDocHandler implements CommandHandler {
 			const changes = await service.update(collection, docs);
 			events = buildUpdatedEvents(sceneId, collection, changes, audiences);
 			ids = changes.map((change) => change.after.id);
-			if (collection === "tokens" && ctx.session.currentSessionSceneId === sceneId) {
-				const moved = changes.filter(({ before, after }) => before.data.x !== after.data.x || before.data.y !== after.data.y);
+			if (collection === "tokens") {
+				const moved = changes.filter(
+					({ before, after, movePath }) =>
+						(movePath !== undefined && movePath.length >= 2) ||
+						before.data.x !== after.data.x ||
+						before.data.y !== after.data.y,
+				);
 				if (moved.length) {
 					const regions = (await repo.listDocs({ kind: "session", id: sceneId }, "regions")).map((doc) => {
-					const region = storedRegion(doc);
-					return { ...region, levelId: levelOfDoc(mapConfig, region) };
-				});
-					const triggers = new RegionTriggers(ctx, repo, sceneId, mapConfig, regions, this.commands);
+						const region = storedRegion(doc);
+						return { ...region, levelId: levelOfDoc(mapConfig, region) };
+					});
+					const rulePolicy = this.ruleRegistry.has(ctx.session.ruleId)
+						? this.ruleRegistry.get(ctx.session.ruleId).measurement
+						: undefined;
+					const policy = rulePolicy ?? NEUTRAL_MEASUREMENT_POLICY;
+					const grid = createGrid(mapConfig.grid);
+					const diagonals = resolveDiagonals(mapConfig, policy);
+					const units = mapConfig.grid.units || policy.defaultUnits;
+					const shouldTrigger = ctx.session.currentSessionSceneId === sceneId;
+					const triggers = shouldTrigger
+						? new RegionTriggers(ctx, repo, sceneId, mapConfig, regions, this.commands)
+						: null;
 					for (const movement of moved) {
-						const from = tokenCenter(TokenData.parse(movement.before.data), mapConfig.grid.size);
 						const token = TokenData.parse(movement.after.data);
+						const path =
+							movement.movePath && movement.movePath.length >= 2
+								? movement.movePath
+								: [
+										tokenCenter(TokenData.parse(movement.before.data), mapConfig.grid.size),
+										tokenCenter(token, mapConfig.grid.size),
+									];
 						const current = movement.after;
 						const floorRegions = docsOnLevel(regions, levelOfDoc(mapConfig, token));
-						for (const hit of regionMovementTransitions(floorRegions, from, tokenCenter(token, mapConfig.grid.size), token.elevation)) {
-							events.push(...await triggers.fire(hit.region, hit.type, movement));
-							if (movement.after !== current) break;
+						// 隐藏区域不得向非 GM 泄露移动成本
+						const costRegions = actor.isGm
+							? floorRegions
+							: floorRegions.filter((region) => !region.hidden);
+						const measured = measureMovementPath(grid, path, policy, costRegions, {
+							diagonals,
+							elevation: token.elevation,
+							movementMode: token.movementMode,
+						});
+						movements.push({
+							tokenId: movement.after.id,
+							movementMode: measured.movementMode,
+							distance: measured.distance,
+							cost: measured.cost,
+							units,
+							segments: measured.segments.map((segment) => ({
+								distance: segment.distance,
+								cost: segment.cost,
+							})),
+						});
+						if (triggers) {
+							for (const hit of regionMovementPathTransitions(floorRegions, path, token.elevation)) {
+								const fired = await triggers.fire(hit.region, hit.type, movement);
+								events.push(...fired);
+								if (
+									movement.after !== current ||
+									fired.some((event) => event.type === "scene:changed")
+								) {
+									break;
+								}
+							}
 						}
 					}
 				}
@@ -159,7 +220,7 @@ export class SceneDocHandler implements CommandHandler {
 			directToSession: charactersChanged
 				? [{ type: "session:refresh", payload: { reason: "scene-tokens" } }]
 				: undefined,
-			replyPayload: { ids },
+			replyPayload: movements.length > 0 ? { ids, movements } : { ids },
 		};
 	}
 }

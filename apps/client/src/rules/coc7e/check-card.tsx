@@ -1,3 +1,4 @@
+import { coc7e } from "@cogm/shared";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -7,6 +8,7 @@ import { sendSessionCommand } from "@/lib/session-socket";
 import { cn } from "@/lib/utils";
 import type { RuleCheckCardProps } from "../types";
 import { luckSpendOptions } from "./luck";
+import { insanityKindLabel } from "./sanity-panel";
 import { parseCocSheet, parseCocState } from "./sheet-data";
 
 function outcomeStyle(outcome: ChatCheckView["outcome"]) {
@@ -28,6 +30,9 @@ export function CocCheckCard({
 	luckCharacter,
 }: RuleCheckCardProps) {
 	const tone = outcomeStyle(check.outcome);
+	const sanDetail = check.san
+		? coc7e.SanCheckResult.safeParse(check.ruleResult).data
+		: undefined;
 	const [pendingPoints, setPendingPoints] = useState<number | null>(null);
 	const luck =
 		parseCocState(luckCharacter?.state)?.luck ??
@@ -189,21 +194,46 @@ export function CocCheckCard({
 					<span>100</span>
 				</div>
 				{check.san ? (
-					<div className="flex flex-wrap items-center gap-2 border-t border-paper-line pt-2 font-mono text-body-small">
-						<span>{t("coc7e.chat.sanityValue")}</span>
-						<span className="font-serif text-title-medium-emph">
-							{check.san.before} → {check.san.after}
-						</span>
-						<span
-							className={cn(
-								"px-1.5 py-0.5 text-label-small",
-								check.san.loss > 0
-									? "bg-ink-red/14 text-ink-red"
-									: "bg-paper-ink/8 text-paper-ink-2",
-							)}
-						>
-							{t("coc7e.chat.sanLoss", { n: check.san.loss })}
-						</span>
+					<div className="flex flex-col gap-1.5 border-t border-paper-line pt-2 font-mono text-body-small">
+						<div className="flex flex-wrap items-center gap-2">
+							<span>{t("coc7e.chat.sanityValue")}</span>
+							<span className="font-serif text-title-medium-emph">
+								{check.san.before} → {check.san.after}
+							</span>
+							<span
+								className={cn(
+									"px-1.5 py-0.5 text-label-small",
+									check.san.loss > 0
+										? "bg-ink-red/14 text-ink-red"
+										: "bg-paper-ink/8 text-paper-ink-2",
+								)}
+							>
+								{t("coc7e.chat.sanLoss", { n: check.san.loss })}
+							</span>
+							{sanDetail?.dailyLossAfter !== undefined &&
+							sanDetail.dailyThreshold !== undefined ? (
+								<span className="bg-paper-ink/8 text-paper-ink-2 px-1.5 py-0.5 text-label-small">
+									{t("coc7e.sanity.dailySummary", {
+										loss: sanDetail.dailyLossAfter,
+										threshold: sanDetail.dailyThreshold,
+									})}
+								</span>
+							) : null}
+							{sanDetail?.triggeredPhase === "pending_int" ? (
+								<span className="bg-ink-red/14 text-ink-red px-1.5 py-0.5 text-label-small">
+									{t("coc7e.sanity.pendingIntBadge")}
+								</span>
+							) : sanDetail?.insanityKind ? (
+								<span className="bg-ink-red/14 text-ink-red px-1.5 py-0.5 text-label-small">
+									{insanityKindLabel(sanDetail.insanityKind)}
+								</span>
+							) : null}
+						</div>
+						{sanDetail?.reason ? (
+							<span className="text-label-small text-paper-ink-2">
+								{sanDetail.reason}
+							</span>
+						) : null}
 					</div>
 				) : null}
 				{options.length > 0 ? (

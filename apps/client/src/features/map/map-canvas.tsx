@@ -30,9 +30,11 @@ import { TokenHudHost } from "./hud/token-hud-host";
 import type { MapToolbarVariant } from "./layout/map-layout";
 import { type MapSession, MapSessionProvider } from "./map-session";
 import { NoteViewerHost } from "./notes/note-viewer-host";
+import { TokenSpeechHost } from "./speech/token-speech-host";
 import type { SceneDocStore } from "./store/scene-doc-store";
 import { MapToolbar } from "./toolbar/map-toolbar";
 import type { MapToolbarCapabilities } from "./toolbar/toolbar-model";
+import { SharedTargetViewerPill } from "./tokens/shared-target-pill";
 import { useTurnHighlightSync } from "./turn/turn-sync";
 import { tokenDropHandlers } from "./placement/token-drag";
 
@@ -94,6 +96,7 @@ function MapCanvas({
 		[environment],
 	);
 	const isSession = env.host.kind === "session";
+	const isPreview = env.host.kind === "preview";
 	const onSessionRef = useRef(onSession);
 	onSessionRef.current = onSession;
 	const hostRef = useRef<HTMLDivElement>(null);
@@ -170,6 +173,7 @@ function MapCanvas({
 					characters: env.characters,
 					getRule: getRuleComponent,
 					getSessionRule: () => getRuleComponent(env.host.getRuleId()),
+					ownHolderKey: env.sceneTools.ownHolderKey,
 				});
 				disposeTokens = tokens.dispose;
 				const measure = createMeasureFeature({
@@ -189,9 +193,10 @@ function MapCanvas({
 					signal: controller.signal,
 					renderers: [
 						tokens.renderer,
+						...(isSession && !isPreview ? [tokens.sharedTargetRenderer] : []),
 						...measure.renderers,
 						...sceneTools.renderers,
-						visionRenderer(env.exploration, () => getRuleComponent(env.host.getRuleId())?.senses, env.characters ? {
+						visionRenderer(isPreview ? undefined : env.exploration, () => getRuleComponent(env.host.getRuleId())?.senses, env.characters ? {
 							read: (token) => {
 								const character = token.characterId ? env.characters?.get(token.characterId) : undefined;
 								const rule = character && getRuleComponent(character.ruleId);
@@ -201,18 +206,20 @@ function MapCanvas({
 							subscribe: (listener) => env.characters!.subscribe(listener),
 						} : undefined),
 						lightingRenderer,
-						editingRenderer,
-						ambientRenderer,
+						...(isPreview ? [] : [editingRenderer, ambientRenderer]),
 						...(env.extensions?.renderers ?? []),
 					],
-					tools: [
-						tokens.tool,
-						...measure.tools,
-						...sceneTools.tools,
-						...editingTools,
-						{ mode: "region", create: (context) => new RegionTool(context) },
-						...(env.extensions?.tools ?? []),
-					],
+					tools: isPreview
+						? [...(env.extensions?.tools ?? [])]
+						: [
+								tokens.tool,
+								...(isSession ? [tokens.targetTool] : []),
+								...measure.tools,
+								...sceneTools.tools,
+								...editingTools,
+								{ mode: "region", create: (context) => new RegionTool(context) },
+								...(env.extensions?.tools ?? []),
+							],
 				});
 				if (controller.signal.aborted) {
 					created.destroy();
@@ -226,6 +233,9 @@ function MapCanvas({
 					measure: measure.handle,
 					sceneTools: sceneTools.settings,
 					turnHighlight: tokens.turnHighlight,
+					...(isSession && !isPreview
+						? { sharedTargets: tokens.sharedTargets }
+						: {}),
 					host: env.host,
 				};
 				setSession(next);
@@ -270,7 +280,8 @@ function MapCanvas({
 		};
 	}, [tier, env]);
 
-	const allowDrop = controls && (capabilities?.panels?.includes("place") ?? true);
+	const allowDrop =
+		controls && !isPreview && (capabilities?.panels?.includes("place") ?? true);
 
 	return (
 		<SchemeIsland>
@@ -302,6 +313,15 @@ function MapCanvas({
 								) : null}
 								<TokenHudHost />
 								<NoteViewerHost />
+								{isSession && !isPreview && session ? (
+									<>
+										<TokenSpeechHost session={session} />
+										<SharedTargetViewerPill
+											session={session}
+											ownHolderKey={env.sceneTools.ownHolderKey}
+										/>
+									</>
+								) : null}
 							</>
 						) : null}
 						{children}

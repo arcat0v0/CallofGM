@@ -1,7 +1,9 @@
 import {
+	MapConfig,
 	SceneDocCreateCommand,
 	SCENE_DOC_COLLECTIONS,
 	SceneDocCollection,
+	SessionMapPreviewResponse,
 } from "@cogm/shared";
 import { Elysia } from "elysia";
 import type { Container } from "@/bootstrap/container";
@@ -20,7 +22,57 @@ const ModuleSceneDocsBody = SceneDocCreateCommand.omit({ sceneId: true });
 export function createMapRoutes(container: Container) {
 	return new Elysia()
 		.use(createModuleMapRoutes(container))
+		.use(createSessionMapPreviewRoutes(container))
 		.use(createFogExplorationRoutes(container));
+}
+
+/**
+ * GM 独立只读查看团内地图实例：校验 GM 身份、团所有权与场景归属同一团，
+ * 不切换全团场景、不复制模组模板、不写入探索或历史。
+ */
+function createSessionMapPreviewRoutes(container: Container) {
+	return new Elysia({ prefix: "/api/v1/gm/sessions" })
+		.use(container.authPlugin)
+		.get("/:id/scenes/:sceneId/preview", async ({ params, actor, set }) => {
+			const gm = requireGm(actor);
+			set.headers["Cache-Control"] = "private, no-store";
+			const session = await container.sessionsRepo.findActiveSessionById(
+				params.id,
+			);
+			if (!session || session.ownerId !== gm.userId) {
+				throw new MapSceneNotFoundError();
+			}
+			return container.transactionRunner.run(async (tx) => {
+				const repo = container.mapsRepoFactory(tx);
+				const scene = await repo.findSessionScene(session.id, params.sceneId);
+				if (!scene) {
+					throw new MapSceneNotFoundError();
+				}
+				const all = await repo.listAllDocs({
+					kind: "session",
+					id: scene.id,
+				});
+				let map: MapConfig;
+				try {
+					map = parseMapConfig(scene.mapJson);
+				} catch {
+					map = MapConfig.parse({});
+				}
+				return SessionMapPreviewResponse.parse({
+					sessionId: session.id,
+					sceneId: scene.id,
+					moduleSceneId: scene.moduleSceneId,
+					name: scene.name,
+					map,
+					docs: Object.fromEntries(
+						SCENE_DOC_COLLECTIONS.map((collection) => [
+							collection,
+							all[collection].map(toWireDoc),
+						]),
+					),
+				});
+			});
+		});
 }
 
 /**
@@ -64,8 +116,9 @@ function createModuleMapRoutes(container: Container) {
 				);
 			}
 		})
-		.get("/:id/docs", async ({ params, actor }) => {
+		.get("/:id/docs", async ({ params, actor, set }) => {
 			await requireOwnedMapScene(params.id, requireGm(actor).userId);
+			set.headers["Cache-Control"] = "private, no-store";
 			return container.transactionRunner.run(async (tx) => {
 				const all = await container.mapsRepoFactory(tx).listAllDocs({
 					kind: "module",

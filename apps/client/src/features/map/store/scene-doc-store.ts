@@ -22,6 +22,7 @@ import {
 	type SceneLevelId,
 	type SceneDocDataMap,
 	type SceneDocPolicyContext,
+	type TokenMovePath,
 	type TokenSpawn,
 } from "@cogm/shared";
 import {
@@ -38,13 +39,13 @@ export type SceneDocCreateInput<C extends SceneDocCollection> = Partial<
 	sort?: number;
 } & (C extends "tokens" ? { spawn?: TokenSpawn } : unknown);
 
-/** 修改文档的补丁：`id` + 要改的字段 */
+/** 修改文档的补丁：`id` + 要改的字段（token 移动可附带非持久化的 `movePath` 中间路点） */
 export type SceneDocPatch<C extends SceneDocCollection> = { id: string } & Partial<
 	SceneDocDataMap[C]
 > & {
 		hidden?: boolean;
 		sort?: number;
-	};
+	} & (C extends "tokens" ? { movePath?: TokenMovePath } : unknown);
 
 export type SceneDocStoreChange =
 	/** 场景切换（或进入/离开地图）：重新读取配置与全部集合 */
@@ -91,6 +92,8 @@ export interface SceneTempChannel {
 		position: MapPoint | null,
 		options?: { gmOnly?: boolean },
 	): void;
+	/** 主动开启目标共享时同步本机目标；空数组表示关闭并清空 */
+	sendTargets?(tokenIds: readonly string[]): void;
 }
 
 export interface SceneDocStore {
@@ -104,6 +107,7 @@ export interface SceneDocStore {
 	setLevelId?(id: SceneLevelId): void;
 	followToken?(id: string | undefined): void;
 	getRegionsAcrossLevels?(): readonly SceneDoc<"regions">[];
+	getDocsAcrossLevels?<C extends SceneDocCollection>(collection: C): readonly SceneDoc<C>[];
 	getDocs<C extends SceneDocCollection>(collection: C): readonly SceneDoc<C>[];
 	getDoc<C extends SceneDocCollection>(
 		collection: C,

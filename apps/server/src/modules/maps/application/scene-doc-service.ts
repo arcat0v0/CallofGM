@@ -1,5 +1,6 @@
 import {
 	MapConfig,
+	type MapPoint,
 	PrototypeToken,
 	mapCanvasRect,
 	mapConfigForLevel,
@@ -12,14 +13,16 @@ import {
 	type SceneDocCollection,
 	type SceneDocPolicyContext,
 	TokenData,
+	TokenMovePath,
 	TokenSpawn,
 	WallData,
 	WallQuadtree,
 	canCreateSceneDoc,
+	dedupeMapPoints,
+	firstBlockedMovement,
 	playerOwnsToken,
 	canDeleteSceneDoc,
 	canUpdateSceneDoc,
-	testMovement,
 	tokenCenter,
 } from "@cogm/shared";
 import type { IdGenerator } from "@/platform/ports";
@@ -86,6 +89,7 @@ const RESERVED_KEYS = new Set([
 	"createdAt",
 	"updatedAt",
 	"spawn",
+	"movePath",
 ]);
 
 function dataFields(raw: Record<string, unknown>): Record<string, unknown> {
@@ -290,7 +294,14 @@ export class SceneDocService {
 			return {
 				fields: {
 					name: character.name,
-					...(prototype?.success ? { light: prototype.data.light, sight: prototype.data.sight, detectionModes: prototype.data.detectionModes } : {}),
+					...(prototype?.success
+						? {
+								light: prototype.data.light,
+								sight: prototype.data.sight,
+								detectionModes: prototype.data.detectionModes,
+								movementMode: prototype.data.movementMode,
+							}
+						: {}),
 					...this.sheetSightDefaults(
 						session.ruleId, character.sheetJson, character.prototypeTokenJson,
 					),
@@ -322,9 +333,17 @@ export class SceneDocService {
 			}
 			const patch = dataFields(raw);
 			const touched = Object.keys(patch);
+			const hasMovePath = raw.movePath !== undefined;
+			const moveFieldTouched =
+				hasMovePath && !touched.includes("x") && !touched.includes("y");
 			const envelopeTouched =
 				(raw.hidden !== undefined && raw.hidden !== before.hidden) ||
 				(raw.sort !== undefined && raw.sort !== before.sort);
+			const permissionFields = [
+				...touched,
+				...(moveFieldTouched ? ["x"] : []),
+				...(envelopeTouched ? ["hidden"] : []),
+			];
 			if (
 				!canUpdateSceneDoc(
 					actor,
@@ -338,11 +357,22 @@ export class SceneDocService {
 							locked?: boolean;
 						},
 					},
-					envelopeTouched ? [...touched, "hidden"] : touched,
+					permissionFields,
 					policy,
 				)
 			) {
 				throw new SceneDocForbiddenError();
+			}
+			let waypoints: readonly MapPoint[] = [];
+			if (hasMovePath) {
+				if (collection !== "tokens") {
+					throw new SceneDocInvalidError("movePath is only supported for tokens");
+				}
+				const parsedMovePath = TokenMovePath.safeParse(raw.movePath);
+				if (!parsedMovePath.success) {
+					throw new SceneDocInvalidError(parsedMovePath.error.message);
+				}
+				waypoints = parsedMovePath.data;
 			}
 			const oldLevelId = (before.data.levelId ?? null) as SceneLevelId;
 			const levelId = levelOfDoc(this.input.mapConfig, { levelId: oldLevelId });
@@ -357,23 +387,59 @@ export class SceneDocService {
 			const data = parsed.data as Record<string, unknown>;
 			this.assertLevel(data);
 			this.assertBounds(collection, data);
-			if (
-				!actor.isGm && collection === "tokens" &&
-				(data.x !== before.data.x || data.y !== before.data.y)
-			) {
-				let walls = wallsByLevel.get(levelId);
-				if (!walls) {
-					wallDocs ??= (await repo.listDocs(ref, "walls")).map((doc) => {
-						const wall = WallData.parse(doc.data);
-						return { ...wall, levelId: levelOfDoc(this.input.mapConfig, wall) };
-					});
-					walls = new WallQuadtree(docsOnLevel(wallDocs, levelId));
-					wallsByLevel.set(levelId, walls);
+			let movePath: readonly MapPoint[] | undefined;
+			if (collection === "tokens") {
+				const beforeToken = TokenData.parse(before.data);
+				const afterToken = parsed.data as TokenData;
+				if (!actor.isGm) {
+					for (const waypoint of waypoints) {
+						this.assertBounds("tokens", {
+							...data,
+							x: waypoint.x,
+							y: waypoint.y,
+						});
+					}
 				}
-				const gridSize = this.input.mapConfig.grid.size;
-				const from = tokenCenter(TokenData.parse(before.data), gridSize);
-				const to = tokenCenter(parsed.data as TokenData, gridSize);
-				if (testMovement(from, to, walls)) throw new TokenMovementBlockedError();
+				const moved =
+					afterToken.x !== beforeToken.x ||
+					afterToken.y !== beforeToken.y ||
+					waypoints.length > 0;
+				if (moved) {
+					const topLeftPath = dedupeMapPoints([
+						{ x: beforeToken.x, y: beforeToken.y },
+						...waypoints,
+						{ x: afterToken.x, y: afterToken.y },
+					]);
+					if (topLeftPath.length >= 2) {
+						const gridSize = this.input.mapConfig.grid.size;
+						const centerPath = topLeftPath.map((point, index) =>
+							tokenCenter(
+								{
+									x: point.x,
+									y: point.y,
+									width: index === 0 ? beforeToken.width : afterToken.width,
+									height: index === 0 ? beforeToken.height : afterToken.height,
+								},
+								gridSize,
+							),
+						);
+						if (!actor.isGm) {
+							let walls = wallsByLevel.get(levelId);
+							if (!walls) {
+								wallDocs ??= (await repo.listDocs(ref, "walls")).map((doc) => {
+									const wall = WallData.parse(doc.data);
+									return { ...wall, levelId: levelOfDoc(this.input.mapConfig, wall) };
+								});
+								walls = new WallQuadtree(docsOnLevel(wallDocs, levelId));
+								wallsByLevel.set(levelId, walls);
+							}
+							if (firstBlockedMovement(centerPath, walls)) {
+								throw new TokenMovementBlockedError();
+							}
+						}
+						movePath = centerPath;
+					}
+				}
 			}
 			await this.assertTokenCharacter(collection, before, data);
 			if (collection === "tokens" && this.input.module) {
@@ -390,7 +456,7 @@ export class SceneDocService {
 				sort: actor.isGm && typeof raw.sort === "number" ? raw.sort : before.sort,
 				updatedAt: now,
 			};
-			changes.push({ before, after });
+			changes.push(movePath ? { before, after, movePath } : { before, after });
 		}
 		await repo.updateDocs(
 			ref,

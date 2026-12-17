@@ -1,10 +1,14 @@
 import {
 	BookOpen,
 	Crosshair,
+	EyeOff,
+	Feather,
 	HeartPulse,
 	Lamp,
 	RotateCw,
+	SlidersHorizontal,
 	Sparkles,
+	Swords,
 	Trash2,
 } from "lucide-react";
 import { useEffect } from "react";
@@ -18,7 +22,11 @@ export type RingAction =
 	| "target"
 	| "status"
 	| "hp"
+	| "combat"
 	| "rotate"
+	| "movement"
+	| "hidden"
+	| "properties"
 	| "delete"
 	| "sheet"
 	| "senses";
@@ -34,7 +42,11 @@ const ICONS = {
 	target: Crosshair,
 	status: Sparkles,
 	hp: HeartPulse,
+	combat: Swords,
 	rotate: RotateCw,
+	movement: Feather,
+	hidden: EyeOff,
+	properties: SlidersHorizontal,
 	delete: Trash2,
 	sheet: BookOpen,
 	senses: Lamp,
@@ -42,6 +54,13 @@ const ICONS = {
 
 const RING_RADIUS = 76;
 const BUTTON_SIZE = 56;
+
+function ringRadiusForCount(count: number): number {
+	if (count <= 7) {
+		return RING_RADIUS;
+	}
+	return Math.min(96, Math.ceil((count * (BUTTON_SIZE + 8)) / (Math.PI * 2)));
+}
 
 /**
  * 触屏长按 token 后的环形菜单：按钮绕按压点排成一圈（从正上方顺时针）。
@@ -71,8 +90,10 @@ export function TokenRingMenu({
 		return () => window.removeEventListener("keydown", onKeyDown);
 	}, [onClose]);
 
-	const origin = clampRingCenter(center, RING_RADIUS, BUTTON_SIZE, container);
-	const positions = ringPositions(items.length, RING_RADIUS);
+	const radius = ringRadiusForCount(items.length);
+	const scrimDiameter = (radius + BUTTON_SIZE / 2 + 18) * 2;
+	const origin = clampRingCenter(center, radius, BUTTON_SIZE, container);
+	const positions = ringPositions(items.length, radius);
 
 	return (
 		<div
@@ -90,8 +111,13 @@ export function TokenRingMenu({
 		>
 			<span
 				aria-hidden
-				style={{ left: origin.x, top: origin.y }}
-				className="bg-md-scrim/40 absolute size-[200px] -translate-x-1/2 -translate-y-1/2 rounded-full"
+				style={{
+					left: origin.x,
+					top: origin.y,
+					width: scrimDiameter,
+					height: scrimDiameter,
+				}}
+				className="bg-md-scrim/40 absolute -translate-x-1/2 -translate-y-1/2 rounded-full"
 			/>
 			{items.map((item, index) => {
 				const Icon = ICONS[item.action];
@@ -114,7 +140,8 @@ export function TokenRingMenu({
 							title={item.label}
 							className={cn(
 								"shadow-card",
-								item.active && "bg-map-target text-md-on-error",
+								item.active && item.action === "target" && "bg-map-target text-md-on-error",
+								item.active && item.action === "hidden" && "bg-warning-soft text-warning-soft-foreground",
 							)}
 							onClick={() => onSelect(item.action)}
 						>

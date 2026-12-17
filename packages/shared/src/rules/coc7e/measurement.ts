@@ -7,5 +7,6 @@ export const coc7eMeasurementPolicy: MeasurementPolicy = {
 	defaultUnits: "m",
 	defaultDistance: 1,
 	templateCoverage: "center",
+	movementCost: ({ distance, terrainMultiplier }) => distance * terrainMultiplier,
 };
 

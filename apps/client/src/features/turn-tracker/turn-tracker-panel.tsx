@@ -3,10 +3,9 @@ import { EyeOff } from "lucide-react";
 import { UnsupportedRule } from "@/components/shared/unsupported-rule";
 import { Badge } from "@/components/ui/badge";
 import { useActiveMapSession } from "@/features/map/active-session";
-import { useTokenDocsVersion } from "@/features/map/map-session";
 import {
-	combatantHasToken,
 	focusCombatant,
+	useFocusableCombatantIds,
 } from "@/features/map/turn/turn-sync";
 import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
@@ -37,14 +36,13 @@ function TurnOrderList({
 	isGm: boolean;
 	onFocusToken?: () => void;
 }) {
-	// 团内正在显示地图时，点击参战者让地图平移到其 token
+	// 团内正在显示地图时，一次性按可见性计算可定位参战者，点击时复核并平移到其 token
 	const mapSession = useActiveMapSession();
-	useTokenDocsVersion(mapSession);
+	const focusableIds = useFocusableCombatantIds(mapSession, view.combatants);
 	return (
 		<ol className="flex flex-col gap-1" aria-label={t("turnTracker.order")}>
 			{view.combatants.map((combatant) => {
-				const focusable =
-					mapSession !== null && combatantHasToken(mapSession, combatant);
+				const focusable = mapSession !== null && focusableIds.has(combatant.id);
 				const rowClass = cn(
 					"flex min-h-11 w-full items-center gap-2 rounded-lg px-3 py-2 text-left",
 					combatant.acting

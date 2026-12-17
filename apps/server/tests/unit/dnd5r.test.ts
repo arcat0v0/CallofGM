@@ -131,3 +131,86 @@ test("GM state edits are validated by the rule and only set HP", () => {
 		expect.objectContaining({ code: "RULE_ACTION_UNSUPPORTED" }),
 	);
 });
+
+test("GM hpDelta edits use current state, clamp, and preserve HP rules", () => {
+	const state = rule.initializeSessionState(starter);
+	const base = { ...state, hp: 12, maxHp: 30, tempHp: 4 };
+	const lowered = rule.applyGmStateEdit(base, { hpDelta: -3 });
+	expect(lowered.state).toMatchObject({ hp: 9, maxHp: 30, tempHp: 4 });
+	const chained = rule.applyGmStateEdit(lowered.state, { hpDelta: -3 });
+	expect(chained.state.hp).toBe(6);
+	const clampedLow = rule.applyGmStateEdit(base, { hpDelta: -999 });
+	expect(clampedLow.state.hp).toBe(0);
+	expect(clampedLow.state.tempHp).toBe(4);
+	expect(clampedLow.state.conditions).toContain("unconscious");
+	const revived = rule.applyGmStateEdit(clampedLow.state, { hpDelta: 3 });
+	expect(revived.state.hp).toBe(3);
+	expect(revived.state.tempHp).toBe(4);
+	expect(revived.state.conditions).not.toContain("unconscious");
+	const clampedHigh = rule.applyGmStateEdit(
+		{ ...base, hp: 28 },
+		{ hpDelta: 999 },
+	);
+	expect(clampedHigh.state.hp).toBe(30);
+	expect(clampedHigh.state.tempHp).toBe(4);
+	const dead = {
+		...base,
+		hp: 0,
+		tempHp: 4,
+		conditions: [...base.conditions, "unconscious" as const],
+		deathSaves: { ...base.deathSaves, failures: 3, dead: true },
+	};
+	const healedDead = rule.applyGmStateEdit(dead, { hpDelta: 3 });
+	expect(healedDead.state).toMatchObject({
+		hp: 3,
+		tempHp: 4,
+		deathSaves: { successes: 0, failures: 0, stable: false, dead: false },
+	});
+	expect(healedDead.state.conditions).not.toContain("unconscious");
+	expect(() => rule.applyGmStateEdit(base, { hpDelta: 0 })).toThrow(
+		expect.objectContaining({ code: "RULE_ACTION_UNSUPPORTED" }),
+	);
+	expect(() =>
+		rule.applyGmStateEdit({ ...base, hp: 30 }, { hpDelta: 1 }),
+	).toThrow(expect.objectContaining({ code: "RULE_ACTION_UNSUPPORTED" }));
+	expect(() =>
+		rule.applyGmStateEdit({ ...base, hp: 0 }, { hpDelta: -1 }),
+	).toThrow(expect.objectContaining({ code: "RULE_ACTION_UNSUPPORTED" }));
+	expect(rule.applyGmStateEdit(base, { hp: 999 }).state.hp).toBe(30);
+});
+
+test("GM state edit schema accepts signed safe hpDelta and rejects invalid input", () => {
+	expect(
+		dnd5r.StateEditInput.safeParse({ hpDelta: Number.MAX_SAFE_INTEGER })
+			.success,
+	).toBe(true);
+	expect(
+		dnd5r.StateEditInput.safeParse({ hpDelta: Number.MIN_SAFE_INTEGER })
+			.success,
+	).toBe(true);
+	expect(
+		dnd5r.StateEditInput.safeParse({
+			hpDelta: Number.MAX_SAFE_INTEGER + 1,
+		}).success,
+	).toBe(false);
+	expect(dnd5r.StateEditInput.safeParse({ hpDelta: 1.5 }).success).toBe(false);
+	expect(dnd5r.StateEditInput.safeParse({ hp: 5, hpDelta: -1 }).success).toBe(
+		false,
+	);
+	const base = {
+		...rule.initializeSessionState(starter),
+		hp: 12,
+		maxHp: 30,
+	};
+	expect(() => rule.applyGmStateEdit(base, { hp: 5, hpDelta: -1 })).toThrow(
+		expect.objectContaining({ code: "VALIDATION_FAILED" }),
+	);
+	expect(() => rule.applyGmStateEdit(base, { hpDelta: 1.5 })).toThrow(
+		expect.objectContaining({ code: "VALIDATION_FAILED" }),
+	);
+	expect(() =>
+		rule.applyGmStateEdit(base, {
+			hpDelta: Number.MAX_SAFE_INTEGER + 1,
+		}),
+	).toThrow(expect.objectContaining({ code: "VALIDATION_FAILED" }));
+});

@@ -125,7 +125,10 @@ describe("Coc7eTurnTrackerControls", () => {
 			action: "encounter-remove",
 			characterId: "a",
 		});
-		fireEvent.click(panel.getByRole("button", { name: /结束战斗/ }));
+		const beforeEnd = sent.length;
+		fireEvent.click(panel.getByRole("button", { name: /^结束战斗$/ }));
+		expect(sent.length).toBe(beforeEnd);
+		fireEvent.click(panel.getByRole("button", { name: /确认结束战斗/ }));
 		expect(sent.at(-1)?.payload).toEqual({ action: "encounter-end" });
 	});
 });

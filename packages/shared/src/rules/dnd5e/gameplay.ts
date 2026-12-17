@@ -66,6 +66,15 @@ export const DamageType = z.enum(DAMAGE_TYPES);
 export type DamageType = z.infer<typeof DamageType>;
 export const RollMode = z.enum(["normal", "advantage", "disadvantage"]);
 export type RollMode = z.infer<typeof RollMode>;
+export const Cover = z.enum(["none", "half", "three-quarters", "total"]);
+export type Cover = z.infer<typeof Cover>;
+export const RangeBand = z.enum(["normal", "long", "close"]);
+export type RangeBand = z.infer<typeof RangeBand>;
+
+export function coverBonus(cover: Cover | undefined): number {
+	return cover === "half" ? 2 : cover === "three-quarters" ? 5 : 0;
+}
+
 export const catalogId = z
 	.string()
 	.regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
@@ -76,6 +85,7 @@ export const CheckOptions = z.strictObject({
 	dc: z.number().int().min(1).max(9999).optional(),
 	targetId: characterId.optional(),
 	distanceFeet: z.number().nonnegative().max(10000).optional(),
+	cover: Cover.optional(),
 	mounted: z.boolean().optional(),
 	ability: Ability.optional(),
 	twoHanded: z.boolean().optional(),
@@ -113,6 +123,9 @@ export const CheckResult = z.object({
 		})
 		.optional(),
 	targetId: characterId.optional(),
+	distanceFeet: z.number().nonnegative().optional(),
+	cover: Cover.optional(),
+	rangeBand: RangeBand.optional(),
 });
 export type CheckResult = z.infer<typeof CheckResult>;
 
@@ -151,6 +164,12 @@ export const DamageApplication = z.enum([
 	"temp-hp",
 ]);
 const amount = z.number().int().min(1).max(9999);
+export const ProjectileAllocation = z.strictObject({
+	characterId,
+	count: z.number().int().min(1).max(20),
+});
+export type ProjectileAllocation = z.infer<typeof ProjectileAllocation>;
+
 export const Action = z.discriminatedUnion("action", [
 	z.strictObject({ action: z.literal("concentration-end"), characterId }),
 	z.strictObject({
@@ -189,9 +208,14 @@ export const Action = z.discriminatedUnion("action", [
 			}),
 			activityId: z.string().min(1).max(512),
 			targetIds: z.array(characterId).max(100).default([]),
+			allocations: z.array(ProjectileAllocation).max(20).optional(),
 			slotLevel: z.number().int().min(1).max(9).optional(),
 			slotPool: z.enum(["spell", "pact"]).optional(),
 			templateId: characterId.optional(),
+			mode: RollMode.optional(),
+			distanceFeet: z.number().nonnegative().max(10000).optional(),
+			cover: Cover.optional(),
+			targetCover: z.record(characterId, Cover).optional(),
 			overrideCosts: z.boolean().optional(),
 			replaceConcentration: z.boolean().optional(),
 		}),

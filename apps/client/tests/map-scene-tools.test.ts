@@ -214,6 +214,43 @@ describe("绘图工具", () => {
 		expect(removed).toEqual([{ collection: "drawings", ids: ["mine"] }]);
 		expect(settings.drawing.selectedId).toBeNull();
 	});
+
+	test("多边形右键点按逐点撤销，非多边形模式右键与中键点按无副作用", async () => {
+		const mine = { id: "mine", createdBy: "u1", hidden: false, type: "freehand", points: [0, 0, 100, 0], stroke: { color: "#fff", width: 4, alpha: 1 }, fill: null, fontSize: 48, sort: 0 };
+		const { tool, created, settings, shown } = setup(PLAYER, { drawings: [mine] }, true, () => 5000);
+		settings.drawing.update({ shape: "polygon" });
+		tool.onTap(pointer(0, 0));
+		tool.onTap(pointer(100, 0, { screen: { x: 200, y: 0 } }));
+		tool.onTap(pointer(100, 100, { screen: { x: 200, y: 200 } }));
+		expect(settings.drawing.pendingVertices).toBe(3);
+
+		// 右键移动不更新多边形橡皮筋终点
+		const previewsBefore = shown.length;
+		tool.onPointerMove(pointer(300, 300, { buttons: 2 }));
+		expect(shown.length).toBe(previewsBefore);
+
+		// 右键点按逐点撤销并清除双击记忆，不误提交
+		tool.onTap(pointer(100, 100, { button: 2 }));
+		expect(settings.drawing.pendingVertices).toBe(2);
+		tool.onTap(pointer(100, 100, { button: 2 }));
+		expect(settings.drawing.pendingVertices).toBe(1);
+		tool.onTap(pointer(100, 100, { button: 2 }));
+		expect(settings.drawing.pendingVertices).toBe(0);
+		expect(shown.at(-1)).toBeNull();
+		expect(created).toHaveLength(0);
+
+		// 文字和选取模式忽略右键与中键点按
+		settings.drawing.update({ shape: "text", text: "标记" });
+		tool.onTap(pointer(50, 60, { button: 2 }));
+		tool.onTap(pointer(50, 60, { button: 1 }));
+		await settle();
+		expect(created).toHaveLength(0);
+
+		settings.drawing.update({ shape: "select", selectedId: "mine" });
+		tool.onTap(pointer(500, 500, { button: 2 }));
+		tool.onTap(pointer(500, 500, { button: 1 }));
+		expect(settings.drawing.selectedId).toBe("mine");
+	});
 });
 
 describe("迷雾工具", () => {

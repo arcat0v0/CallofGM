@@ -2,13 +2,21 @@ import type { CreateSessionMapCommand } from "@cogm/shared";
 import { Link } from "@tanstack/react-router";
 import {
 	Check,
+	Eye,
 	Image as ImageIcon,
 	Map as MapIcon,
 	MapPlus,
 	Search,
 	Settings2,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+	type ComponentType,
+	useCallback,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -17,6 +25,7 @@ import {
 	InputGroupInput,
 } from "@/components/ui/input-group";
 import { MapSceneWizard } from "@/features/gm-modules/map-wizard/map-scene-wizard";
+import type { MapCanvasProps } from "@/features/map/map-canvas";
 import { t } from "@/i18n";
 import { mediaVariantUrl } from "@/lib/api";
 import { sendSessionCommand } from "@/lib/session-socket";
@@ -26,12 +35,24 @@ import { waitForMapCommand } from "@/stores/play/slices/map-slice";
 import { usePlayStore } from "@/stores/play-store";
 import { GmPanelShell } from "./gm-panel-fields";
 import { type SceneOption, sceneOptions } from "./scene-options";
+import { ScenePrivatePreviewDialog } from "./scene-private-preview";
 
-function ScenePanel({ onClose }: { onClose: () => void }) {
+function ScenePanel({
+	onClose,
+	previewRequest,
+	PreviewMapCanvas,
+}: {
+	onClose: () => void;
+	/** 测试注入，缺省使用真实只读接口 */
+	previewRequest?: <T>(path: string, init?: RequestInit) => Promise<T>;
+	/** 测试注入，缺省使用真实 `MapCanvas` */
+	PreviewMapCanvas?: ComponentType<MapCanvasProps>;
+}) {
 	const [query, setQuery] = useState("");
 	const [creating, setCreating] = useState(false);
 	const [switching, setSwitching] = useState<string | null>(null);
 	const [expandedId, setExpandedId] = useState<string | null>(null);
+	const [previewTarget, setPreviewTarget] = useState<SceneOption | null>(null);
 	const scenes = usePlayStore((state) => state.catalogScenes);
 	const maps = usePlayStore((state) => state.sessionMaps);
 	const ruleId = usePlayStore((state) => state.ruleId);
@@ -41,6 +62,7 @@ function ScenePanel({ onClose }: { onClose: () => void }) {
 	const catalogStatus = usePlayStore((state) => state.catalogStatus);
 	const reloadCatalog = usePlayStore((state) => state.reloadCatalog);
 	const current = usePlayStore((state) => state.scene);
+	const currentMap = usePlayStore((state) => state.mapScene);
 	const moduleId = usePlayStore((state) => state.moduleId);
 	const sessionId = usePlayStore((state) => state.sessionId);
 	const shortLandscape = useMediaQuery(
@@ -70,11 +92,15 @@ function ScenePanel({ onClose }: { onClose: () => void }) {
 		isGm && connected && (status === "preparing" || status === "active");
 	const options = useMemo(() => sceneOptions(scenes, maps), [scenes, maps]);
 	const search = query.trim().toLowerCase();
+	const closePreview = useCallback(() => setPreviewTarget(null), []);
+	const isActiveScene = (scene: SceneOption) =>
+		scene.id === current?.id ||
+		("sessionSceneId" in scene.command &&
+			currentMap !== null &&
+			scene.command.sessionSceneId === currentMap.id);
 	const filtered = options
 		.filter((scene) => scene.name.toLowerCase().includes(search))
-		.sort(
-			(a, b) => Number(b.id === current?.id) - Number(a.id === current?.id),
-		);
+		.sort((a, b) => Number(isActiveScene(b)) - Number(isActiveScene(a)));
 
 	async function createMap(command: CreateSessionMapCommand) {
 		const id = sendSessionCommand("scene-map:create", command);
@@ -181,22 +207,45 @@ function ScenePanel({ onClose }: { onClose: () => void }) {
 							: t(search ? "gm.workbench.sceneEmpty" : "gm.workbench.noScenes")}
 					</p>
 				) : (
-					filtered.map((scene) => (
-						<SceneRow
-							key={scene.id}
-							scene={scene}
-							active={scene.id === current?.id}
-							expanded={expandedId === scene.id}
-							onBrowse={() =>
-								setExpandedId(expandedId === scene.id ? null : scene.id)
-							}
-							disabled={!canSwitch || switching !== null}
-							switching={switching === scene.id}
-							onSwitch={() => void switchTo(scene)}
-						/>
-					))
+					filtered.map((scene) => {
+						const active = isActiveScene(scene);
+						const canPreview =
+							isGm &&
+							!active &&
+							(scene.kind === "stage" ||
+								!("sessionSceneId" in scene.command) ||
+								Boolean(sessionId));
+						return (
+							<SceneRow
+								key={scene.id}
+								scene={scene}
+								active={active}
+								expanded={expandedId === scene.id}
+								onBrowse={() =>
+									setExpandedId(expandedId === scene.id ? null : scene.id)
+								}
+								canPreview={canPreview}
+								onPreview={() => setPreviewTarget(scene)}
+								disabled={!canSwitch || switching !== null}
+								switching={switching === scene.id}
+								onSwitch={() => void switchTo(scene)}
+							/>
+						);
+					})
 				)}
 			</div>
+			<ScenePrivatePreviewDialog
+				target={previewTarget}
+				sessionId={sessionId}
+				ruleId={ruleId}
+				isGm={isGm}
+				activeSceneId={current?.id ?? null}
+				activeSessionSceneId={currentMap?.id ?? null}
+				activeSceneName={currentMap?.name ?? current?.name ?? null}
+				onClose={closePreview}
+				request={previewRequest}
+				MapCanvasComponent={PreviewMapCanvas}
+			/>
 		</GmPanelShell>
 	);
 }
@@ -216,6 +265,8 @@ function SceneRow({
 	active,
 	expanded,
 	onBrowse,
+	canPreview,
+	onPreview,
 	disabled,
 	switching,
 	onSwitch,
@@ -224,6 +275,8 @@ function SceneRow({
 	active: boolean;
 	expanded: boolean;
 	onBrowse: () => void;
+	canPreview: boolean;
+	onPreview: () => void;
 	disabled: boolean;
 	switching: boolean;
 	onSwitch: () => void;
@@ -304,35 +357,64 @@ function SceneRow({
 						{t("gm.workbench.sceneCurrent")}
 					</span>
 				) : (
-					<Button
-						type="button"
-						variant="accentSoft"
-						size="sm"
-						className="px-3 max-lg:h-11"
-						aria-label={t("gm.workbench.sceneSwitchTo", { name: scene.name })}
-						disabled={disabled}
-						onClick={onSwitch}
-					>
-						{t(
-							switching
-								? "gm.workbench.sceneSwitching"
-								: "gm.workbench.sceneSwitch",
-						)}
-					</Button>
+					<div className="flex shrink-0 items-center gap-1">
+						{canPreview ? (
+							<Button
+								type="button"
+								variant="tertiary"
+								size="icon-sm"
+								className="size-9 max-lg:size-11"
+								title={t("map.privateView.open")}
+								aria-label={t("map.privateView.openAria", { name: scene.name })}
+								onClick={onPreview}
+							>
+								<Eye className="size-4" />
+							</Button>
+						) : null}
+						<Button
+							type="button"
+							variant="accentSoft"
+							size="sm"
+							className="px-3 max-lg:h-11"
+							aria-label={t("gm.workbench.sceneSwitchTo", { name: scene.name })}
+							disabled={disabled}
+							onClick={onSwitch}
+						>
+							{t(
+								switching
+									? "gm.workbench.sceneSwitching"
+									: "gm.workbench.sceneSwitch",
+							)}
+						</Button>
+					</div>
 				)}
 			</div>
 			{expanded ? (
-				<figure className="space-y-1 p-1 text-center text-label-medium">
-					{thumbnail ? (
-						<img
-							src={thumbnail}
-							alt=""
-							className="h-28 w-full rounded-md bg-background object-contain"
-							onError={() => setFailedAsset(scene.thumbnail)}
-						/>
+				<div className="space-y-2 p-1">
+					<figure className="space-y-1 text-center text-label-medium">
+						{thumbnail ? (
+							<img
+								src={thumbnail}
+								alt=""
+								className="h-28 w-full rounded-md bg-background object-contain"
+								onError={() => setFailedAsset(scene.thumbnail)}
+							/>
+						) : null}
+						<figcaption>{caption}</figcaption>
+					</figure>
+					{canPreview ? (
+						<Button
+							type="button"
+							variant="tertiarySoft"
+							size="sm"
+							className="w-full gap-1.5 max-lg:h-11"
+							onClick={onPreview}
+						>
+							<Eye className="size-4" aria-hidden="true" />
+							{t("map.privateView.openFull")}
+						</Button>
 					) : null}
-					<figcaption>{caption}</figcaption>
-				</figure>
+				</div>
 			) : null}
 		</div>
 	);

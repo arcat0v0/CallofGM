@@ -176,7 +176,7 @@ export function Coc7eCreationRecordsEditor({
 									})}
 									value={weapon.ammo}
 									min={0}
-									max={999}
+									max={coc7e.MAX_WEAPON_AMMO}
 									nullable
 									showValidation={showValidation}
 									onErrorChange={(message) =>

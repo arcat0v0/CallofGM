@@ -3,7 +3,9 @@ import {
 	Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import { t, useI18nVersion } from "@/i18n";
+import { MapKeybindingsControl } from "../engine/keybindings-panel";
 import { MapQualityControl } from "../map-quality-control";
+import { MapSpeechControl } from "../speech/speech-control";
 import type { MapSession } from "../map-session";
 import { TokenPlacementPanel } from "../placement/token-placement-panel";
 import { PanelShell } from "../scene-tools/panel-parts";
@@ -78,7 +80,9 @@ export function ViewPanel({ session, onClose }: { session: MapSession; onClose?:
 			label={t("map.view.title")}
 			onClose={onClose}
 		>
+			{session.host.kind === "session" ? <MapSpeechControl /> : null}
 			<MapQualityControl />
+			<MapKeybindingsControl />
 			{store.permissions.isGm && engine.config.tokenVision ? (
 				<Select value={perspective ? `token:${perspective}` : "all"}
 					onValueChange={(value) => engine.setVisionPerspective(value === "all" ? null : value.slice(6))}>

@@ -75,6 +75,8 @@ export const MapLevel = z.object({
 	bottom: z.number().min(-10_000).max(10_000),
 	top: z.number().min(-10_000).max(10_000),
 	background: MapMediaLayer.nullable().optional(),
+	/** 本层独立初始视角；`null` 表示显式自适应（不继承旧地图全局 initialView），`undefined` 兼容回退到全局 initialView */
+	initialView: MapInitialView.nullable().optional(),
 }).refine(({ bottom, top }) => bottom < top, { path: ["top"], message: "Invalid elevation range" });
 export type MapLevel = z.infer<typeof MapLevel>;
 
@@ -96,6 +98,8 @@ export const MapConfig = z.object({
 	/** 画布四周留白占场景尺寸的比例 */
 	padding: z.number().min(0).max(0.5).default(0.25),
 	initialView: MapInitialView.optional(),
+	/** 基底（地面）独立初始视角；`null` 表示基底显式自适应且不改动旧地图全局 `initialView` 回退 */
+	baseInitialView: MapInitialView.nullable().optional(),
 	backgroundColor: HexColor.default("#1c1b1f"),
 	measurement: z.object({
 		diagonals: MapDiagonalRule.optional(),

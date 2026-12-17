@@ -1,4 +1,4 @@
-import type { SceneDocCollection } from "@cogm/shared";
+import type { MapPoint, SceneDocCollection } from "@cogm/shared";
 import type { ProducedEvent, VisibilityScope } from "@/modules/realtime";
 import {
 	audienceScope,
@@ -50,6 +50,8 @@ export function toPlayerWireDoc(
 export interface DocChange {
 	before: StoredSceneDoc;
 	after: StoredSceneDoc;
+	/** 本次更新中由服务端校验过的棋子中心移动折线（仅内存用于区域触发，不持久化、不下发） */
+	movePath?: readonly MapPoint[];
 }
 
 /**

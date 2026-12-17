@@ -1,4 +1,7 @@
 import { z } from "zod";
+import { MAX_WEAPON_AMMO } from "./ammo";
+import { Coc7eSanityTracker } from "./sanity";
+import { Coc7eSpellState } from "./spell-casting";
 
 export const CharacterStatusFlag = z.enum([
 	"major_wound",
@@ -34,6 +37,10 @@ export const CharacterSessionState = z.object({
 	tags: z.array(z.string()),
 	growthMarks: z.array(z.string()),
 	hiddenGrowthMarks: z.array(z.string()).default([]),
+	sanity: Coc7eSanityTracker.optional(),
+	spellState: Coc7eSpellState.optional(),
+	/** 武器余弹库存（按武器下标字符串索引，服务端权威持久化） */
+	weaponAmmo: z.record(z.string(), z.number().int().min(0).max(MAX_WEAPON_AMMO)).optional(),
 });
 
 export const CharacterPublicStateField = z.enum([

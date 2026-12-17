@@ -9,7 +9,9 @@ import { t } from "@/i18n";
 import { sendSessionCommand } from "@/lib/session-socket";
 import { cn } from "@/lib/utils";
 import type { RuleStateEditorProps } from "../types";
-import { cocStatusLabels, parseCocState } from "./sheet-data";
+import { CocSanitySection } from "./sanity-panel";
+import { cocStatusLabels, parseCocSheet, parseCocState } from "./sheet-data";
+import { CocSpellSection } from "./spell-panel";
 
 type StatKey = "hp" | "mp" | "san";
 
@@ -282,6 +284,23 @@ export function CocStateEditor({ character, onClose }: RuleStateEditorProps) {
 							))}
 						</div>
 					</div>
+
+					{state ? (
+						<CocSanitySection
+							characterId={character.characterId}
+							state={state}
+							mode="gm"
+						/>
+					) : null}
+
+					{state ? (
+						<CocSpellSection
+							characterId={character.characterId}
+							sheet={parseCocSheet(character.sheet)}
+							state={state}
+							mode="gm"
+						/>
+					) : null}
 
 					<div className="flex flex-col gap-2">
 						<span className="text-md-on-surface-variant text-label-medium-emph">

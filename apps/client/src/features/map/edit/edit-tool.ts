@@ -3,6 +3,10 @@ import { toast } from "sonner";
 import { translateOr } from "@/i18n";
 import { MapCommandError } from "@/stores/play/slices/map-slice";
 import { errorText } from "@/lib/errors";
+import {
+	ambientAudition,
+	isAmbientAuditionActive,
+} from "../ambient/ambient-audition";
 import { gridFromConfig } from "../engine/renderers/grid-lines";
 import type { MapPointerEvent, MapTool, MapToolContext, MapToolRegistration } from "../engine/tools";
 import { distance, projectToWall, snapWallPoint, wallPoints, wallPresetKeys, wallSegment, type EditMode } from "./edit-model";
@@ -26,9 +30,18 @@ class EditTool implements MapTool {
 		this.state = mapEditing(ctx.engine);
 	}
 
-	private get canvas() { return this.ctx.engine.pixi.app.canvas; }
 	private get reach() { return 14 / this.ctx.engine.pixi.viewport.scaled; }
 	private get walls() { return this.ctx.store.getDocs("walls"); }
+	private get auditioning() {
+		return (
+			this.mode === "sound" &&
+			isAmbientAuditionActive(
+				this.ctx.engine,
+				this.ctx.store.permissions.isGm,
+				"sound",
+			)
+		);
+	}
 
 	private end = () => {
 		this.pending = false;
@@ -36,16 +49,12 @@ class EditTool implements MapTool {
 		this.state.set({ start: null, pointer: null, wallDragFrom: null });
 	};
 
-	private contextMenu = (event: MouseEvent) => {
-		event.preventDefault();
-		this.end();
-	};
-
-	activate(): void { this.canvas.addEventListener("contextmenu", this.contextMenu); }
 	deactivate(): void {
-		this.canvas.removeEventListener("contextmenu", this.contextMenu);
 		this.end();
 		this.state.set({ selected: new Set(), sourceId: null });
+		if (this.mode === "sound") {
+			ambientAudition(this.ctx.engine).reset();
+		}
 	}
 
 	private snap(event: MapPointerEvent, ignore?: string): MapPoint {
@@ -56,8 +65,11 @@ class EditTool implements MapTool {
 
 	onPointerDown(event: MapPointerEvent): boolean {
 		if (!this.ctx.store.permissions.isGm) return false;
-		if (event.button === 2) { this.end(); return true; }
-		if (event.button !== 0) return false;
+		if (event.button !== 0 || !event.isPrimary) return false;
+		if (this.auditioning) {
+			ambientAudition(this.ctx.engine).setUnlocked(true);
+			return true;
+		}
 		this.pending = true;
 		const { selected, wallAction, sourceId } = this.state.get();
 		if (this.mode === "wall" && wallAction === "select") {
@@ -91,15 +103,32 @@ class EditTool implements MapTool {
 
 	onPointerMove(event: MapPointerEvent): void {
 		if (!this.ctx.store.permissions.isGm) return;
-		if (this.mode === "wall" && (this.endpoint || this.state.get().start)) {
+		if (this.auditioning) {
+			return;
+		}
+		if (this.mode === "wall" && (this.endpoint || (this.state.get().start && (event.buttons & 6) === 0))) {
 			this.state.set({ pointer: this.snap(event, this.endpoint?.wall.id) });
 		}
 	}
 
-	onPointerCancel(): void { this.end(); }
-	onLongPress(): boolean { this.end(); return true; }
+	onPointerCancel(): void {
+		this.end();
+	}
+	onTap(event: MapPointerEvent): void {
+		if (!this.ctx.store.permissions.isGm || event.button !== 2) return;
+		if (this.mode === "wall" && this.state.get().start) this.end();
+	}
+	onLongPress(event: MapPointerEvent): boolean {
+		if (event.pointerType === "mouse") return false;
+		this.end();
+		return true;
+	}
 
 	onPointerUp(event: MapPointerEvent): void {
+		if (this.auditioning) {
+			this.pending = false;
+			return;
+		}
 		if (!this.pending || !this.ctx.store.permissions.isGm) return;
 		this.pending = false;
 		const endpoint = this.endpoint;

@@ -1,4 +1,4 @@
-import { readActivityTargets } from "./activity-targets";
+import { readActivityTargets, readMapSpatial } from "./activity-targets";
 import {
 	AUTOMATION_RESPONSE_ACTION, AutomationWindow, AutomationWindowResponse,
 	type CheckAmendedEvent,
@@ -135,6 +135,7 @@ function buildRuleRuntime(ctx: CommandHandlerContext, repo: GameplayRepository, 
 		newId: () => ctx.idGenerator.nextId(),
 		listCharacterIds: () => repo.listSessionCharacterIds(ctx.sessionId),
 		mapTargets: (input) => readActivityTargets(ctx, input, registry.get(ctx.session.ruleId).measurement),
+		mapSpatial: (input) => readMapSpatial(ctx, input, registry.get(ctx.session.ruleId).measurement),
 		automationLevel: ctx.session.automationLevel,
 		ruleState: ctx.session.ruleStateJson ? JSON.parse(ctx.session.ruleStateJson) : null,
 		async findContentEntry(packId, entryId, type) {

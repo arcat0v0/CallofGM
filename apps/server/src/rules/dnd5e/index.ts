@@ -1,7 +1,11 @@
 import { concentrationDC, concentrationDuration } from "./concentration";
 import { executeActivity, recoverItemUses } from "./activities";
+import { resolveRelationCover, resolveRelationDistanceFeet } from "../dnd-map-spatial";
+import { projectileDamageParts, sliceProjectileCard } from "./projectiles";
 import {
 	findShieldReaction,
+	hasActiveShield,
+	isMagicMissileEntry,
 	liveReactionCharacter,
 	shieldState,
 	SHIELD_WINDOW_KIND,
@@ -402,7 +406,11 @@ export class Dnd5eRuleSystem extends RuleSystem<Sheet, State> {
 		if (!parsed.success) throw validationFailed(parsed.error);
 		const edit = parsed.data;
 		const hp =
-			edit.hp !== undefined ? Math.min(state.maxHp, edit.hp) : state.hp;
+			edit.hp !== undefined
+				? Math.min(state.maxHp, edit.hp)
+				: edit.hpDelta !== undefined
+					? Math.min(state.maxHp, Math.max(0, state.hp + edit.hpDelta))
+					: state.hp;
 		if (hp === state.hp) unsupportedRuleAction();
 		if (state.deathSaves.dead)
 			ruleError("A dead character cannot gain hit points");
@@ -454,7 +462,51 @@ export class Dnd5eRuleSystem extends RuleSystem<Sheet, State> {
 				input.mounted !== undefined)
 		)
 			ruleError("Attack options require an attack");
+		if (input.cover && kind !== "attack" && !(kind === "save" && key === "dex"))
+			ruleError("Cover applies only to attacks and Dexterity saving throws");
+		if ((kind === "death" || kind === "initiative") && input.dc !== undefined)
+			ruleError("This roll does not accept a DC");
+		if (input.targetId) {
+			if (input.dc !== undefined || input.targetId === character.id)
+				ruleError("Choose a target or manual AC");
+			const encounter = dnd5e.EncounterState.safeParse(runtime.ruleState);
+			if (
+				!runtime.isGm &&
+				!runtime.requested &&
+				(!encounter.success ||
+					!encounter.data.combatants.some(
+						({ characterId, hidden }) =>
+							characterId === input.targetId && !hidden,
+					) ||
+					!encounter.data.combatants.some(
+						({ characterId }) => characterId === character.id,
+					))
+			)
+				throw new AppError(
+					"FORBIDDEN",
+					"Targeted attacks require encounter membership",
+					403,
+				);
+			if (!(await runtime.findCharacter(input.targetId)))
+				ruleError("Target is unavailable in this session");
+		}
+		let effectiveDistanceFeet = input.distanceFeet;
+		let effectiveCover = input.cover;
 		if (kind === "attack") {
+			if (input.targetId) {
+				const spatial = await runtime.mapSpatial?.({
+					originCharacterId: character.id,
+					targetCharacterIds: [input.targetId],
+				});
+				const relation = spatial?.targets[input.targetId];
+				effectiveDistanceFeet = resolveRelationDistanceFeet(
+					relation,
+					input.distanceFeet,
+				);
+				effectiveCover = resolveRelationCover(relation, input.cover);
+			}
+			if (effectiveCover === "total")
+				ruleError("Total cover prevents direct targeting");
 			const weapon = profile.attacks.find(
 				(attack) => attack.id === key,
 			)?.weapon;
@@ -470,23 +522,31 @@ export class Dnd5eRuleSystem extends RuleSystem<Sheet, State> {
 				!character.sheet.creatureId
 			)
 				ruleError("A shield occupies one hand");
+			if (effectiveDistanceFeet !== undefined && weapon) {
+				if (weapon.kind === "ranged") {
+					const maxRange = weapon.range?.long ?? weapon.range?.normal;
+					if (maxRange !== undefined && effectiveDistanceFeet > maxRange)
+						ruleError("Target is out of weapon range");
+				} else if (weapon.properties.includes("thrown") && weapon.range) {
+					const maxRange = weapon.range.long ?? weapon.range.normal;
+					if (effectiveDistanceFeet > maxRange)
+						ruleError("Target is out of weapon range");
+				} else {
+					const reach = weapon.properties.includes("reach") ? 10 : 5;
+					if (effectiveDistanceFeet > reach)
+						ruleError("Target is out of melee reach");
+				}
+			}
 		}
-		if ((kind === "death" || kind === "initiative") && input.dc !== undefined)
-			ruleError("This roll does not accept a DC");
-		if (input.targetId) {
-			if (input.dc !== undefined || input.targetId === character.id)
-				ruleError("Choose a target or manual AC");
-
-			if (!runtime.isGm && !runtime.requested)
-				throw new AppError(
-					"FORBIDDEN",
-					"Only the GM can select an attack target",
-					403,
-				);
-			if (!(await runtime.findCharacter(input.targetId)))
-				ruleError("Target is unavailable in this session");
-		}
-		return input;
+		return {
+			...input,
+			...(effectiveDistanceFeet !== undefined
+				? { distanceFeet: effectiveDistanceFeet }
+				: {}),
+			...(effectiveCover && (effectiveCover !== "none" || input.cover !== undefined)
+				? { cover: effectiveCover }
+				: {}),
+		};
 	}
 
 	async resolveCheck(
@@ -610,12 +670,34 @@ export class Dnd5eRuleSystem extends RuleSystem<Sheet, State> {
 			ruleError("An incapacitated character cannot attack");
 		const supplied = input.mode ?? "normal";
 		const properties = attack?.weapon?.properties ?? [];
+		let rangeBand: dnd5e.RangeBand | undefined;
+		if (attack && input.distanceFeet !== undefined) {
+			const weaponRange = attack.weapon?.range;
+			if (weaponRange) {
+				if (weaponRange.long !== undefined && input.distanceFeet > weaponRange.normal)
+					rangeBand = "long";
+				else if (attack.weapon?.kind === "ranged" && input.distanceFeet <= 5)
+					rangeBand = "close";
+				else
+					rangeBand = "normal";
+			} else if (attack.weapon?.kind === "ranged" && input.distanceFeet <= 5) {
+				rangeBand = "close";
+			}
+		}
+		const targetConditions = target
+			? dnd5e.activeConditions(target.state).conditions
+			: [];
+		const closeRangedDisadvantage =
+			rangeBand === "close" &&
+			(!target || !targetConditions.includes("incapacitated"));
 		const weaponDisadvantage =
 			(properties.includes("heavy") &&
 				dnd5e.RACES[character.sheet.raceId]?.size === "small") ||
 			(properties.includes("close-range-disadvantage") &&
 				input.distanceFeet !== undefined &&
-				input.distanceFeet <= 5);
+				input.distanceFeet <= 5) ||
+			rangeBand === "long" ||
+			closeRangedDisadvantage;
 		const mode = checkMode(
 			character,
 			skillKey,
@@ -631,18 +713,21 @@ export class Dnd5eRuleSystem extends RuleSystem<Sheet, State> {
 			? profile.abilityModifiers[ability] -
 				profile.abilityModifiers[attack.ability]
 			: 0;
+		const saveCoverBonus =
+			kind === "save" && key === "dex" ? dnd5e.coverBonus(input.cover) : 0;
 		const modifier = attack
 			? attack.attackBonus + abilityDelta
 			: kind === "skill"
 				? profile.skillModifiers[key as dnd5e.Skill]
 				: kind === "save"
-					? profile.savingThrows[key as dnd5e.Ability]
+					? profile.savingThrows[key as dnd5e.Ability] + saveCoverBonus
 					: kind === "initiative"
 						? profile.initiative
 						: profile.abilityModifiers[ability];
 		const total = dice.roll + modifier;
 		const dc = target
-			? deriveCharacter(target.sheet, target.state).armorClass
+			? deriveCharacter(target.sheet, target.state).armorClass +
+				dnd5e.coverBonus(input.cover)
 			: (input.dc ?? null);
 		const incapacitatedSave =
 			kind === "save" &&
@@ -708,6 +793,9 @@ export class Dnd5eRuleSystem extends RuleSystem<Sheet, State> {
 							: "failure",
 			success,
 			...(target ? { targetId: target.id } : {}),
+			...(input.distanceFeet !== undefined ? { distanceFeet: input.distanceFeet } : {}),
+			...(input.cover && input.cover !== "none" ? { cover: input.cover } : {}),
+			...(rangeBand ? { rangeBand } : {}),
 		};
 		if (!attack || success === false) {
 			const update =
@@ -744,6 +832,7 @@ export class Dnd5eRuleSystem extends RuleSystem<Sheet, State> {
 				total,
 				hit: true,
 				critical,
+				...(input.cover && input.cover !== "none" ? { cover: input.cover } : {}),
 			};
 			const window = this.shieldWindow(
 				target,
@@ -887,14 +976,16 @@ export class Dnd5eRuleSystem extends RuleSystem<Sheet, State> {
 				character,
 				runtime,
 				this.catalog,
-				(target, ability) =>
+				(target, ability, options) =>
 					checkMode(
 						character,
 						"attack:activity",
-						"normal",
+						options?.supplied ?? "normal",
 						profile,
 						ability,
 						target,
+						Boolean(options?.extraDisadvantage),
+						options?.distanceFeet,
 					),
 			);
 			if (runtime.automationLevel === "full")
@@ -1306,9 +1397,12 @@ export class Dnd5eRuleSystem extends RuleSystem<Sheet, State> {
 		runtime: Runtime,
 		choice: dnd5e.ActivityChoice,
 	) {
-		if (!["attack", "damage", "save"].includes(card.type)) return;
+		if (!["attack", "damage", "save", "heal"].includes(card.type)) return;
 		card.automated = true;
 		card.resolved = [];
+		const magicMissile =
+			card.type === "damage" &&
+			(isMagicMissileEntry(choice.row.entryId) || card.projectiles?.kind === "dart");
 		for (const target of targets) {
 			const state =
 				result.mutations?.find(({ characterId }) => characterId === target.id)
@@ -1320,6 +1414,89 @@ export class Dnd5eRuleSystem extends RuleSystem<Sheet, State> {
 				name: target.name,
 			};
 			card.resolved.push(outcome);
+			if (card.projectiles) {
+				const targetItems = card.projectiles.items.filter(
+					({ characterId }) => characterId === target.id,
+				);
+				if (!targetItems.length) continue;
+				outcome.projectiles = targetItems.length;
+				if (magicMissile) {
+					if (hasActiveShield(character, runtime)) {
+						outcome.hits = 0;
+						outcome.damage = 0;
+						outcome.reaction = "护盾术";
+						continue;
+					}
+					const window = this.magicMissileShieldWindow(
+						character,
+						sliceProjectileCard(card, character),
+						runtime,
+						result.events?.[0]?.characterId,
+					);
+					if (window) {
+						outcome.pending = true;
+						outcome.windowId = window.id;
+						card.stage = "initial";
+						(result.automationWindows ??= []).push(window);
+						continue;
+					}
+					const mutation = this.applyProjectileDamage(character, targetItems);
+					outcome.hits = targetItems.length;
+					outcome.damage = mutation.damageTaken ?? 0;
+					this.mergeRuleUpdates(result, { mutations: [mutation] });
+					continue;
+				}
+				const hitting = targetItems.filter((item) => item.attack?.hit !== false);
+				outcome.hits = hitting.length;
+				if (!hitting.length) {
+					outcome.damage = 0;
+					continue;
+				}
+				const window = !choice.activity.duration?.concentration
+					? this.projectileShieldWindow(
+							character,
+							targetItems,
+							card,
+							runtime,
+							result.events?.[0]?.characterId,
+						)
+					: undefined;
+				if (window) {
+					outcome.pending = true;
+					outcome.windowId = window.id;
+					card.stage = "initial";
+					(result.automationWindows ??= []).push(window);
+					continue;
+				}
+				const mutation = this.applyProjectileDamage(character, hitting);
+				outcome.damage = mutation.damageTaken ?? 0;
+				this.mergeRuleUpdates(result, { mutations: [mutation] });
+				continue;
+			}
+			if (card.type === "heal") {
+				const roll = card.rolls[0];
+				if (!roll || roll.total <= 0) continue;
+				if (roll.type === "tempHp") {
+					const nextState = {
+						...state,
+						tempHp: Math.min(9999, Math.max(state.tempHp, roll.total)),
+					};
+					outcome.tempHp = nextState.tempHp;
+					this.mergeRuleUpdates(result, {
+						mutations: [{ characterId: target.id, state: nextState, hints: [] }],
+					});
+				} else {
+					const nextState = cleanDeathState(
+						state,
+						Math.min(state.maxHp, state.hp + roll.total),
+					);
+					outcome.heal = Math.max(0, nextState.hp - state.hp);
+					this.mergeRuleUpdates(result, {
+						mutations: [{ characterId: target.id, state: nextState, hints: [] }],
+					});
+				}
+				continue;
+			}
 			const attack = card.attacks.find(
 				({ characterId }) => characterId === target.id,
 			);
@@ -1329,10 +1506,14 @@ export class Dnd5eRuleSystem extends RuleSystem<Sheet, State> {
 					? card.requests.find(({ characterId }) => characterId === target.id)
 					: undefined;
 			if (save) {
+				const requestOpts = result.checkRequests?.find(({ id }) => id === save.id)
+					?.options as { dc?: number; cover?: dnd5e.Cover } | undefined;
+				if (requestOpts?.cover && requestOpts.cover !== "none")
+					outcome.cover = requestOpts.cover;
 				const check = await this.resolveCheck(
 					character,
 					save.skillKey,
-					{ options: { dc: save.dc } },
+					{ options: requestOpts ?? { dc: save.dc } },
 					{ ...runtime, requested: true, resolvingRequestId: undefined },
 				);
 				const rolled = check.result as dnd5e.CheckResult;
@@ -1350,6 +1531,26 @@ export class Dnd5eRuleSystem extends RuleSystem<Sheet, State> {
 						: 0
 				: 1;
 			const parts = this.activityDamageParts(card, !!attack?.critical, factor);
+			if (magicMissile && parts.length) {
+				if (hasActiveShield(character, runtime)) {
+					outcome.damage = 0;
+					outcome.reaction = "护盾术";
+					continue;
+				}
+				const window = this.magicMissileShieldWindow(
+					character,
+					card,
+					runtime,
+					result.events?.[0]?.characterId,
+				);
+				if (window) {
+					outcome.pending = true;
+					outcome.windowId = window.id;
+					card.stage = "initial";
+					(result.automationWindows ??= []).push(window);
+					continue;
+				}
+			}
 			const window =
 				attack && parts.length && !choice.activity.duration?.concentration
 					? this.shieldWindow(
@@ -1362,6 +1563,8 @@ export class Dnd5eRuleSystem extends RuleSystem<Sheet, State> {
 					: undefined;
 			if (window) {
 				outcome.pending = true;
+				outcome.windowId = window.id;
+				card.stage = "initial";
 				(result.automationWindows ??= []).push(window);
 				continue;
 			}
@@ -1379,6 +1582,36 @@ export class Dnd5eRuleSystem extends RuleSystem<Sheet, State> {
 		}
 	}
 
+	private magicMissileShieldWindow(
+		character: Character,
+		card: dnd5e.ActivityCard,
+		runtime: Runtime,
+		attackerId?: string,
+	): AutomationWindow | undefined {
+		if (runtime.hidden) return;
+		const shield = findShieldReaction(character, null, runtime);
+		if (!shield) return;
+		return {
+			id: runtime.newId?.() ?? crypto.randomUUID(),
+			characterId: character.id,
+			kind: SHIELD_WINDOW_KIND,
+			label: shield.label,
+			expiresAt: (runtime.now ?? Date.now()) + AUTOMATION_PROMPT_MS,
+			data: JSON.parse(
+				JSON.stringify({
+					card: {
+						...card,
+						targets: [{ id: character.id, name: character.name }],
+						requests: [],
+						resolved: [],
+					},
+					attackerId,
+					magicMissile: true,
+				}),
+			),
+		};
+	}
+
 	private shieldWindow(
 		character: Character,
 		attack: dnd5e.ActivityCard["attacks"][number],
@@ -1387,7 +1620,8 @@ export class Dnd5eRuleSystem extends RuleSystem<Sheet, State> {
 		attackerId?: string,
 	): AutomationWindow | undefined {
 		if (runtime.hidden || !attack.hit || attack.critical) return;
-		const shield = findShieldReaction(character, attack.total, runtime);
+		const effectiveTotal = attack.total - dnd5e.coverBonus(attack.cover);
+		const shield = findShieldReaction(character, effectiveTotal, runtime);
 		if (!shield) return;
 		return {
 			id: runtime.newId?.() ?? crypto.randomUUID(),
@@ -1410,6 +1644,65 @@ export class Dnd5eRuleSystem extends RuleSystem<Sheet, State> {
 					attackerId,
 				}),
 			),
+		};
+	}
+
+	private projectileShieldWindow(
+		character: Character,
+		targetItems: NonNullable<dnd5e.ActivityCard["projectiles"]>["items"],
+		card: dnd5e.ActivityCard,
+		runtime: Runtime,
+		attackerId?: string,
+	): AutomationWindow | undefined {
+		if (runtime.hidden) return;
+		const shield = targetItems
+			.filter((item) => item.attack?.hit && !item.attack.critical)
+			.map((item) =>
+				findShieldReaction(
+					character,
+					item.attack!.total - dnd5e.coverBonus(item.attack!.cover),
+					runtime,
+				),
+			)
+			.find(Boolean);
+		if (!shield) return;
+		return {
+			id: runtime.newId?.() ?? crypto.randomUUID(),
+			characterId: character.id,
+			kind: SHIELD_WINDOW_KIND,
+			label: shield.label,
+			expiresAt: (runtime.now ?? Date.now()) + AUTOMATION_PROMPT_MS,
+			data: JSON.parse(
+				JSON.stringify({
+					card: sliceProjectileCard(card, character),
+					attackerId,
+				}),
+			),
+		};
+	}
+
+	private applyProjectileDamage(
+		target: Character,
+		items: NonNullable<dnd5e.ActivityCard["projectiles"]>["items"],
+	): RuleMutation<State> {
+		let state = target.state;
+		let totalDamage = 0;
+		for (const item of items) {
+			const parts = projectileDamageParts(item);
+			if (!parts.length) continue;
+			const step = this.automatedDamage(
+				{ ...target, state },
+				parts,
+				Boolean(item.attack?.critical),
+			);
+			state = step.state;
+			totalDamage += step.damageTaken ?? 0;
+		}
+		return {
+			characterId: target.id,
+			state,
+			damageTaken: totalDamage,
+			hints: [],
 		};
 	}
 
@@ -1457,21 +1750,126 @@ export class Dnd5eRuleSystem extends RuleSystem<Sheet, State> {
 		runtime: Runtime,
 	): Promise<RuleActionResult<State>> {
 		if (window.kind !== SHIELD_WINDOW_KIND) return {};
-		const stored = window.data as { card?: unknown; attackerId?: string };
+		const stored = window.data as {
+			card?: unknown;
+			attackerId?: string;
+			magicMissile?: boolean;
+		};
 		const card = dnd5e.ActivityCard.parse(stored.card);
-		const attack = card.attacks[0];
 		const receiver = await runtime.findCharacter(window.characterId);
 		const target = receiver ? liveReactionCharacter(receiver, runtime) : null;
-		if (!target || !attack || target.state.deathSaves.dead) return {};
+		if (!target || target.state.deathSaves.dead) return {};
+		card.stage = "resolution";
+		card.reactionWindowId = window.id;
+		delete card.ammoSpent;
+		delete card.slotLevel;
+		if (stored.magicMissile) {
+			const reaction = accepted
+				? findShieldReaction(target, null, runtime)
+				: undefined;
+			const state = reaction
+				? shieldState(target, reaction, runtime)
+				: target.state;
+			const blocked = Boolean(reaction || hasActiveShield(target, runtime));
+			const items = card.projectiles?.items ?? [];
+			const mutation = card.projectiles
+				? blocked
+					? { characterId: target.id, state, damageTaken: 0, hints: [] }
+					: this.applyProjectileDamage({ ...target, state }, items)
+				: this.automatedDamage(
+						{ ...target, state },
+						blocked ? [] : this.activityDamageParts(card, false, 1),
+						false,
+					);
+			card.resolved = [
+				{
+					characterId: target.id,
+					name: target.name,
+					...(card.projectiles
+						? { projectiles: items.length, hits: blocked ? 0 : items.length }
+						: {}),
+					damage: mutation.damageTaken,
+					windowId: window.id,
+					reaction: reaction?.label ?? (blocked ? "护盾术" : undefined),
+				},
+			];
+			return {
+				mutations: [mutation],
+				events: [
+					{
+						kind: "rule",
+						ruleKind: "activity-used",
+						characterId: stored.attackerId,
+						payload: card,
+					},
+				],
+			};
+		}
+		if (card.projectiles) {
+			const items = card.projectiles.items;
+			const reaction = accepted
+				? items
+						.filter((item) => item.attack?.hit && !item.attack.critical)
+						.map((item) =>
+							findShieldReaction(
+								target,
+								item.attack!.total - dnd5e.coverBonus(item.attack!.cover),
+								runtime,
+							),
+						)
+						.find(Boolean)
+				: undefined;
+			const state = reaction
+				? shieldState(target, reaction, runtime)
+				: target.state;
+			const armorClass = deriveCharacter(target.sheet, state).armorClass;
+			for (let i = 0; i < items.length; i++) {
+				const item = items[i]!;
+				if (item.attack && !item.attack.critical) {
+					item.attack.hit =
+						item.attack.total >= armorClass + dnd5e.coverBonus(item.attack.cover);
+					if (card.attacks[i]) card.attacks[i]!.hit = item.attack.hit;
+				}
+			}
+			const hitting = items.filter((item) => item.attack?.hit);
+			const mutation = this.applyProjectileDamage({ ...target, state }, hitting);
+			card.resolved = [
+				{
+					characterId: target.id,
+					name: target.name,
+					projectiles: items.length,
+					hits: hitting.length,
+					damage: mutation.damageTaken,
+					windowId: window.id,
+					reaction: reaction?.label,
+				},
+			];
+			return {
+				mutations: [mutation],
+				events: [
+					{
+						kind: "rule",
+						ruleKind: "activity-used",
+						characterId: stored.attackerId,
+						payload: card,
+					},
+				],
+			};
+		}
+		const attack = card.attacks[0];
+		if (!attack) return {};
+		const effectiveTotal = attack.total - dnd5e.coverBonus(attack.cover);
 		const reaction = accepted
-			? findShieldReaction(target, attack.total, runtime)
+			? findShieldReaction(target, effectiveTotal, runtime)
 			: undefined;
 		const state = reaction
 			? shieldState(target, reaction, runtime)
 			: target.state;
 		if (!attack.critical)
 			attack.hit =
-				attack.total >= deriveCharacter(target.sheet, state).armorClass;
+				attack.total >=
+				deriveCharacter(target.sheet, state).armorClass +
+					dnd5e.coverBonus(attack.cover);
 		const mutation = this.automatedDamage(
 			{ ...target, state },
 			attack.hit ? this.activityDamageParts(card, attack.critical, 1) : [],
@@ -1482,6 +1880,7 @@ export class Dnd5eRuleSystem extends RuleSystem<Sheet, State> {
 				characterId: target.id,
 				name: target.name,
 				damage: mutation.damageTaken,
+				windowId: window.id,
 				reaction: reaction?.label,
 			},
 		];

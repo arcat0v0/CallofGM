@@ -1,12 +1,13 @@
 import type { LucideIcon } from "lucide-react";
+import { useRef } from "react";
 import {
 	AlertDialog,
 	AlertDialogAction,
+	AlertDialogCancel,
 	AlertDialogContent,
 	AlertDialogDescription,
 	AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Button } from "@/components/ui/button";
 import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 
@@ -35,9 +36,26 @@ function ConfirmDialog({
 	variant = "danger",
 	onConfirm,
 }: ConfirmDialogProps) {
+	const returnFocusRef = useRef<HTMLElement | null>(null);
+
 	return (
 		<AlertDialog open={open} onOpenChange={onOpenChange}>
-			<AlertDialogContent className="max-w-100 gap-0 p-0">
+			<AlertDialogContent
+				className="max-w-100 gap-0 p-0"
+				onOpenAutoFocus={() => {
+					const active = document.activeElement;
+					returnFocusRef.current =
+						active instanceof HTMLElement ? active : null;
+				}}
+				onCloseAutoFocus={(event) => {
+					const target = returnFocusRef.current;
+					returnFocusRef.current = null;
+					if (target?.isConnected) {
+						event.preventDefault();
+						target.focus();
+					}
+				}}
+			>
 				<div className="flex flex-col items-center gap-3.5 px-6 pt-6 pb-5 text-center">
 					<div
 						className={cn(
@@ -60,15 +78,9 @@ function ConfirmDialog({
 					</AlertDialogDescription>
 				</div>
 				<div className="flex gap-2.5 px-6 pt-4 pb-6">
-					<Button
-						type="button"
-						variant="outline"
-						size="sm"
-						onClick={() => onOpenChange(false)}
-						className="h-11 flex-1"
-					>
+					<AlertDialogCancel variant="outline" size="sm" className="h-11 flex-1">
 						{cancelLabel}
-					</Button>
+					</AlertDialogCancel>
 					<AlertDialogAction
 						variant={variant === "danger" ? "danger" : "primary"}
 						onClick={onConfirm}

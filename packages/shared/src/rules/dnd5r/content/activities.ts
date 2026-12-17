@@ -130,15 +130,15 @@ export const ActivityDuration = z
 		},
 	);
 
+export const ActivityScaling = z.strictObject({
+	type: z.enum(["spellLevel", "characterLevel"]),
+	formula: Formula,
+});
+
 export const DamagePart = z.strictObject({
 	formula: Formula,
 	type: DamageType,
-	scaling: z
-		.strictObject({
-			type: z.enum(["spellLevel", "characterLevel"]),
-			formula: Formula,
-		})
-		.optional(),
+	scaling: ActivityScaling.optional(),
 });
 export type DamagePart = z.infer<typeof DamagePart>;
 const DamageParts = z.array(DamagePart).min(1);
@@ -174,6 +174,7 @@ export const Activity = z.discriminatedUnion("type", [
 		healing: z.strictObject({
 			type: z.enum(["hp", "tempHp"]),
 			formula: Formula,
+			scaling: ActivityScaling.optional(),
 		}),
 	}),
 	ActivityBase.extend({

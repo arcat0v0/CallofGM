@@ -1,6 +1,16 @@
-import { MapConfig, type MapWeatherConfig, MapWeatherType } from "@cogm/shared";
+import {
+	describeLevelInitialView,
+	MapConfig,
+	MapInitialView,
+	type MapWeatherConfig,
+	MapWeatherType,
+	sceneLevelExists,
+	withLevelInitialView,
+} from "@cogm/shared";
+import { Scan } from "lucide-react";
 import { useCallback, useId, useRef } from "react";
 import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -33,7 +43,7 @@ import { LevelSettings } from "./level-settings";
 import { useDraftCommit } from "./use-draft-commit";
 
 /**
- * 场景设置（GM）：编辑当前地图的网格和天气。
+ * 场景设置（GM）：编辑当前地图的初始视角、网格、视野和天气。
  * 整份 `MapConfig` 经 `saveConfig` 提交（团内缺省走 `scene-map:update`，模组编辑器传自己的实现），
  * 数值字段停手后提交，颜色与透明度同理，避免每个中间值都发命令。
  */
@@ -138,12 +148,83 @@ export function SceneConfigPanel({
 		return null;
 	}
 
+	const levelId = session.store.getLevelId?.() ?? null;
+	const activeLevel =
+		levelId !== null
+			? config.levels.find((level) => level.id === levelId) ?? null
+			: null;
+	const resolvedLevelId = activeLevel ? activeLevel.id : null;
+	const resolvedInitial = describeLevelInitialView(config, resolvedLevelId);
+	const initial = resolvedInitial.view;
+	const floorLabel = activeLevel ? activeLevel.name : t("map.level.ground");
+
+	function captureView() {
+		const { center, scale } = session.engine.getView();
+		const view = MapInitialView.safeParse({ ...center, scale });
+		if (!view.success) {
+			toast.error(t("map.scene.viewInvalid"));
+			return;
+		}
+		const targetLevelId = resolvedLevelId;
+		commit((current) => {
+			if (targetLevelId !== null && !sceneLevelExists(current, targetLevelId)) {
+				return null;
+			}
+			return withLevelInitialView(current, targetLevelId, view.data);
+		});
+	}
+
+	function clearView() {
+		const targetLevelId = resolvedLevelId;
+		commit((current) => {
+			if (targetLevelId !== null && !sceneLevelExists(current, targetLevelId)) {
+				return null;
+			}
+			return withLevelInitialView(current, targetLevelId, null);
+		});
+	}
+
 	return (
 		<PanelShell
 			title={t("map.scene.title")}
 			label={t("map.scene.title")}
 			onClose={onClose}
 		>
+			<fieldset className="flex min-w-0 flex-col gap-1.5">
+				<legend className="text-label-large-emph">{t("map.scene.initialView")}</legend>
+				{config.levels.length > 0 ? (
+					<p className="text-label-medium text-md-secondary truncate">
+						{t("map.levelView.currentFloor", { name: floorLabel })}
+					</p>
+				) : null}
+				<p role="status" className="text-label-medium text-md-on-surface-variant tabular-nums">
+					{initial
+						? t(
+								resolvedInitial.source === "fallback"
+									? "map.levelView.inherited"
+									: "map.scene.viewSaved",
+								{
+									x: Math.round(initial.x),
+									y: Math.round(initial.y),
+									zoom: Math.round(initial.scale * 100),
+								},
+							)
+						: t("map.scene.viewFit")}
+				</p>
+				<div className="flex flex-wrap gap-1">
+					<Button size="sm" variant="tonal" onClick={captureView}>
+						<Scan />{t("map.scene.captureView")}
+					</Button>
+					{initial && (
+						<Button size="sm" variant="ghost" onClick={clearView}>
+							{t("map.scene.resetView")}
+						</Button>
+					)}
+				</div>
+				<p className="text-md-on-surface-variant text-label-small">
+					{t(config.levels.length > 0 ? "map.levelView.hint" : "map.scene.viewHint")}
+				</p>
+			</fieldset>
 			<div className="flex flex-col gap-1.5">
 				<Label className="text-label-medium text-md-on-surface-variant">
 					{t("map.scene.gridType")}
@@ -178,12 +259,11 @@ export function SceneConfigPanel({
 								?.id ?? profiles[0]?.id
 						}
 						onValueChange={(rangeProfile) => {
-							const current = session.store.getMapConfig();
-							if (current && profiles.some(({ id }) => id === rangeProfile)) {
-								void save({
+							if (profiles.some(({ id }) => id === rangeProfile)) {
+								commit((current) => ({
 									...current,
 									measurement: { ...current.measurement, rangeProfile },
-								});
+								}));
 							}
 						}}
 					>
@@ -268,10 +348,10 @@ export function SceneConfigPanel({
 				onValueChange={setAlpha}
 			/>
 			<ToggleRow label={t("map.vision.enabled")} checked={config.tokenVision}
-				onCheckedChange={(tokenVision) => void save({ ...config, tokenVision })} />
+				onCheckedChange={(tokenVision) => commit((current) => ({ ...current, tokenVision }))} />
 			<ToggleRow label={t("map.vision.exploration")} checked={config.fogExploration}
 				disabled={!config.tokenVision}
-				onCheckedChange={(fogExploration) => void save({ ...config, fogExploration })} />
+				onCheckedChange={(fogExploration) => commit((current) => ({ ...current, fogExploration }))} />
 			<Field>
 				<FieldLabel htmlFor={weatherId}>{t("map.scene.weather")}</FieldLabel>
 				<Select

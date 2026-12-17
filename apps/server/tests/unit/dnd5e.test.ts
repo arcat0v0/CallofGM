@@ -312,6 +312,84 @@ test("a long rest reduces one exhaustion level and restores half of total Hit Di
 	});
 });
 
+test("GM hpDelta edits use current state, clamp, and preserve death and zero-HP rules", () => {
+	const state = rule.initializeSessionState(starter);
+	const base = { ...state, hp: 12, maxHp: 30, tempHp: 4 };
+	const lowered = rule.applyGmStateEdit(base, { hpDelta: -3 });
+	expect(lowered.state).toMatchObject({ hp: 9, maxHp: 30, tempHp: 4 });
+	const chained = rule.applyGmStateEdit(lowered.state, { hpDelta: -3 });
+	expect(chained.state.hp).toBe(6);
+	const clampedLow = rule.applyGmStateEdit(base, { hpDelta: -999 });
+	expect(clampedLow.state.hp).toBe(0);
+	expect(clampedLow.state.tempHp).toBe(4);
+	expect(clampedLow.state.conditions).toContain("unconscious");
+	const revived = rule.applyGmStateEdit(clampedLow.state, { hpDelta: 3 });
+	expect(revived.state.hp).toBe(3);
+	expect(revived.state.tempHp).toBe(4);
+	expect(revived.state.conditions).not.toContain("unconscious");
+	const clampedHigh = rule.applyGmStateEdit(
+		{ ...base, hp: 28 },
+		{ hpDelta: 999 },
+	);
+	expect(clampedHigh.state.hp).toBe(30);
+	expect(clampedHigh.state.tempHp).toBe(4);
+	const dead = {
+		...base,
+		hp: 0,
+		deathSaves: { ...base.deathSaves, failures: 3, dead: true },
+	};
+	expect(() => rule.applyGmStateEdit(dead, { hpDelta: 1 })).toThrow(
+		expect.objectContaining({ code: "VALIDATION_FAILED" }),
+	);
+	expect(() => rule.applyGmStateEdit(base, { hpDelta: 0 })).toThrow(
+		expect.objectContaining({ code: "RULE_ACTION_UNSUPPORTED" }),
+	);
+	expect(() =>
+		rule.applyGmStateEdit({ ...base, hp: 30 }, { hpDelta: 1 }),
+	).toThrow(expect.objectContaining({ code: "RULE_ACTION_UNSUPPORTED" }));
+	expect(() =>
+		rule.applyGmStateEdit({ ...base, hp: 0 }, { hpDelta: -1 }),
+	).toThrow(expect.objectContaining({ code: "RULE_ACTION_UNSUPPORTED" }));
+	expect(rule.applyGmStateEdit(base, { hp: 3 }).state.hp).toBe(3);
+	expect(rule.applyGmStateEdit(base, { hp: 999 }).state.hp).toBe(30);
+});
+
+test("GM state edit schema accepts signed safe hpDelta and rejects invalid input", () => {
+	expect(
+		dnd5e.StateEditInput.safeParse({ hpDelta: Number.MAX_SAFE_INTEGER })
+			.success,
+	).toBe(true);
+	expect(
+		dnd5e.StateEditInput.safeParse({ hpDelta: Number.MIN_SAFE_INTEGER })
+			.success,
+	).toBe(true);
+	expect(
+		dnd5e.StateEditInput.safeParse({
+			hpDelta: Number.MAX_SAFE_INTEGER + 1,
+		}).success,
+	).toBe(false);
+	expect(dnd5e.StateEditInput.safeParse({ hpDelta: 1.5 }).success).toBe(false);
+	expect(dnd5e.StateEditInput.safeParse({ hp: 5, hpDelta: -1 }).success).toBe(
+		false,
+	);
+	const base = {
+		...rule.initializeSessionState(starter),
+		hp: 12,
+		maxHp: 30,
+	};
+	expect(() => rule.applyGmStateEdit(base, { hp: 5, hpDelta: -1 })).toThrow(
+		expect.objectContaining({ code: "VALIDATION_FAILED" }),
+	);
+	expect(() => rule.applyGmStateEdit(base, { hpDelta: 1.5 })).toThrow(
+		expect.objectContaining({ code: "VALIDATION_FAILED" }),
+	);
+	expect(() =>
+		rule.applyGmStateEdit(base, {
+			hpDelta: Number.MAX_SAFE_INTEGER + 1,
+		}),
+	).toThrow(expect.objectContaining({ code: "VALIDATION_FAILED" }));
+});
+
 test("2014 region actions validate and dispatch through existing rules", async () => {
 	const { character, runtime } = combat(starter, []);
 	const damage = rule.regionAction(

@@ -5,6 +5,7 @@ type Character = RuntimeCharacter<dnd5e.CharacterSheet, dnd5e.SessionState>;
 type Runtime = RuleRuntime<dnd5e.CharacterSheet, dnd5e.SessionState>;
 
 export const SHIELD_WINDOW_KIND = "dnd5e-armor-reaction";
+const MAGIC_MISSILE_ENTRY_ID = dnd5e.legacyCatalogIds.spellIds["magic-missile"];
 
 const protectionReactions = [
 	{
@@ -17,6 +18,25 @@ const protectionReactions = [
 		spellLevel: 1,
 	},
 ];
+
+export function isMagicMissileEntry(entryId: string): boolean {
+	return entryId === MAGIC_MISSILE_ENTRY_ID;
+}
+
+export function hasActiveShield(character: Character, runtime: Runtime): boolean {
+	const live = liveReactionCharacter(character, runtime);
+	return live.state.effects?.some(
+		(effect) =>
+			protectionReactions.some(
+				({ source }) =>
+					effect.origin?.packId === source.packId &&
+					effect.origin.entryId === source.entryId,
+			) &&
+			!dnd5e.effectExpired(effect, live.id, {
+				now: runtime.now ?? Date.now(),
+			}),
+	) ?? false;
+}
 
 export function liveReactionCharacter(
 	character: Character,
@@ -42,7 +62,7 @@ export function liveReactionCharacter(
 
 export function findShieldReaction(
 	character: Character,
-	attackTotal: number,
+	attackTotal: number | null,
 	runtime: Runtime,
 ) {
 	character = liveReactionCharacter(character, runtime);
@@ -55,8 +75,9 @@ export function findShieldReaction(
 	].map((id) => dnd5e.catalogRef("spellIds", id));
 	return protectionReactions.find(
 		({ source, armorBonus, spellLevel }) =>
-			attackTotal >= profile.armorClass &&
-			attackTotal < profile.armorClass + armorBonus &&
+			(attackTotal === null ||
+				(attackTotal >= profile.armorClass &&
+					attackTotal < profile.armorClass + armorBonus)) &&
 			refs.some(
 				(ref) =>
 					ref &&

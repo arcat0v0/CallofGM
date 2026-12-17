@@ -1,4 +1,12 @@
-import { RegionData, type RegionBehavior, type RegionTriggerAction, type RegionTriggerEvent, type SceneDoc } from "@cogm/shared";
+import {
+	RegionData,
+	resolveDifficultTerrainMultiplier,
+	type DifficultTerrainBehavior,
+	type RegionBehavior,
+	type RegionTriggerAction,
+	type RegionTriggerEvent,
+	type SceneDoc,
+} from "@cogm/shared";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -6,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { LevelSelect } from "../toolbar/level-select";
 import { getRuleComponent } from "@/rules/registry";
+import { t, useI18nVersion } from "@/i18n";
 import type { MapSession } from "../map-session";
 import { PanelShell, ToggleRow } from "../scene-tools/panel-parts";
 import { useCollectionVersion } from "../scene-tools/use-observable";
@@ -23,6 +32,7 @@ function Options<T extends string>({ label, value, set, options }: {
 }
 
 export function RegionPanel({ session }: { session: MapSession }) {
+	useI18nVersion();
 	const settings = regionSettings(session.engine);
 	const state = useSyncExternalStore(settings.subscribe, settings.get);
 	useCollectionVersion(session, "regions");
@@ -36,6 +46,9 @@ export function RegionPanel({ session }: { session: MapSession }) {
 		<Options label="区域形状" value={state.kind} set={(kind) => settings.set({ kind, points: [] })}
 			options={[["rect", "矩形"], ["ellipse", "椭圆"], ["polygon", "多边形"]]} />
 		<ToggleRow label="吸附格心" checked={state.snap === "center"} onCheckedChange={(checked) => settings.set({ snap: checked ? "center" : "vertex" })} />
+		{state.mode === "draw" && state.kind === "polygon" ? (
+			<p className="text-md-on-surface-variant text-label-small">{t("map.region.polygonHint")}</p>
+		) : null}
 		{state.points.length >= 3 ? <Button size="sm" onClick={() => finishRegion(session.engine, session.store)}>完成多边形</Button> : null}
 		{region ? <RegionForm key={region.id} region={region} session={session} /> : null}
 	</PanelShell>;
@@ -75,8 +88,12 @@ function RegionForm({ session, region }: { session: MapSession; region: SceneDoc
 		</div>
 		<ToggleRow label="仅 GM 可见" checked={draft.hidden} onCheckedChange={(hidden) => set({ ...draft, hidden })} />
 		{draft.behaviors.map((behavior, index) => <fieldset key={index} className="flex flex-col gap-2 rounded-lg border border-border p-2">
-			{behavior.type === "difficultTerrain" ? <NumberField label="困难地形倍率" value={behavior.multiplier} min={1} max={100}
-				set={(multiplier) => updateBehavior(index, { ...behavior, multiplier })} /> : null}
+			{behavior.type === "difficultTerrain" ? (
+				<DifficultTerrainFields
+					behavior={behavior}
+					set={(next) => updateBehavior(index, next)}
+				/>
+			) : null}
 			{behavior.type === "changeLevel" && <LevelSelect label="楼梯目标楼层" levels={levels} value={behavior.levelId}
 				onChange={(levelId) => updateBehavior(index, { ...behavior, levelId: levelId ?? null })} />}
 			{behavior.type === "suppressWeather" ? <span>屏蔽天气</span> : null}
@@ -93,7 +110,7 @@ function RegionForm({ session, region }: { session: MapSession; region: SceneDoc
 			<Button type="button" variant="outline" size="sm" onClick={() => set({ ...draft, behaviors: draft.behaviors.filter((_, i) => i !== index) })}>移除行为</Button>
 		</fieldset>)}
 		<div className="flex flex-wrap gap-1">
-			<Button type="button" variant="outline" size="sm" onClick={() => set({ ...draft, behaviors: [...draft.behaviors, { type: "difficultTerrain", multiplier: 2 }] })}>添加困难地形</Button>
+			<Button type="button" variant="outline" size="sm" onClick={() => set({ ...draft, behaviors: [...draft.behaviors, { type: "difficultTerrain", multiplier: 2, modeMultipliers: { walk: 2, fly: 1 } }] })}>添加困难地形</Button>
 			<Button type="button" variant="outline" size="sm" onClick={() => set({ ...draft, behaviors: [...draft.behaviors, { type: "trigger", events: ["enter"], action: actionDefaults.teleport, once: false, playersOnly: false }] })}>添加触发器</Button>
 			{levels.length > 0 && <Button type="button" variant="outline" size="sm" onClick={() =>
 				set({ ...draft, behaviors: [...draft.behaviors, { type: "changeLevel", levelId: levels[0]!.id }] })}>添加楼梯</Button>}
@@ -104,6 +121,73 @@ function RegionForm({ session, region }: { session: MapSession; region: SceneDoc
 			<Button type="button" variant="outline" onClick={() => void session.store.remove("regions", [region.id]).catch(editError)}>删除区域</Button>
 		</div>
 	</form>;
+}
+
+function DifficultTerrainFields({
+	behavior,
+	set,
+}: {
+	behavior: DifficultTerrainBehavior;
+	set: (next: DifficultTerrainBehavior) => void;
+}) {
+	const walk = resolveDifficultTerrainMultiplier(behavior, "walk");
+	const fly = resolveDifficultTerrainMultiplier(behavior, "fly");
+	const flyBypass = fly === 1;
+	return (
+		<div className="flex flex-col gap-2">
+			<div className="grid grid-cols-2 gap-2">
+				<NumberField
+					label={t("map.movement.regionWalkMultiplier")}
+					value={walk}
+					min={1}
+					max={100}
+					set={(nextWalk) =>
+						set({
+							...behavior,
+							multiplier: nextWalk,
+							modeMultipliers: {
+								walk: nextWalk,
+								fly,
+							},
+						})
+					}
+				/>
+				<NumberField
+					label={t("map.movement.regionFlyMultiplier")}
+					value={fly}
+					min={1}
+					max={100}
+					set={(nextFly) =>
+						set({
+							...behavior,
+							multiplier: walk,
+							modeMultipliers: {
+								walk,
+								fly: nextFly,
+							},
+						})
+					}
+				/>
+			</div>
+			<ToggleRow
+				label={t("map.movement.regionFlyBypass")}
+				checked={flyBypass}
+				onCheckedChange={(checked) =>
+					set({
+						...behavior,
+						multiplier: walk,
+						modeMultipliers: {
+							walk,
+							fly: checked ? 1 : Math.max(2, walk),
+						},
+					})
+				}
+			/>
+			<p className="text-md-on-surface-variant text-label-small">
+				{t("map.movement.regionFlyBypassHint")}
+			</p>
+		</div>
+	);
 }
 
 function ActionFields({ action, choices, set, session }: {

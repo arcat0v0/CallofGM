@@ -367,7 +367,7 @@ export function DndSessionSheet({
 							{t("dnd5e.tabs.equipment")}
 						</h3>
 						<div className="grid gap-2 sm:grid-cols-2">
-							{namedRecordRows(sheet.inventory).map(({ item, key }) => (
+							{namedRecordRows(dnd5e.remainingInventory(sheet, catalog, state?.ammoSpent)).map(({ item, key }) => (
 								<div
 									key={key}
 									className="rounded-xl bg-md-surface-container p-3"

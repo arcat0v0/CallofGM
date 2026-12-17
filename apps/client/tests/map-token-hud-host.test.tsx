@@ -235,3 +235,114 @@ test("混合指针设备长按时不重复显示桌面操作条", () => {
 	expect(view.queryByRole("menu")).toBeNull();
 	expect(view.getByLabelText("棋子操作")).toBeTruthy();
 });
+
+test("旧 engine 已销毁时不订阅也不读 viewInfo，切换到新会话后恢复正常且不破坏 hook 顺序", () => {
+	let destroyed = true;
+	let viewInfoCalls = 0;
+	const staleEvents = new TypedEmitter<MapEngineEvents>();
+	const staleTokens = [
+		{
+			...TokenData.parse({ x: 100, y: 100, name: "旧棋子", characterId: "A" }),
+			id: "A",
+			hidden: false,
+		},
+	];
+	const staleSelection = ["A"];
+	const staleTargets: string[] = [];
+	const staleSession = {
+		engine: {
+			events: staleEvents,
+			get isDestroyed() {
+				return destroyed;
+			},
+			toolMode: "select",
+			config: defaultMapConfig(),
+			getSelection: () => staleSelection,
+			setSelection: () => undefined,
+			getTargets: () => staleTargets,
+			setTargets: () => undefined,
+			viewInfo: () => {
+				viewInfoCalls += 1;
+				if (destroyed) {
+					throw new TypeError("Cannot read properties of null (reading 'x')");
+				}
+				return {
+					screen: { width: 800, height: 600 },
+					view: { center: { x: 200, y: 100 }, scale: 1 },
+				};
+			},
+		},
+		store: {
+			getDoc: (_collection: string, id: string) =>
+				staleTokens.find((token) => token.id === id),
+			getDocs: () => staleTokens,
+			subscribe: () => () => undefined,
+			update: async () => undefined,
+			permissions: createScenePermissions(
+				{ isGm: true, userId: "gm", seatRole: null, characterId: null },
+				{ allowPlayerDrawings: true },
+			),
+		},
+		host: createSessionMapHost(),
+	} as unknown as MapSession;
+
+	const view = render(
+		<MapSessionProvider value={staleSession}>
+			<TokenHudHost />
+		</MapSessionProvider>,
+	);
+	expect(view.queryByLabelText("棋子操作")).toBeNull();
+	expect(viewInfoCalls).toBe(0);
+	expect(staleEvents.listenerCount()).toBe(0);
+
+	// 切换到新会话：hook 顺序稳定，HUD 正常挂载与读取视口
+	const freshEvents = new TypedEmitter<MapEngineEvents>();
+	let freshViewInfoCalls = 0;
+	let freshDestroyed = false;
+	const freshSession = {
+		...staleSession,
+		engine: {
+			...staleSession.engine,
+			events: freshEvents,
+			get isDestroyed() {
+				return freshDestroyed;
+			},
+			viewInfo: () => {
+				freshViewInfoCalls += 1;
+				if (freshDestroyed) {
+					throw new TypeError("Cannot read properties of null (reading 'x')");
+				}
+				return {
+					screen: { width: 800, height: 600 },
+					view: { center: { x: 200, y: 100 }, scale: 1 },
+				};
+			},
+		},
+	} as unknown as MapSession;
+
+	view.rerender(
+		<MapSessionProvider value={freshSession}>
+			<TokenHudHost />
+		</MapSessionProvider>,
+	);
+	expect(view.getByLabelText("棋子操作")).toBeTruthy();
+	expect(freshViewInfoCalls).toBeGreaterThan(0);
+
+	// 模拟 HMR 期间新 engine 突然销毁后再次渲染与派发 viewport：不得抛错也不再读 viewInfo
+	const callsBeforeDestroy = freshViewInfoCalls;
+	freshDestroyed = true;
+	act(() =>
+		freshEvents.emit("viewport", {
+			screen: { width: 800, height: 600 },
+			view: { center: { x: 220, y: 100 }, scale: 1 },
+		} as never),
+	);
+	view.rerender(
+		<MapSessionProvider value={freshSession}>
+			<TokenHudHost />
+		</MapSessionProvider>,
+	);
+	expect(view.queryByLabelText("棋子操作")).toBeNull();
+	expect(freshViewInfoCalls).toBe(callsBeforeDestroy);
+	expect(freshEvents.listenerCount()).toBe(0);
+});

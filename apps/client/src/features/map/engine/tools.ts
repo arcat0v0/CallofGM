@@ -13,6 +13,7 @@ import type { SceneDocStore } from "../store/scene-doc-store";
 
 export const MAP_TOOL_MODES = [
 	"select",
+	"target",
 	"ruler",
 	"template",
 	"drawing",

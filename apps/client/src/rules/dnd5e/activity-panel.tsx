@@ -1,5 +1,18 @@
 import { Checkbox } from "@/components/ui/checkbox";
+import { activityLabel } from "./labels";
+import { Input } from "@/components/ui/input";
+import {
+	Field,
+	FieldDescription,
+	FieldLabel,
+} from "@/components/ui/field";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { DndSelectField as Choice } from "./editor-controls";
+import {
+	ProjectileAllocator,
+	seedProjectileAllocations,
+	toProjectileList,
+} from "./projectile-allocator";
 import { dnd5e, type TemplateGeometry } from "@cogm/shared";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -68,8 +81,14 @@ export function DndActivityPanel({
 	);
 	const [selected, select] = useState<dnd5e.ActivityChoice>();
 	const [manual, setManual] = useState<string[] | undefined>();
+	const [projectileAllocations, setProjectileAllocations] = useState<
+		Record<string, number>
+	>({});
 	const [slot, setSlot] = useState<number>();
 	const [pool, setPool] = useState<"spell" | "pact">("spell");
+	const [mode, setMode] = useState<dnd5e.RollMode>("normal");
+	const [distance, setDistance] = useState("");
+	const [cover, setCover] = useState<dnd5e.Cover>("none");
 	const [replaceConcentration, confirmReplacement] = useState(false);
 	const [overrideCosts, setOverrideCosts] = useState(false);
 	const [busy, setBusy] = useState(false);
@@ -104,9 +123,71 @@ export function DndActivityPanel({
 		selected?.activity.type === "save" &&
 		selected.activity.target?.type !== "self" &&
 		!(map && template);
+	const range = selected ? dnd5e.rangeInFeet(selected.activity.range) : undefined;
+	const distanceFeet = distance.trim() === "" ? undefined : Number(distance);
+	const validDistance =
+		distanceFeet === undefined ||
+		(Number.isFinite(distanceFeet) && distanceFeet >= 0 && distanceFeet <= 10000);
+	const maxRange = range ? (range.long ?? range.normal) : undefined;
+	const outOfRange =
+		validDistance &&
+		distanceFeet !== undefined &&
+		maxRange !== undefined &&
+		distanceFeet > maxRange;
+	const supportsCover =
+		selected !== undefined &&
+		selected.activity.target?.type !== "self" &&
+		(selected.activity.type === "attack" ||
+			selected.activity.type === "damage" ||
+			(selected.activity.type === "save" &&
+				selected.activity.save.abilities.includes("dex")));
+	const directTotalCoverBlocked =
+		supportsCover && !(map && template) && cover === "total";
+	const ammoCost = selected?.activity.consumption?.find(
+		(cost): cost is Extract<typeof cost, { type: "ammo" }> => cost.type === "ammo",
+	);
+	const ammoStatus = useMemo(() => {
+		if (!ammoCost?.item || !selected) return undefined;
+		const ammo = dnd5e.remainingAmmo(
+			sheet,
+			catalog,
+			ammoCost.item,
+			selected.row.packId,
+			state?.ammoSpent,
+		);
+		if (!ammo) return undefined;
+		const required =
+			ammoCost.amount *
+			(selected.activity.type === "attack" ? Math.max(1, targets.length) : 1);
+		return {
+			name: ammo.name,
+			remaining: ammo.remaining,
+			required,
+			sufficient: ammo.remaining >= required,
+		};
+	}, [ammoCost, catalog, selected, sheet, state?.ammoSpent, targets.length]);
+	const projectileProfile = selected
+		? dnd5e.activityProjectiles(selected, {
+				characterLevel: sheet.level,
+				slotLevel: slot,
+			})
+		: undefined;
+	const allocatedProjectiles = Object.values(projectileAllocations).reduce(
+		(sum, count) => sum + count,
+		0,
+	);
+	const targetLimit = selected?.activity.target?.count;
+	const tooManyTargets =
+		!(map && template) &&
+		(projectileProfile
+			? allocatedProjectiles > projectileProfile.count
+			: targetLimit !== undefined && targets.length > targetLimit);
 
 	function open(choice: dnd5e.ActivityChoice) {
 		setManual(undefined);
+		setMode("normal");
+		setDistance("");
+		setCover("none");
 		setOverrideCosts(false);
 		confirmReplacement(false);
 		const level = choice.spellLevel ?? 0;
@@ -119,13 +200,22 @@ export function DndActivityPanel({
 					).findIndex((count, index) => count > 0 && index + 1 >= level) + 1,
 			}))
 			.find(({ rank }) => rank > 0);
-		setSlot(
+		const initialSlot =
 			level > 0 &&
-				choice.activity.consumption?.some(({ type }) => type === "spellSlot")
+			choice.activity.consumption?.some(({ type }) => type === "spellSlot")
 				? available?.rank || level
-				: undefined,
-		);
+				: undefined;
+		setSlot(initialSlot);
 		setPool(available?.pool ?? "spell");
+		const initialProjectiles = dnd5e.activityProjectiles(choice, {
+			characterLevel: sheet.level,
+			slotLevel: initialSlot,
+		});
+		setProjectileAllocations(
+			initialProjectiles
+				? seedProjectileAllocations(chosenTokens, initialProjectiles.count)
+				: {},
+		);
 		select(choice);
 	}
 
@@ -185,6 +275,10 @@ export function DndActivityPanel({
 				);
 				if (!templateId) return;
 			}
+			const allocationList =
+				projectileProfile && !templateId
+					? toProjectileList(projectileAllocations)
+					: undefined;
 			const sent = sendSessionCommand("rule:action", {
 				action: "activity-use",
 				characterId: context.target.characterId,
@@ -194,10 +288,18 @@ export function DndActivityPanel({
 						entryId: selected.row.entryId,
 					},
 					activityId: selected.id,
-					targetIds: templateId ? [] : targets,
+					targetIds: templateId
+						? []
+						: projectileProfile
+							? (allocationList?.map(({ characterId }) => characterId) ?? [])
+							: targets,
+					...(allocationList?.length ? { allocations: allocationList } : {}),
 					slotLevel: slot,
 					slotPool: pool === "pact" ? pool : undefined,
 					templateId: templateId ?? undefined,
+					...(selected.activity.type === "attack" && mode !== "normal" ? { mode } : {}),
+					...(validDistance && distanceFeet !== undefined ? { distanceFeet } : {}),
+					...(supportsCover && cover !== "none" ? { cover } : {}),
 					overrideCosts: overrideCosts || undefined,
 					replaceConcentration: replaceConcentration || undefined,
 				},
@@ -223,8 +325,7 @@ export function DndActivityPanel({
 						onClick={() => open(choice)}
 					>
 						{choice.row.name} ·{" "}
-						{choice.activity.name ??
-							t("dnd5e.activity." + choice.activity.type)}
+						{activityLabel(choice.activity.type, choice.activity.name)}
 						{activityCost(choice) ? " · " + activityCost(choice) : ""}
 					</Button>
 				))}
@@ -242,16 +343,34 @@ export function DndActivityPanel({
 					<SheetHeader>
 						<SheetTitle>{selected?.row.name}</SheetTitle>
 						<SheetDescription>
-							{selected?.activity.name ??
-								(selected && t("dnd5e.activity." + selected.activity.type))}
+							{selected && activityLabel(selected.activity.type, selected.activity.name)}
 						</SheetDescription>
 					</SheetHeader>
 					<div className="flex flex-col gap-3">
 						{selected?.activity.description && (
 							<p>{selected.activity.description}</p>
 						)}
+						{selected?.activity.type === "summon" ||
+						selected?.id === "srd-gm-adjudicate" ? (
+							<p className="text-body-small text-foreground-secondary">
+								{t(
+									selected.activity.type === "summon"
+										? "dndManualCast.hint.summon"
+										: "dndManualCast.hint.gmAdjudication",
+								)}
+							</p>
+						) : null}
 						{selected && activityCost(selected, slot) && (
 							<p>{activityCost(selected, slot)}</p>
+						)}
+						{ammoStatus && (
+							<p className={ammoStatus.sufficient ? "text-body-small text-foreground-secondary" : "text-body-small text-danger"}>
+								{t(ammoStatus.sufficient ? "dndCombat.ammoRemaining" : "dndCombat.ammoInsufficient", {
+									name: ammoStatus.name,
+									remaining: ammoStatus.remaining,
+									required: ammoStatus.required,
+								})}
+							</p>
 						)}
 						{context &&
 						requiresSlot &&
@@ -279,11 +398,80 @@ export function DndActivityPanel({
 								}}
 							/>
 						) : null}
+						{context && selected?.activity.type === "attack" ? (
+							<Field>
+								<FieldLabel>{t("dndCombat.rollMode")}</FieldLabel>
+								<ToggleGroup
+									type="single"
+									value={mode}
+									onValueChange={(value) => value && setMode(value as dnd5e.RollMode)}
+									className="w-full"
+								>
+									{(["normal", "advantage", "disadvantage"] as const).map((value) => (
+										<ToggleGroupItem key={value} value={value} className="min-h-10 flex-1">
+											{t(`dndCombat.rollMode.${value}`)}
+										</ToggleGroupItem>
+									))}
+								</ToggleGroup>
+							</Field>
+						) : null}
+						{context && range && selected?.activity.range?.type !== "self" ? (
+							<Field data-invalid={!validDistance || outOfRange}>
+								<FieldLabel htmlFor="dnd5e-activity-distance">{t("dndCombat.distance")}</FieldLabel>
+								<Input
+									id="dnd5e-activity-distance"
+									type="text"
+									inputMode="numeric"
+									value={distance}
+									placeholder={t("dndCombat.distancePlaceholder")}
+									aria-invalid={!validDistance || outOfRange}
+									onInput={(event) => setDistance(event.currentTarget.value)}
+									onChange={(event) => setDistance(event.target.value)}
+								/>
+								<FieldDescription>
+									{outOfRange && maxRange !== undefined
+										? t("dndCombat.outOfRange", { max: maxRange })
+										: range.long !== undefined
+											? t("dndCombat.rangeHint", { normal: range.normal, long: range.long })
+											: t("dndCombat.rangeSingleHint", { normal: range.normal })}
+								</FieldDescription>
+								<FieldDescription>
+									{t("dndMapMeasure.distanceNote")}
+								</FieldDescription>
+							</Field>
+						) : null}
+						{context && supportsCover ? (
+							<div className="flex flex-col gap-1">
+								<Choice
+									label={t("dndCombat.cover")}
+									value={cover}
+									options={dnd5e.Cover.options.map((value) => ({
+										value,
+										label: t(`dndCombat.cover.${value}`),
+									}))}
+									onChange={(value) => setCover(value as dnd5e.Cover)}
+								/>
+								<p className="text-body-small text-foreground-secondary">
+									{t("dndMapMeasure.coverNote")}
+								</p>
+							</div>
+						) : null}
 						{context &&
 						!(map && template) &&
 						selected?.activity.target?.type !== "self" ? (
+							projectileProfile ? (
+								<ProjectileAllocator
+									profile={projectileProfile}
+									characters={context.characters}
+									allocations={projectileAllocations}
+									onChange={setProjectileAllocations}
+								/>
+							) : (
 							<fieldset className="flex flex-col gap-1">
-								<legend>{t("dnd5e.activity.targets")}</legend>
+								<legend>
+									{t("dnd5e.activity.targets")}
+									{targetLimit !== undefined ? ` · ${t("dndCombat.targetLimit", { count: targetLimit })}` : ""}
+								</legend>
 								{context.characters.map((character) => (
 									<label
 										key={character.characterId}
@@ -306,6 +494,7 @@ export function DndActivityPanel({
 									</label>
 								))}
 							</fieldset>
+							)
 						) : null}
 						{context && map && template ? (
 							<p>{t("dnd5e.activity.templateCenter")}</p>
@@ -343,6 +532,11 @@ export function DndActivityPanel({
 								type="button"
 								disabled={
 									busy ||
+									!validDistance ||
+									outOfRange ||
+									directTotalCoverBlocked ||
+									tooManyTargets ||
+									(ammoStatus !== undefined && !ammoStatus.sufficient && !overrideCosts) ||
 									(replaces && !replaceConcentration) ||
 									(needsTarget && !targets.length) ||
 									(requiresSlot && !slots.length && !overrideCosts)

@@ -36,6 +36,13 @@ import type {
 	SanityCheckCapability,
 } from "./capabilities";
 import {
+	applyCoc7eChaseAction,
+	chaseTurnView,
+	projectChaseForViewer,
+	reconcileChase,
+} from "./chase";
+import { applyCoc7eCombatAction, projectAttacksForViewer } from "./combat";
+import {
 	InvalidSanLossExpressionError,
 	LuckSpendAlreadyUsedError,
 	LuckSpendInsufficientError,
@@ -55,6 +62,14 @@ import {
 } from "./encounter";
 import { parseCoc7eCharacterSheet } from "./excel-parser";
 import { mergeCoc7eSheetPatch } from "./merge-patch";
+import {
+	applySanCheckToState,
+	applySanityAction,
+	nextSanityFlowId,
+	sanityNow,
+	viewSanityState,
+} from "./sanity";
+import { applySpellAction, viewSpellState } from "./spell-casting";
 
 /** 解析 "成功损失/失败损失"（如 1/1d6）；每段须为整数或合法骰点表达式 */
 function parseSanLossExpression(expression: string): {
@@ -220,6 +235,13 @@ export class Coc7eRuleSystem
 				return { allowWhenEnded: true };
 			// 花费幸运不受发言阶段限制（原 check:spend-luck 语义）
 			case "spend-luck":
+			case "san-int-check":
+			case "attack-adjust-dice":
+			case "attack-reveal":
+			case "attack-defend":
+			case "attack-spend-luck":
+			case "attack-roll-damage":
+			case "attack-reload":
 				return { ignorePhase: true };
 			default:
 				return {};
@@ -249,6 +271,23 @@ export class Coc7eRuleSystem
 		switch (action.action) {
 			case "san-check":
 				return this.runSanCheck(action, runtime);
+			case "san-int-check":
+			case "san-start-bout":
+			case "san-end-bout":
+			case "san-resolve-mythos":
+			case "san-reset-daily":
+			case "san-clear-history":
+			case "san-clear-insanity": {
+				const character = await this.requireCharacter(runtime, action.characterId);
+				return applySanityAction(action, character, runtime);
+			}
+			case "spell-cast":
+			case "spell-resolve":
+			case "spell-dismiss":
+			case "spell-revert": {
+				const character = await this.requireCharacter(runtime, action.characterId);
+				return applySpellAction(action, character, runtime);
+			}
 			case "spend-luck":
 				return this.runSpendLuck(action, runtime);
 			case "recover-luck":
@@ -261,6 +300,32 @@ export class Coc7eRuleSystem
 					: { [action.input.active ? "addStatuses" : "removeStatuses"]: [action.input.status] };
 				return { mutations: [{ characterId: character.id, ...this.applyGmStateEdit(character.state, edit) }] };
 			}
+			case "attack-start":
+			case "attack-adjust-dice":
+			case "attack-reveal":
+			case "attack-defend":
+			case "attack-spend-luck":
+			case "attack-roll-damage":
+			case "attack-apply-damage":
+			case "attack-reload":
+				return applyCoc7eCombatAction(action, runtime, {
+					requireCharacter: (rt, id) => this.requireCharacter(rt, id),
+					applyGmStateEdit: (st, edit) => this.applyGmStateEdit(st, edit),
+				});
+			case "chase-init":
+			case "chase-start":
+			case "chase-move":
+			case "chase-cautious":
+			case "chase-hazard-check":
+			case "chase-set-location":
+			case "chase-update-participant":
+			case "chase-next-round":
+			case "chase-restart":
+			case "chase-end":
+				return applyCoc7eChaseAction(action, runtime, {
+					requireCharacter: (rt, id) => this.requireCharacter(rt, id),
+					applyGmStateEdit: (st, edit) => this.applyGmStateEdit(st, edit),
+				});
 			default:
 				return this.applyEncounterAction(action, runtime);
 		}
@@ -289,6 +354,20 @@ export class Coc7eRuleSystem
 		runtime: Runtime,
 	): Promise<RuleActionResult<coc7e.CharacterSessionState>> {
 		if (!runtime.isGm) forbidden("Only the GM can manage an encounter");
+		const {
+			encounter: currentEncounter,
+			attacks,
+			chase,
+			extras,
+		} = coc7e.readCoc7eRuleState(runtime.ruleState);
+		const wrap = (nextEncounter: coc7e.Coc7eEncounterState | null) => ({
+			ruleState: coc7e.composeCoc7eRuleState(
+				nextEncounter,
+				attacks,
+				extras,
+				chase,
+			),
+		});
 		if (action.action === "encounter-start") {
 			const firearms = new Set(action.input.readiedFirearmIds ?? []);
 			const hidden = new Set(action.input.hiddenCharacterIds ?? []);
@@ -301,19 +380,16 @@ export class Coc7eRuleSystem
 					}),
 				);
 			}
-			return {
-				ruleState: {
-					round: 1,
-					turnIndex: 0,
-					combatants: sortCombatants(combatants),
-				} satisfies coc7e.Coc7eEncounterState,
-			};
+			return wrap({
+				round: 1,
+				turnIndex: 0,
+				combatants: sortCombatants(combatants),
+			});
 		}
-		if (action.action === "encounter-end") return { ruleState: null };
-		const parsed = coc7e.Coc7eEncounterState.safeParse(runtime.ruleState);
-		if (!parsed.success)
+		if (action.action === "encounter-end") return wrap(null);
+		if (!currentEncounter)
 			throw new AppError("VALIDATION_FAILED", "There is no active encounter", 400);
-		const encounter = parsed.data;
+		const encounter = currentEncounter;
 		const present = (characterId: string) =>
 			encounter.combatants.some((item) => item.characterId === characterId);
 		const invalid = (message: string): never => {
@@ -321,7 +397,7 @@ export class Coc7eRuleSystem
 		};
 		switch (action.action) {
 			case "encounter-next":
-				return { ruleState: advanceTurn(encounter) };
+				return wrap(advanceTurn(encounter));
 			case "encounter-add": {
 				if (present(action.characterId))
 					invalid("The character is already in the encounter");
@@ -330,39 +406,35 @@ export class Coc7eRuleSystem
 					action.characterId,
 					action.input ?? {},
 				);
-				return { ruleState: addCombatant(encounter, combatant) };
+				return wrap(addCombatant(encounter, combatant));
 			}
 			case "encounter-remove": {
 				if (!present(action.characterId))
 					invalid("The character is not in the encounter");
-				return {
-					ruleState: removeCombatants(
+				return wrap(
+					removeCombatants(
 						encounter,
 						({ characterId }) => characterId === action.characterId,
 					),
-				};
+				);
 			}
 			case "encounter-set-firearm": {
 				if (!present(action.characterId))
 					invalid("The character is not in the encounter");
-				return {
-					ruleState: setFirearmReady(
+				return wrap(
+					setFirearmReady(
 						encounter,
 						action.characterId,
 						action.input.ready,
 					),
-				};
+				);
 			}
 			case "encounter-hide": {
 				if (!present(action.characterId))
 					invalid("The character is not in the encounter");
-				return {
-					ruleState: setHidden(
-						encounter,
-						action.characterId,
-						action.input.hidden,
-					),
-				};
+				return wrap(
+					setHidden(encounter, action.characterId, action.input.hidden),
+				);
 			}
 			default:
 				return unsupportedRuleAction();
@@ -373,31 +445,68 @@ export class Coc7eRuleSystem
 		state: unknown,
 		isEnrolled: (characterId: string) => boolean,
 	) {
-		const parsed = coc7e.Coc7eEncounterState.safeParse(state);
-		if (!parsed.success) return null;
-		const reconciled = removeCombatants(
-			parsed.data,
-			({ characterId }) => !isEnrolled(characterId),
+		const { encounter, attacks, chase, extras } = coc7e.readCoc7eRuleState(state);
+		if (
+			!encounter &&
+			attacks.length === 0 &&
+			!chase &&
+			Object.keys(extras).length === 0
+		) {
+			return null;
+		}
+		const reconciled = encounter
+			? removeCombatants(
+					encounter,
+					({ characterId }) => !isEnrolled(characterId),
+				)
+			: null;
+		const reconciledChase = reconcileChase(chase, isEnrolled);
+		if (reconciled === encounter && reconciledChase === chase) return state;
+		return coc7e.composeCoc7eRuleState(
+			reconciled,
+			attacks,
+			extras,
+			reconciledChase,
 		);
-		return reconciled === parsed.data ? state : reconciled;
 	}
 
-	/** 非 GM 看到去掉隐藏参战者的遭遇状态；GM 看到完整状态 */
+	/** 非 GM 看到去掉隐藏参战者、隐藏追逐者/秘密障碍与未揭示暗骰攻击卡的运行态；GM 看到完整状态 */
 	viewRuleState(
 		state: unknown,
 		viewer: { isGm: boolean; characterIds: readonly string[] },
 	) {
-		const parsed = coc7e.Coc7eEncounterState.safeParse(state);
-		if (!parsed.success) return null;
-		return viewer.isGm ? parsed.data : encounterForPlayers(parsed.data);
+		const { encounter, attacks, chase, extras } = coc7e.readCoc7eRuleState(state);
+		if (
+			!encounter &&
+			attacks.length === 0 &&
+			!chase &&
+			Object.keys(extras).length === 0
+		) {
+			return null;
+		}
+		const nextEncounter = encounter
+			? viewer.isGm
+				? encounter
+				: encounterForPlayers(encounter)
+			: null;
+		const nextAttacks = projectAttacksForViewer(attacks, viewer.isGm);
+		const nextChase = projectChaseForViewer(chase, viewer.isGm);
+		return coc7e.composeCoc7eRuleState(
+			nextEncounter,
+			nextAttacks,
+			extras,
+			nextChase,
+		);
 	}
 
 	viewTurnTracker(
 		state: unknown,
 		viewer: { isGm: boolean; characterIds: readonly string[] },
 	): TurnTrackerView | null {
-		const parsed = coc7e.Coc7eEncounterState.safeParse(state);
-		return parsed.success ? encounterTurnView(parsed.data, viewer.isGm) : null;
+		const { encounter, chase } = coc7e.readCoc7eRuleState(state);
+		if (encounter) return encounterTurnView(encounter, viewer.isGm);
+		if (chase) return chaseTurnView(chase, viewer.isGm);
+		return null;
 	}
 
 	/** GM 发起理智检定：立即判定、扣 SAN。暗骰时结果与随之的状态变更都只发 GM。 */
@@ -412,6 +521,7 @@ export class Coc7eRuleSystem
 			character,
 			action.input.sanLossExpression,
 			runtime,
+			{ reason: action.input.reason, hidden },
 		);
 		return {
 			hidden,
@@ -611,6 +721,7 @@ export class Coc7eRuleSystem
 			tags: [],
 			growthMarks: [],
 			hiddenGrowthMarks: [],
+			sanity: coc7e.createInitialCoc7eSanityTracker(derived.initialSan),
 		};
 	}
 
@@ -664,13 +775,14 @@ export class Coc7eRuleSystem
 		character: Character,
 		expression: string,
 		runtime: Runtime,
+		extra?: { reason?: string; hidden?: boolean },
 	) {
 		const canApplyLoss = runtime.isGm || runtime.requested;
 		if (!canApplyLoss && expression !== "0/0") {
 			forbidden("Only the GM can set SAN loss");
 		}
 		const { successLoss, failureLoss } = parseSanLossExpression(expression);
-		const result = this.evaluateSanCheck(
+		const baseResult = this.evaluateSanCheck(
 			{
 				characterId: character.id,
 				sanCurrent: this.getSanCurrent(character.state),
@@ -679,10 +791,19 @@ export class Coc7eRuleSystem
 			},
 			runtime.random,
 		);
-		const mutations = canApplyLoss
-			? [{ characterId: character.id, ...this.applySanLoss(character.state, result.loss) }]
-			: [];
-		return { result, mutations };
+		if (!canApplyLoss) {
+			return { result: baseResult, mutations: [] };
+		}
+		const applied = applySanCheckToState(character.state, baseResult, {
+			reason: extra?.reason,
+			hidden: extra?.hidden ?? runtime.hidden,
+			id: nextSanityFlowId(runtime),
+			now: sanityNow(runtime),
+		});
+		return {
+			result: applied.result,
+			mutations: [{ characterId: character.id, ...applied.mutation }],
+		};
 	}
 
 	async resolveCheck(
@@ -692,10 +813,12 @@ export class Coc7eRuleSystem
 		runtime: Runtime,
 	): Promise<RuleCheckResult<coc7e.CharacterSessionState>> {
 		if (skillKey === "san") {
+			const sanOptions = this.readSanCheckOptions(input);
 			return this.resolveSanCheck(
 				character,
-				this.readSanCheckOptions(input).sanLossExpression,
+				sanOptions.sanLossExpression,
 				runtime,
+				{ reason: sanOptions.reason, hidden: runtime.hidden },
 			);
 		}
 		const result = this.evaluateSkillCheck(
@@ -1032,12 +1155,22 @@ export class Coc7eRuleSystem
 		loss: number,
 	): StateMutationResult<coc7e.CharacterSessionState> {
 		const hints: string[] = [];
+		const appliedLoss = Math.max(0, loss);
+		const nextSan = Math.max(0, state.san - appliedLoss);
 		const next: coc7e.CharacterSessionState = {
 			...state,
-			san: Math.max(0, state.san - Math.max(0, loss)),
+			san: nextSan,
+			...(state.sanity
+				? {
+						sanity: {
+							...state.sanity,
+							dailyLoss: Math.min(99, state.sanity.dailyLoss + appliedLoss),
+						},
+					}
+				: {}),
 		};
-		if (loss >= 5) {
-			hints.push(`单次 SAN 损失 ${loss} ≥ 5，考虑标记「临时疯狂」`);
+		if (appliedLoss >= 5) {
+			hints.push(`单次 SAN 损失 ${appliedLoss} ≥ 5，考虑标记「临时疯狂」`);
 		}
 		const validated = this.sessionStateSchema.parse(next);
 		return { state: validated, hints };
@@ -1119,11 +1252,12 @@ export class Coc7eRuleSystem
 		state: coc7e.CharacterSessionState,
 		viewer: { hidden: boolean },
 	): coc7e.CharacterSessionState {
+		const projected = viewSpellState(viewSanityState(state, viewer), viewer);
 		if (viewer.hidden) {
-			return state;
+			return projected;
 		}
 		return {
-			...state,
+			...projected,
 			hiddenGrowthMarks: [],
 		};
 	}

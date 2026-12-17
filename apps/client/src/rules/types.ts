@@ -93,6 +93,21 @@ export type RuleTokenBarField = {
 
 export type RuleTokenBarValue = { current: number; max: number };
 
+export type RuleTokenBarEditInput =
+	| { mode: "absolute"; value: number }
+	| { mode: "delta"; amount: number };
+
+export type RuleTokenBarEditPlan = {
+	value: number;
+	edit: Record<string, unknown>;
+};
+
+export type RuleTokenBarEdit = (
+	state: unknown,
+	key: string,
+	input: RuleTokenBarEditInput,
+) => RuleTokenBarEditPlan | null;
+
 /** 规则提供的 token 资源条：可选字段与当前值；通用地图代码只经此读取，不认识具体规则字段 */
 export type RuleTokenBars = {
 	fields: () => RuleTokenBarField[];
@@ -103,6 +118,7 @@ export type RuleTokenBars = {
 	 * 状态里没有该字段（例如玩家看不到的 NPC 数值）返回 null，地图上不显示这根条。
 	 */
 	read: (state: unknown, key: string) => RuleTokenBarValue | null;
+	edit?: RuleTokenBarEdit;
 };
 
 /** 一种可显示在 token 上的状态（规则状态标记的图标与标签，id 存进 `TokenData.statusIds`） */

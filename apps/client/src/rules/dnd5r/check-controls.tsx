@@ -87,6 +87,8 @@ export function DndCheckControls({
 	const [mode, setMode] = useState<dnd5r.RollMode>("normal");
 	const [dc, setDc] = useState("");
 	const [targetId, setTargetId] = useState("");
+	const [distance, setDistance] = useState("");
+	const [cover, setCover] = useState<dnd5r.Cover>("none");
 	const [abilityOverride, setAbilityOverride] = useState<DndAbility | null>(
 		null,
 	);
@@ -126,10 +128,31 @@ export function DndCheckControls({
 		Boolean(selectedAttack?.weapon?.versatileDie) &&
 		parsed.success &&
 		!parsed.data.shield;
+	const supportsCover = kind === "attack" || (kind === "save" && selection === "dex");
+	const distanceFeet = kind === "attack" && distance.trim() !== "" ? Number(distance) : undefined;
+	const validDistance =
+		distanceFeet === undefined ||
+		(Number.isFinite(distanceFeet) && distanceFeet >= 0 && distanceFeet <= 10000);
+	const weaponRange = selectedAttack?.weapon?.range;
+	const maxWeaponRange = selectedAttack?.weapon
+		? selectedAttack.weapon.kind === "ranged" || selectedAttack.weapon.properties.includes("thrown")
+			? (weaponRange?.long ?? weaponRange?.normal)
+			: selectedAttack.weapon.properties.includes("reach")
+				? 10
+				: 5
+		: undefined;
+	const outOfRange =
+		validDistance &&
+		distanceFeet !== undefined &&
+		maxWeaponRange !== undefined &&
+		distanceFeet > maxWeaponRange;
+	const totalCoverBlocked = kind === "attack" && cover === "total";
 	const options: dnd5r.CheckOptions = {
 		mode,
 		...(dcAllowed && dcNumber !== undefined && validDc ? { dc: dcNumber } : {}),
 		...(targetedAttack ? { targetId: selectedTargetId } : {}),
+		...(kind === "attack" && validDistance && distanceFeet !== undefined ? { distanceFeet } : {}),
+		...(supportsCover && cover !== "none" ? { cover } : {}),
 		...(canChooseAbility && abilityOverride
 			? { ability: abilityOverride }
 			: {}),
@@ -148,6 +171,8 @@ export function DndCheckControls({
 	function changeKind(next: CheckKind) {
 		setKind(next);
 		setTargetId("");
+		setDistance("");
+		setCover("none");
 		setAbilityOverride(null);
 		setTwoHanded(false);
 		setSelection(
@@ -160,7 +185,7 @@ export function DndCheckControls({
 	}
 
 	function send(request: boolean) {
-		if (!parsed.success || !validDc || disabled) return;
+		if (!parsed.success || !validDc || !validDistance || outOfRange || totalCoverBlocked || disabled) return;
 		const type = request ? "check:request" : "check:perform";
 		const sent = sendSessionCommand(type, {
 			characterId: character.characterId,
@@ -363,6 +388,69 @@ export function DndCheckControls({
 					) : null}
 				</div>
 			) : null}
+			{kind === "attack" || supportsCover ? (
+				<div className="grid gap-3 sm:grid-cols-2">
+					{kind === "attack" ? (
+						<Field data-invalid={!validDistance || outOfRange}>
+							<FieldLabel htmlFor="dnd-check-distance">
+								{t("dndCombat.distance")}
+							</FieldLabel>
+							<Input
+								id="dnd-check-distance"
+								type="number"
+								min={0}
+								max={10000}
+								value={distance}
+								placeholder={t("dndCombat.distancePlaceholder")}
+								aria-invalid={!validDistance || outOfRange}
+								onChange={(event) => setDistance(event.target.value)}
+							/>
+							{maxWeaponRange !== undefined ? (
+								<FieldDescription>
+									{outOfRange
+										? t("dndCombat.outOfRange", { max: maxWeaponRange })
+										: weaponRange?.long !== undefined
+											? t("dndCombat.rangeHint", {
+													normal: weaponRange.normal,
+													long: weaponRange.long,
+												})
+											: t("dndCombat.rangeSingleHint", {
+													normal: weaponRange?.normal ?? maxWeaponRange,
+												})}
+								</FieldDescription>
+							) : null}
+							<FieldDescription>
+								{t("dndMapMeasure.distanceNote")}
+							</FieldDescription>
+						</Field>
+					) : null}
+					{supportsCover ? (
+						<Field>
+							<FieldLabel>{t("dndCombat.cover")}</FieldLabel>
+							<Select
+								value={cover}
+								onValueChange={(value) => setCover(value as dnd5r.Cover)}
+							>
+								<SelectTrigger aria-label={t("dndCombat.cover")}>
+									<SelectValue />
+								</SelectTrigger>
+								<SelectContent position="popper">
+									<SelectGroup>
+										{dnd5r.Cover.options.map((value) => (
+											<SelectItem key={value} value={value}>
+												{t(`dndCombat.cover.${value}`)}
+											</SelectItem>
+										))}
+									</SelectGroup>
+								</SelectContent>
+							</Select>
+							<FieldDescription>
+								{t("dndMapMeasure.coverNote")}
+							</FieldDescription>
+						</Field>
+					) : null}
+				</div>
+			) : null}
 			{gm ? (
 				<Field orientation="horizontal">
 					<Switch
@@ -381,7 +469,7 @@ export function DndCheckControls({
 					<Button
 						type="button"
 						variant="tertiary"
-						disabled={disabled || !parsed.success || !validDc}
+						disabled={disabled || !parsed.success || !validDc || !validDistance || outOfRange || totalCoverBlocked}
 						onClick={() => send(true)}
 					>
 						<Send data-icon="inline-start" />
@@ -391,7 +479,7 @@ export function DndCheckControls({
 				<Button
 					type="button"
 					variant="primary"
-					disabled={disabled || !parsed.success || !validDc}
+					disabled={disabled || !parsed.success || !validDc || !validDistance || outOfRange || totalCoverBlocked}
 					onClick={() => send(false)}
 				>
 					<Dices data-icon="inline-start" />

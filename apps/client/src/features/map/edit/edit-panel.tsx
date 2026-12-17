@@ -1,9 +1,15 @@
 import { AmbientSoundData, LightData, type SceneDoc, type TrackDto } from "@cogm/shared";
+import { Headphones } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { FilterChip } from "@/components/ui/chip";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { fetchAllPages } from "@/lib/api";
+import { effectiveVolume } from "@/lib/local-volume";
+import { t, useI18nVersion } from "@/i18n";
+import { usePlayStore } from "@/stores/play-store";
+import { ambientAudition } from "../ambient/ambient-audition";
 import type { MapSession } from "../map-session";
 import { PanelShell, ToggleRow } from "../scene-tools/panel-parts";
 import { useCollectionVersion } from "../scene-tools/use-observable";
@@ -13,6 +19,7 @@ import { EDIT_LABELS, editError } from "./edit-tool";
 import { DarknessFields, LightFields, NumberField } from "./source-fields";
 
 export function EditPanel({ session, mode }: { session: MapSession; mode: EditMode }) {
+	useI18nVersion();
 	const editor = mapEditing(session.engine);
 	const state = useSyncExternalStore(editor.subscribe, editor.get);
 	useCollectionVersion(session);
@@ -29,6 +36,9 @@ export function EditPanel({ session, mode }: { session: MapSession; mode: EditMo
 					<Button key={wallAction} type="button" size="sm" variant={wallAction === state.wallAction ? "primary" : "outline"}
 						onClick={() => editor.set({ wallAction, start: null, pointer: null })}>{label}</Button>)}
 			</div>
+			{state.wallAction === "draw" ? (
+				<p className="text-md-on-surface-variant text-label-small">{t("map.wall.chainHint")}</p>
+			) : null}
 			<Select value={state.preset} onValueChange={(preset) => editor.set({ preset: preset as WallPreset })}>
 				<SelectTrigger aria-label="墙体类型"><SelectValue /></SelectTrigger>
 				<SelectContent>{wallPresetKeys.map((key, i) => <SelectItem key={key} value={key}>{i + 1} · {WALL_PRESETS[key][0]}</SelectItem>)}</SelectContent>
@@ -62,6 +72,54 @@ function LightForm({ light, session }: { light: SceneDoc<"lights">; session: Map
 	</form>;
 }
 
+function AmbientAuditionControl({ session }: { session: MapSession }) {
+	const audition = ambientAudition(session.engine);
+	const state = useSyncExternalStore(audition.subscribe, audition.get, audition.get);
+	const muted = usePlayStore((s) => s.muted);
+	const localVolume = usePlayStore((s) => s.localVolume);
+	const ambientVolume = usePlayStore((s) => s.ambientVolume);
+	const bgmVolume = usePlayStore((s) => s.bgm?.volume ?? 100);
+	const broadcastVolume = session.store.kind === "session" ? bgmVolume : 100;
+	const mix =
+		(effectiveVolume({
+			broadcastVolume,
+			localVolume,
+			muted,
+			isGm: session.store.permissions.isGm,
+		}) *
+			ambientVolume) /
+		100;
+	const statusKey = !state.enabled
+		? "map.listen.hint"
+		: mix <= 0
+			? "map.listen.muted"
+			: state.blocked
+				? "map.listen.blocked"
+				: state.pointer
+					? "map.listen.active"
+					: "map.listen.ready";
+	return (
+		<div className="bg-md-surface-container-high/60 border-md-outline-variant/50 flex flex-col gap-1.5 rounded-lg border p-2">
+			<FilterChip
+				pressed={state.enabled}
+				onPressedChange={(next) => audition.setEnabled(next)}
+				aria-description={t("map.listen.hint")}
+				title={t("map.listen.hint")}
+				className="h-9 w-fit px-3 text-label-medium max-lg:h-11"
+			>
+				<Headphones aria-hidden className="size-4 group-data-[state=on]:hidden" />
+				{t("map.listen.toggle")}
+			</FilterChip>
+			<p
+				role="status"
+				className="text-md-on-surface-variant text-label-small leading-snug"
+			>
+				{t(statusKey)}
+			</p>
+		</div>
+	);
+}
+
 function SoundPanel({ session, state, sound }: { session: MapSession; state: EditState; sound?: SceneDoc<"ambientSounds"> }) {
 	const [tracks, setTracks] = useState<TrackDto[]>([]);
 	useEffect(() => {
@@ -72,9 +130,12 @@ function SoundPanel({ session, state, sound }: { session: MapSession; state: Edi
 		return () => { current = false; };
 	}, []);
 	const library = Array.from(new Map(tracks.map((track) => [track.audioAssetId, track])).values());
-	return sound ? <SoundForm key={sound.id} sound={sound} session={session} tracks={library} /> : <>
-		<AudioPicker tracks={library} assetId={state.soundAssetId ?? ""} set={(soundAssetId) => mapEditing(session.engine).set({ soundAssetId })} />
-		<p>{state.soundAssetId ? "点击地图放置环境音" : "选择音频后点击地图放置"}</p>
+	return <>
+		<AmbientAuditionControl session={session} />
+		{sound ? <SoundForm key={sound.id} sound={sound} session={session} tracks={library} /> : <>
+			<AudioPicker tracks={library} assetId={state.soundAssetId ?? ""} set={(soundAssetId) => mapEditing(session.engine).set({ soundAssetId })} />
+			<p>{state.soundAssetId ? "点击地图放置环境音" : "选择音频后点击地图放置"}</p>
+		</>}
 	</>;
 }
 

@@ -117,5 +117,7 @@ export function weaponDetails(weapon: dnd5r.WeaponEntry): string {
 }
 
 export function activityLabel(type: string, name = type): string {
+	if (name === "GM Adjudication") return t("dndManualCast.adjudication");
+	if (name === "Deflect Attack") return t("dndManualCast.deflectAttack");
 	return name === type ? t("dnd5r.activity." + type) : name;
 }

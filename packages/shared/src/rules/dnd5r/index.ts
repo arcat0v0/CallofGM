@@ -10,6 +10,8 @@ export * from "./measurement";
 export { senses } from "./senses";
 export * from "./runtime-effects";
 export * from "./runtime-activities";
+export * from "./spell-lifecycle";
+export * from "./projectiles";
 
 export * from "./multiclass";
 export * from "./creation-data";

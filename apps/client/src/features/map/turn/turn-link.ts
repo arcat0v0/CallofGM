@@ -69,3 +69,26 @@ export function combatantFocusPoint(
 	const token = tokenForCombatant(combatant, tokens);
 	return token ? tokenCenter(token, gridSize) : null;
 }
+
+/** 查找某个 token 对应的参战者（回合未进行返回 null；显式 tokenId 优先于按人物匹配） */
+export function combatantForToken(
+	view: Pick<TurnTrackerView, "active" | "combatants"> | null,
+	token: Pick<TokenRef, "id" | "characterId">,
+): TurnCombatant | null {
+	if (!view?.active) {
+		return null;
+	}
+	const explicit = view.combatants.find((combatant) => combatant.tokenId === token.id);
+	if (explicit) {
+		return explicit;
+	}
+	if (token.characterId === null) {
+		return null;
+	}
+	return (
+		view.combatants.find(
+			(combatant) =>
+				combatant.tokenId === null && combatant.characterId === token.characterId,
+		) ?? null
+	);
+}

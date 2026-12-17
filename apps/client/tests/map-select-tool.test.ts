@@ -4,23 +4,44 @@ import {
 	type SceneActor,
 	type SceneDocPolicyContext,
 } from "@cogm/shared";
+import { gridFromConfig } from "../src/features/map/engine/renderers/grid-lines";
 import type { MapPointerEvent } from "../src/features/map/engine/tools";
+import {
+	getTokenDragRuler,
+	subscribeTokenDragRuler,
+	type TokenDragRuler,
+} from "../src/features/map/measure/drag-ruler";
 import { createScenePermissions } from "../src/features/map/store/scene-doc-store";
 import {
 	DRAG_SLOP_MOUSE_PX,
 	DRAG_SLOP_TOUCH_PX,
 	SelectTool,
-	SelectToolSettings,
 	type SelectToolEngine,
+	SelectToolSettings,
 	type SelectToolStore,
 } from "../src/features/map/tokens/select-tool";
 import { DragPreviewScheduler } from "../src/features/map/tokens/token-drag";
-import { TokenInteraction } from "../src/features/map/tokens/token-interaction";
 import type { TokenDoc } from "../src/features/map/tokens/token-geometry";
+import { TokenInteraction } from "../src/features/map/tokens/token-interaction";
 
-const GM: SceneActor = { isGm: true, userId: "gm", seatRole: null, characterId: null };
-const PLAYER: SceneActor = { isGm: false, userId: "u1", seatRole: "pc", characterId: "pc-1" };
-const OBSERVER: SceneActor = { isGm: false, userId: "u2", seatRole: "ob", characterId: null };
+const GM: SceneActor = {
+	isGm: true,
+	userId: "gm",
+	seatRole: null,
+	characterId: null,
+};
+const PLAYER: SceneActor = {
+	isGm: false,
+	userId: "u1",
+	seatRole: "pc",
+	characterId: "pc-1",
+};
+const OBSERVER: SceneActor = {
+	isGm: false,
+	userId: "u2",
+	seatRole: "ob",
+	characterId: null,
+};
 const POLICY: SceneDocPolicyContext = { allowPlayerDrawings: true };
 
 function token(overrides: Partial<TokenDoc> & { id: string }): TokenDoc {
@@ -72,7 +93,14 @@ function event(
 }
 
 function key(name: string, extra: Partial<KeyboardEvent> = {}): KeyboardEvent {
-	return { key: name, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...extra } as KeyboardEvent;
+	return {
+		key: name,
+		ctrlKey: false,
+		metaKey: false,
+		altKey: false,
+		shiftKey: false,
+		...extra,
+	} as KeyboardEvent;
 }
 
 type UpdateCall = Array<{ id: string; x?: number; y?: number }>;
@@ -85,7 +113,16 @@ function harness(options: {
 	gridType?: "square" | "hex-rows-odd" | "gridless";
 }) {
 	const config = defaultMapConfig({
-		grid: { type: options.gridType ?? "square", size: 100, distance: 5, units: "ft", color: "#000000", alpha: 0.4, offsetX: 0, offsetY: 0 },
+		grid: {
+			type: options.gridType ?? "square",
+			size: 100,
+			distance: 5,
+			units: "ft",
+			color: "#000000",
+			alpha: 0.4,
+			offsetX: 0,
+			offsetY: 0,
+		},
 		canvas: { width: 1000, height: 800 },
 		padding: 0,
 	});
@@ -96,7 +133,11 @@ function harness(options: {
 	const openedWith: string[][] = [];
 	const errors: unknown[] = [];
 	const updates: UpdateCall[] = [];
-	const previews: Array<{ id: string; position: { x: number; y: number } | null; gmOnly: boolean }> = [];
+	const previews: Array<{
+		id: string;
+		position: { x: number; y: number } | null;
+		gmOnly: boolean;
+	}> = [];
 	const overlay: Array<unknown> = [];
 
 	const engine = {
@@ -137,11 +178,14 @@ function harness(options: {
 	} as unknown as SelectToolEngine;
 
 	const store = {
-		getDocs: () => options.tokens,
+		getDocs: (collection: string) =>
+			collection === "tokens" ? options.tokens : [],
 		permissions: createScenePermissions(options.actor ?? GM, POLICY),
 		update: (_collection: string, patches: UpdateCall) => {
 			updates.push(patches);
-			return options.updateImpl ? options.updateImpl(patches) : Promise.resolve();
+			return options.updateImpl
+				? options.updateImpl(patches)
+				: Promise.resolve();
 		},
 		remove: async () => undefined,
 		temp: null,
@@ -160,7 +204,10 @@ function harness(options: {
 		overlay: { show: (rect) => overlay.push(rect) },
 		createScheduler: () =>
 			new DragPreviewScheduler(
-				{ send: (id, position, opts) => previews.push({ id, position, gmOnly: opts.gmOnly }) },
+				{
+					send: (id, position, opts) =>
+						previews.push({ id, position, gmOnly: opts.gmOnly }),
+				},
 				{ now: () => 0, setTimeout: () => 0, clearTimeout: () => undefined },
 				1_000_000,
 			),
@@ -183,7 +230,10 @@ function harness(options: {
 }
 
 describe("select tool: clicking", () => {
-	const tokens = [token({ id: "a", x: 100, y: 100 }), token({ id: "b", x: 300, y: 100 })];
+	const tokens = [
+		token({ id: "a", x: 100, y: 100 }),
+		token({ id: "b", x: 300, y: 100 }),
+	];
 
 	test("click selects, shift-click adds, empty tap clears", () => {
 		const h = harness({ tokens });
@@ -208,7 +258,9 @@ describe("select tool: clicking", () => {
 		const h = harness({ tokens });
 		expect(h.tool.onPointerDown(event(150, 150, { button: 2 }))).toBe(false);
 		expect(h.tool.onPointerDown(event(150, 150, { button: 1 }))).toBe(false);
-		expect(h.tool.onPointerDown(event(700, 700, { pointerType: "touch" }))).toBe(false);
+		expect(
+			h.tool.onPointerDown(event(700, 700, { pointerType: "touch" })),
+		).toBe(false);
 		expect(h.selection()).toEqual([]);
 	});
 
@@ -225,10 +277,17 @@ describe("select tool: clicking", () => {
 });
 
 describe("select tool: desktop token actions", () => {
-	const tokens = [token({ id: "a", x: 100, y: 100 }), token({ id: "b", x: 300, y: 100 })];
+	const tokens = [
+		token({ id: "a", x: 100, y: 100 }),
+		token({ id: "b", x: 300, y: 100 }),
+	];
 	const right = { button: 2, buttons: 2 };
 
-	function click(tool: SelectTool, x = 150, extra: Partial<MapPointerEvent> = {}) {
+	function click(
+		tool: SelectTool,
+		x = 150,
+		extra: Partial<MapPointerEvent> = {},
+	) {
 		const down = event(x, 150, extra);
 		const up = { ...down, buttons: 0 };
 		if (tool.onPointerDown(down)) tool.onPointerUp(up);
@@ -240,7 +299,9 @@ describe("select tool: desktop token actions", () => {
 		h.engine.setSelection(["a", "b"]);
 		click(h.tool, 350, right);
 		expect(h.openedWith).toEqual([["b"]]);
-		expect(h.emitted).toEqual([{ type: "token-open", payload: { tokenId: "b", action: "properties" } }]);
+		expect(h.emitted).toEqual([
+			{ type: "token-open", payload: { tokenId: "b", action: "properties" } },
+		]);
 		expect(h.updates).toHaveLength(0);
 	});
 
@@ -267,11 +328,19 @@ describe("select tool: desktop token actions", () => {
 		h.engine.setSelection(["b", "a"]);
 		click(h.tool, 152);
 		expect(h.openedWith).toEqual([["a"]]);
-		expect(h.emitted).toEqual([{ type: "token-open", payload: { tokenId: "a", action: "sheet" } }]);
+		expect(h.emitted).toEqual([
+			{ type: "token-open", payload: { tokenId: "a", action: "sheet" } },
+		]);
 	});
 
 	test("different tokens, distant clicks, slow clicks, touch and modified clicks never form a double click", () => {
-		for (const extra of [{ shiftKey: true }, { ctrlKey: true }, { altKey: true }, { metaKey: true }, { pointerType: "touch" }] as const) {
+		for (const extra of [
+			{ shiftKey: true },
+			{ ctrlKey: true },
+			{ altKey: true },
+			{ metaKey: true },
+			{ pointerType: "touch" },
+		] as const) {
 			const h = harness({ tokens });
 			click(h.tool);
 			click(h.tool, 150, extra);
@@ -282,8 +351,12 @@ describe("select tool: desktop token actions", () => {
 		click(h.tool);
 		click(h.tool, 350);
 		click(h.tool, 380);
-		click(h.tool, 150, { original: { timeStamp: 1 } as MapPointerEvent["original"] });
-		click(h.tool, 150, { original: { timeStamp: 1001 } as MapPointerEvent["original"] });
+		click(h.tool, 150, {
+			original: { timeStamp: 1 } as MapPointerEvent["original"],
+		});
+		click(h.tool, 150, {
+			original: { timeStamp: 1001 } as MapPointerEvent["original"],
+		});
 		expect(h.openedWith).toEqual([]);
 	});
 
@@ -341,7 +414,10 @@ describe("select tool: box select", () => {
 	});
 
 	test("box selection excludes hidden, concealed and out-of-sight tokens", () => {
-		const h = harness({ actor: PLAYER, tokens: [...tokens, token({ id: "d", x: 500, y: 100, hidden: true })] });
+		const h = harness({
+			actor: PLAYER,
+			tokens: [...tokens, token({ id: "d", x: 500, y: 100, hidden: true })],
+		});
 		h.engine.isTokenConcealed = (id) => id === "b";
 		h.engine.canSeeWorld = (point) => point.x < 700;
 		h.tool.onPointerDown(event(50, 50));
@@ -369,7 +445,9 @@ describe("select tool: box select", () => {
 	test("the box mode toggle makes a plain drag on empty space box-select (touch)", () => {
 		const h = harness({ tokens });
 		h.settings.setBoxMode(true);
-		expect(h.tool.onPointerDown(event(50, 50, { pointerType: "touch" }))).toBe(true);
+		expect(h.tool.onPointerDown(event(50, 50, { pointerType: "touch" }))).toBe(
+			true,
+		);
 		h.tool.onPointerMove(event(450, 250, { pointerType: "touch" }));
 		h.tool.onPointerUp(event(450, 250, { pointerType: "touch" }));
 		expect(h.selection()).toEqual(["a", "b"]);
@@ -396,23 +474,44 @@ describe("select tool: box select", () => {
 });
 
 describe("select tool: dragging and committing", () => {
-	const tokens = [token({ id: "a", x: 100, y: 100 }), token({ id: "b", x: 300, y: 100 })];
+	const tokens = [
+		token({ id: "a", x: 100, y: 100 }),
+		token({ id: "b", x: 300, y: 100 }),
+	];
 
 	test("drag notifications pair once on release, cancel, Escape or teardown, before the commit resolves", () => {
-		for (const finish of ["release", "cancel", "escape", "deactivate", "destroy"]) {
+		for (const finish of [
+			"release",
+			"cancel",
+			"escape",
+			"deactivate",
+			"destroy",
+		]) {
 			const h = harness({ tokens });
 			h.tool.onPointerDown(event(150, 150));
 			h.tool.onPointerMove(event(152, 150));
 			expect(h.emitted).toEqual([]);
 			h.tool.onPointerMove(event(250, 150));
 			h.tool.onPointerMove(event(260, 150));
-			expect(h.emitted).toEqual([{ type: "token-dragging", payload: { active: true } }]);
+			expect(h.emitted).toEqual([
+				{ type: "token-dragging", payload: { active: true } },
+			]);
 			switch (finish) {
-				case "release": h.tool.onPointerUp(event(260, 150)); break;
-				case "cancel": h.tool.onPointerCancel(); break;
-				case "escape": h.tool.onKeyDown(key("Escape")); break;
-				case "deactivate": h.tool.deactivate(); break;
-				case "destroy": h.tool.destroy(); break;
+				case "release":
+					h.tool.onPointerUp(event(260, 150));
+					break;
+				case "cancel":
+					h.tool.onPointerCancel();
+					break;
+				case "escape":
+					h.tool.onKeyDown(key("Escape"));
+					break;
+				case "deactivate":
+					h.tool.deactivate();
+					break;
+				case "destroy":
+					h.tool.destroy();
+					break;
 			}
 			h.tool.destroy();
 			expect(h.emitted).toEqual([
@@ -436,7 +535,11 @@ describe("select tool: dragging and committing", () => {
 		expect(h.updates).toEqual([[{ id: "a", x: 200, y: 200 }]]);
 		// the override stays until the document catches up
 		expect(h.interaction.get("a")).toEqual({ x: 200, y: 200 });
-		expect(h.previews.at(-1)).toEqual({ id: "a", position: null, gmOnly: false });
+		expect(h.previews.at(-1)).toEqual({
+			id: "a",
+			position: null,
+			gmOnly: false,
+		});
 	});
 
 	test("shift while dragging turns snapping off", () => {
@@ -495,9 +598,13 @@ describe("select tool: dragging and committing", () => {
 	test("touch needs a larger movement before a drag starts", () => {
 		const h = harness({ tokens });
 		h.tool.onPointerDown(event(150, 150, { pointerType: "touch" }));
-		h.tool.onPointerMove(event(150 + DRAG_SLOP_TOUCH_PX, 150, { pointerType: "touch" }));
+		h.tool.onPointerMove(
+			event(150 + DRAG_SLOP_TOUCH_PX, 150, { pointerType: "touch" }),
+		);
 		expect(h.interaction.has("a")).toBe(false);
-		h.tool.onPointerMove(event(150 + DRAG_SLOP_TOUCH_PX + 5, 150, { pointerType: "touch" }));
+		h.tool.onPointerMove(
+			event(150 + DRAG_SLOP_TOUCH_PX + 5, 150, { pointerType: "touch" }),
+		);
 		expect(h.interaction.has("a")).toBe(true);
 	});
 
@@ -523,7 +630,13 @@ describe("select tool: permission gating", () => {
 	const own = token({ id: "own", x: 100, y: 100, ownerUserIds: ["u1"] });
 	const other = token({ id: "other", x: 300, y: 100, ownerUserIds: ["u9"] });
 	const pcToken = token({ id: "pc", x: 500, y: 100, characterId: "pc-1" });
-	const locked = token({ id: "locked", x: 100, y: 300, ownerUserIds: ["u1"], locked: true });
+	const locked = token({
+		id: "locked",
+		x: 100,
+		y: 300,
+		ownerUserIds: ["u1"],
+		locked: true,
+	});
 
 	test("a player drags their own token, found by owner id or claimed character", async () => {
 		const h = harness({ actor: PLAYER, tokens: [own, other, pcToken] });
@@ -597,7 +710,10 @@ describe("select tool: permission gating", () => {
 });
 
 describe("select tool: keyboard", () => {
-	const tokens = [token({ id: "a", x: 100, y: 100 }), token({ id: "b", x: 300, y: 100 })];
+	const tokens = [
+		token({ id: "a", x: 100, y: 100 }),
+		token({ id: "b", x: 300, y: 100 }),
+	];
 
 	test("arrow keys nudge by one cell and commit", async () => {
 		const h = harness({ tokens });
@@ -641,6 +757,16 @@ describe("select tool: keyboard", () => {
 		expect(h.targets()).toEqual(["b"]);
 	});
 
+	test("T and select-all exclude tokens behind manual fog even if hover is stale", () => {
+		const h = harness({ actor: PLAYER, tokens });
+		h.engine.config.fog.enabled = true;
+		h.engine.setHover("a");
+		expect(h.tool.onKeyDown(key("t"))).toBe(false);
+		expect(h.targets()).toEqual([]);
+		h.tool.onKeyDown(key("a", { ctrlKey: true }));
+		expect(h.selection()).toEqual([]);
+	});
+
 	test("T without hover targets the selection", () => {
 		const h = harness({ tokens });
 		h.engine.setSelection(["a", "b"]);
@@ -680,9 +806,14 @@ describe("select tool: long press", () => {
 	test("touch long press on a token opens the ring menu and ignores the release", () => {
 		const h = harness({ tokens });
 		h.tool.onPointerDown(event(150, 150, { pointerType: "touch" }));
-		expect(h.tool.onLongPress(event(150, 150, { pointerType: "touch" }))).toBe(true);
+		expect(h.tool.onLongPress(event(150, 150, { pointerType: "touch" }))).toBe(
+			true,
+		);
 		expect(h.emitted).toEqual([
-			{ type: "token-menu", payload: { tokenId: "a", screen: { x: 150, y: 150 } } },
+			{
+				type: "token-menu",
+				payload: { tokenId: "a", screen: { x: 150, y: 150 } },
+			},
 		]);
 		h.tool.onPointerMove(event(450, 450, { pointerType: "touch" }));
 		h.tool.onPointerUp(event(450, 450, { pointerType: "touch" }));
@@ -693,11 +824,17 @@ describe("select tool: long press", () => {
 
 	test("touch long press on empty space is forwarded for ping (task 9)", () => {
 		const h = harness({ tokens });
-		expect(h.tool.onLongPress(event(700, 500, { pointerType: "touch" }))).toBe(true);
+		expect(h.tool.onLongPress(event(700, 500, { pointerType: "touch" }))).toBe(
+			true,
+		);
 		expect(h.emitted).toEqual([
 			{
 				type: "long-press",
-				payload: { world: { x: 700, y: 500 }, screen: { x: 700, y: 500 }, pointerType: "touch" },
+				payload: {
+					world: { x: 700, y: 500 },
+					screen: { x: 700, y: 500 },
+					pointerType: "touch",
+				},
 			},
 		]);
 	});
@@ -708,5 +845,230 @@ describe("select tool: long press", () => {
 		expect(h.tool.onLongPress(event(150, 150))).toBe(false);
 		expect(h.tool.onLongPress(event(700, 500))).toBe(false);
 		expect(h.emitted).toHaveLength(0);
+	});
+});
+
+describe("select tool: drag measurement", () => {
+	const tokens = [
+		token({ id: "a", x: 100, y: 100 }),
+		token({ id: "b", x: 300, y: 100 }),
+	];
+
+	test("square-grid drag publishes the primary token's snapped centre path locally", () => {
+		const h = harness({ tokens });
+		const observed: Array<TokenDragRuler | null> = [];
+		const off = subscribeTokenDragRuler(h.engine, (ruler) =>
+			observed.push(ruler),
+		);
+		h.tool.onPointerDown(event(150, 150));
+		h.tool.onPointerMove(event(293, 262));
+		expect(getTokenDragRuler(h.engine)).toEqual({
+			path: [
+				{ x: 150, y: 150 },
+				{ x: 250, y: 250 },
+			],
+			size: { width: 100, height: 100 },
+		});
+		expect(observed.at(-1)).toEqual({
+			path: [
+				{ x: 150, y: 150 },
+				{ x: 250, y: 250 },
+			],
+			size: { width: 100, height: 100 },
+		});
+		h.tool.onPointerUp(event(293, 262));
+		expect(getTokenDragRuler(h.engine)).toBeNull();
+		expect(observed.at(-1)).toBeNull();
+		off();
+	});
+
+	test("shift disables snapping for the measured centre path", () => {
+		const h = harness({ tokens });
+		h.tool.onPointerDown(event(150, 150));
+		h.tool.onPointerMove(event(293, 262, { shiftKey: true }));
+		expect(getTokenDragRuler(h.engine)).toEqual({
+			path: [
+				{ x: 150, y: 150 },
+				{ x: 293, y: 262 },
+			],
+			size: { width: 100, height: 100 },
+		});
+	});
+
+	test("hex grids measure from the original centre to the snapped hex centre", () => {
+		const geometry = defaultMapConfig({
+			grid: {
+				type: "hex-rows-odd",
+				size: 100,
+				distance: 5,
+				units: "ft",
+				color: "#000000",
+				alpha: 0.4,
+				offsetX: 0,
+				offsetY: 0,
+			},
+		}).grid;
+		const grid = gridFromConfig(geometry);
+		const offset = { i: 2, j: 2 };
+		const center = grid.getCenter(offset);
+		const neighbor = grid.getCenter(grid.getNeighbors(offset)[0]!);
+		const h = harness({
+			tokens: [token({ id: "h", x: center.x - 50, y: center.y - 50 })],
+			gridType: "hex-rows-odd",
+		});
+		h.tool.onPointerDown(event(center.x, center.y));
+		h.tool.onPointerMove(event(neighbor.x, neighbor.y));
+		expect(getTokenDragRuler(h.engine)).toEqual({
+			path: [center, neighbor],
+			size: { width: 100, height: 100 },
+		});
+	});
+
+	test("gridless drag measures the exact original and dragged centres", () => {
+		const h = harness({ tokens, gridType: "gridless" });
+		h.tool.onPointerDown(event(150, 150));
+		h.tool.onPointerMove(event(186, 150));
+		expect(getTokenDragRuler(h.engine)).toEqual({
+			path: [
+				{ x: 150, y: 150 },
+				{ x: 186, y: 150 },
+			],
+			size: { width: 100, height: 100 },
+		});
+	});
+
+	test("group drag shows only the primary token line", () => {
+		const first = harness({ tokens });
+		first.engine.setSelection(["a", "b"]);
+		first.tool.onPointerDown(event(150, 150));
+		first.tool.onPointerMove(event(250, 150));
+		expect(getTokenDragRuler(first.engine)).toEqual({
+			path: [
+				{ x: 150, y: 150 },
+				{ x: 250, y: 150 },
+			],
+			size: { width: 100, height: 100 },
+		});
+
+		const second = harness({ tokens });
+		second.engine.setSelection(["a", "b"]);
+		second.tool.onPointerDown(event(350, 150));
+		second.tool.onPointerMove(event(450, 150));
+		expect(getTokenDragRuler(second.engine)).toEqual({
+			path: [
+				{ x: 350, y: 150 },
+				{ x: 450, y: 150 },
+			],
+			size: { width: 100, height: 100 },
+		});
+	});
+
+	test("a drag snapped back onto its original centre hides the ruler", () => {
+		const h = harness({ tokens });
+		h.tool.onPointerDown(event(150, 150));
+		h.tool.onPointerMove(event(156, 150));
+		expect(h.interaction.has("a")).toBe(true);
+		expect(getTokenDragRuler(h.engine)).toBeNull();
+	});
+
+	test("release, cancel, Escape, tool switch and destroy clear the drag ruler", () => {
+		for (const finish of [
+			"release",
+			"cancel",
+			"escape",
+			"deactivate",
+			"destroy",
+		] as const) {
+			const h = harness({ tokens });
+			h.tool.onPointerDown(event(150, 150));
+			h.tool.onPointerMove(event(250, 150));
+			expect(getTokenDragRuler(h.engine)).not.toBeNull();
+			switch (finish) {
+				case "release":
+					h.tool.onPointerUp(event(250, 150));
+					break;
+				case "cancel":
+					h.tool.onPointerCancel();
+					break;
+				case "escape":
+					h.tool.onKeyDown(key("Escape"));
+					break;
+				case "deactivate":
+					h.tool.deactivate();
+					break;
+				case "destroy":
+					h.tool.destroy();
+					break;
+			}
+			expect(getTokenDragRuler(h.engine)).toBeNull();
+			h.tool.destroy();
+		}
+	});
+
+	test("a player dragging from a non-movable member of a mixed selection moves nothing and shows no ruler", async () => {
+		const owned = token({ id: "own", x: 100, y: 100, ownerUserIds: ["u1"] });
+		const foreign = token({
+			id: "foreign",
+			x: 300,
+			y: 100,
+			ownerUserIds: ["u9"],
+		});
+		const h = harness({ actor: PLAYER, tokens: [owned, foreign] });
+		h.engine.setSelection(["own", "foreign"]);
+		h.tool.onPointerDown(event(350, 150));
+		h.tool.onPointerMove(event(450, 150));
+		expect(h.interaction.has("own")).toBe(false);
+		expect(h.interaction.has("foreign")).toBe(false);
+		expect(getTokenDragRuler(h.engine)).toBeNull();
+		expect(h.emitted).toEqual([]);
+		h.tool.onPointerUp(event(450, 150));
+		expect(h.selection()).toEqual(["own", "foreign"]);
+		await Promise.resolve();
+		expect(h.updates).toHaveLength(0);
+	});
+
+	test("a player dragging from the movable member moves only it and measures it", async () => {
+		const owned = token({ id: "own", x: 100, y: 100, ownerUserIds: ["u1"] });
+		const foreign = token({
+			id: "foreign",
+			x: 300,
+			y: 100,
+			ownerUserIds: ["u9"],
+		});
+		const h = harness({ actor: PLAYER, tokens: [owned, foreign] });
+		h.engine.setSelection(["own", "foreign"]);
+		h.tool.onPointerDown(event(150, 150));
+		h.tool.onPointerMove(event(250, 150));
+		expect(h.interaction.get("own")).toEqual({ x: 200, y: 100 });
+		expect(h.interaction.has("foreign")).toBe(false);
+		expect(getTokenDragRuler(h.engine)).toEqual({
+			path: [
+				{ x: 150, y: 150 },
+				{ x: 250, y: 150 },
+			],
+			size: { width: 100, height: 100 },
+		});
+		h.tool.onPointerUp(event(250, 150));
+		await Promise.resolve();
+		expect(h.updates[0]).toEqual([{ id: "own", x: 200, y: 100 }]);
+	});
+
+	test("observers and hidden tokens never expose a drag ruler to players", () => {
+		const observer = harness({ actor: OBSERVER, tokens });
+		observer.tool.onPointerDown(event(150, 150));
+		observer.tool.onPointerMove(event(250, 150));
+		expect(getTokenDragRuler(observer.engine)).toBeNull();
+
+		const hidden = token({
+			id: "h",
+			x: 100,
+			y: 100,
+			hidden: true,
+			ownerUserIds: ["u1"],
+		});
+		const player = harness({ actor: PLAYER, tokens: [hidden] });
+		player.tool.onPointerDown(event(150, 150));
+		player.tool.onPointerMove(event(250, 150));
+		expect(getTokenDragRuler(player.engine)).toBeNull();
 	});
 });

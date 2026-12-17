@@ -483,7 +483,6 @@ export function createRealtimeRoutes(container: Container) {
 				| string
 				| undefined;
 			if (connectionId) {
-				container.mapTempChannel.forgetConnection(connectionId);
 				connectionRegistry.unregister(connectionId);
 				await presenceService.broadcast(ws.data.params.id);
 			}

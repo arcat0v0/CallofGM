@@ -251,6 +251,7 @@ export type WeaponEntry = {
 	properties: readonly string[];
 	versatileDie?: AttackDamage["sides"];
 	flatDamage?: number;
+	range?: { normal: number; long?: number };
 };
 const weapon = (
 	name: string,
@@ -262,6 +263,7 @@ const weapon = (
 	versatileDie?: AttackDamage["sides"],
 	count = 1,
 	flatDamage?: number,
+	range?: { normal: number; long?: number },
 ): WeaponEntry => ({
 	name,
 	category,
@@ -270,6 +272,7 @@ const weapon = (
 	properties,
 	versatileDie,
 	flatDamage,
+	...(range ? { range } : {}),
 });
 export const WEAPONS: Readonly<Record<string, WeaponEntry>> = {
 	club: weapon("Club", "simple", "melee", 4, "bludgeoning", ["light"]),
@@ -277,19 +280,19 @@ export const WEAPONS: Readonly<Record<string, WeaponEntry>> = {
 		"finesse",
 		"light",
 		"thrown",
-	]),
+	], undefined, 1, undefined, { normal: 20, long: 60 }),
 	greatclub: weapon("Greatclub", "simple", "melee", 8, "bludgeoning", [
 		"two-handed",
 	]),
 	handaxe: weapon("Handaxe", "simple", "melee", 6, "slashing", [
 		"light",
 		"thrown",
-	]),
-	javelin: weapon("Javelin", "simple", "melee", 6, "piercing", ["thrown"]),
+	], undefined, 1, undefined, { normal: 20, long: 60 }),
+	javelin: weapon("Javelin", "simple", "melee", 6, "piercing", ["thrown"], undefined, 1, undefined, { normal: 30, long: 120 }),
 	"light-hammer": weapon("Light Hammer", "simple", "melee", 4, "bludgeoning", [
 		"light",
 		"thrown",
-	]),
+	], undefined, 1, undefined, { normal: 20, long: 60 }),
 	mace: weapon("Mace", "simple", "melee", 6, "bludgeoning"),
 	quarterstaff: weapon(
 		"Quarterstaff",
@@ -309,11 +312,14 @@ export const WEAPONS: Readonly<Record<string, WeaponEntry>> = {
 		"piercing",
 		["thrown", "versatile"],
 		8,
+		1,
+		undefined,
+		{ normal: 20, long: 60 },
 	),
 	dart: weapon("Dart", "simple", "ranged", 4, "piercing", [
 		"finesse",
 		"thrown",
-	]),
+	], undefined, 1, undefined, { normal: 20, long: 60 }),
 	"light-crossbow": weapon(
 		"Light Crossbow",
 		"simple",
@@ -321,12 +327,16 @@ export const WEAPONS: Readonly<Record<string, WeaponEntry>> = {
 		8,
 		"piercing",
 		["ammunition", "loading", "two-handed"],
+		undefined,
+		1,
+		undefined,
+		{ normal: 80, long: 320 },
 	),
 	shortbow: weapon("Shortbow", "simple", "ranged", 6, "piercing", [
 		"ammunition",
 		"two-handed",
-	]),
-	sling: weapon("Sling", "simple", "ranged", 4, "bludgeoning", ["ammunition"]),
+	], undefined, 1, undefined, { normal: 80, long: 320 }),
+	sling: weapon("Sling", "simple", "ranged", 4, "bludgeoning", ["ammunition"], undefined, 1, undefined, { normal: 30, long: 120 }),
 	battleaxe: weapon(
 		"Battleaxe",
 		"martial",
@@ -408,6 +418,9 @@ export const WEAPONS: Readonly<Record<string, WeaponEntry>> = {
 		"piercing",
 		["thrown", "versatile"],
 		8,
+		1,
+		undefined,
+		{ normal: 20, long: 60 },
 	),
 	warhammer: weapon(
 		"Warhammer",
@@ -430,12 +443,13 @@ export const WEAPONS: Readonly<Record<string, WeaponEntry>> = {
 		undefined,
 		0,
 		1,
+		{ normal: 25, long: 100 },
 	),
 	"hand-crossbow": weapon("Hand Crossbow", "martial", "ranged", 6, "piercing", [
 		"ammunition",
 		"light",
 		"loading",
-	]),
+	], undefined, 1, undefined, { normal: 30, long: 120 }),
 	"heavy-crossbow": weapon(
 		"Heavy Crossbow",
 		"martial",
@@ -443,12 +457,16 @@ export const WEAPONS: Readonly<Record<string, WeaponEntry>> = {
 		10,
 		"piercing",
 		["ammunition", "heavy", "loading", "two-handed"],
+		undefined,
+		1,
+		undefined,
+		{ normal: 100, long: 400 },
 	),
 	longbow: weapon("Longbow", "martial", "ranged", 8, "piercing", [
 		"ammunition",
 		"heavy",
 		"two-handed",
-	]),
+	], undefined, 1, undefined, { normal: 150, long: 600 }),
 };
 
 export interface SpellEntry {

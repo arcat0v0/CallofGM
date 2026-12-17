@@ -42,6 +42,17 @@ export const SessionState = z.object({
 	pendingRest: z.literal("short").optional(),
 	ammoSpent: z.record(z.string().max(500), z.number().int().nonnegative()).optional(),
 	itemUses: z.record(z.string().max(800), z.number().int().nonnegative()).optional(),
+	spellTrackers: z
+		.object({
+			delayedBlastFireball: z
+				.object({
+					rounds: z.number().int().min(0).max(10),
+					slotLevel: z.number().int().min(7).max(9),
+				})
+				.optional(),
+			mirrorImages: z.number().int().min(0).max(3).optional(),
+		})
+		.optional(),
 	resources: z.record(
 		catalogId,
 		z.object({
@@ -64,8 +75,14 @@ export const PublicSessionState = SessionState.pick({
 }).extend({ concentrating: z.boolean() }).partial();
 export type PublicSessionState = z.infer<typeof PublicSessionState>;
 
-/** GM 通过通用 `state:edit` 提交的状态编辑：目前只支持直接设定当前 HP */
-export const StateEditInput = z.object({
-	hp: z.number().int().min(0).optional(),
-});
+/** GM 通过通用 `state:edit` 提交的状态编辑：支持直接设定或相对调整当前 HP */
+export const StateEditInput = z
+	.object({
+		hp: z.number().int().min(0).optional(),
+		hpDelta: z.number().int().safe().optional(),
+	})
+	.refine((edit) => edit.hp === undefined || edit.hpDelta === undefined, {
+		message: "hp and hpDelta cannot be combined",
+		path: ["hpDelta"],
+	});
 export type StateEditInput = z.infer<typeof StateEditInput>;

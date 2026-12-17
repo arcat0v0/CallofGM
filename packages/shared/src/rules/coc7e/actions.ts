@@ -1,4 +1,36 @@
 import { z } from "zod";
+import { MAX_WEAPON_AMMO } from "./ammo";
+import {
+	ChaseCautiousActionInput,
+	ChaseHazardCheckActionInput,
+	ChaseInitActionInput,
+	ChaseMoveActionInput,
+	ChaseNextRoundActionInput,
+	ChaseSetLocationActionInput,
+	ChaseUpdateParticipantActionInput,
+} from "./chase";
+import { Coc7eAttackMode, Coc7eDefenseChoice } from "./combat";
+import {
+	Coc7eFireMode,
+	Coc7eRangeBand,
+	Coc7eRangedModifiers,
+	MAX_ATTACK_SHOTS,
+} from "./ranged";
+import {
+	SanClearHistoryActionInput,
+	SanClearInsanityActionInput,
+	SanEndBoutActionInput,
+	SanIntCheckActionInput,
+	SanResetDailyActionInput,
+	SanResolveMythosActionInput,
+	SanStartBoutActionInput,
+} from "./sanity";
+import {
+	SpellCastActionInput,
+	SpellDismissActionInput,
+	SpellResolveActionInput,
+	SpellRevertActionInput,
+} from "./spell-casting";
 import { CharacterStatusFlag } from "./state";
 
 /**
@@ -11,6 +43,7 @@ const characterId = z.string().min(1).max(128);
 /** 理智检定：GM 发起，"成功损失/失败损失"，如 "1/1d6" */
 export const SanCheckActionInput = z.object({
 	sanLossExpression: z.string().min(1).max(64),
+	reason: z.string().max(120).optional(),
 	hidden: z.boolean().optional(),
 });
 export type SanCheckActionInput = z.infer<typeof SanCheckActionInput>;
@@ -31,6 +64,61 @@ export const Coc7eRuleAction = z.discriminatedUnion("action", [
 		action: z.literal("san-check"),
 		characterId,
 		input: SanCheckActionInput,
+	}),
+	z.object({
+		action: z.literal("san-int-check"),
+		characterId,
+		input: SanIntCheckActionInput,
+	}),
+	z.object({
+		action: z.literal("san-start-bout"),
+		characterId,
+		input: SanStartBoutActionInput,
+	}),
+	z.object({
+		action: z.literal("san-end-bout"),
+		characterId,
+		input: SanEndBoutActionInput,
+	}),
+	z.object({
+		action: z.literal("san-resolve-mythos"),
+		characterId,
+		input: SanResolveMythosActionInput,
+	}),
+	z.object({
+		action: z.literal("san-reset-daily"),
+		characterId,
+		input: SanResetDailyActionInput,
+	}),
+	z.object({
+		action: z.literal("san-clear-history"),
+		characterId,
+		input: SanClearHistoryActionInput,
+	}),
+	z.object({
+		action: z.literal("san-clear-insanity"),
+		characterId,
+		input: SanClearInsanityActionInput,
+	}),
+	z.object({
+		action: z.literal("spell-cast"),
+		characterId,
+		input: SpellCastActionInput,
+	}),
+	z.object({
+		action: z.literal("spell-resolve"),
+		characterId,
+		input: SpellResolveActionInput,
+	}),
+	z.object({
+		action: z.literal("spell-dismiss"),
+		characterId,
+		input: SpellDismissActionInput,
+	}),
+	z.object({
+		action: z.literal("spell-revert"),
+		characterId,
+		input: SpellRevertActionInput,
 	}),
 	z.object({
 		action: z.literal("spend-luck"),
@@ -72,6 +160,132 @@ export const Coc7eRuleAction = z.discriminatedUnion("action", [
 		action: z.literal("encounter-hide"),
 		characterId,
 		input: z.object({ hidden: z.boolean() }),
+	}),
+	/** CoC 7e 多阶段攻击卡（近战与远程端到端） */
+	z.object({
+		action: z.literal("attack-start"),
+		characterId,
+		input: z.object({
+			mode: Coc7eAttackMode.default("melee"),
+			weaponIndex: z.number().int().min(0).max(99).nullable().optional(),
+			targetCharacterId: characterId.nullable().optional(),
+			targetCharacterIds: z.array(characterId).max(10).optional(),
+			bonusDice: z.number().int().min(0).max(2).default(0),
+			penaltyDice: z.number().int().min(0).max(2).default(0),
+			hidden: z.boolean().optional(),
+			fireMode: Coc7eFireMode.optional(),
+			shotCount: z.number().int().min(1).max(MAX_ATTACK_SHOTS).optional(),
+			burstRounds: z.number().int().min(1).max(30).optional(),
+			distanceMeters: z.number().finite().min(0).max(10000).nullable().optional(),
+			targetDistances: z.record(z.string(), z.number().finite().min(0).max(10000)).optional(),
+			rangeBand: Coc7eRangeBand.optional(),
+			modifiers: Coc7eRangedModifiers.partial().optional(),
+		}),
+	}),
+	z.object({
+		action: z.literal("attack-adjust-dice"),
+		characterId,
+		input: z.object({
+			attackId: z.string().min(1).max(128),
+			side: z.enum(["attack", "defense"]),
+			kind: z.enum(["bonus", "penalty"]),
+			shotId: z.string().min(1).max(64).optional(),
+		}),
+	}),
+	z.object({
+		action: z.literal("attack-reveal"),
+		characterId,
+		input: z.object({
+			attackId: z.string().min(1).max(128),
+		}),
+	}),
+	z.object({
+		action: z.literal("attack-defend"),
+		characterId,
+		input: z.object({
+			attackId: z.string().min(1).max(128),
+			choice: Coc7eDefenseChoice,
+			weaponIndex: z.number().int().min(0).max(99).nullable().optional(),
+			bonusDice: z.number().int().min(0).max(2).default(0),
+			penaltyDice: z.number().int().min(0).max(2).default(0),
+		}),
+	}),
+	z.object({
+		action: z.literal("attack-spend-luck"),
+		characterId,
+		input: z.object({
+			attackId: z.string().min(1).max(128),
+			side: z.enum(["attack", "defense"]),
+			points: z.number().int().min(1).max(99),
+			shotId: z.string().min(1).max(64).optional(),
+		}),
+	}),
+	z.object({
+		action: z.literal("attack-roll-damage"),
+		characterId,
+		input: z.object({
+			attackId: z.string().min(1).max(128),
+			shotId: z.string().min(1).max(64).optional(),
+		}),
+	}),
+	z.object({
+		action: z.literal("attack-apply-damage"),
+		characterId: characterId.optional(),
+		input: z.object({
+			attackId: z.string().min(1).max(128),
+			shotId: z.string().min(1).max(64).optional(),
+			armor: z.number().int().min(0).max(99).optional(),
+			ignoreArmor: z.boolean().optional(),
+		}),
+	}),
+	z.object({
+		action: z.literal("attack-reload"),
+		characterId,
+		input: z.object({
+			weaponIndex: z.number().int().min(0).max(99),
+			count: z.number().int().min(1).max(MAX_WEAPON_AMMO).optional(),
+		}),
+	}),
+	z.object({
+		action: z.literal("chase-init"),
+		input: ChaseInitActionInput,
+	}),
+	z.object({
+		action: z.literal("chase-start"),
+	}),
+	z.object({
+		action: z.literal("chase-move"),
+		characterId,
+		input: ChaseMoveActionInput.optional(),
+	}),
+	z.object({
+		action: z.literal("chase-cautious"),
+		characterId,
+		input: ChaseCautiousActionInput.optional(),
+	}),
+	z.object({
+		action: z.literal("chase-hazard-check"),
+		characterId,
+		input: ChaseHazardCheckActionInput.optional(),
+	}),
+	z.object({
+		action: z.literal("chase-set-location"),
+		input: ChaseSetLocationActionInput,
+	}),
+	z.object({
+		action: z.literal("chase-update-participant"),
+		characterId,
+		input: ChaseUpdateParticipantActionInput,
+	}),
+	z.object({
+		action: z.literal("chase-next-round"),
+		input: ChaseNextRoundActionInput.optional(),
+	}),
+	z.object({
+		action: z.literal("chase-restart"),
+	}),
+	z.object({
+		action: z.literal("chase-end"),
 	}),
 ]);
 export type Coc7eRuleAction = z.infer<typeof Coc7eRuleAction>;

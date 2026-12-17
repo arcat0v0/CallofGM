@@ -312,6 +312,7 @@ const directEventHandlers: Record<
 	"map:ping": applyMapTemp,
 	"map:ruler": applyMapTemp,
 	"map:drag-preview": applyMapTemp,
+	"map:targets": applyMapTemp,
 };
 
 export function applyDirectEvent(

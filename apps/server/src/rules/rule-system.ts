@@ -1,4 +1,4 @@
-import type { AutomationWindow, RuleSenses, TokenSight } from "@cogm/shared";
+import type { AutomationWindow, RuleSenses, TokenOcclusionResult, TokenSight } from "@cogm/shared";
 import type {
 	MeasurementPolicy,
 	RegionTriggerAction,
@@ -66,6 +66,31 @@ export interface RecentCheckEvent {
 	payload: Record<string, unknown>;
 }
 
+export interface MapTargetSpatialRelation {
+	/** 场景网格单位下的距离 */
+	distance: number;
+	/** 场景网格单位（如 ft / m） */
+	units: string;
+	/** 按阻挡墙计算的遮挡结果 */
+	occlusion: TokenOcclusionResult;
+}
+
+export interface MapSpatialQuery {
+	originCharacterId: string;
+	targetCharacterIds: readonly string[];
+	templateId?: string;
+}
+
+export interface MapSpatialResult {
+	/**
+	 * 仅当当前场景为地图且来源与目标各自拥有唯一可见绑定 token 且同楼层时，
+	 * 才为该目标角色写入空间关系；否则省略该键以便规则回退旧流程。
+	 */
+	targets: Record<string, MapTargetSpatialRelation>;
+	/** 当使用可见模板且来源拥有同楼层唯一可见绑定 token 时，返回来源到模板原点的空间关系 */
+	templateOrigin?: MapTargetSpatialRelation;
+}
+
 export interface RuleRuntime<TSheet, TState> {
 	sceneId?: string | null;
 	automationLevel?: string;
@@ -83,6 +108,7 @@ export interface RuleRuntime<TSheet, TState> {
 		templateId?: string;
 		expected?: { shape: string; distance: number; width?: number; angle?: number; direction?: number };
 	}): Promise<{ visible: string[]; covered: string[] } | null>;
+	mapSpatial?(input: MapSpatialQuery): Promise<MapSpatialResult | null>;
 	findCharacter(id: string): Promise<RuntimeCharacter<TSheet, TState> | null>;
 	findContentEntry?(packId: string, entryId: string, type: string): Promise<unknown>;
 	listPlayerCharacterIds?(): Promise<string[]>;

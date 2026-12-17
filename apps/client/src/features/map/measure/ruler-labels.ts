@@ -2,7 +2,12 @@
  * 标尺标签（纯函数）：距离的显示格式与各段 / 总距离标签。
  * 距离折算与档位文案全部来自网格的 `measurePath` 与规则的 `MeasurementPolicy`。
  */
-import { regionMovementCost, type MapPoint, type MeasureResult } from "@cogm/shared";
+import {
+	type MapPoint,
+	type MeasureResult,
+	measureMovementPath,
+	type TokenMovementMode,
+} from "@cogm/shared";
 import { t } from "@/i18n";
 import type { MeasureContext } from "./measure-context";
 
@@ -16,15 +21,29 @@ export function formatDistance(value: number, units: string): string {
 export interface RulerSegmentLabel {
 	at: MapPoint;
 	text: string;
+	/** 本段几何距离 */
+	geometricDistance?: number;
+	/** 本段移动成本（距离模式与几何距离相同） */
+	cost?: number;
 }
 
 export interface RulerTotalLabel {
 	at: MapPoint;
 	distance: number;
+	/** 总几何距离（不受困难地形影响） */
+	geometricDistance: number;
+	/** 总几何距离文字 */
+	geometricText: string;
+	/** 总移动成本（距离模式与几何距离相同） */
+	cost: number;
 	text: string;
 	/** 规则定义的距离档位（如「近 / 远」）；规则没有档位概念则为 null */
 	band: string | null;
+	/** 移动模式下的棋子移动方式 */
+	movementMode?: TokenMovementMode;
 }
+
+export type RulerLabelMode = "distance" | "movement";
 
 export interface RulerLabels {
 	result: MeasureResult;
@@ -48,19 +67,72 @@ export function dedupePath(path: readonly MapPoint[]): MapPoint[] {
 export function rulerLabels(
 	ctx: MeasureContext,
 	path: readonly MapPoint[],
+	mode: RulerLabelMode = "distance",
+	elevation = 0,
+	movementMode: TokenMovementMode = "walk",
 ): RulerLabels {
 	const points = dedupePath(path);
+	if (mode === "movement") {
+		const measured = measureMovementPath(
+			ctx.grid,
+			points,
+			ctx.policy,
+			ctx.regions ?? [],
+			{
+				diagonals: ctx.diagonals,
+				elevation,
+				movementMode,
+			},
+		);
+		const result: MeasureResult = {
+			segments: measured.segments.map((segment) => ({
+				from: segment.from,
+				to: segment.to,
+				cells: segment.cells,
+				distance: segment.cost,
+				cumulativeDistance: segment.cumulativeCost,
+			})),
+			total: measured.cost,
+		};
+		if (result.segments.length === 0) {
+			return { result, segments: [], total: null };
+		}
+		const last = points[points.length - 1] as MapPoint;
+		const band = ctx.policy.rangeBand?.(measured.distance, {
+			gridDistance: ctx.grid.distance,
+			rangeProfile: ctx.rangeProfile,
+		});
+		const segments =
+			measured.segments.length > 1
+				? measured.segments.map((segment) => ({
+						at: {
+							x: (segment.from.x + segment.to.x) / 2,
+							y: (segment.from.y + segment.to.y) / 2,
+						},
+						text: formatDistance(segment.cost, ctx.units),
+						geometricDistance: segment.distance,
+						cost: segment.cost,
+					}))
+				: [];
+		return {
+			result,
+			segments,
+			total: {
+				at: last,
+				distance: measured.cost,
+				geometricDistance: measured.distance,
+				geometricText: formatDistance(measured.distance, ctx.units),
+				cost: measured.cost,
+				text: formatDistance(measured.cost, ctx.units),
+				band: band ? t(band) : null,
+				movementMode,
+			},
+		};
+	}
+
 	const measured = ctx.grid.measurePath(points, ctx.policy, ctx.diagonals);
-	let total = 0;
-	const result = ctx.regions?.length && ctx.policy.movementCost ? {
-		segments: measured.segments.map((segment) => {
-			const distance = regionMovementCost(ctx.policy, segment, ctx.regions!);
-			return { ...segment, distance, cumulativeDistance: total += distance };
-		}),
-		get total() { return total; },
-	} : measured;
-	if (result.segments.length === 0) {
-		return { result, segments: [], total: null };
+	if (measured.segments.length === 0) {
+		return { result: measured, segments: [], total: null };
 	}
 	const last = points[points.length - 1] as MapPoint;
 	const band = ctx.policy.rangeBand?.(measured.total, {
@@ -68,22 +140,28 @@ export function rulerLabels(
 		rangeProfile: ctx.rangeProfile,
 	});
 	const segments =
-		result.segments.length > 1
-			? result.segments.map((segment) => ({
+		measured.segments.length > 1
+			? measured.segments.map((segment) => ({
 					at: {
 						x: (segment.from.x + segment.to.x) / 2,
 						y: (segment.from.y + segment.to.y) / 2,
 					},
 					text: formatDistance(segment.distance, ctx.units),
+					geometricDistance: segment.distance,
+					cost: segment.distance,
 				}))
 			: [];
+	const formattedTotal = formatDistance(measured.total, ctx.units);
 	return {
-		result,
+		result: measured,
 		segments,
 		total: {
 			at: last,
-			distance: result.total,
-			text: formatDistance(result.total, ctx.units),
+			distance: measured.total,
+			geometricDistance: measured.total,
+			geometricText: formattedTotal,
+			cost: measured.total,
+			text: formattedTotal,
 			band: band ? t(band) : null,
 		},
 	};
@@ -92,4 +170,24 @@ export function rulerLabels(
 /** 总距离标签的完整文字（带档位时 `距离 · 档位`） */
 export function totalLabelText(total: RulerTotalLabel): string {
 	return total.band ? `${total.text} · ${total.band}` : total.text;
+}
+
+/** 拖动路径总成本标签（区分几何距离与地形计费，含移动方式与已知墙阻挡提示） */
+export function dragTotalLabelText(
+	total: RulerTotalLabel,
+	blocked: boolean,
+): string {
+	const base = totalLabelText(total);
+	const withMode =
+		total.movementMode === "fly" ? `${t("map.movement.fly")} ${base}` : base;
+	const withGeometric =
+		Math.abs(total.cost - total.geometricDistance) > 1e-6
+			? `${withMode} · ${t("map.movement.geometric", { distance: total.geometricText })}`
+			: withMode;
+	return blocked ? `${withGeometric} · ${t("map.movePath.blocked")}` : withGeometric;
+}
+
+/** 拖动路径分段标签（被已知墙阻挡的段附加阻挡标记） */
+export function dragSegmentLabelText(text: string, blocked: boolean): string {
+	return blocked ? `${text} · ${t("map.movePath.blockedSegment")}` : text;
 }

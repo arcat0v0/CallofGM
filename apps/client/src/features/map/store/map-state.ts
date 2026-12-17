@@ -73,15 +73,27 @@ export interface TempDragPreview extends TempPeer {
 	updatedAt: number;
 }
 
+export interface TempSharedTargets extends TempPeer {
+	tokenIds: string[];
+	updatedAt: number;
+}
+
 export interface SceneTempState {
 	cursors: Record<string, TempCursor>;
 	pings: TempPing[];
 	rulers: Record<string, TempRuler>;
 	dragPreviews: Record<string, TempDragPreview>;
+	sharedTargets?: Record<string, TempSharedTargets>;
 }
 
 export function emptyTempState(): SceneTempState {
-	return { cursors: {}, pings: [], rulers: {}, dragPreviews: {} };
+	return {
+		cursors: {},
+		pings: [],
+		rulers: {},
+		dragPreviews: {},
+		sharedTargets: {},
+	};
 }
 
 /** 临时消息的存活时间（毫秒）：发送方消失（断线、关页）时靠它兜底清理 */
@@ -90,6 +102,7 @@ export const MAP_TEMP_TTL_MS = {
 	ping: 4_000,
 	ruler: 15_000,
 	dragPreview: 3_000,
+	sharedTargets: 30_000,
 } as const;
 
 /** 同时保留的 ping 上限 */
@@ -243,8 +256,12 @@ export function stateFromSnapshot(
 			sceneDocs && sceneDocs.sceneId === mapScene.id
 				? docsFromSnapshot(sceneDocs.docs)
 				: emptyDocsByCollection(),
-		// 同一场景的重连快照保留临时通道状态，避免光标闪烁；切场景则清空
-		mapTemp: sameScene ? previous.mapTemp : emptyTempState(),
+		// 同一场景的重连快照保留光标等瞬态显示避免闪烁，但清空共享目标防止断线期间遗留陈旧标记；切场景则全部清空
+		mapTemp: sameScene
+			? Object.keys(previous.mapTemp.sharedTargets ?? {}).length === 0
+				? previous.mapTemp
+				: { ...previous.mapTemp, sharedTargets: {} }
+			: emptyTempState(),
 	};
 }
 
@@ -323,6 +340,26 @@ export function applySceneDocsUpserted(
 	);
 }
 
+function pruneSharedTargetTokens(
+	sharedTargets: Record<string, TempSharedTargets>,
+	removedIds: ReadonlySet<string>,
+): Record<string, TempSharedTargets> {
+	let changed = false;
+	const next: Record<string, TempSharedTargets> = {};
+	for (const [key, entry] of Object.entries(sharedTargets)) {
+		const kept = entry.tokenIds.filter((id) => !removedIds.has(id));
+		if (kept.length === entry.tokenIds.length) {
+			next[key] = entry;
+			continue;
+		}
+		changed = true;
+		if (kept.length > 0) {
+			next[key] = { ...entry, tokenIds: kept };
+		}
+	}
+	return changed ? next : sharedTargets;
+}
+
 export function applySceneDocsDeleted(
 	state: MapSceneState,
 	payload: unknown,
@@ -331,7 +368,25 @@ export function applySceneDocsDeleted(
 	if (!parsed.success || state.mapScene?.id !== parsed.data.sceneId) {
 		return state;
 	}
-	return removeFromState(state, parsed.data.collection, parsed.data.ids);
+	const next = removeFromState(
+		state,
+		parsed.data.collection,
+		parsed.data.ids,
+	);
+	if (parsed.data.collection !== "tokens" || parsed.data.ids.length === 0) {
+		return next;
+	}
+	const currentShared = next.mapTemp.sharedTargets;
+	if (!currentShared) {
+		return next;
+	}
+	const sharedTargets = pruneSharedTargetTokens(
+		currentShared,
+		new Set(parsed.data.ids),
+	);
+	return sharedTargets === currentShared
+		? next
+		: { ...next, mapTemp: { ...next.mapTemp, sharedTargets } };
 }
 
 // ---------- 临时通道 reducer ----------
@@ -449,6 +504,31 @@ export function applyMapTempMessage(
 				},
 			};
 		}
+		case "map:targets": {
+			const tokenIds = [...new Set(message.tokenIds)];
+			const current = temp.sharedTargets ?? {};
+			if (tokenIds.length === 0) {
+				if (!(peer.holderKey in current)) {
+					return state;
+				}
+				const { [peer.holderKey]: _gone, ...sharedTargets } = current;
+				return { ...state, mapTemp: { ...temp, sharedTargets } };
+			}
+			return {
+				...state,
+				mapTemp: {
+					...temp,
+					sharedTargets: {
+						...current,
+						[peer.holderKey]: {
+							...peer,
+							tokenIds,
+							updatedAt: now,
+						},
+					},
+				},
+			};
+		}
 	}
 }
 
@@ -481,6 +561,9 @@ export function pruneTempState(
 		now,
 		MAP_TEMP_TTL_MS.dragPreview,
 	);
+	const sharedTargets = temp.sharedTargets
+		? pruneRecord(temp.sharedTargets, now, MAP_TEMP_TTL_MS.sharedTargets)
+		: undefined;
 	const pings = temp.pings.filter(
 		(ping) => now - ping.createdAt <= MAP_TEMP_TTL_MS.ping,
 	);
@@ -488,11 +571,18 @@ export function pruneTempState(
 		cursors === temp.cursors &&
 		rulers === temp.rulers &&
 		dragPreviews === temp.dragPreviews &&
+		sharedTargets === temp.sharedTargets &&
 		pings.length === temp.pings.length
 	) {
 		return temp;
 	}
-	return { cursors, rulers, dragPreviews, pings };
+	return {
+		cursors,
+		rulers,
+		dragPreviews,
+		...(sharedTargets !== undefined ? { sharedTargets } : {}),
+		pings,
+	};
 }
 
 export function isTempEmpty(temp: SceneTempState): boolean {
@@ -500,6 +590,7 @@ export function isTempEmpty(temp: SceneTempState): boolean {
 		temp.pings.length === 0 &&
 		Object.keys(temp.cursors).length === 0 &&
 		Object.keys(temp.rulers).length === 0 &&
-		Object.keys(temp.dragPreviews).length === 0
+		Object.keys(temp.dragPreviews).length === 0 &&
+		Object.keys(temp.sharedTargets ?? {}).length === 0
 	);
 }

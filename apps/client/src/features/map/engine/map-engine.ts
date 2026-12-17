@@ -5,6 +5,7 @@ import {
 	mapCanvasRect,
 	mapConfigForLevel,
 	mapSceneSize,
+	type SceneLevelId,
 	tokenCenter,
 } from "@cogm/shared";
 import {
@@ -26,6 +27,13 @@ import { WeatherRenderer } from "../weather/weather-renderer";
 import { MapColorResolver } from "./colors";
 import { DisposableBag, TypedEmitter } from "./emitter";
 import { PressGesture } from "./gesture";
+import {
+	isCanvasKeyTarget,
+	isComposingKey,
+	isSpaceKey,
+	resolveEngineShortcut,
+} from "./keyboard";
+import { getMapKeybindings, isActiveVoicePttEvent } from "./keybindings";
 import { bindMapTickers } from "./pixi-tickers";
 import {
 	LayerRendererRegistry,
@@ -203,6 +211,7 @@ export class MapEngine {
 	private readonly press = new PressGesture();
 	private lastPointer: MapPointerEvent | null = null;
 	private currentConfig: MapConfig;
+	private currentLevelId: SceneLevelId;
 	private canvasRect: Rect;
 	private sceneDims: { width: number; height: number };
 	private desiredTool: MapToolMode = "select";
@@ -238,6 +247,7 @@ export class MapEngine {
 		this.profile = profile;
 		this.resolution = resolution;
 		this.currentConfig = config;
+		this.currentLevelId = options.store.getLevelId?.() ?? null;
 		this.canvasRect = mapCanvasRect(config);
 		this.sceneDims = mapSceneSize(config);
 		this.maxTextureSize = readMaxTextureSize(app);
@@ -927,13 +937,20 @@ export class MapEngine {
 			else this.setSelection(this.selection.filter((id) => this.store.getDoc("tokens", id)));
 			this.setTargets([]);
 			this.setHover(null);
+			const nextLevelId = this.store.getLevelId?.() ?? null;
+			const levelSwitched = nextLevelId !== this.currentLevelId;
+			this.currentLevelId = nextLevelId;
 			const config = this.store.getMapConfig();
 			if (config) {
-				this.reconfigure(config, !change.levelChanged);
+				const resetView =
+					!change.levelChanged ||
+					(levelSwitched && this.shouldResetViewOnLevelSwitch(config, nextLevelId));
+				this.reconfigure(config, resetView);
 			}
 			return;
 		}
 		if (change.type === "config") {
+			this.currentLevelId = this.store.getLevelId?.() ?? null;
 			this.reconfigure(change.config, false);
 			return;
 		}
@@ -945,6 +962,26 @@ export class MapEngine {
 				this.setHover(null);
 			}
 		}
+	}
+
+	private shouldResetViewOnLevelSwitch(
+		rawConfig: MapConfig,
+		nextLevelId: SceneLevelId,
+	): boolean {
+		const next = mapConfigForLevel(rawConfig, nextLevelId);
+		if (
+			next.initialView !== undefined ||
+			this.currentConfig.initialView !== undefined
+		) {
+			return true;
+		}
+		const nextRect = mapCanvasRect(next);
+		return (
+			nextRect.x !== this.canvasRect.x ||
+			nextRect.y !== this.canvasRect.y ||
+			nextRect.width !== this.canvasRect.width ||
+			nextRect.height !== this.canvasRect.height
+		);
 	}
 
 	private reconfigure(config: MapConfig, resetView: boolean): void {
@@ -1070,6 +1107,16 @@ export class MapEngine {
 		this.viewport.plugins.resume("drag");
 	}
 
+	/** 是否正处于指针拖动、临时工具手势或视口平移中 */
+	isPointerBusy(): boolean {
+		return (
+			this.capturedPointer !== null ||
+			this.gestureTool !== null ||
+			this.press.pointerId !== null ||
+			this.viewport.input.count() > 0
+		);
+	}
+
 	private bindInput(): void {
 		const { viewport, app } = this;
 		const canvas = app.canvas;
@@ -1170,9 +1217,9 @@ export class MapEngine {
 		viewport.on("pointerup", onUp);
 		viewport.on("pointerupoutside", onUp);
 		viewport.on("pointercancel", onCancel);
-		// 视口的平移阈值小于长按容差，短距离平移也不能触发空地点击。
+		// 视口的平移阈值小于长按容差，短距离平移也不能触发空地点击或右键标尺撤点。
 		viewport.on("drag-start", () => {
-			if (this.switcher.mode === "select") this.press.cancel();
+			this.press.cancel();
 		});
 
 		const onLeave = () => {
@@ -1181,25 +1228,81 @@ export class MapEngine {
 			this.events.emit("pointer", { world: null, screen: null });
 		};
 		const onKeyDown = (event: KeyboardEvent) => {
-			this.scheduler.invalidate();
+			if (
+				event.defaultPrevented ||
+				isComposingKey(event) ||
+				isActiveVoicePttEvent(event)
+			) {
+				return;
+			}
+			// 冒泡的空格交由 window 阶段处理，保证按键说话等常驻语音快捷键优先于地图工具。
+			if (isSpaceKey(event) && event.bubbles && canvas.isConnected) {
+				return;
+			}
 			if (this.activeTool()?.onKeyDown?.(event) === true) {
+				this.scheduler.invalidate();
 				event.preventDefault();
+				return;
+			}
+			const action = resolveEngineShortcut(
+				event,
+				{
+					isCanvasFocused: isCanvasKeyTarget(event, canvas),
+					mode: this.desiredTool,
+					hasSelect: this.toolRegistry.has("select"),
+					hasRuler: this.toolRegistry.has("ruler"),
+					isDragging: this.isPointerBusy(),
+					hasChord: this.gestureTool !== null,
+				},
+				getMapKeybindings(),
+			);
+			if (!action) {
+				return;
+			}
+			this.scheduler.invalidate();
+			event.preventDefault();
+			switch (action.kind) {
+				case "toggle-ruler":
+					this.setToolMode(this.desiredTool === "ruler" ? "select" : "ruler");
+					break;
+				case "exit-to-select":
+					this.setToolMode("select");
+					break;
+				case "zoom": {
+					const view = this.getView();
+					this.setView({ center: view.center, scale: view.scale * action.factor });
+					break;
+				}
 			}
 		};
 		// 在 document 冒泡时才为本次空格注册 window 监听，使按键说话等常驻快捷键
 		// 始终先处理同一事件。地图只接管未被消费的空格，不依赖语音模块或加载顺序。
 		const queueSpaceDown = (event: KeyboardEvent) => {
-			if (event.code !== "Space" && event.key !== " ") return;
+			if (!isSpaceKey(event)) return;
 			// 上次事件若在 document 被停止传播，清掉尚未执行的一次性监听。
 			if (!event.repeat) releaseSpace();
 			window.addEventListener("keydown", onSpaceDown, { once: true });
 		};
 		const onSpaceDown = (event: KeyboardEvent) => {
 			if (
-				(event.code !== "Space" && event.key !== " ") ||
+				!isSpaceKey(event) ||
+				!event.cancelable || event.defaultPrevented || isComposingKey(event) ||
+				event.altKey
+			) return;
+			// 语音未消费且焦点在画布时，先交给当前活动工具（如活动标尺加路点）。
+			if (
+				event.target === canvas &&
+				!event.repeat &&
+				(this.gestureTool !== null || (!event.ctrlKey && !event.metaKey)) &&
+				this.activeTool()?.onKeyDown?.(event) === true
+			) {
+				this.scheduler.invalidate();
+				event.preventDefault();
+				return;
+			}
+			if (
 				this.switcher.mode !== "select" || this.gestureTool ||
-				!event.cancelable || event.defaultPrevented || event.isComposing ||
-				event.ctrlKey || event.metaKey || event.altKey
+				event.ctrlKey || event.metaKey
 			) return;
 			// 首次点击前允许鼠标悬停的地图响应，其他有焦点的控件始终自行处理。
 			const hovering = event.target === document.body && this.lastPointerScreen &&
@@ -1209,7 +1312,7 @@ export class MapEngine {
 			if (spaceHeld) event.preventDefault();
 		};
 		const onSpaceUp = (event: KeyboardEvent) => {
-			if (event.code === "Space" || event.key === " ") releaseSpace();
+			if (isSpaceKey(event)) releaseSpace();
 		};
 		const resetInput = () => {
 			releaseSpace();

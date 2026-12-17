@@ -81,7 +81,10 @@ export function formatCheckEvent({
 				after: String(afterValue),
 			}),
 			check: {
+				ruleResult: result,
 				skill,
+				skillKey: "san",
+				characterId,
 				roll: rollValue,
 				target: beforeValue,
 				difficulty: "regular",

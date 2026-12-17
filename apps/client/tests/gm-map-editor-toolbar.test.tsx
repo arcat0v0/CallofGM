@@ -57,6 +57,7 @@ function moduleSession() {
 		toolMode: "select",
 		setToolMode: () => undefined,
 		getSelection: () => [] as string[],
+		getView: () => ({ center: { x: 765.5, y: 411 }, scale: 1.25 }),
 		setSelection: () => undefined,
 		getHiddenLayers: () => [] as string[],
 		setLayerVisible: () => undefined,
@@ -128,5 +129,24 @@ describe("MapToolbar inside the module editor", () => {
 		expect(patches[0]?.body.map.grid.size).toBe(110);
 		// 保存的同时本地存储已经生效（引擎据此重绘网格）
 		expect(store.getMapConfig()?.grid.size).toBe(110);
+	});
+
+	test("GM 保存并清除初始视角，不改变网格和其他场景配置", async () => {
+		const { session, store, patches, capabilities } = moduleSession();
+		const before = store.getMapConfig();
+		if (!before) throw new Error("Missing map configuration");
+		const view = render(<MapToolbar session={session} variant="rail" capabilities={capabilities} />);
+		fireEvent.click(view.getByRole("button", { name: "更多工具" }));
+		fireEvent.click(view.getByRole("button", { name: "场景设置" }));
+		expect(patches).toHaveLength(0);
+		fireEvent.click(view.getByRole("button", { name: "保存当前视角" }));
+		await waitFor(() => expect(patches).toHaveLength(1));
+		expect(patches[0]?.body.map).toEqual({
+			...before, initialView: { x: 765.5, y: 411, scale: 1.25 },
+		});
+		fireEvent.click(view.getByRole("button", { name: "恢复自适应" }));
+		await waitFor(() => expect(patches).toHaveLength(2));
+		expect(patches[1]?.body.map).toEqual(before);
+		expect(view.getByText("自动适应整张地图")).toBeTruthy();
 	});
 });

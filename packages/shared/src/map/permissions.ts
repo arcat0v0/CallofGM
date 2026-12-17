@@ -25,8 +25,8 @@ export interface OwnableDoc {
 	hidden?: boolean;
 }
 
-/** 玩家可以移动/旋转的 token 字段 */
-export const PLAYER_TOKEN_FIELDS = ["x", "y", "rotation"] as const;
+/** 玩家可以移动/旋转/切换移动方式的 token 字段 */
+export const PLAYER_TOKEN_FIELDS = ["x", "y", "rotation", "movementMode"] as const;
 
 export function playerOwnsToken(
 	actor: SceneActor,

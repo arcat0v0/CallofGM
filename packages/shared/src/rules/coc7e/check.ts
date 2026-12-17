@@ -19,6 +19,7 @@ export type Coc7eCheckOptions = z.infer<typeof Coc7eCheckOptions>;
 
 export const Coc7eSanCheckOptions = z.object({
 	sanLossExpression: z.string().min(1).max(64).default("0/0"),
+	reason: z.string().max(120).optional(),
 });
 export type Coc7eSanCheckOptions = z.infer<typeof Coc7eSanCheckOptions>;
 
@@ -249,5 +250,16 @@ export const SanCheckResult = z.object({
 	lossExpression: z.string(),
 	loss: z.number().int().min(0),
 	sanAfter: z.number().int().min(0),
+	reason: z.string().max(120).optional(),
+	dailyLossAfter: z.number().int().min(0).optional(),
+	dailyThreshold: z.number().int().min(0).optional(),
+	triggeredPhase: z
+		.enum(["pending_int", "madness_pending"])
+		.nullable()
+		.optional(),
+	insanityKind: z
+		.enum(["temporary", "indefinite", "permanent"])
+		.nullable()
+		.optional(),
 });
 export type SanCheckResult = z.infer<typeof SanCheckResult>;

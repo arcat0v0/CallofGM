@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_WEAPON_AMMO } from "./ammo";
 import { safeMultiLineText, safeSingleLineText } from "../../text-safety";
 import { canonicalizeCoc7eSkillKey } from "./skills";
 
@@ -165,7 +166,7 @@ export const Coc7eWeapon = z.object({
 	damage: safeSingleLineText({ min: 1, max: 100 }),
 	range: safeSingleLineText({ max: 100 }).default(""),
 	attacks: safeSingleLineText({ max: 40 }).default(""),
-	ammo: z.number().int().min(0).max(999).nullable().default(null),
+	ammo: z.number().int().min(0).max(MAX_WEAPON_AMMO).nullable().default(null),
 	malfunction: z.number().int().min(0).max(999).nullable().default(null),
 	impale: z.boolean().default(false),
 	applyDamageBonus: z.boolean().default(false),

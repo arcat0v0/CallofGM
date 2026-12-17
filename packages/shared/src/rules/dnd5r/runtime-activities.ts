@@ -3,10 +3,10 @@ import type { TemplateShape } from "../../map/template";
 import { Activity, type Activity as ActivityData } from "./content/activities";
 import { contentEntrySchemas } from "./content";
 import { type DndCatalog, type CatalogRow } from "./content-catalog";
-import { catalogRef, type SheetCatalogRef } from "./catalog-refs";
+import { SRD_PACK_ID, catalogRef, type SheetCatalogRef } from "./catalog-refs";
 import { type CharacterSheet } from "./sheet";
 import { classProfiles } from "./multiclass";
-import { DamageType } from "./gameplay";
+import { Cover, DamageType, RangeBand, RollMode } from "./gameplay";
 
 export const ActivityCard = z.object({
 	actor: z.string(),
@@ -15,29 +15,91 @@ export const ActivityCard = z.object({
 	activity: z.string(),
 	entryKey: z.string().optional(),
 	activityId: z.string().optional(),
-	type: z.enum(["attack", "damage", "heal", "save", "check", "utility"]),
+	type: z.enum(["attack", "damage", "heal", "save", "check", "utility", "summon"]),
 	description: z.string().optional(),
+	manualResolution: z.object({
+		kind: z.enum(["summon", "gm-adjudication"]),
+		requiresGmPlacement: z.boolean().optional(),
+	}).optional(),
+	summons: z.array(z.object({
+		entryId: z.string(),
+		packId: z.string(),
+		name: z.string(),
+		count: z.number().int().positive(),
+		availableInCatalog: z.boolean(),
+	})).optional(),
 	slotLevel: z.number().int().optional(),
+	mode: RollMode.optional(),
+	distanceFeet: z.number().nonnegative().optional(),
+	cover: Cover.optional(),
+	rangeBand: RangeBand.optional(),
+	ammoSpent: z.object({
+		name: z.string(),
+		amount: z.number().int().positive(),
+		remaining: z.number().int().nonnegative(),
+	}).optional(),
 	onSave: z.enum(["none", "half", "full"]).optional(),
 	automated: z.boolean().optional(),
+	stage: z.enum(["initial", "resolution"]).optional(),
+	reactionWindowId: z.string().optional(),
 	resolved: z.array(z.object({
 		characterId: z.string(),
 		name: z.string(),
 		damage: z.number().optional(),
+		heal: z.number().optional(),
+		tempHp: z.number().optional(),
+		cover: Cover.optional(),
 		save: z.object({ total: z.number(), success: z.boolean(), dc: z.number().optional() }).optional(),
 		pending: z.boolean().optional(),
+		windowId: z.string().optional(),
 		reaction: z.string().optional(),
+		projectiles: z.number().int().positive().optional(),
+		hits: z.number().int().nonnegative().optional(),
 	})).optional(),
 	attacks: z.array(
 		z.object({
 			characterId: z.string().optional(),
 			name: z.string().optional(),
+			projectileIndex: z.number().int().positive().optional(),
 			rolls: z.array(z.number()),
 			total: z.number(),
 			hit: z.boolean().optional(),
 			critical: z.boolean(),
+			mode: RollMode.optional(),
+			cover: Cover.optional(),
+			rangeBand: RangeBand.optional(),
 		}),
 	),
+	projectiles: z.object({
+		kind: z.enum(["dart", "ray", "beam"]),
+		maxCount: z.number().int().positive(),
+		allocated: z.number().int().positive(),
+		items: z.array(
+			z.object({
+				index: z.number().int().positive(),
+				characterId: z.string().optional(),
+				name: z.string().optional(),
+				attack: z.object({
+					rolls: z.array(z.number()),
+					total: z.number(),
+					hit: z.boolean().optional(),
+					critical: z.boolean(),
+					mode: RollMode.optional(),
+					cover: Cover.optional(),
+					rangeBand: RangeBand.optional(),
+				}).optional(),
+				rolls: z.array(
+					z.object({
+						type: DamageType,
+						dice: z.array(z.number()),
+						total: z.number(),
+						critical: z.boolean().optional(),
+					}),
+				),
+				totalDamage: z.number().int().nonnegative(),
+			}),
+		),
+	}).optional(),
 	rolls: z.array(
 		z.object({
 			type: z.union([DamageType, z.enum(["hp", "tempHp", "utility"])]),
@@ -88,6 +150,26 @@ export function entryActivities(row: CatalogRow): ActivityChoice[] {
 		activity: activity(value),
 		spellLevel: spell?.level,
 	}));
+	if (
+		row.type === "spell" &&
+		row.entryId === "phbsplMirrorImag" &&
+		!choices.some(({ id }) => id === "mirror-image-deflect")
+	) {
+		choices.push({
+			row,
+			id: "mirror-image-deflect",
+			activity: {
+				id: "mirror-image-deflect",
+				name: "Deflect Attack",
+				type: "utility",
+				range: { type: "self" },
+				target: { type: "self" },
+				duration: { unit: "instant" },
+				roll: "(@flags.dnd-players-handbook.mirrorImages)d6kh",
+			},
+			spellLevel: spell?.level,
+		});
+	}
 	if (row.type === "monster") {
 		const monster = contentEntrySchemas.monster.safeParse(row.data).data;
 		if (monster) {
@@ -110,7 +192,31 @@ export function entryActivities(row: CatalogRow): ActivityChoice[] {
 					}
 		}
 	}
-	return choices.filter(({ activity }) => activity.type !== "summon");
+	if (
+		row.type === "spell" &&
+		row.packId === SRD_PACK_ID &&
+		!choices.length &&
+		spell
+	) {
+		choices.push({
+			row,
+			id: "srd-gm-adjudicate",
+			activity: {
+				id: "srd-gm-adjudicate",
+				name: "GM Adjudication",
+				type: "utility",
+				activation: spell.activation,
+				range: spell.range,
+				target: spell.target,
+				duration: spell.duration,
+				...(spell.level > 0
+					? { consumption: [{ type: "spellSlot" as const, amount: 1 }] }
+					: {}),
+			},
+			spellLevel: spell.level,
+		});
+	}
+	return choices;
 }
 
 export function sheetActivities(sheet: CharacterSheet, catalog: DndCatalog) {
@@ -207,6 +313,24 @@ export function remainingInventory(
 		spentByName.set(item.name, Math.max(0, spent - item.quantity));
 		return { ...item, quantity: Math.max(0, item.quantity - spent) };
 	});
+}
+
+export function rangeInFeet(
+	range: ActivityData["range"] | undefined,
+): { normal: number; long?: number } | undefined {
+	if (!range) return undefined;
+	if (range.type === "touch") return { normal: 5 };
+	if (range.type === "self") return { normal: 0 };
+	if (range.type !== "distance") return undefined;
+	const factor = { foot: 1, mile: 5280, meter: 3.28084, kilometer: 3280.84 }[
+		range.unit
+	];
+	return {
+		normal: Math.round(range.value * factor),
+		...(range.long !== undefined
+			? { long: Math.round(range.long * factor) }
+			: {}),
+	};
 }
 
 export function activityTemplate(activity: ActivityData) {

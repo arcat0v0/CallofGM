@@ -1,6 +1,8 @@
 import {
 	MAP_CURSOR_HZ,
 	MAP_DRAG_PREVIEW_HZ,
+	MAP_TARGETS_HZ,
+	MAX_SHARED_TARGETS,
 	type MapConfig,
 	type MapPoint,
 	type MapTempClientMessage,
@@ -245,6 +247,7 @@ class SessionTempChannel implements SceneTempChannel {
 	private pruneTimer: unknown = null;
 	private readonly cursor;
 	private readonly ruler;
+	private readonly targets;
 	private readonly dragPreviews = new Map<
 		string,
 		ReturnType<typeof createTrailingThrottle<MapTempClientMessage>>
@@ -264,6 +267,10 @@ class SessionTempChannel implements SceneTempChannel {
 		);
 		this.ruler = createTrailingThrottle<MapTempClientMessage>(
 			1000 / MAP_DRAG_PREVIEW_HZ,
+			send,
+		);
+		this.targets = createTrailingThrottle<MapTempClientMessage>(
+			1000 / MAP_TARGETS_HZ,
 			send,
 		);
 	}
@@ -379,11 +386,30 @@ class SessionTempChannel implements SceneTempChannel {
 		}
 	}
 
+	sendTargets(tokenIds: readonly string[]): void {
+		const sceneId = this.sceneId();
+		if (!sceneId) {
+			return;
+		}
+		const deduped = [...new Set(tokenIds)].slice(0, MAX_SHARED_TARGETS);
+		const message: MapTempClientMessage = {
+			type: "map:targets",
+			sceneId,
+			tokenIds: deduped,
+		};
+		if (deduped.length === 0) {
+			this.targets.flush(message);
+		} else {
+			this.targets.push(message);
+		}
+	}
+
 	dispose(): void {
 		this.stopWatching();
 		this.listeners.clear();
 		this.cursor.cancel();
 		this.ruler.cancel();
+		this.targets.cancel();
 		for (const throttle of this.dragPreviews.values()) {
 			throttle.cancel();
 		}

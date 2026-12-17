@@ -6,12 +6,14 @@
  *   在标尺模式下抬起后标尺留在画面上（`placed`），可读数、继续加点；
  * - 没有拖动的点按：标尺模式里第一次点按放下起点，之后每次点按在该处加一个中途点；
  * - 放下后鼠标悬停时端点跟随指针；再按下拖动则改拖端点；
- * - 空格 / Enter 把端点确认成中途点，Backspace 撤销最后一个中途点，Esc 或右键点按清除；
+ * - F / 空格 / Enter 把端点确认成中途点（空格让位给按键说话），右键点按或 Backspace 逐点撤销（仅剩起点时清除），Esc 清除（再次 Esc 退回选择）；
  * - 路径默认吸附格心，按住 Shift 临时取反（设置里也可关）。
  *
  * 本文件不依赖 Pixi 运行时，引擎经窄接口注入，便于单测。
  */
 import type { MapConfig, MapGrid, MapPoint } from "@cogm/shared";
+import { isComposingKey } from "../engine/keyboard";
+import { getMapKeybindings, matchesKeybinding } from "../engine/keybindings";
 import type { MapEngine } from "../engine/map-engine";
 import { gridFromConfig } from "../engine/renderers/grid-lines";
 import type { MapPointerEvent, MapTool } from "../engine/tools";
@@ -112,9 +114,10 @@ export class RulerTool implements MapTool {
 		const { controller } = this.deps;
 		const press = this.press;
 		if (!press) {
-			// 放下后的标尺：鼠标悬停时端点跟随指针（触屏没有悬停）
+			// 放下后的标尺：鼠标悬停时端点跟随指针（触屏没有悬停；右键/中键平移期间不抖动终点）
 			if (
 				event.pointerType === "mouse" &&
+				(event.buttons & 6) === 0 &&
 				controller.getSnapshot().phase === "placed"
 			) {
 				controller.moveEnd(this.point(event));
@@ -188,10 +191,25 @@ export class RulerTool implements MapTool {
 		controller.place();
 	}
 
-	/** 未被接管的点按：右键点按清除标尺（右键拖动仍然平移） */
+	/** 撤销最后一个中途点；只剩起点时清除整条标尺 */
+	private undoOrClear(): void {
+		const { controller } = this.deps;
+		if (!controller.isActive) {
+			return;
+		}
+		const before = controller.getSnapshot().state.waypoints.length;
+		controller.removeWaypoint();
+		if (controller.getSnapshot().state.waypoints.length === before) {
+			// 只剩起点：撤销即整条清除
+			this.press = null;
+			controller.clear();
+		}
+	}
+
+	/** 未被接管的点按：右键点按逐点撤销，只剩起点时清除（右键拖动仍然平移） */
 	onTap(event: MapPointerEvent): void {
 		if (event.button === 2) {
-			this.deps.controller.clear();
+			this.undoOrClear();
 		}
 	}
 
@@ -199,31 +217,45 @@ export class RulerTool implements MapTool {
 
 	onKeyDown(event: KeyboardEvent): boolean {
 		const { controller } = this.deps;
-		if (!controller.isActive) {
+		if (!controller.isActive || isComposingKey(event)) {
 			return false;
 		}
-		switch (event.key) {
-			case "Escape":
-				this.press = null;
-				controller.clear();
-				return true;
-			case " ":
-			case "Enter":
-				controller.addWaypoint();
-				return true;
-			case "Backspace":
-			case "Delete": {
-				const before = controller.getSnapshot().state.waypoints.length;
-				controller.removeWaypoint();
-				if (controller.getSnapshot().state.waypoints.length === before) {
-					// 只剩起点：撤销即整条清除
-					this.press = null;
-					controller.clear();
-				}
-				return true;
-			}
-			default:
+		const allowChordMod = Boolean(this.deps.transient) && this.press !== null;
+		const hasDisallowedMod =
+			Boolean(event.altKey) ||
+			(!allowChordMod && Boolean(event.ctrlKey || event.metaKey));
+		if (event.key === "Escape") {
+			if (hasDisallowedMod || event.shiftKey) {
 				return false;
+			}
+			this.press = null;
+			controller.clear();
+			return true;
 		}
+		const bindings = getMapKeybindings();
+		if (
+			((event.key === " " || event.key === "Enter") &&
+				!event.repeat &&
+				!hasDisallowedMod) ||
+			matchesKeybinding(event, bindings.addWaypoint, {
+				allowShift: true,
+				allowChordMod,
+			})
+		) {
+			controller.addWaypoint();
+			return true;
+		}
+		if (
+			(event.key === "Delete" && !hasDisallowedMod) ||
+			matchesKeybinding(event, bindings.undoWaypoint, {
+				allowShift: true,
+				allowChordMod,
+				allowRepeat: true,
+			})
+		) {
+			this.undoOrClear();
+			return true;
+		}
+		return false;
 	}
 }

@@ -1,5 +1,5 @@
 import { coc7e } from "@cogm/shared";
-import { Crosshair, EyeOff, Play, Plus, SkipForward, Square, UserMinus } from "lucide-react";
+import { Crosshair, EyeOff, Play, Plus, SkipForward, UserMinus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -19,9 +19,11 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
+import { EndEncounterButton } from "@/features/turn-tracker/end-encounter-button";
 import { t } from "@/i18n";
 import { sendSessionCommand } from "@/lib/session-socket";
 import type { RuleTurnTrackerControlsProps } from "../types";
+import { Coc7eChasePanel } from "./chase-panel";
 
 function sendAction(payload: Record<string, unknown>) {
 	if (!sendSessionCommand("rule:action", payload)) {
@@ -150,8 +152,10 @@ function StartEncounter({
 function ManageEncounter({
 	state,
 	characters,
+	canEnd,
 }: Pick<RuleTurnTrackerControlsProps, "characters"> & {
 	state: coc7e.Coc7eEncounterState;
+	canEnd: boolean;
 }) {
 	const [selectedId, setSelectedId] = useState("");
 	const [joinId, setJoinId] = useState("");
@@ -175,15 +179,11 @@ function ManageEncounter({
 					<SkipForward data-icon="inline-start" />
 					{t("coc7e.encounter.next")}
 				</Button>
-				<Button
-					type="button"
-					variant="dangerSoft"
-					size="sm"
-					onClick={() => sendAction({ action: "encounter-end" })}
-				>
-					<Square data-icon="inline-start" />
-					{t("coc7e.encounter.end")}
-				</Button>
+				<EndEncounterButton
+					label={t("coc7e.encounter.end")}
+					canEnd={canEnd}
+					onConfirm={() => sendAction({ action: "encounter-end" })}
+				/>
 			</div>
 			{selected ? (
 				<div className="flex flex-col gap-3 rounded-xl bg-md-surface-container p-3">
@@ -286,14 +286,38 @@ function Coc7eTurnTrackerControls({
 	view,
 	isGm,
 	characters,
+	ownCharacterIds,
 	ruleState,
 }: RuleTurnTrackerControlsProps) {
-	if (!isGm) return null;
-	const parsed = coc7e.Coc7eEncounterState.safeParse(ruleState);
-	return view?.active && parsed.success ? (
-		<ManageEncounter state={parsed.data} characters={characters} />
-	) : (
-		<StartEncounter characters={characters} />
+	const { encounter, chase } = coc7e.readCoc7eRuleState(ruleState);
+	if (!isGm) {
+		return chase ? (
+			<Coc7eChasePanel
+				isGm={false}
+				characters={characters}
+				ownCharacterIds={ownCharacterIds}
+				ruleState={ruleState}
+			/>
+		) : null;
+	}
+	return (
+		<div className="flex flex-col gap-3">
+			{view?.active && encounter ? (
+				<ManageEncounter
+					state={encounter}
+					characters={characters}
+					canEnd={Boolean(isGm && view?.active)}
+				/>
+			) : (
+				<StartEncounter characters={characters} />
+			)}
+			<Coc7eChasePanel
+				isGm
+				characters={characters}
+				ownCharacterIds={ownCharacterIds}
+				ruleState={ruleState}
+			/>
+		</div>
 	);
 }
 

@@ -19,6 +19,7 @@ import {
 import type {
 	RuleStatusEffect,
 	RuleStatusEffects,
+	RuleTokenBarEdit,
 	RuleTokenBars,
 	RuleTokenBarValue,
 } from "../types";
@@ -34,6 +35,35 @@ function parseState(
 	const partial = dnd5e.PublicSessionState.safeParse(state);
 	return partial.success ? partial.data : null;
 }
+
+const editDnd5eTokenBar: RuleTokenBarEdit = (state, key, input) => {
+	if (key !== "hp") {
+		return null;
+	}
+	const view = parseState(state);
+	if (
+		!view ||
+		typeof view.hp !== "number" ||
+		typeof view.maxHp !== "number" ||
+		("deathSaves" in view && view.deathSaves.dead)
+	) {
+		return null;
+	}
+	if (input.mode === "delta") {
+		if (!Number.isSafeInteger(input.amount)) {
+			return null;
+		}
+		return {
+			value: Math.min(view.maxHp, Math.max(0, view.hp + input.amount)),
+			edit: { hpDelta: input.amount },
+		};
+	}
+	if (!Number.isSafeInteger(input.value)) {
+		return null;
+	}
+	const value = Math.min(view.maxHp, Math.max(0, input.value));
+	return { value, edit: { hp: value } };
+};
 
 export const dnd5eTokenBars: RuleTokenBars = {
 	fields: () => [
@@ -59,6 +89,7 @@ export const dnd5eTokenBars: RuleTokenBars = {
 		}
 		return null;
 	},
+	edit: editDnd5eTokenBar,
 };
 
 const CONDITION_ICONS: Record<

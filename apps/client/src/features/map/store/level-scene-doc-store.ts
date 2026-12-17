@@ -1,4 +1,5 @@
 import {
+	SCENE_DOC_COLLECTIONS,
 	sceneLevelExists,
 	levelOfDoc,
 	type MapLevel,
@@ -6,6 +7,7 @@ import {
 	type SceneDocCollection,
 	type SceneLevelId,
 } from "@cogm/shared";
+import { MapHistory, registerMapHistory } from "./map-history";
 import type {
 	SceneDocCreateInput,
 	SceneDocPatch,
@@ -19,16 +21,41 @@ export class LevelSceneDocStore implements SceneDocStore {
 	private readonly unsubscribe: () => void;
 	private levelId: SceneLevelId = null;
 	private tokenId: string | undefined;
+	private permissionSignature: string;
 	private readonly projections = new Map<SceneDocCollection, {
 		source: readonly unknown[];
 		levels: readonly MapLevel[];
 		levelId: SceneLevelId;
 		docs: readonly unknown[];
 	}>();
+	readonly history: MapHistory;
 
 	constructor(private readonly source: SceneDocStore) {
+		this.history = new MapHistory({
+			getPermissions: () => this.source.permissions,
+			getDocs: (collection) => this.source.getDocs(collection),
+			create: (collection, docs) =>
+				this.source.create(collection, docs as never),
+			update: (collection, patches) =>
+				this.source.update(collection, patches as never),
+			remove: (collection, ids) =>
+				this.source.remove(collection, ids),
+		});
+		registerMapHistory(this, this.history);
+		this.permissionSignature = this.permissionSignatureOf();
 		this.levelId = this.viewerLevel();
 		this.unsubscribe = source.subscribe((change) => this.onChange(change));
+	}
+
+	private permissionSignatureOf(): string {
+		const permissions = this.source.permissions;
+		return `${permissions.isGm ? 1 : 0}:${SCENE_DOC_COLLECTIONS.map((collection) => {
+			const allowed =
+				typeof permissions.canCreate === "function"
+					? permissions.canCreate(collection)
+					: permissions.isGm;
+			return allowed ? "1" : "0";
+		}).join("")}`;
 	}
 
 	get kind() { return this.source.kind; }
@@ -55,6 +82,7 @@ export class LevelSceneDocStore implements SceneDocStore {
 	private changeLevel(id: SceneLevelId): boolean {
 		if (id === this.levelId) return false;
 		this.levelId = id;
+		this.history.invalidate();
 		this.emit({ type: "reset", levelChanged: true });
 		return true;
 	}
@@ -96,6 +124,10 @@ export class LevelSceneDocStore implements SceneDocStore {
 
 	getRegionsAcrossLevels() { return this.source.getDocs("regions"); }
 
+	getDocsAcrossLevels<C extends SceneDocCollection>(collection: C): readonly SceneDoc<C>[] {
+		return this.permissions.isGm ? this.source.getDocs(collection) : [];
+	}
+
 	subscribe(listener: (change: SceneDocStoreChange) => void): () => void {
 		this.listeners.add(listener);
 		return () => this.listeners.delete(listener);
@@ -107,15 +139,24 @@ export class LevelSceneDocStore implements SceneDocStore {
 
 	private onChange(change: SceneDocStoreChange): void {
 		if (change.type === "reset") {
+			this.history.invalidate();
 			this.tokenId = undefined;
 			this.levelId = null;
 			this.levelId = this.viewerLevel();
 			this.emit(change);
 			return;
 		}
+		if (change.type === "access") {
+			const signature = this.permissionSignatureOf();
+			if (signature !== this.permissionSignature) {
+				this.permissionSignature = signature;
+				this.history.invalidate();
+			}
+		}
 		if (this.changeLevel(this.viewerLevel())) return;
 		if (change.type === "config" && change.previous?.levels.some(({ id }) =>
 			!sceneLevelExists(change.config, id))) {
+			this.history.invalidate();
 			this.emit({ type: "reset", levelChanged: true });
 			return;
 		}
@@ -132,28 +173,46 @@ export class LevelSceneDocStore implements SceneDocStore {
 	}
 
 	create<C extends SceneDocCollection>(collection: C, docs: readonly SceneDocCreateInput<C>[]) {
-		if (this.levelId === null) return this.source.create(collection, docs);
-		const level = this.getMapConfig()?.levels.find(({ id }) => id === this.levelId);
-		return this.source.create(collection, docs.map((doc) => ({
-			...collection === "tokens" && level ? { elevation: level.bottom } : {},
-			...doc,
-			levelId: this.levelId,
-		})));
+		const prepared = this.levelId === null ? docs : (() => {
+			const level = this.getMapConfig()?.levels.find(({ id }) => id === this.levelId);
+			return docs.map((doc) => ({
+				...collection === "tokens" && level ? { elevation: level.bottom } : {},
+				...doc,
+				levelId: this.levelId,
+			}));
+		})();
+		return this.history.create(
+			collection,
+			prepared as unknown as readonly Record<string, unknown>[],
+		);
 	}
 
-	update<C extends SceneDocCollection>(collection: C, patches: readonly SceneDocPatch<C>[]) {
-		return this.source.update(collection, patches);
+	update<C extends SceneDocCollection>(
+		collection: C,
+		patches: readonly SceneDocPatch<C>[],
+	) {
+		return this.history.update(
+			collection,
+			patches as unknown as readonly Record<string, unknown>[],
+		);
 	}
 
 	remove(collection: SceneDocCollection, ids: readonly string[]) {
-		return this.source.remove(collection, ids);
+		return this.history.remove(collection, ids);
 	}
 
 	toggleDoor(id: string, action?: "toggle" | "lock" | "unlock") {
-		return this.source.toggleDoor?.(id, action) ?? Promise.resolve();
+		const toggle = this.source.toggleDoor;
+		if (!toggle) {
+			return Promise.resolve();
+		}
+		return this.history.toggleDoor(id, action ?? "toggle", () =>
+			toggle.call(this.source, id, action),
+		);
 	}
 
 	dispose(): void {
+		this.history.dispose();
 		this.unsubscribe();
 		this.listeners.clear();
 		this.source.dispose();

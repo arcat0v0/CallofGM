@@ -19,10 +19,16 @@ const GM: SceneActor = { isGm: true, userId: "gm", seatRole: null, characterId: 
 const PLAYER: SceneActor = { isGm: false, userId: "u1", seatRole: "pc", characterId: "pc1" };
 const OB: SceneActor = { isGm: false, userId: "u2", seatRole: "ob", characterId: null };
 
-function env(actor: SceneActor, allowPlayerDrawings = true, hasTempChannel = true) {
+function env(
+	actor: SceneActor,
+	allowPlayerDrawings = true,
+	hasTempChannel = true,
+	supportsTargets?: boolean,
+) {
 	return {
 		permissions: createScenePermissions(actor, { allowPlayerDrawings }),
 		hasTempChannel,
+		...(supportsTargets === undefined ? {} : { supportsTargets }),
 	};
 }
 
@@ -31,6 +37,7 @@ describe("工具栏按权限给出工具与入口", () => {
 		const toolbar = resolveToolbar(env(GM));
 		expect(toolbar.modes).toEqual([
 			"select",
+			"target",
 			"ruler",
 			"template",
 			"drawing",
@@ -42,31 +49,44 @@ describe("工具栏按权限给出工具与入口", () => {
 			"sound",
 			"region",
 		]);
-		expect(toolbar.panels).toEqual(["layers", "scene", "place", "ping", "view"]);
+		expect(toolbar.panels).toEqual(["layers", "scene", "place", "objects", "ping", "view"]);
+		expect(resolveToolbar({ ...env(GM), preview: true }).panels).not.toContain("objects");
 	});
 
-	test("玩家只有浏览、标尺、模板与（团设置允许时）绘图，没有场景设置与放置", () => {
+	test("玩家只有浏览、目标、标尺、模板与（团设置允许时）绘图，没有场景设置与放置", () => {
 		const toolbar = resolveToolbar(env(PLAYER));
-		expect(toolbar.modes).toEqual(["select", "ruler", "template", "drawing"]);
+		expect(toolbar.modes).toEqual(["select", "target", "ruler", "template", "drawing"]);
 		expect(toolbar.panels).toEqual(["layers", "ping", "view"]);
 	});
 
 	test("GM 关闭玩家绘图后，玩家的工具栏里不再有绘图", () => {
 		expect(resolveToolbar(env(PLAYER, false)).modes).toEqual([
 			"select",
+			"target",
 			"ruler",
 			"template",
 		]);
 	});
 
-	test("观战者只能浏览与标尺", () => {
+	test("观战者只能浏览与标尺，没有目标模式", () => {
 		const toolbar = resolveToolbar(env(OB));
 		expect(toolbar.modes).toEqual(["select", "ruler"]);
 		expect(toolbar.panels).toEqual(["layers", "ping", "view"]);
 	});
 
-	test("没有实时临时通道（模组编辑器）时没有 ping 入口", () => {
-		expect(resolveToolbar(env(GM, true, false)).panels).not.toContain("ping");
+	test("没有实时临时通道（模组编辑器）或不支持目标的宿主没有 ping 与目标入口", () => {
+		const moduleToolbar = resolveToolbar(env(GM, true, false));
+		expect(moduleToolbar.panels).not.toContain("ping");
+		expect(moduleToolbar.modes).not.toContain("target");
+		expect(resolveToolbar(env(GM, true, true, false)).modes).not.toContain("target");
+		// 能力配置不能给 OB 或不支持目标的宿主开启目标模式
+		expect(resolveToolbar(env(OB), { modes: ["target", "ruler"] }).modes).toEqual([
+			"select",
+			"ruler",
+		]);
+		expect(
+			resolveToolbar(env(GM, true, true, false), { modes: ["target", "ruler"] }).modes,
+		).toEqual(["select", "ruler"]);
 	});
 
 	test("嵌入方的能力配置与权限取交集，浏览始终保留", () => {
@@ -92,8 +112,10 @@ describe("工具栏按权限给出工具与入口", () => {
 	test("当前模式不再可用时退回浏览，仍可用则不动", () => {
 		const available = resolveToolbar(env(PLAYER, false)).modes;
 		expect(fallbackMode("drawing", available)).toBe("select");
+		expect(fallbackMode("target", available)).toBeNull();
 		expect(fallbackMode("ruler", available)).toBeNull();
 		expect(fallbackMode("select", available)).toBeNull();
+		expect(fallbackMode("target", resolveToolbar(env(OB)).modes)).toBe("select");
 	});
 
 	test("向导 / 模组编辑器注册的额外模式（网格对齐）不被工具栏收回", () => {

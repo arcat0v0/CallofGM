@@ -9,6 +9,8 @@ export interface ToolAction {
 	icon: LucideIcon;
 	label: string;
 	active?: boolean;
+	disabled?: boolean;
+	title?: string;
 	onClick: () => void;
 }
 
@@ -18,7 +20,7 @@ function ToolGroup({ title, actions }: { title: string; actions: ToolAction[] })
 		<fieldset aria-label={title} className="flex flex-col gap-1">
 			<h3 className="text-foreground-muted text-label-medium-emph">{title}</h3>
 			<div className="grid grid-cols-[repeat(auto-fit,minmax(min(7.5rem,100%),1fr))] gap-1">
-				{actions.map(({ icon: Icon, label, active, onClick }) => (
+				{actions.map(({ icon: Icon, label, active, disabled, title, onClick }) => (
 					<Button
 						key={label}
 						size="sm"
@@ -26,6 +28,8 @@ function ToolGroup({ title, actions }: { title: string; actions: ToolAction[] })
 						variant={active ? "tonal" : "tertiary"}
 						aria-label={label}
 						aria-pressed={active}
+						disabled={disabled}
+						title={title}
 						className="min-h-11 min-w-0 justify-start px-2"
 						onClick={onClick}
 					>
@@ -84,7 +88,7 @@ export function DockAction({
 	rail: boolean;
 	description?: string;
 }) {
-	const { icon: Icon, label, active, onClick } = action;
+	const { icon: Icon, label, active, disabled, onClick } = action;
 	return (
 		<Button
 			size="sm"
@@ -95,11 +99,12 @@ export function DockAction({
 			title={title ?? label}
 			aria-pressed={active}
 			aria-expanded={expanded}
+			disabled={disabled}
 			ref={ref}
 			className={cn(
 				"min-h-12 min-w-11 flex-col gap-0 px-0 text-label-medium-emph focus-visible:inset-ring-2 focus-visible:inset-ring-focus-ring",
 				rail ? "w-full" : "basis-0 grow",
-				primary && "min-w-18",
+				primary && rail && "min-w-18",
 				!active && !expanded && !primary && "text-foreground-muted",
 			)}
 			onClick={onClick}

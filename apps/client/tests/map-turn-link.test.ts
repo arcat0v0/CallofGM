@@ -1,13 +1,27 @@
 import { describe, expect, test } from "bun:test";
-import type { TurnCombatant, TurnTrackerView } from "@cogm/shared";
+import {
+	defaultMapConfig,
+	type SceneActor,
+	TokenData,
+	type TurnCombatant,
+	type TurnTrackerView,
+} from "@cogm/shared";
+import { createScenePermissions } from "../src/features/map/store/scene-doc-store";
 import { TurnHighlight } from "../src/features/map/turn/turn-highlight";
 import {
 	activeTurnTokenIds,
 	combatantFocusPoint,
+	combatantForToken,
 	tokenForCombatant,
 	tokensForCombatant,
 } from "../src/features/map/turn/turn-link";
-import { focusCombatant } from "../src/features/map/turn/turn-sync";
+import {
+	combatantHasToken,
+	focusActiveCombatant,
+	focusCombatant,
+	focusableCombatantIds,
+	visibleActiveCombatantToken,
+} from "../src/features/map/turn/turn-sync";
 
 type Token = Parameters<typeof tokenForCombatant>[1][number];
 
@@ -135,14 +149,50 @@ describe("当前行动者高亮", () => {
 describe("focusCombatant", () => {
 	function fakeSession(docs: Token[]) {
 		const calls: Array<{ point: unknown; options: unknown }> = [];
+		const config = defaultMapConfig({
+			grid: {
+				type: "square",
+				size: 100,
+				distance: 5,
+				units: "ft",
+				color: "#000000",
+				alpha: 0.4,
+				offsetX: 0,
+				offsetY: 0,
+			},
+		});
+		const fullDocs = docs.map((doc) => ({
+			...TokenData.parse({
+				x: doc.x,
+				y: doc.y,
+				width: doc.width,
+				height: doc.height,
+				name: doc.id,
+				characterId: doc.characterId,
+			}),
+			id: doc.id,
+			sort: 0,
+			hidden: false,
+			createdBy: null,
+		}));
 		const session = {
 			engine: {
-				config: { grid: { type: "square", size: 100, distance: 5, units: "ft", offsetX: 0, offsetY: 0 } },
+				config,
+				getHiddenLayers: () => [],
+				getVisibleVision: () => ({}),
+				isTokenConcealed: () => false,
+				canSeeWorld: () => true,
 				focusOn: (point: unknown, options: unknown) => {
 					calls.push({ point, options });
 				},
 			},
-			store: { getDocs: () => docs },
+			store: {
+				permissions: createScenePermissions(
+					{ isGm: true, userId: "gm", seatRole: null, characterId: null },
+					{ allowPlayerDrawings: true },
+				),
+				getDocs: (collection: string) => (collection === "tokens" ? fullDocs : []),
+			},
 		};
 		return { session: session as never, calls };
 	}
@@ -157,5 +207,135 @@ describe("focusCombatant", () => {
 		const { session, calls } = fakeSession(tokens);
 		expect(focusCombatant(session, combatant({ characterId: "none" }))).toBe(false);
 		expect(calls).toEqual([]);
+	});
+});
+
+describe("combatantForToken 与 visibleActiveCombatantToken", () => {
+	test("按显式 tokenId 优先匹配参战者，回合未开始返回 null", () => {
+		const explicit = combatant({ id: "c-exp", characterId: "char-1", tokenId: "t-prop" });
+		const byChar = combatant({ id: "c-char", characterId: "char-1", tokenId: null });
+		const activeView = view([explicit, byChar], true);
+		expect(combatantForToken(activeView, { id: "t-prop", characterId: null })?.id).toBe("c-exp");
+		expect(combatantForToken(activeView, { id: "t-ada", characterId: "char-1" })?.id).toBe("c-char");
+		expect(combatantForToken(view([byChar], false), { id: "t-ada", characterId: "char-1" })).toBeNull();
+	});
+
+	test("focusActiveCombatant 遵守隐藏、迷雾、隐形和楼层可见性，不向玩家泄露隐藏敌人位置", () => {
+		const config = defaultMapConfig({
+			grid: { type: "square", size: 100, distance: 5, units: "m", color: "#000000", alpha: 0.4, offsetX: 0, offsetY: 0 },
+		});
+		const visibleDoc = {
+			...TokenData.parse({ x: 100, y: 200, name: "艾达", characterId: "char-1" }),
+			id: "t-ada",
+			sort: 0,
+			hidden: false,
+			createdBy: null,
+		};
+		const hiddenDoc = {
+			...TokenData.parse({ x: 500, y: 500, name: "暗影", characterId: "char-2" }),
+			id: "t-shadow",
+			sort: 0,
+			hidden: true,
+			createdBy: null,
+		};
+		const calls: Array<{ point: unknown; options: unknown }> = [];
+		let canSee = true;
+		function makeSession(actor: SceneActor) {
+			return {
+				engine: {
+					config,
+					getHiddenLayers: () => [],
+					getVisibleVision: () => ({}),
+					isTokenConcealed: () => false,
+					canSeeWorld: () => canSee,
+					focusOn: (point: unknown, options: unknown) => calls.push({ point, options }),
+				},
+				store: {
+					permissions: createScenePermissions(actor, { allowPlayerDrawings: true }),
+					getDocs: (collection: string) => (collection === "tokens" ? [visibleDoc, hiddenDoc] : []),
+				},
+			} as never;
+		}
+		const playerActor: SceneActor = { isGm: false, userId: "u1", seatRole: "pc", characterId: "char-1" };
+		const gmActor: SceneActor = { isGm: true, userId: "gm", seatRole: null, characterId: null };
+
+		// 隐藏敌人正在行动：玩家看不到也无法定位
+		const hiddenActing = view([combatant({ id: "c2", characterId: "char-2", acting: true, hidden: false })]);
+		expect(visibleActiveCombatantToken(makeSession(playerActor), hiddenActing)).toBeNull();
+		expect(focusActiveCombatant(makeSession(playerActor), hiddenActing)).toBe(false);
+		expect(calls).toHaveLength(0);
+
+		// GM 可以定位隐藏敌人
+		expect(focusActiveCombatant(makeSession(gmActor), hiddenActing)).toBe(true);
+		expect(calls.at(-1)?.point).toEqual({ x: 550, y: 550 });
+
+		// 视野外时玩家无法定位
+		canSee = false;
+		const adaActing = view([combatant({ id: "c1", characterId: "char-1", acting: true })]);
+		expect(visibleActiveCombatantToken(makeSession(playerActor), adaActing)).toBeNull();
+
+		// 视野内时玩家可定位
+		canSee = true;
+		expect(focusActiveCombatant(makeSession(playerActor), adaActing)).toBe(true);
+		expect(calls.at(-1)?.point).toEqual({ x: 150, y: 250 });
+
+		// combatantHasToken 与 focusCombatant 同样遵守可见性与减少动态效果
+		const playerSession = makeSession(playerActor);
+		const gmSession = makeSession(gmActor);
+		const hiddenTarget = combatant({ id: "c2", characterId: "char-2", hidden: false });
+		const visibleTarget = combatant({ id: "c1", characterId: "char-1", hidden: false });
+		expect(combatantHasToken(playerSession, hiddenTarget)).toBe(false);
+		expect(focusCombatant(playerSession, hiddenTarget)).toBe(false);
+		expect(combatantHasToken(gmSession, hiddenTarget)).toBe(true);
+		expect(focusCombatant(gmSession, hiddenTarget)).toBe(true);
+
+		// focusableCombatantIds 一次性扫描，不随参战者行数反复遍历
+		let tokenReads = 0;
+		const playerObj = playerSession as unknown as {
+			engine: Record<string, unknown>;
+			store: Record<string, unknown>;
+		};
+		const countingSession = {
+			engine: playerObj.engine,
+			store: {
+				...playerObj.store,
+				getDocs: (collection: string) => {
+					if (collection === "tokens") {
+						tokenReads += 1;
+						return [visibleDoc, hiddenDoc];
+					}
+					return [];
+				},
+			},
+		} as never;
+		const focusable = focusableCombatantIds(countingSession, [
+			visibleTarget,
+			hiddenTarget,
+			combatant({ id: "c3", characterId: "none" }),
+		]);
+		expect(tokenReads).toBe(1);
+		expect([...focusable]).toEqual(["c1"]);
+
+		// prefers-reduced-motion: reduce 时关闭动画
+		const originalMatchMedia = window.matchMedia;
+		window.matchMedia = ((query: string) => ({
+			matches: query.includes("prefers-reduced-motion"),
+			media: query,
+			onchange: null,
+			addListener: () => {},
+			removeListener: () => {},
+			addEventListener: () => {},
+			removeEventListener: () => {},
+			dispatchEvent: () => false,
+		})) as typeof window.matchMedia;
+		try {
+			expect(focusCombatant(playerSession, visibleTarget)).toBe(true);
+			expect(calls.at(-1)).toEqual({
+				point: { x: 150, y: 250 },
+				options: { animate: false },
+			});
+		} finally {
+			window.matchMedia = originalMatchMedia;
+		}
 	});
 });

@@ -102,6 +102,7 @@ describe("map tool registry and switcher", () => {
 	test("modes cover the shared interaction tools", () => {
 		expect([...MAP_TOOL_MODES]).toEqual([
 			"select",
+			"target",
 			"ruler",
 			"template",
 			"drawing",

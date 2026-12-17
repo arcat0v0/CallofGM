@@ -9,8 +9,11 @@ import {
 	type MapGrid,
 	type MeasurementPolicy,
 	NEUTRAL_MEASUREMENT_POLICY,
+	resolveDiagonals,
 } from "@cogm/shared";
 import { gridFromConfig } from "../engine/renderers/grid-lines";
+
+export { resolveDiagonals };
 
 export interface MeasureContext {
 	grid: MapGrid;
@@ -21,16 +24,6 @@ export interface MeasureContext {
 	/** 显示用单位：场景网格的单位，场景未设置时退回规则默认单位 */
 	units: string;
 	rangeProfile?: string;
-}
-
-export function resolveDiagonals(
-	config: Pick<MapConfig, "measurement">,
-	policy: MeasurementPolicy,
-): DiagonalRule {
-	const chosen = config.measurement.diagonals;
-	return chosen !== undefined && policy.selectableDiagonals.includes(chosen)
-		? chosen
-		: policy.diagonals;
 }
 
 export function createMeasureContext(

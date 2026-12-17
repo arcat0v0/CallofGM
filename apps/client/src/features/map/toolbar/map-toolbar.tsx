@@ -1,3 +1,4 @@
+import type { MapPoint } from "@cogm/shared";
 import type { LucideIcon } from "lucide-react";
 import {
 	BoxSelect,
@@ -11,14 +12,18 @@ import {
 	Crosshair,
 	CloudFog,
 	Gauge,
+	Ghost,
 	ImagePlus,
 	Layers,
 	MousePointer2,
 	Pencil,
 	Radio,
+	Redo2,
 	Ruler,
+	Search,
 	SlidersHorizontal,
 	StickyNote,
+	Undo2,
 	UserPlus,
 	X,
 } from "lucide-react";
@@ -30,6 +35,7 @@ import { cn } from "@/lib/utils";
 import { DrawingPanel } from "../drawings/drawing-panel";
 import { RegionPanel } from "../regions/region-panel";
 import { EditPanel } from "../edit/edit-panel";
+import { formatKeyLabel, useMapKeybindings } from "../engine/keybindings";
 import type { MapToolbarMode } from "../engine/tools";
 import { FogPanel } from "../fog/fog-panel";
 import { RulerPanel } from "../hud/ruler-panel";
@@ -40,11 +46,15 @@ import { useTemplateSettings } from "../measure/use-measure";
 import { TEMPLATE_SHAPE_ICONS } from "../measure/template-shape-icons";
 import { NotePanel } from "../notes/note-panel";
 import { TilePanel } from "../tiles/tile-panel";
+import { TargetPanel } from "../tokens/target-panel";
+import { PanelShell } from "../scene-tools/panel-parts";
 import { useCollectionVersion, useToolMode } from "../scene-tools/use-observable";
 import { LayersPanel } from "./layers-panel";
 import { PingPanel, PlacePanel, ViewPanel } from "./entry-panels";
+import { useMapHistory } from "./map-history-controls";
 import { LevelSelect } from "./level-select";
 import { LocateMyToken } from "./locate-my-token";
+import { PlaceableDirectory, PlaceableMarker } from "./placeable-panel";
 import { SceneConfigPanel } from "./scene-config-panel";
 import {
 	fallbackMode,
@@ -53,10 +63,11 @@ import {
 	type ToolbarPanelId,
 } from "./toolbar-model";
 import { DockAction, type ToolAction, ToolGroups } from "./tool-groups";
-import { useBoxMode } from "./use-toolbar";
+import { useBoxMode, useFreeMove } from "./use-toolbar";
 
 const MODE_ICONS: Record<Exclude<MapToolbarMode, "template">, LucideIcon> = {
 	select: MousePointer2,
+	target: Crosshair,
 	ruler: Ruler,
 	drawing: Pencil,
 	tile: ImagePlus,
@@ -72,12 +83,14 @@ const PANEL_ICONS: Record<ToolbarPanelId, LucideIcon> = {
 	layers: Layers,
 	scene: SlidersHorizontal,
 	place: UserPlus,
+	objects: Search,
 	ping: Radio,
 	view: Gauge,
 };
 
 const MODE_LABEL_KEYS: Record<MapToolbarMode, string> = {
 	select: "map.tools.browse",
+	target: "map.target.label",
 	ruler: "map.measure.ruler",
 	template: "map.measure.template",
 	drawing: "map.tools.drawing",
@@ -121,19 +134,71 @@ export function MapToolbar({ session, variant, capabilities, floating, className
 	const mode = useToolMode(session);
 	const selection = useEngineSelection(session);
 	const boxMode = useBoxMode(session);
+	const freeMove = useFreeMove(session);
+	const history = useMapHistory(session);
+	const historyActions: ToolAction[] = history
+		? [
+				{
+					icon: Undo2,
+					label: t("map.history.undo"),
+					disabled: history.snapshot.busy || !history.snapshot.canUndo,
+					title: t("map.history.undoHint"),
+					onClick: history.undo,
+				},
+				{
+					icon: Redo2,
+					label: t("map.history.redo"),
+					disabled: history.snapshot.busy || !history.snapshot.canRedo,
+					title: t("map.history.redoHint"),
+					onClick: history.redo,
+				},
+			]
+		: [];
 	const { shape } = useTemplateSettings(session.measure.templates);
 	const [openPanel, setOpenPanel] = useState<ToolbarPanelId | "more" | null>(null);
 	const [expanded, setExpanded] = useState(true);
+	const [marker, setMarker] = useState<MapPoint | null>(null);
+	useEffect(() => {
+		if (!marker) return;
+		const clear = () => setMarker(null);
+		const timeout = setTimeout(clear, 1800);
+		const unsubscribe = session.store.subscribe((change) => {
+			if (change.type === "reset" || change.type === "access") clear();
+		});
+		return () => {
+			clearTimeout(timeout);
+			unsubscribe();
+		};
+	}, [session, marker]);
 
 	const resolved = resolveToolbar(
 		{
 			permissions: session.store.permissions,
 			hasTempChannel: session.store.temp !== null,
+			supportsTargets: session.host.kind === "session",
+			supportsFreeMove:
+				session.host.kind === "session" && session.store.kind === "session",
+			preview: session.host.kind === "preview",
 		},
 		capabilities,
 	);
 	const { engine } = session;
 	const levels = session.store.getMapConfig()?.levels ?? [];
+
+	// 换图或失去 GM / 宿主资格时自动关闭本机「无约束移动」，即使当前未处于选择工具也确保复位
+	useEffect(() => {
+		return session.store.subscribe((change) => {
+			if (change.type === "reset" && !change.levelChanged) {
+				session.selectSettings.setFreeMove?.(false);
+			}
+		});
+	}, [session]);
+
+	useEffect(() => {
+		if (!resolved.freeMove && freeMove) {
+			session.selectSettings.setFreeMove?.(false);
+		}
+	}, [freeMove, resolved.freeMove, session]);
 
 	// 当前模式不再可用（如 GM 关闭了玩家绘图）：退回浏览
 	useEffect(() => {
@@ -152,21 +217,37 @@ export function MapToolbar({ session, variant, capabilities, floating, className
 	function switchMode(next: MapToolbarMode) {
 		setOpenPanel(null);
 		engine.setToolMode(mode === next && next !== "select" ? "select" : next);
+		// 选好工具后，键盘手势立即作用于画布，无需先点空地丢掉选择。
+		engine.canvas?.focus({ preventScroll: true });
 	}
 
 	const rail = variant === "rail";
 	const touch = useMediaQuery("(pointer: coarse)");
 	const coarsePointer = useMediaQuery("(any-pointer: coarse)");
 	const showBox = resolved.boxSelect && (touch || coarsePointer);
-	const hint = t(
-		touch ? (boxMode ? "map.controls.boxSelectHint" : "map.controls.touchHint") : "map.controls.desktopHint",
-	);
+	const keybindings = useMapKeybindings();
+	const keyLabels = {
+		ruler: formatKeyLabel(keybindings.toggleRuler),
+		add: formatKeyLabel(keybindings.addWaypoint),
+		undo: formatKeyLabel(keybindings.undoWaypoint),
+		target: formatKeyLabel(keybindings.toggleTarget),
+		zoomIn: formatKeyLabel(keybindings.zoomIn),
+		zoomOut: formatKeyLabel(keybindings.zoomOut),
+	};
+	const selectHint = touch
+		? t(boxMode ? "map.controls.boxSelectHint" : "map.controls.touchHint")
+		: t("map.keys.desktopHint", keyLabels);
+	const targetHint = touch
+		? t(boxMode ? "map.target.boxHint" : "map.target.touchHint")
+		: t("map.keys.targetDesktopHint", keyLabels);
+	const hint = mode === "target" ? targetHint : selectHint;
 	const panelRef = useRef<HTMLFieldSetElement>(null);
 	const placeRef = useRef<HTMLButtonElement>(null);
+	const objectsRef = useRef<HTMLButtonElement>(null);
 	const moreRef = useRef<HTMLButtonElement>(null);
 	const closePanel = () => {
 		setOpenPanel(null);
-		const trigger = openPanel === "place" ? placeRef : moreRef;
+		const trigger = openPanel === "place" ? placeRef : openPanel === "objects" && rail ? objectsRef : moreRef;
 		trigger.current?.focus({ preventScroll: true });
 	};
 
@@ -174,10 +255,13 @@ export function MapToolbar({ session, variant, capabilities, floating, className
 		if (openPanel && expanded) {
 			// 手机打开目录时不要唤起软键盘。
 			const root = panelRef.current;
-			const input = !touch && openPanel === "place" && root?.querySelector("input");
+			const input = !touch && (openPanel === "place" || openPanel === "objects") && root?.querySelector("input");
 			(input || root)?.focus({ preventScroll: true });
 		}
 	}, [openPanel, expanded, touch]);
+
+	// 画布快捷键切换工具时，应同步露出新工具的选项。
+	useEffect(() => engine.events.on("tool", () => setOpenPanel(null)), [engine]);
 
 	function toolAction(id: MapToolbarMode): ToolAction {
 		return {
@@ -215,16 +299,21 @@ export function MapToolbar({ session, variant, capabilities, floating, className
 		.filter((id) => ["tile", "fog", "wall", "light", "sound", "region"].includes(id))
 		.map(toolAction);
 	if (resolved.panels.includes("scene")) edit.push(panelAction("scene"));
-	const display = resolved.panels.filter((id) => id === "layers" || id === "view").map(panelAction);
+	if (!rail) edit.push(...historyActions);
+	const hasObjects = resolved.panels.includes("objects");
+	const display = resolved.panels.filter((id) => id === "layers" || id === "view" || (!rail && id === "objects")).map(panelAction);
 	const hasMore = markup.length + edit.length + display.length > 0 || (!rail && !!level);
 	const current =
 		mode === "align" ? { label: t("gm.module.mapWizard.align.title"), icon: Crosshair } : toolAction(mode);
-	const secondary = mode !== "select" && mode !== "ruler" ? current : null;
+	const secondary = mode !== "select" && mode !== "target" && mode !== "ruler" ? current : null;
 	const moreLabel = t("map.toolbar.more");
 	const moreOpen = openPanel === "more";
 	const placeOpen = openPanel === "place";
-	const moreActive = secondary ?? (openPanel && !moreOpen && !placeOpen ? panelAction(openPanel) : null);
-	const clear = selection.length ? (
+	const objectsOpen = openPanel === "objects";
+	const moreActive = openPanel && !moreOpen && !placeOpen && !(objectsOpen && rail)
+		? panelAction(openPanel)
+		: secondary;
+	const clear = mode !== "target" && selection.length ? (
 		<ToolDockButton
 			icon={X}
 			label={t("map.controls.clearSelection")}
@@ -239,26 +328,59 @@ export function MapToolbar({ session, variant, capabilities, floating, className
 				rail={rail}
 				action={{ ...toolAction("select"), active: mode === "select" && !placeOpen }}
 				caption={t("map.toolbar.select")}
-				title={hint}
+				title={selectHint}
 			/>
+			{resolved.freeMove ? (
+				<DockAction
+					rail={rail}
+					caption={t("map.freeMove.short")}
+					title={t(freeMove ? "map.freeMove.activeHint" : "map.freeMove.inactiveHint")}
+					description={t(freeMove ? "map.freeMove.activeHint" : "map.freeMove.inactiveHint")}
+					action={{
+						icon: Ghost,
+						label: t("map.freeMove.label"),
+						active: freeMove,
+						onClick: () => {
+							const next = !freeMove;
+							if (mode !== "select") engine.setToolMode("select");
+							setOpenPanel(null);
+							session.selectSettings.setFreeMove?.(next);
+							engine.canvas?.focus({ preventScroll: true });
+						},
+					}}
+				/>
+			) : null}
 			{resolved.panels.includes("place") ? (
-				<DockAction ref={placeRef} rail={rail} action={panelAction("place")} primary expanded={placeOpen} />
+				<DockAction ref={placeRef} rail={rail} action={panelAction("place")} primary expanded={placeOpen}
+					caption={rail ? undefined : t("map.toolbar.placeShort")} />
 			) : session.host.kind === "session" && !session.store.permissions.isGm ? (
 				<LocateMyToken session={session} rail={rail} onSelect={() => switchMode("select")} />
 			) : null}
+			{resolved.modes.includes("target") ? (
+				<DockAction
+					rail={rail}
+					action={toolAction("target")}
+					caption={t("map.target.short")}
+					title={targetHint}
+				/>
+			) : null}
 			{resolved.modes.includes("ruler") ? (
-				<DockAction rail={rail} action={toolAction("ruler")} title={t("map.measure.rulerHint")} />
+				<DockAction rail={rail} action={toolAction("ruler")} title={t("map.keys.rulerButtonHint", keyLabels)} />
+			) : null}
+			{rail && hasObjects ? (
+				<DockAction ref={objectsRef} rail={rail} action={panelAction("objects")} expanded={objectsOpen}
+					title={t("map.placeables.hint")} />
 			) : null}
 			{showBox ? (
 				<DockAction
 					rail={rail}
-					title={t("map.controls.boxSelectHint")}
+					title={mode === "target" ? t("map.target.boxHint") : t("map.controls.boxSelectHint")}
 					action={{
 						icon: BoxSelect,
 						label: t("map.controls.boxSelect"),
 						active: boxMode,
 						onClick: () => {
-							if (mode !== "select") engine.setToolMode("select");
+							if (mode !== "select" && mode !== "target") engine.setToolMode("select");
 							setOpenPanel(null);
 							session.selectSettings.setBoxMode(!boxMode);
 						},
@@ -282,6 +404,16 @@ export function MapToolbar({ session, variant, capabilities, floating, className
 			) : null}
 			{rail && level}
 			{rail || !hasMore ? clear : null}
+			{rail
+				? historyActions.map((action) => (
+						<DockAction
+							key={action.label}
+							rail={rail}
+							action={action}
+							title={action.title}
+						/>
+					))
+				: null}
 			<ToolDockButton
 				icon={rail ? ChevronLeft : ChevronDown}
 				label={t("map.toolbar.collapse")}
@@ -312,6 +444,19 @@ export function MapToolbar({ session, variant, capabilities, floating, className
 				onClose={closePanel}
 			/>
 		);
+	} else if (objectsOpen && hasObjects) {
+		const title = t("map.panels.objects");
+		panel = (
+			<PanelShell title={title} label={title} onClose={closePanel}>
+				<PlaceableDirectory session={session} onLocate={(point, covered) => {
+					setMarker(point);
+					if (covered || !rail) {
+						setOpenPanel(null);
+						engine.canvas?.focus({ preventScroll: true });
+					}
+				}} />
+			</PanelShell>
+		);
 	} else if (openPanel === "layers") {
 		panel = (
 			<LayersPanel session={session} hiddenToggles={capabilities?.hiddenLayerToggles} onClose={closePanel} />
@@ -324,6 +469,8 @@ export function MapToolbar({ session, variant, capabilities, floating, className
 		panel = <PingPanel session={session} onClose={closePanel} />;
 	} else if (openPanel === "view") {
 		panel = <ViewPanel session={session} onClose={closePanel} />;
+	} else if (mode === "target" && hasMode("target")) {
+		panel = <TargetPanel session={session} hint={targetHint} />;
 	} else if (mode === "ruler" && hasMode("ruler")) {
 		panel = <RulerPanel session={session} />;
 	} else if (mode === "template" && hasMode("template")) {
@@ -367,7 +514,7 @@ export function MapToolbar({ session, variant, capabilities, floating, className
 			)}
 		</ToolDock>
 	);
-	const options = panel ? (
+	const options = expanded && panel ? (
 		<fieldset
 			aria-label={t("map.tools.label")}
 			ref={panelRef}
@@ -387,6 +534,32 @@ export function MapToolbar({ session, variant, capabilities, floating, className
 		</fieldset>
 	) : null;
 
+	const freeMoveBadge =
+		resolved.freeMove && freeMove && !options ? (
+			<div
+				role="status"
+				data-slot="map-free-move-status"
+				className={cn(
+					"bg-md-tertiary-container/92 border-md-tertiary/45 text-md-on-tertiary-container pointer-events-auto z-15 inline-flex max-w-full items-center gap-1.5 rounded-full border px-2.5 py-1 text-label-small-emph shadow-overlay",
+					rail ? "absolute top-0 left-0" : "self-center",
+				)}
+			>
+				<Ghost className="size-3.5 shrink-0" aria-hidden="true" />
+				<span className="truncate">{t("map.freeMove.statusOn")}</span>
+				<button
+					type="button"
+					aria-label={t("map.freeMove.disable")}
+					onClick={() => {
+						session.selectSettings.setFreeMove?.(false);
+						engine.canvas?.focus({ preventScroll: true });
+					}}
+					className="hover:bg-md-on-tertiary-container/15 focus-visible:ring-focus-ring inline-flex size-5 shrink-0 items-center justify-center rounded-full outline-none focus-visible:ring-2"
+				>
+					<X className="size-3.5" aria-hidden="true" />
+				</button>
+			</div>
+		) : null;
+
 	return (
 		<div
 			data-slot="map-toolbar"
@@ -397,10 +570,12 @@ export function MapToolbar({ session, variant, capabilities, floating, className
 				className,
 			)}
 		>
+			{marker && hasObjects ? <PlaceableMarker session={session} point={marker} /> : null}
 			{rail ? (
 				<>
 					{dock}
 					<div className="relative min-h-0 min-w-0">
+						{freeMoveBadge}
 						{options}
 						{floating ? (
 							<div className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-center">
@@ -412,6 +587,7 @@ export function MapToolbar({ session, variant, capabilities, floating, className
 			) : (
 				<>
 					{options}
+					{freeMoveBadge}
 					{floating}
 					{dock}
 				</>

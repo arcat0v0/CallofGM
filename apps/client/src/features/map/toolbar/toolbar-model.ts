@@ -13,14 +13,16 @@ import {
 import { canPlaceTemplate } from "../measure/template-permissions";
 import { availableSceneTools } from "../scene-tools/tool-access";
 import type { SceneDocPermissions } from "../store/scene-doc-store";
+import { canUseTargetTool } from "../tokens/target-tool";
 import type { LayerToggleId } from "./layer-toggles";
 
 /** 不切换引擎模式、打开一个侧面板的入口 */
-export type ToolbarPanelId = "layers" | "scene" | "place" | "ping" | "view";
+export type ToolbarPanelId = "layers" | "scene" | "place" | "objects" | "ping" | "view";
 
 /** 工具栏里模式按钮的固定顺序 */
 export const TOOLBAR_MODE_ORDER: readonly MapToolbarMode[] = [
 	"select",
+	"target",
 	"ruler",
 	"template",
 	"drawing",
@@ -37,6 +39,7 @@ export const TOOLBAR_PANEL_ORDER: readonly ToolbarPanelId[] = [
 	"layers",
 	"scene",
 	"place",
+	"objects",
 	"ping",
 	"view",
 ];
@@ -49,6 +52,8 @@ export interface MapToolbarCapabilities {
 	panels?: readonly ToolbarPanelId[];
 	/** 允许触屏显示「框选」开关（默认允许） */
 	boxSelect?: boolean;
+	/** 允许团内 GM 显示本机「无约束移动」开关（默认按宿主与权限决定） */
+	freeMove?: boolean;
 	/** 图层开关里要隐藏的项（如模组编辑器没有迷雾预览） */
 	hiddenLayerToggles?: readonly LayerToggleId[];
 	/**
@@ -58,32 +63,44 @@ export interface MapToolbarCapabilities {
 	saveConfig?: (config: MapConfig) => Promise<void>;
 }
 
-/** 解析所需的环境：权限与是否有实时临时通道（ping） */
+/** 解析所需的环境：权限、实时临时通道（ping）与宿主是否支持目标模式 */
 export interface ToolbarEnvironment {
 	permissions: Pick<SceneDocPermissions, "isGm" | "canCreate">;
 	hasTempChannel: boolean;
+	/** 宿主是否支持目标模式（仅团内地图支持；缺省按 `hasTempChannel` 推断） */
+	supportsTargets?: boolean;
+	/** 宿主是否支持团内 GM「无约束移动」开关（仅团内地图支持；模组编辑器保留原自由编辑） */
+	supportsFreeMove?: boolean;
+	/** 预览宿主不提供地图对象目录。 */
+	preview?: boolean;
 }
 
 export interface ResolvedToolbar {
 	modes: MapToolbarMode[];
 	panels: ToolbarPanelId[];
 	boxSelect: boolean;
+	freeMove: boolean;
 }
 
 function modeAllowed(
 	mode: MapToolbarMode,
-	permissions: ToolbarEnvironment["permissions"],
+	env: ToolbarEnvironment,
 ): boolean {
 	switch (mode) {
 		case "select":
 		case "ruler":
 			return true;
-		case "template":
-			return canPlaceTemplate(permissions);
-		default:
-			return (availableSceneTools(permissions) as readonly MapToolMode[]).includes(
-				mode,
+		case "target":
+			return (
+				(env.supportsTargets ?? env.hasTempChannel) &&
+				canUseTargetTool(env.permissions)
 			);
+		case "template":
+			return canPlaceTemplate(env.permissions);
+		default:
+			return (
+				availableSceneTools(env.permissions) as readonly MapToolMode[]
+			).includes(mode);
 	}
 }
 
@@ -92,6 +109,8 @@ function panelAllowed(
 	env: ToolbarEnvironment,
 ): boolean {
 	switch (panel) {
+		case "objects":
+			return env.permissions.isGm && !env.preview;
 		case "scene":
 		case "place":
 			return env.permissions.isGm;
@@ -108,7 +127,7 @@ export function resolveToolbar(
 ): ResolvedToolbar {
 	const modes = TOOLBAR_MODE_ORDER.filter(
 		(mode) =>
-			modeAllowed(mode, env.permissions) &&
+			modeAllowed(mode, env) &&
 			(mode === "select" ||
 				capabilities.modes === undefined ||
 				capabilities.modes.includes(mode)),
@@ -118,7 +137,18 @@ export function resolveToolbar(
 			panelAllowed(panel, env) &&
 			(capabilities.panels === undefined || capabilities.panels.includes(panel)),
 	);
-	return { modes, panels, boxSelect: capabilities.boxSelect ?? true };
+	const freeMove =
+		env.permissions.isGm &&
+		env.hasTempChannel &&
+		!env.preview &&
+		(env.supportsFreeMove ?? true) &&
+		(capabilities.freeMove ?? true);
+	return {
+		modes,
+		panels,
+		boxSelect: capabilities.boxSelect ?? true,
+		freeMove,
+	};
 }
 
 /** 当前引擎模式不在可用模式里（权限被收回）时应退回的模式；仍可用则返回 null */
