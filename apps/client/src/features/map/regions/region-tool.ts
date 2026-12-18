@@ -5,6 +5,11 @@ import { gridFromConfig } from "../engine/renderers/grid-lines";
 import type { MapPointerEvent, MapTool, MapToolContext } from "../engine/tools";
 import { distance, snapWallPoint } from "../edit/edit-model";
 import { editError } from "../edit/edit-tool";
+import {
+	applyElementSelection,
+	type SelectableElements,
+} from "../selection/element-picker";
+import { paintRegionShape, regionShapeVertices } from "./region-paint";
 
 type ShapeKind = RegionShape["type"];
 type State = { snap: "vertex" | "center"; kind: ShapeKind; mode: "draw" | "select"; selected: string | null; points: readonly MapPoint[] };
@@ -40,33 +45,11 @@ export function finishRegion(engine: MapEngine, store: MapToolContext["store"]):
 		.then(([selected]) => settings.set({ selected })).catch(editError);
 }
 
-function vertices(shape: RegionShape): readonly MapPoint[] {
-	if (shape.type === "polygon") return shape.points;
-	if (shape.type === "rect") return [
-		{ x: shape.x, y: shape.y }, { x: shape.x + shape.width, y: shape.y },
-		{ x: shape.x + shape.width, y: shape.y + shape.height }, { x: shape.x, y: shape.y + shape.height },
-	];
-	return [{ x: shape.x - shape.radiusX, y: shape.y }, { x: shape.x, y: shape.y - shape.radiusY },
-		{ x: shape.x + shape.radiusX, y: shape.y }, { x: shape.x, y: shape.y + shape.radiusY }];
-}
-
 function updateVertex(shape: RegionShape, index: number, end: MapPoint): RegionShape {
 	if (shape.type === "polygon") return { ...shape, points: shape.points.map((point, i) => i === index ? end : point) };
-	if (shape.type === "rect") return regionShape("rect", vertices(shape)[(index + 2) % 4]!, end) ?? shape;
+	if (shape.type === "rect") return regionShape("rect", regionShapeVertices(shape)[(index + 2) % 4]!, end) ?? shape;
 	return index % 2 === 0 ? { ...shape, radiusX: Math.max(1, Math.abs(end.x - shape.x)) }
 		: { ...shape, radiusY: Math.max(1, Math.abs(end.y - shape.y)) };
-}
-
-function draw(graphics: Graphics, shape: RegionShape, active: boolean, scale: number) {
-	switch (shape.type) {
-		case "rect": graphics.rect(shape.x, shape.y, shape.width, shape.height); break;
-		case "ellipse": graphics.ellipse(shape.x, shape.y, shape.radiusX, shape.radiusY); break;
-		case "polygon": graphics.poly(shape.points.flatMap(({ x, y }) => [x, y]), true); break;
-	}
-	graphics.fill({ color: 0xc396ff, alpha: active ? 0.3 : 0.15 }).stroke({ color: 0xc396ff, width: 2 / scale });
-	if (active) {
-		for (const point of vertices(shape)) graphics.circle(point.x, point.y, 5 / scale).fill(0xffffff);
-	}
 }
 
 export class RegionTool implements MapTool {
@@ -74,9 +57,13 @@ export class RegionTool implements MapTool {
 	private readonly graphics = new Graphics();
 	private readonly off: Array<() => void> = [];
 	private press: MapPoint | undefined;
+	private rawPress: MapPoint | undefined;
 	private hover: MapPoint | undefined;
 
-	constructor(private readonly ctx: MapToolContext) { this.state = regionSettings(ctx.engine); }
+	constructor(
+		private readonly ctx: MapToolContext,
+		private readonly elements?: SelectableElements,
+	) { this.state = regionSettings(ctx.engine); }
 
 	activate(): void {
 		const { engine, store } = this.ctx;
@@ -92,7 +79,7 @@ export class RegionTool implements MapTool {
 		this.off.forEach((off) => off());
 		this.graphics.destroy();
 	}
-	private finish() { this.press = undefined; finishRegion(this.ctx.engine, this.ctx.store); }
+	private finish() { this.press = undefined; this.rawPress = undefined; finishRegion(this.ctx.engine, this.ctx.store); }
 
 	private paint = () => {
 		const { store, engine } = this.ctx;
@@ -101,11 +88,11 @@ export class RegionTool implements MapTool {
 		if (store.permissions.isGm) {
 			const scale = engine.getView().scale;
 			for (const region of store.getDocs("regions")) for (const shape of region.shapes) {
-				draw(this.graphics, shape, selected === region.id, scale);
+				paintRegionShape(this.graphics, shape, selected === region.id, scale);
 			}
 			if (mode === "draw" && kind !== "polygon" && this.press && this.hover) {
 				const shape = regionShape(kind, this.press, this.hover);
-				if (shape) draw(this.graphics, shape, true, scale);
+				if (shape) paintRegionShape(this.graphics, shape, true, scale);
 			}
 			if (points.length) {
 				this.graphics.moveTo(points[0]!.x, points[0]!.y);
@@ -127,6 +114,7 @@ export class RegionTool implements MapTool {
 	onPointerDown(event: MapPointerEvent): boolean {
 		if (!this.ctx.store.permissions.isGm) return false;
 		if (event.button !== 0 || !event.isPrimary) return false;
+		this.rawPress = event.world;
 		this.press = this.snap(event);
 		this.hover = this.press;
 		return true;
@@ -138,18 +126,27 @@ export class RegionTool implements MapTool {
 	}
 	onPointerUp(event: MapPointerEvent): void {
 		const start = this.press;
+		const rawStart = this.rawPress ?? start;
 		this.press = undefined;
+		this.rawPress = undefined;
 		if (!start || !this.ctx.store.permissions.isGm) return;
 		const end = this.snap(event);
 		const { mode, kind, points, selected } = this.state.get();
 		const { store, engine } = this.ctx;
 		if (mode === "select") {
+			if (this.elements && rawStart) {
+				const picked = this.elements.pick(event.world);
+				if (picked && distance(rawStart, event.world) <= 2 / engine.getView().scale) {
+					applyElementSelection(engine, this.elements, picked);
+					return;
+				}
+			}
 			const region = selected ? store.getDoc("regions", selected) : undefined;
 			if (region && distance(start, end) > 0) {
 				const reach = 14 / engine.getView().scale;
 				const dx = end.x - start.x, dy = end.y - start.y;
 				const vertex = region.shapes.flatMap((shape, shapeIndex) =>
-					vertices(shape).map((point, index) => ({ point, index, shapeIndex })))
+					regionShapeVertices(shape).map((point, index) => ({ point, index, shapeIndex })))
 					.find(({ point }) => distance(point, start) <= reach);
 				if (vertex || region.shapes.some((shape) => regionContainsPoint(shape, start))) {
 					const shapes = region.shapes.map((shape, shapeIndex): RegionShape => {
@@ -174,7 +171,7 @@ export class RegionTool implements MapTool {
 		}
 		this.paint();
 	}
-	onPointerCancel(): void { this.press = undefined; this.paint(); }
+	onPointerCancel(): void { this.press = undefined; this.rawPress = undefined; this.paint(); }
 	onTap(event: MapPointerEvent): void {
 		if (!this.ctx.store.permissions.isGm || event.button !== 2) return;
 		const { mode, kind, points } = this.state.get();
@@ -191,6 +188,11 @@ export class RegionTool implements MapTool {
 	onKeyDown(event: KeyboardEvent): boolean {
 		if (event.key === "Enter") { this.finish(); return true; }
 		if (event.key === "Escape") { this.state.set({ points: [] }); return true; }
+		const { mode, selected } = this.state.get();
+		if ((event.key === "Delete" || event.key === "Backspace") && mode === "select" && selected) {
+			void this.ctx.store.remove("regions", [selected]).then(() => this.state.set({ selected: null })).catch(editError);
+			return true;
+		}
 		return false;
 	}
 }

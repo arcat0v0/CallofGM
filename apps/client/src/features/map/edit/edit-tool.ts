@@ -10,6 +10,10 @@ import {
 import { gridFromConfig } from "../engine/renderers/grid-lines";
 import type { MapPointerEvent, MapTool, MapToolContext, MapToolRegistration } from "../engine/tools";
 import { distance, projectToWall, snapWallPoint, wallPoints, wallPresetKeys, wallSegment, type EditMode } from "./edit-model";
+import {
+	applyElementSelection,
+	type SelectableElements,
+} from "../selection/element-picker";
 import { mapEditing } from "./edit-state";
 
 export const EDIT_MODES = ["wall", "light", "sound"] as const;
@@ -26,7 +30,11 @@ class EditTool implements MapTool {
 	private endpoint?: { wall: WallDoc; index: number };
 	private handle?: SourceHandle;
 
-	constructor(private readonly ctx: MapToolContext, private readonly mode: EditMode) {
+	constructor(
+		private readonly ctx: MapToolContext,
+		private readonly mode: EditMode,
+		private readonly elements?: SelectableElements,
+	) {
 		this.state = mapEditing(ctx.engine);
 	}
 
@@ -172,6 +180,13 @@ class EditTool implements MapTool {
 				catch (error) { await store.remove("walls", ids); throw error; }
 				return;
 			}
+			if (!hit && this.elements) {
+				const picked = this.elements.pick(event.world);
+				if (picked) {
+					applyElementSelection(engine, this.elements, picked);
+					return;
+				}
+			}
 			const selected = new Set(event.shiftKey || event.pointerType === "touch" ? state.selected : []);
 			if (hit) {
 				if (selected.has(hit.wall.id)) selected.delete(hit.wall.id);
@@ -213,7 +228,19 @@ class EditTool implements MapTool {
 	onKeyDown(event: KeyboardEvent): boolean {
 		if (!this.ctx.store.permissions.isGm) return false;
 		if (event.key === "Escape") { this.end(); return true; }
-		if (this.mode !== "wall") return false;
+		if (this.mode !== "wall") {
+			if (event.key === "Delete" || event.key === "Backspace") {
+				const { sourceId } = this.state.get();
+				if (sourceId) {
+					const collection = this.mode === "light" ? "lights" : "ambientSounds";
+					void this.ctx.store.remove(collection, [sourceId])
+						.then(() => this.state.set({ sourceId: null }))
+						.catch(editError);
+					return true;
+				}
+			}
+			return false;
+		}
 		const preset = wallPresetKeys[Number(event.key) - 1];
 		if (preset) { this.state.set({ preset }); return true; }
 		const { selected } = this.state.get();
@@ -227,6 +254,13 @@ class EditTool implements MapTool {
 	getCursor(): string { return "crosshair"; }
 }
 
-export const editingTools: MapToolRegistration[] = EDIT_MODES.map((mode) => ({
-	mode, create: (ctx) => new EditTool(ctx, mode),
-}));
+export function createEditingTools(
+	elements?: SelectableElements,
+): MapToolRegistration[] {
+	return EDIT_MODES.map((mode) => ({
+		mode,
+		create: (ctx) => new EditTool(ctx, mode, elements),
+	}));
+}
+
+export const editingTools: MapToolRegistration[] = createEditingTools();

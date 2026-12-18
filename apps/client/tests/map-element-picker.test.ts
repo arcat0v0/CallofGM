@@ -122,9 +122,61 @@ const note = (id: string) => ({
 	handoutId: null,
 });
 
+const wall = (id: string) => ({
+	id,
+	sort: 1,
+	hidden: false,
+	createdBy: "gm",
+	levelId: null,
+	c: [400, 500, 600, 500],
+	move: "normal",
+	sight: "normal",
+	light: "normal",
+	sound: "normal",
+	direction: "both",
+	door: "none",
+	ds: "closed",
+	threshold: 0,
+});
+
+const light = (id: string) => ({
+	id,
+	sort: 1,
+	hidden: false,
+	createdBy: "gm",
+	levelId: null,
+	x: 500,
+	y: 500,
+});
+
+const ambientSound = (id: string) => ({
+	id,
+	sort: 1,
+	hidden: false,
+	createdBy: "gm",
+	levelId: null,
+	x: 500,
+	y: 500,
+});
+
+const region = (id: string) => ({
+	id,
+	sort: 1,
+	hidden: false,
+	createdBy: "gm",
+	levelId: null,
+	shapes: [{ type: "rect" as const, x: 400, y: 400, width: 200, height: 200 }],
+	behaviors: [],
+	elevation: { min: null, max: null },
+});
+
 function pick(
 	docs: Partial<Record<SceneDocCollection, readonly unknown[]>>,
-	options: { actor?: SceneActor; hiddenLayers?: readonly MapLayerId[] } = {},
+	options: {
+		actor?: SceneActor;
+		hiddenLayers?: readonly MapLayerId[];
+		includeControls?: boolean;
+	} = {},
 ) {
 	return pickSelectableElement({
 		store: {
@@ -139,6 +191,7 @@ function pick(
 		hiddenLayers: options.hiddenLayers ?? [],
 		tokens: (docs.tokens ?? []) as never,
 		point: center,
+		includeControls: options.includeControls,
 	});
 }
 
@@ -222,6 +275,67 @@ describe("selectable element picking", () => {
 			collection: "templates",
 			id: "template",
 		});
+	});
+
+	test("control elements are picked only for GM when controls are visible", () => {
+		const controls = {
+			walls: [wall("wall")],
+			lights: [light("light")],
+			ambientSounds: [ambientSound("sound")],
+			regions: [region("region")],
+		};
+		expect(pick(controls)).toBeNull();
+		expect(pick(controls, { includeControls: true, actor: PLAYER })).toBeNull();
+		expect(pick(controls, { includeControls: true })).toEqual({
+			collection: "lights",
+			id: "light",
+		});
+		expect(
+			pick({ ...controls, lights: [] }, { includeControls: true }),
+		).toEqual({ collection: "ambientSounds", id: "sound" });
+		expect(
+			pick(
+				{ ...controls, lights: [], ambientSounds: [] },
+				{ includeControls: true },
+			),
+		).toEqual({ collection: "walls", id: "wall" });
+		expect(
+			pick(
+				{ ...controls, lights: [], ambientSounds: [], walls: [] },
+				{ includeControls: true },
+			),
+		).toEqual({ collection: "regions", id: "region" });
+	});
+
+	test("small source markers and walls win over tokens while large regions stay behind", () => {
+		const controls = {
+			walls: [wall("wall")],
+			lights: [light("light")],
+			regions: [region("region")],
+		};
+		expect(
+			pick(
+				{ ...controls, tokens: [token("token")] },
+				{ includeControls: true },
+			),
+		).toEqual({ collection: "lights", id: "light" });
+		expect(
+			pick(
+				{ ...controls, lights: [], tokens: [token("token")] },
+				{ includeControls: true },
+			),
+		).toEqual({ collection: "walls", id: "wall" });
+		expect(
+			pick(
+				{
+					...controls,
+					walls: [],
+					lights: [],
+					tokens: [token("token")],
+				},
+				{ includeControls: true },
+			),
+		).toEqual({ collection: "tokens", id: "token" });
 	});
 
 	test("returns null when a point is outside every element", () => {

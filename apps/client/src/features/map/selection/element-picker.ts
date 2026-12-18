@@ -1,5 +1,6 @@
-import type { MapGrid, MapPoint } from "@cogm/shared";
+import { type MapGrid, type MapPoint, regionContainsPoint } from "@cogm/shared";
 import { pickTopDrawing } from "../drawings/shapes";
+import { projectToWall } from "../edit/edit-model";
 import type { MapLayerId } from "../engine/layers";
 import type { MapToolMode } from "../engine/tools";
 import { pickTemplateShape } from "../measure/template-geometry";
@@ -14,6 +15,10 @@ export const SELECTABLE_ELEMENT_COLLECTIONS = [
 	"tiles",
 	"drawings",
 	"notes",
+	"walls",
+	"lights",
+	"ambientSounds",
+	"regions",
 ] as const;
 export type SelectableElementCollection =
 	(typeof SELECTABLE_ELEMENT_COLLECTIONS)[number];
@@ -41,6 +46,10 @@ const ELEMENT_TOOL_MODES: Partial<
 	drawings: "drawing",
 	tiles: "tile",
 	notes: "note",
+	walls: "wall",
+	lights: "light",
+	ambientSounds: "sound",
+	regions: "region",
 };
 
 export function applyElementSelection(
@@ -69,10 +78,27 @@ export interface SelectableElementContext {
 	hiddenLayers: readonly MapLayerId[];
 	tokens: readonly TokenDoc[];
 	point: MapPoint;
+	includeControls?: boolean;
 }
 
 const DRAWING_PICK_RADIUS_PX = 10;
 const NOTE_PICK_PADDING_PX = 4;
+const SOURCE_PICK_RADIUS_PX = 14;
+const WALL_PICK_RADIUS_PX = 14;
+
+function pickPointSource<T extends { id: string; x: number; y: number }>(
+	docs: readonly T[],
+	point: MapPoint,
+	reach: number,
+): T | undefined {
+	for (let index = docs.length - 1; index >= 0; index -= 1) {
+		const doc = docs[index];
+		if (doc && Math.hypot(doc.x - point.x, doc.y - point.y) <= reach) {
+			return doc;
+		}
+	}
+	return undefined;
+}
 
 export function pickSelectableElement(
 	context: SelectableElementContext,
@@ -83,6 +109,19 @@ export function pickSelectableElement(
 		screenPixels / Math.max(context.scale, 0.0001);
 	const permissions = store.permissions;
 	const canPickTiles = permissions.canCreate("tiles");
+	const controls = Boolean(context.includeControls) && permissions.isGm;
+
+	if (controls) {
+		const reach = px(SOURCE_PICK_RADIUS_PX);
+		const light = pickPointSource(store.getDocs("lights"), point, reach);
+		if (light) {
+			return { collection: "lights", id: light.id };
+		}
+		const sound = pickPointSource(store.getDocs("ambientSounds"), point, reach);
+		if (sound) {
+			return { collection: "ambientSounds", id: sound.id };
+		}
+	}
 
 	if (!hidden.has("notes") && permissions.canCreate("notes")) {
 		const hit = pickTopNote(
@@ -102,6 +141,21 @@ export function pickSelectableElement(
 		);
 		if (hit) {
 			return { collection: "tiles", id: hit.id };
+		}
+	}
+
+	if (controls) {
+		const reach = px(WALL_PICK_RADIUS_PX);
+		let closest: { id: string; distance: number } | undefined;
+		for (const wall of store.getDocs("walls")) {
+			const projected = projectToWall(point, wall);
+			const gap = Math.hypot(projected.x - point.x, projected.y - point.y);
+			if (gap <= reach && (!closest || gap <= closest.distance)) {
+				closest = { id: wall.id, distance: gap };
+			}
+		}
+		if (closest) {
+			return { collection: "walls", id: closest.id };
 		}
 	}
 
@@ -136,6 +190,19 @@ export function pickSelectableElement(
 		);
 		if (hit) {
 			return { collection: "tiles", id: hit.id };
+		}
+	}
+
+	if (controls) {
+		const regions = store.getDocs("regions");
+		for (let index = regions.length - 1; index >= 0; index -= 1) {
+			const region = regions[index];
+			if (
+				region &&
+				region.shapes.some((shape) => regionContainsPoint(shape, point))
+			) {
+				return { collection: "regions", id: region.id };
+			}
 		}
 	}
 

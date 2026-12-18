@@ -14,6 +14,8 @@ import {
 	Ticker,
 } from "pixi.js";
 import { DrawingTool } from "../src/features/map/drawings/drawing-tool";
+import { mapEditing } from "../src/features/map/edit/edit-state";
+import { createEditingTools } from "../src/features/map/edit/edit-tool";
 import {
 	MAP_LAYER_ORDER,
 	type MapLayerId,
@@ -24,6 +26,10 @@ import { gridFromConfig } from "../src/features/map/engine/renderers/grid-lines"
 import { TemplateSettings } from "../src/features/map/measure/template-settings";
 import { TemplateTool } from "../src/features/map/measure/template-tool";
 import { NoteTool } from "../src/features/map/notes/note-tool";
+import {
+	RegionTool,
+	regionSettings,
+} from "../src/features/map/regions/region-tool";
 import { LocalOverrides } from "../src/features/map/scene-tools/overrides";
 import {
 	DrawingSettings,
@@ -202,6 +208,7 @@ function createHarness(
 					store as unknown as Parameters<typeof visibleTokens>[1],
 				),
 				point,
+				includeControls: engine.toolMode === "select",
 			});
 		},
 		clear: () => {
@@ -220,6 +227,24 @@ function createHarness(
 			if (note.selectedId !== null) {
 				note.update({ selectedId: null });
 			}
+			const edit = mapEditing(engine).get();
+			if (
+				edit.selected.size > 0 ||
+				edit.sourceId !== null ||
+				edit.start !== null ||
+				edit.pointer !== null
+			) {
+				mapEditing(engine).set({
+					selected: new Set(),
+					sourceId: null,
+					start: null,
+					pointer: null,
+				});
+			}
+			const reg = regionSettings(engine).get();
+			if (reg.selected !== null || reg.points.length > 0) {
+				regionSettings(engine).set({ selected: null, points: [] });
+			}
 		},
 		select: (element: SelectableElement) => {
 			elements.clear();
@@ -236,11 +261,45 @@ function createHarness(
 				case "notes":
 					note.update({ selectedId: element.id });
 					break;
+				case "walls":
+					mapEditing(engine).set({
+						wallAction: "select",
+						selected: new Set([element.id]),
+						sourceId: null,
+						start: null,
+						pointer: null,
+						wallDragFrom: null,
+					});
+					break;
+				case "lights":
+				case "ambientSounds":
+					mapEditing(engine).set({
+						sourceId: element.id,
+						selected: new Set(),
+						start: null,
+						pointer: null,
+						wallDragFrom: null,
+					});
+					break;
+				case "regions":
+					regionSettings(engine).set({
+						mode: "select",
+						selected: element.id,
+						points: [],
+					});
+					break;
 				case "tokens":
 					break;
 			}
 		},
 	};
+	for (const tool of createEditingTools(elements)) {
+		engine.registerTool(tool);
+	}
+	engine.registerTool({
+		mode: "region",
+		create: (context) => new RegionTool(context, elements),
+	});
 	engine.registerTool({
 		mode: "template",
 		create: (context) =>
@@ -602,6 +661,123 @@ describe("template selection through the real map engine", () => {
 		);
 		await settle();
 		expect(h.removed).toEqual([{ collection: "tiles", ids: ["tile1"] }]);
+	});
+
+	test("select mode click on a wall selects it in wall mode and Delete removes it", async () => {
+		const h = createHarness({
+			templates: [],
+			walls: [
+				{
+					id: "w1",
+					sort: 1,
+					hidden: false,
+					createdBy: "gm",
+					c: [100, 100, 200, 100],
+					move: "normal",
+					sight: "normal",
+					light: "normal",
+					sound: "normal",
+					direction: "both",
+					door: "none",
+					ds: "closed",
+					threshold: 0,
+				},
+			],
+		});
+		h.click(150, 100);
+		expect(h.engine.toolMode).toBe("wall");
+		expect(mapEditing(h.engine).get().wallAction).toBe("select");
+		expect([...mapEditing(h.engine).get().selected]).toEqual(["w1"]);
+		h.canvas.dispatchEvent(
+			new KeyboardEvent("keydown", {
+				key: "Delete",
+				bubbles: true,
+				cancelable: true,
+			}),
+		);
+		await settle();
+		expect(h.removed).toEqual([{ collection: "walls", ids: ["w1"] }]);
+	});
+
+	test("select mode click on a light selects it in light mode and Delete removes it", async () => {
+		const h = createHarness({
+			templates: [],
+			lights: [
+				{
+					id: "l1",
+					sort: 1,
+					hidden: false,
+					createdBy: "gm",
+					x: 500,
+					y: 300,
+					bright: 20,
+					dim: 40,
+					luminosity: 0.5,
+				},
+			],
+		});
+		h.click(500, 300);
+		expect(h.engine.toolMode).toBe("light");
+		expect(mapEditing(h.engine).get().sourceId).toBe("l1");
+		h.canvas.dispatchEvent(
+			new KeyboardEvent("keydown", {
+				key: "Delete",
+				bubbles: true,
+				cancelable: true,
+			}),
+		);
+		await settle();
+		expect(h.removed).toEqual([{ collection: "lights", ids: ["l1"] }]);
+	});
+
+	test("select mode click on an ambient sound selects it in sound mode", async () => {
+		const h = createHarness({
+			templates: [],
+			ambientSounds: [
+				{
+					id: "s1",
+					sort: 1,
+					hidden: false,
+					createdBy: "gm",
+					x: 600,
+					y: 300,
+					radius: 10,
+					assetId: "audio",
+				},
+			],
+		});
+		h.click(600, 300);
+		expect(h.engine.toolMode).toBe("sound");
+		expect(mapEditing(h.engine).get().sourceId).toBe("s1");
+	});
+
+	test("select mode click on a region selects it in region mode and Delete removes it", async () => {
+		const h = createHarness({
+			templates: [],
+			regions: [
+				{
+					id: "r1",
+					sort: 1,
+					hidden: false,
+					createdBy: "gm",
+					shapes: [{ type: "rect", x: 1000, y: 500, width: 200, height: 200 }],
+					behaviors: [],
+					elevation: { min: null, max: null },
+				},
+			],
+		});
+		h.click(1100, 600);
+		expect(h.engine.toolMode).toBe("region");
+		expect(regionSettings(h.engine).get().selected).toBe("r1");
+		h.canvas.dispatchEvent(
+			new KeyboardEvent("keydown", {
+				key: "Delete",
+				bubbles: true,
+				cancelable: true,
+			}),
+		);
+		await settle();
+		expect(h.removed).toEqual([{ collection: "regions", ids: ["r1"] }]);
 	});
 
 	test("select mode click on a note selects it in note mode", async () => {

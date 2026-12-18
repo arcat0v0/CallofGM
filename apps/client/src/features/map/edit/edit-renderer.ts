@@ -4,6 +4,7 @@ import type { MapLayerRenderer, MapLayerRendererRegistration, MapRenderContext }
 import { distance, doorIconVisible, wallPoints } from "./edit-model";
 import { mapEditing } from "./edit-state";
 import { editError } from "./edit-tool";
+import { paintRegionShape } from "../regions/region-paint";
 
 class EditRenderer implements MapLayerRenderer {
 	private ctx!: MapRenderContext;
@@ -62,9 +63,17 @@ class EditRenderer implements MapLayerRenderer {
 		for (const child of this.root.removeChildren()) child.destroy({ children: true });
 		const overlay = new Graphics();
 		this.root.addChild(overlay);
+		if (gm && mode === "select") {
+			const scale = engine.getView().scale;
+			for (const region of store.getDocs("regions")) {
+				for (const shape of region.shapes) {
+					paintRegionShape(overlay, shape, false, scale);
+				}
+			}
+		}
 		for (const wall of store.getDocs("walls")) {
 			const [a, b] = wallPoints(wall.c);
-			if (gm && mode === "wall") {
+			if (gm && (mode === "wall" || mode === "select")) {
 				const active = selected.has(wall.id);
 				const color = active ? 0xffffff : wall.door !== "none" ? 0xffca73 :
 					wall.move === "none" ? 0xa8aaff : wall.sight === "limited" ? 0xbbe796 : 0x93d0ff;
@@ -114,12 +123,18 @@ class EditRenderer implements MapLayerRenderer {
 		if (gm && mode === "wall" && preview && pointer && distance(preview, pointer) > 0) {
 			overlay.moveTo(preview.x, preview.y).lineTo(pointer.x, pointer.y).stroke({ width: 2 * unit, color: 0xfbe8af });
 		}
-		if (!gm || (mode !== "light" && mode !== "sound")) return;
+		if (!gm) return;
+		const handle = (x: number, y: number, color: number) => overlay.circle(x, y, 6 * unit).fill(color)
+			.stroke({ color: 0x172332, width: 2 * unit });
+		if (mode === "select") {
+			for (const light of store.getDocs("lights")) handle(light.x, light.y, 0xfbe8af);
+			for (const sound of store.getDocs("ambientSounds")) handle(sound.x, sound.y, 0x93d0ff);
+			return;
+		}
+		if (mode !== "light" && mode !== "sound") return;
 		const { grid } = engine.config;
 		const pixels = (value: number) => distanceToPixels(grid, value);
 		const sources = mode === "light" ? store.getDocs("lights") : store.getDocs("ambientSounds");
-		const handle = (x: number, y: number, color: number) => overlay.circle(x, y, 6 * unit).fill(color)
-			.stroke({ color: 0x172332, width: 2 * unit });
 		for (const source of sources) {
 			const { x, y, id } = source;
 			const color = mode === "light" ? 0xfbe8af : 0x93d0ff;

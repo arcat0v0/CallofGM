@@ -154,8 +154,9 @@ function MapCanvas({
 					{ lightingRenderer },
 					{ editingRenderer },
 					{ ambientRenderer },
-					{ editingTools },
-					{ RegionTool },
+					{ createEditingTools },
+					{ mapEditing },
+					{ RegionTool, regionSettings },
 				] = await Promise.all([
 					import("./engine/map-engine"),
 					import("./tokens"),
@@ -166,6 +167,7 @@ function MapCanvas({
 					import("./edit/edit-renderer"),
 					import("./ambient/ambient-renderer"),
 					import("./edit/edit-tool"),
+					import("./edit/edit-state"),
 					import("./regions/region-tool"),
 				]);
 				if (controller.signal.aborted) {
@@ -194,6 +196,7 @@ function MapCanvas({
 							hiddenLayers: engine.getHiddenLayers(),
 							tokens: visibleTokens(engine, createdStore),
 							point,
+							includeControls: engine.toolMode === "select",
 						});
 					},
 					clear: () => clearElementSelections(),
@@ -229,6 +232,28 @@ function MapCanvas({
 					if (sceneTools.settings.note.selectedId !== null) {
 						sceneTools.settings.note.update({ selectedId: null });
 					}
+					if (engine) {
+						const editing = mapEditing(engine);
+						const editingState = editing.get();
+						if (
+							editingState.selected.size > 0 ||
+							editingState.sourceId !== null ||
+							editingState.start !== null ||
+							editingState.pointer !== null
+						) {
+							editing.set({
+								selected: new Set(),
+								sourceId: null,
+								start: null,
+								pointer: null,
+							});
+						}
+						const regions = regionSettings(engine);
+						const regionState = regions.get();
+						if (regionState.selected !== null || regionState.points.length > 0) {
+							regions.set({ selected: null, points: [] });
+						}
+					}
 				};
 				selectElement = (element) => {
 					clearElementSelections();
@@ -248,6 +273,39 @@ function MapCanvas({
 						case "notes":
 							sceneTools.settings.note.update({ selectedId: element.id });
 							sceneTools.settings.note.requestOpen(element.id);
+							break;
+						case "walls":
+							if (engine) {
+								mapEditing(engine).set({
+									wallAction: "select",
+									selected: new Set([element.id]),
+									sourceId: null,
+									start: null,
+									pointer: null,
+									wallDragFrom: null,
+								});
+							}
+							break;
+						case "lights":
+						case "ambientSounds":
+							if (engine) {
+								mapEditing(engine).set({
+									sourceId: element.id,
+									selected: new Set(),
+									start: null,
+									pointer: null,
+									wallDragFrom: null,
+								});
+							}
+							break;
+						case "regions":
+							if (engine) {
+								regionSettings(engine).set({
+									mode: "select",
+									selected: element.id,
+									points: [],
+								});
+							}
 							break;
 						case "tokens":
 							break;
@@ -292,8 +350,11 @@ function MapCanvas({
 								...(isSession ? [tokens.targetTool] : []),
 								...measure.tools,
 								...sceneTools.tools,
-								...editingTools,
-								{ mode: "region", create: (context) => new RegionTool(context) },
+								...createEditingTools(elements),
+								{
+									mode: "region",
+									create: (context) => new RegionTool(context, elements),
+								},
 								...(env.extensions?.tools ?? []),
 							],
 				});
