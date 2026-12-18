@@ -1,5 +1,4 @@
 import { LevelSceneDocStore } from "./store/level-scene-doc-store";
-import type { MapPoint } from "@cogm/shared";
 import { ImageOff } from "lucide-react";
 import {
 	type ReactNode,
@@ -31,14 +30,19 @@ import type { MapEnvironment } from "./host/types";
 import { TokenHudHost } from "./hud/token-hud-host";
 import type { MapToolbarVariant } from "./layout/map-layout";
 import { type MapSession, MapSessionProvider } from "./map-session";
-import { pickTemplateShape } from "./measure/template-geometry";
 import { NoteViewerHost } from "./notes/note-viewer-host";
+import {
+	pickSelectableElement,
+	type SelectableElement,
+	type SelectableElements,
+} from "./selection/element-picker";
 import { TokenSpeechHost } from "./speech/token-speech-host";
 import type { SceneDocStore } from "./store/scene-doc-store";
 import { MapToolbar } from "./toolbar/map-toolbar";
 import type { MapToolbarCapabilities } from "./toolbar/toolbar-model";
 import { SharedTargetViewerPill } from "./tokens/shared-target-pill";
 import { useTurnHighlightSync } from "./turn/turn-sync";
+import { visibleTokens } from "./tokens/visible-tokens";
 import { tokenDropHandlers } from "./placement/token-drag";
 
 type CanvasStatus = {
@@ -172,35 +176,91 @@ function MapCanvas({
 				if (controller.signal.aborted) {
 					return;
 				}
+				let clearElementSelections = () => {};
+				let selectElement = (_element: SelectableElement) => {};
+				const elements: SelectableElements = {
+					pick: (point) => {
+						if (!engine) {
+							return null;
+						}
+						const config = createdStore.getMapConfig();
+						if (!config) {
+							return null;
+						}
+						return pickSelectableElement({
+							store: createdStore,
+							grid: gridFromConfig(config.grid),
+							scale: engine.getView().scale,
+							hiddenLayers: engine.getHiddenLayers(),
+							tokens: visibleTokens(engine, createdStore),
+							point,
+						});
+					},
+					clear: () => clearElementSelections(),
+					select: (element) => selectElement(element),
+				};
 				const measure = createMeasureFeature({
 					store: createdStore,
 					getPolicy: () =>
 						getRuleComponent(env.host.getRuleId())?.measurementPolicy ?? null,
 					onError: (error) => toast.error(errorText(error, "map.template.failed")),
+					elements,
 				});
 				disposeMeasure = measure.dispose;
+				const sceneTools = createSceneToolsFeature({
+					...env.sceneTools,
+					elements,
+				});
+				disposeSceneTools = sceneTools.dispose;
+				clearElementSelections = () => {
+					const templateSnapshot = measure.handle.templates.getSnapshot();
+					if (templateSnapshot.pending !== null) {
+						measure.handle.templates.setPending(null);
+					}
+					if (templateSnapshot.selectedId !== null) {
+						measure.handle.templates.select(null);
+					}
+					if (sceneTools.settings.drawing.selectedId !== null) {
+						sceneTools.settings.drawing.update({ selectedId: null });
+					}
+					if (sceneTools.settings.tile.selectedId !== null) {
+						sceneTools.settings.tile.update({ selectedId: null });
+					}
+					if (sceneTools.settings.note.selectedId !== null) {
+						sceneTools.settings.note.update({ selectedId: null });
+					}
+				};
+				selectElement = (element) => {
+					clearElementSelections();
+					switch (element.collection) {
+						case "templates":
+							measure.handle.templates.select(element.id);
+							break;
+						case "drawings":
+							sceneTools.settings.drawing.update({
+								shape: "select",
+								selectedId: element.id,
+							});
+							break;
+						case "tiles":
+							sceneTools.settings.tile.update({ selectedId: element.id });
+							break;
+						case "notes":
+							sceneTools.settings.note.update({ selectedId: element.id });
+							sceneTools.settings.note.requestOpen(element.id);
+							break;
+						case "tokens":
+							break;
+					}
+				};
 				const tokens = createTokenFeature({
 					characters: env.characters,
 					getRule: getRuleComponent,
 					getSessionRule: () => getRuleComponent(env.host.getRuleId()),
 					ownHolderKey: env.sceneTools.ownHolderKey,
-					templates: {
-						pick: (point: MapPoint) => {
-							const config = createdStore.getMapConfig();
-							return config
-								? (pickTemplateShape(
-										createdStore.getDocs("templates"),
-										gridFromConfig(config.grid),
-										point,
-									)?.id ?? null)
-								: null;
-						},
-						select: (id) => measure.handle.templates.select(id),
-					},
+					elements,
 				});
 				disposeTokens = tokens.dispose;
-				const sceneTools = createSceneToolsFeature(env.sceneTools);
-				disposeSceneTools = sceneTools.dispose;
 				const created = await MapEngine.create(host, {
 					store: createdStore,
 					quality: tier,

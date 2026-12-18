@@ -2,7 +2,7 @@
  * 笔记工具（`note` 模式，仅 GM）：点空白处按面板里的设置放一条笔记并选中，
  * 点已有笔记选中它（面板即时编辑图标 / 标题 / 关联情报 / 隐藏），拖动移动，Delete 删除。
  *
- * 选择模式（普通浏览）下点笔记是「打开」，由渲染器处理；本工具只负责编辑。
+ * 选择模式（普通浏览）下点笔记是「打开」，由渲染器与选择适配器处理；本工具只负责编辑。
  * 权限只做客户端门控，最终裁决在服务端。本文件不依赖 Pixi 运行时，便于单测。
  */
 import type { MapPoint } from "@cogm/shared";
@@ -10,10 +10,17 @@ import type { MapEngine } from "../engine/map-engine";
 import type { MapPointerEvent, MapTool } from "../engine/tools";
 import type { LocalOverrides } from "../scene-tools/overrides";
 import type { NoteSettings } from "../scene-tools/settings";
+import {
+	applyElementSelection,
+	type SelectableElements,
+} from "../selection/element-picker";
 import type { SceneDocStore } from "../store/scene-doc-store";
 import { NOTE_RADIUS_PX, pickTopNote } from "./note-geometry";
 
-export type NoteToolEngine = Pick<MapEngine, "getView" | "reportCommandError">;
+export type NoteToolEngine = Pick<
+	MapEngine,
+	"getView" | "reportCommandError" | "setSelection" | "setToolMode"
+>;
 
 export type NoteToolStore = Pick<
 	SceneDocStore,
@@ -25,6 +32,7 @@ export interface NoteToolDeps {
 	store: NoteToolStore;
 	settings: NoteSettings;
 	overrides: LocalOverrides<MapPoint>;
+	elements?: SelectableElements;
 }
 
 const MOVE_SLOP_PX = 4;
@@ -153,7 +161,14 @@ export class NoteTool implements MapTool {
 		if (!this.canEdit) {
 			return;
 		}
-		const { settings, store, engine } = this.deps;
+		const { settings, store, engine, elements } = this.deps;
+		if (elements) {
+			const picked = elements.pick(event.world);
+			if (picked) {
+				applyElementSelection(engine, elements, picked);
+				return;
+			}
+		}
 		store
 			.create("notes", [
 				{

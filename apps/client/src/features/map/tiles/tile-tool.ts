@@ -11,6 +11,10 @@ import type { MapPointerEvent, MapTool } from "../engine/tools";
 import { gridFromConfig } from "../engine/renderers/grid-lines";
 import type { LocalOverrides } from "../scene-tools/overrides";
 import type { TileSettings } from "../scene-tools/settings";
+import {
+	applyElementSelection,
+	type SelectableElements,
+} from "../selection/element-picker";
 import type { SceneDocStore } from "../store/scene-doc-store";
 import {
 	gridAxisSnap,
@@ -27,7 +31,7 @@ import {
 
 export type TileToolEngine = Pick<
 	MapEngine,
-	"config" | "getView" | "reportCommandError"
+	"config" | "getView" | "reportCommandError" | "setSelection" | "setToolMode"
 > & { events: Pick<MapEngine["events"], "on"> };
 
 export type TileToolStore = Pick<
@@ -47,6 +51,7 @@ export interface TileToolDeps {
 	settings: TileSettings;
 	overrides: LocalOverrides<TileBox>;
 	overlay: TileOverlay;
+	elements?: SelectableElements;
 }
 
 /** 手柄命中半径 / 旋转手柄外推距离（屏幕像素） */
@@ -316,10 +321,18 @@ export class TileTool implements MapTool {
 		}
 	}
 
-	onTap(): void {
+	onTap(event?: MapPointerEvent): void {
+		const { elements, engine, settings } = this.deps;
+		if (elements && event) {
+			const picked = elements.pick(event.world);
+			if (picked && picked.collection !== "tiles") {
+				applyElementSelection(engine, elements, picked);
+				return;
+			}
+		}
 		// 点空白处取消选择（点中贴图的手势已被工具接管，不会到这里）
-		if (this.deps.settings.selectedId !== null) {
-			this.deps.settings.update({ selectedId: null });
+		if (settings.selectedId !== null) {
+			settings.update({ selectedId: null });
 		}
 	}
 

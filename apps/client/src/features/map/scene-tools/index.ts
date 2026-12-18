@@ -10,6 +10,7 @@ import { FogTool } from "../fog/fog-tool";
 import { NoteLayerRenderer } from "../notes/note-renderer";
 import { NoteTool } from "../notes/note-tool";
 import type { NoteViewer } from "../notes/note-visibility";
+import type { SelectableElements } from "../selection/element-picker";
 import { PingHub } from "../presence/presence-controller";
 import { PresenceRenderer } from "../presence/presence-renderer";
 import { TileLayerRenderer } from "../tiles/tile-renderer";
@@ -30,6 +31,7 @@ export interface SceneToolsDeps {
 		get(): NoteViewer;
 		subscribe(listener: () => void): () => void;
 	};
+	elements?: SelectableElements;
 }
 
 export interface SceneToolsFeature {
@@ -118,6 +120,7 @@ export function createSceneToolsFeature(deps: SceneToolsDeps): SceneToolsFeature
 							stroke: resolvedToHex(engine.colors.resolveVar("--color-md-on-surface")),
 							fill: resolvedToHex(engine.colors.resolveVar("--color-md-primary")),
 						}),
+						elements: deps.elements,
 					}),
 			},
 			{
@@ -129,12 +132,19 @@ export function createSceneToolsFeature(deps: SceneToolsDeps): SceneToolsFeature
 						settings: settings.tile,
 						overrides: tileOverrides,
 						overlay: new PixiTileOverlay(engine),
+						elements: deps.elements,
 					}),
 			},
 			{
 				mode: "note",
 				create: ({ engine, store }) =>
-					new NoteTool({ engine, store, settings: settings.note, overrides: noteOverrides }),
+					new NoteTool({
+						engine,
+						store,
+						settings: settings.note,
+						overrides: noteOverrides,
+						elements: deps.elements,
+					}),
 			},
 			{
 				mode: "fog",

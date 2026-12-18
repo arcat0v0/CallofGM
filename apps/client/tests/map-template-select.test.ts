@@ -3,6 +3,7 @@ import {
 	defaultMapConfig,
 	dnd5r,
 	type MapConfig,
+	type MapPoint,
 	type SceneDocCollection,
 } from "@cogm/shared";
 import {
@@ -12,6 +13,7 @@ import {
 	Point,
 	Ticker,
 } from "pixi.js";
+import { DrawingTool } from "../src/features/map/drawings/drawing-tool";
 import {
 	MAP_LAYER_ORDER,
 	type MapLayerId,
@@ -19,16 +21,29 @@ import {
 import { MapEngine } from "../src/features/map/engine/map-engine";
 import { qualityProfile } from "../src/features/map/engine/quality";
 import { gridFromConfig } from "../src/features/map/engine/renderers/grid-lines";
-import { pickTemplateShape } from "../src/features/map/measure/template-geometry";
 import { TemplateSettings } from "../src/features/map/measure/template-settings";
 import { TemplateTool } from "../src/features/map/measure/template-tool";
+import { NoteTool } from "../src/features/map/notes/note-tool";
+import { LocalOverrides } from "../src/features/map/scene-tools/overrides";
+import {
+	DrawingSettings,
+	NoteSettings,
+	TileSettings,
+} from "../src/features/map/scene-tools/settings";
+import {
+	pickSelectableElement,
+	type SelectableElement,
+} from "../src/features/map/selection/element-picker";
 import { createScenePermissions } from "../src/features/map/store/scene-doc-store";
+import type { TileBox } from "../src/features/map/tiles/tile-geometry";
+import { TileTool } from "../src/features/map/tiles/tile-tool";
 import {
 	SelectTool,
 	SelectToolSettings,
 	type SelectToolStore,
 } from "../src/features/map/tokens/select-tool";
 import { TokenInteraction } from "../src/features/map/tokens/token-interaction";
+import { visibleTokens } from "../src/features/map/tokens/visible-tokens";
 
 let cleanup: (() => void) | undefined;
 afterEach(() => {
@@ -38,7 +53,11 @@ afterEach(() => {
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-function createHarness() {
+function createHarness(
+	initialDocs: Partial<
+		Record<SceneDocCollection, Array<Record<string, unknown> & { id: string }>>
+	> = {},
+) {
 	const canvas = document.createElement("canvas");
 	canvas.tabIndex = 0;
 	document.body.appendChild(canvas);
@@ -87,6 +106,7 @@ function createHarness() {
 		tokens: [],
 		walls: [],
 		fogReveals: [],
+		...initialDocs,
 	};
 	for (const collection of [
 		"templates",
@@ -128,6 +148,7 @@ function createHarness() {
 			removed.push({ collection, ids: [...ids] });
 		},
 	};
+	const storeRef = store;
 	const engine: MapEngine = Reflect.construct(MapEngine, [
 		document.body,
 		app,
@@ -151,7 +172,75 @@ function createHarness() {
 		.wheel({ trackpadPinch: true });
 	engine["bindInput"]();
 	const templates = new TemplateSettings();
+	const drawing = new DrawingSettings();
+	const tile = new TileSettings();
+	const note = new NoteSettings();
+	const tileOverrides = new LocalOverrides<TileBox>(
+		(a, b) =>
+			a.x === b.x &&
+			a.y === b.y &&
+			a.width === b.width &&
+			a.height === b.height &&
+			a.rotation === b.rotation,
+	);
+	const noteOverrides = new LocalOverrides<MapPoint>(
+		(a, b) => a.x === b.x && a.y === b.y,
+	);
 	const selectSettings = new SelectToolSettings();
+	const elements = {
+		pick: (point: MapPoint) => {
+			const store = storeRef as unknown as Parameters<
+				typeof pickSelectableElement
+			>[0]["store"];
+			return pickSelectableElement({
+				store,
+				grid: gridFromConfig(engine.config.grid),
+				scale: engine.getView().scale,
+				hiddenLayers: engine.getHiddenLayers(),
+				tokens: visibleTokens(
+					engine,
+					store as unknown as Parameters<typeof visibleTokens>[1],
+				),
+				point,
+			});
+		},
+		clear: () => {
+			if (templates.getSnapshot().pending !== null) {
+				templates.setPending(null);
+			}
+			if (templates.getSnapshot().selectedId !== null) {
+				templates.select(null);
+			}
+			if (drawing.selectedId !== null) {
+				drawing.update({ selectedId: null });
+			}
+			if (tile.selectedId !== null) {
+				tile.update({ selectedId: null });
+			}
+			if (note.selectedId !== null) {
+				note.update({ selectedId: null });
+			}
+		},
+		select: (element: SelectableElement) => {
+			elements.clear();
+			switch (element.collection) {
+				case "templates":
+					templates.select(element.id);
+					break;
+				case "drawings":
+					drawing.update({ shape: "select", selectedId: element.id });
+					break;
+				case "tiles":
+					tile.update({ selectedId: element.id });
+					break;
+				case "notes":
+					note.update({ selectedId: element.id });
+					break;
+				case "tokens":
+					break;
+			}
+		},
+	};
 	engine.registerTool({
 		mode: "template",
 		create: (context) =>
@@ -166,6 +255,42 @@ function createHarness() {
 					throw error;
 				},
 				wheelHost: null,
+				elements,
+			}),
+	});
+	engine.registerTool({
+		mode: "drawing",
+		create: (context) =>
+			new DrawingTool({
+				engine: context.engine,
+				store: context.store,
+				settings: drawing,
+				overlay: { show() {} },
+				defaultColors: () => ({ stroke: "#ffffff", fill: "#000000" }),
+				elements,
+			}),
+	});
+	engine.registerTool({
+		mode: "tile",
+		create: (context) =>
+			new TileTool({
+				engine: context.engine,
+				store: context.store,
+				settings: tile,
+				overrides: tileOverrides,
+				overlay: { show() {} },
+				elements,
+			}),
+	});
+	engine.registerTool({
+		mode: "note",
+		create: (context) =>
+			new NoteTool({
+				engine: context.engine,
+				store: context.store,
+				settings: note,
+				overrides: noteOverrides,
+				elements,
 			}),
 	});
 	engine.registerTool({
@@ -177,20 +302,14 @@ function createHarness() {
 				interaction: new TokenInteraction(),
 				settings: selectSettings,
 				overlay: { show() {} },
-				templates: {
-					pick: (point) =>
-						pickTemplateShape(
-							context.store.getDocs("templates"),
-							gridFromConfig(context.engine.config.grid),
-							point,
-						)?.id ?? null,
-					select: (id) => templates.select(id),
-				},
+				elements,
 			}),
 	});
 	engine.setToolMode("select");
 	cleanup = () => {
 		engine.destroy();
+		tileOverrides.dispose();
+		noteOverrides.dispose();
 		canvas.remove();
 		stage.destroy();
 	};
@@ -219,6 +338,9 @@ function createHarness() {
 		created,
 		removed,
 		templates,
+		drawing,
+		tile,
+		note,
 		click(x: number, y: number) {
 			pointer("pointerdown", x, y);
 			pointer("pointerup", x, y);
@@ -260,5 +382,257 @@ describe("template selection through the real map engine", () => {
 		expect(h.templates.getSnapshot().selectedId).toBe("t1");
 		expect(h.created).toEqual([]);
 		expect(h.docs.templates).toHaveLength(1);
+	});
+
+	test("select mode click still selects tokens while element picking is enabled", () => {
+		const h = createHarness({
+			templates: [],
+			tokens: [
+				{
+					id: "tk1",
+					sort: 1,
+					hidden: false,
+					createdBy: null,
+					levelId: null,
+					x: 800,
+					y: 500,
+					width: 1,
+					height: 1,
+					rotation: 0,
+					elevation: 0,
+					characterId: null,
+					ownerUserIds: [],
+					locked: false,
+				},
+			],
+		});
+		h.click(850, 550);
+		expect(h.engine.getSelection()).toEqual(["tk1"]);
+		expect(h.engine.toolMode).toBe("select");
+	});
+
+	test("template mode click on a token selects the token without placing a template", () => {
+		const h = createHarness({
+			templates: [],
+			tokens: [
+				{
+					id: "tk1",
+					sort: 1,
+					hidden: false,
+					createdBy: null,
+					levelId: null,
+					x: 800,
+					y: 500,
+					width: 1,
+					height: 1,
+					rotation: 0,
+					elevation: 0,
+					characterId: null,
+					ownerUserIds: [],
+					locked: false,
+				},
+			],
+		});
+		h.engine.setToolMode("template");
+		h.click(850, 550);
+		expect(h.engine.getSelection()).toEqual(["tk1"]);
+		expect(h.engine.toolMode).toBe("select");
+		expect(h.created).toEqual([]);
+	});
+
+	test("template mode click on blank map still places a template", async () => {
+		const h = createHarness({ templates: [] });
+		h.engine.setToolMode("template");
+		h.click(100, 100);
+		await settle();
+		expect(h.created).toHaveLength(1);
+		expect(h.created[0]?.collection).toBe("templates");
+	});
+
+	test("tile mode click on a token selects the token", () => {
+		const h = createHarness({
+			templates: [],
+			tokens: [
+				{
+					id: "tk1",
+					sort: 1,
+					hidden: false,
+					createdBy: null,
+					levelId: null,
+					x: 800,
+					y: 500,
+					width: 1,
+					height: 1,
+					rotation: 0,
+					elevation: 0,
+					characterId: null,
+					ownerUserIds: [],
+					locked: false,
+				},
+			],
+		});
+		h.engine.setToolMode("tile");
+		h.click(850, 550);
+		expect(h.engine.getSelection()).toEqual(["tk1"]);
+		expect(h.engine.toolMode).toBe("select");
+	});
+
+	test("drawing mode tap on a token selects the token without drawing", () => {
+		const h = createHarness({
+			templates: [],
+			tokens: [
+				{
+					id: "tk1",
+					sort: 1,
+					hidden: false,
+					createdBy: null,
+					levelId: null,
+					x: 800,
+					y: 500,
+					width: 1,
+					height: 1,
+					rotation: 0,
+					elevation: 0,
+					characterId: null,
+					ownerUserIds: [],
+					locked: false,
+				},
+			],
+		});
+		h.engine.setToolMode("drawing");
+		h.click(850, 550);
+		expect(h.engine.getSelection()).toEqual(["tk1"]);
+		expect(h.engine.toolMode).toBe("select");
+		expect(h.created).toEqual([]);
+	});
+
+	test("note mode tap on a token selects the token without creating a note", () => {
+		const h = createHarness({
+			templates: [],
+			tokens: [
+				{
+					id: "tk1",
+					sort: 1,
+					hidden: false,
+					createdBy: null,
+					levelId: null,
+					x: 800,
+					y: 500,
+					width: 1,
+					height: 1,
+					rotation: 0,
+					elevation: 0,
+					characterId: null,
+					ownerUserIds: [],
+					locked: false,
+				},
+			],
+		});
+		h.engine.setToolMode("note");
+		h.click(850, 550);
+		expect(h.engine.getSelection()).toEqual(["tk1"]);
+		expect(h.engine.toolMode).toBe("select");
+		expect(h.created).toEqual([]);
+	});
+
+	test("select mode click on a drawing selects it in drawing select mode", async () => {
+		const h = createHarness({
+			templates: [],
+			drawings: [
+				{
+					id: "d1",
+					sort: 1,
+					hidden: false,
+					createdBy: "gm",
+					type: "rect",
+					points: [100, 100, 200, 160],
+					stroke: { color: "#ffffff", width: 4, alpha: 1 },
+					fill: null,
+					fontSize: 48,
+				},
+			],
+		});
+		h.click(100, 130);
+		expect(h.drawing.shape).toBe("select");
+		expect(h.drawing.selectedId).toBe("d1");
+		expect(h.engine.toolMode).toBe("drawing");
+		h.canvas.dispatchEvent(
+			new KeyboardEvent("keydown", {
+				key: "Delete",
+				bubbles: true,
+				cancelable: true,
+			}),
+		);
+		await settle();
+		expect(h.removed).toEqual([{ collection: "drawings", ids: ["d1"] }]);
+	});
+
+	test("select mode click on a tile selects it in tile mode", async () => {
+		const h = createHarness({
+			templates: [],
+			tiles: [
+				{
+					id: "tile1",
+					sort: 1,
+					hidden: false,
+					createdBy: "gm",
+					x: 500,
+					y: 400,
+					width: 100,
+					height: 80,
+					rotation: 0,
+					img: "asset",
+					z: 0,
+					layer: "below",
+					roof: false,
+					occlusionAlpha: 0.2,
+					alpha: 1,
+				},
+			],
+		});
+		h.click(550, 440);
+		expect(h.tile.selectedId).toBe("tile1");
+		expect(h.engine.toolMode).toBe("tile");
+		h.canvas.dispatchEvent(
+			new KeyboardEvent("keydown", {
+				key: "Delete",
+				bubbles: true,
+				cancelable: true,
+			}),
+		);
+		await settle();
+		expect(h.removed).toEqual([{ collection: "tiles", ids: ["tile1"] }]);
+	});
+
+	test("select mode click on a note selects it in note mode", async () => {
+		const h = createHarness({
+			templates: [],
+			notes: [
+				{
+					id: "n1",
+					sort: 1,
+					hidden: false,
+					createdBy: "gm",
+					x: 700,
+					y: 300,
+					icon: "pin",
+					label: "秘密",
+					text: "内容",
+					handoutId: null,
+				},
+			],
+		});
+		h.click(700, 300);
+		expect(h.note.selectedId).toBe("n1");
+		expect(h.engine.toolMode).toBe("note");
+		h.canvas.dispatchEvent(
+			new KeyboardEvent("keydown", {
+				key: "Delete",
+				bubbles: true,
+				cancelable: true,
+			}),
+		);
+		await settle();
+		expect(h.removed).toEqual([{ collection: "notes", ids: ["n1"] }]);
 	});
 });

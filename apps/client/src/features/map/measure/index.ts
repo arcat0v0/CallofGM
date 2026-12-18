@@ -1,6 +1,7 @@
 import type { MeasurementPolicy } from "@cogm/shared";
 import type { MapLayerRendererRegistration } from "../engine/layers";
 import type { MapToolRegistration } from "../engine/tools";
+import type { SelectableElements } from "../selection/element-picker";
 import type { SceneDocStore } from "../store/scene-doc-store";
 import { RulerBroadcaster } from "./ruler-broadcaster";
 import { RulerController } from "./ruler-controller";
@@ -19,6 +20,7 @@ export interface MeasureFeatureDeps {
 	getPolicy: () => MeasurementPolicy | null;
 	/** 模板的创建 / 修改 / 删除失败时的提示 */
 	onError: (error: unknown) => void;
+	elements?: SelectableElements;
 }
 
 /** React 层（面板、工具按钮）读写测量功能所需的句柄 */
@@ -93,6 +95,7 @@ export function createMeasureFeature(deps: MeasureFeatureDeps): MeasureFeature {
 							presetHex(engine.colors, DEFAULT_TEMPLATE_COLOR_PRESET),
 						onError,
 						wheelHost: engine.canvas.parentElement,
+						elements: deps.elements,
 					}),
 			},
 		],

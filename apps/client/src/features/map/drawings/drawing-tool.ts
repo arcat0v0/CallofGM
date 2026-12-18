@@ -14,6 +14,10 @@ import type { MapPoint } from "@cogm/shared";
 import type { MapEngine } from "../engine/map-engine";
 import type { MapPointerEvent, MapTool } from "../engine/tools";
 import type { DrawingSettings } from "../scene-tools/settings";
+import {
+	applyElementSelection,
+	type SelectableElements,
+} from "../selection/element-picker";
 import type { SceneDocStore } from "../store/scene-doc-store";
 import {
 	buildDrawingInput,
@@ -33,7 +37,7 @@ import {
 
 export type DrawingToolEngine = Pick<
 	MapEngine,
-	"getView" | "reportCommandError"
+	"getView" | "reportCommandError" | "setSelection" | "setToolMode"
 >;
 
 export type DrawingToolStore = Pick<
@@ -61,6 +65,7 @@ export interface DrawingToolDeps {
 	overlay: DrawingOverlay;
 	/** 设置里没选色时使用的主题色（已解析成 #rrggbb） */
 	defaultColors: () => DrawingDefaultColors;
+	elements?: SelectableElements;
 	now?: () => number;
 }
 
@@ -198,6 +203,7 @@ export class DrawingTool implements MapTool {
 				this.commit(buildDrawingInput("freehand", points, style, { hidden: this.hiddenFlag() }));
 			} else {
 				this.clearPreview();
+				this.selectElementAt(event.world);
 			}
 			return;
 		}
@@ -207,6 +213,7 @@ export class DrawingTool implements MapTool {
 		});
 		if (isDegenerateCorner(points, this.px(MIN_DRAG_PX))) {
 			this.clearPreview();
+			this.selectElementAt(event.world);
 			return;
 		}
 		this.commit(
@@ -230,13 +237,33 @@ export class DrawingTool implements MapTool {
 		if (event.button !== 0) {
 			return;
 		}
+		if (this.vertices.length === 0 && this.selectElementAt(event.world)) {
+			return;
+		}
 		if (shape === "select") {
-			this.selectAt(event.world);
+			if (this.deps.elements) {
+				this.deps.settings.update({ selectedId: null });
+			} else {
+				this.selectAt(event.world);
+			}
 		} else if (shape === "polygon" && this.canDraw) {
 			this.addVertex(event);
 		} else if (shape === "text" && this.canDraw) {
 			this.placeText(event.world);
 		}
+	}
+
+	private selectElementAt(point: MapPoint): boolean {
+		const { elements, engine } = this.deps;
+		if (!elements) {
+			return false;
+		}
+		const picked = elements.pick(point);
+		if (!picked) {
+			return false;
+		}
+		applyElementSelection(engine, elements, picked);
+		return true;
 	}
 
 	// ---------- 选取 ----------

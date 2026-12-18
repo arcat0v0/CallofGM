@@ -37,6 +37,11 @@ import {
 	type TokenDragBlockedSegment,
 	type TokenDragRulerPath,
 } from "../measure/drag-ruler";
+import {
+	applyElementSelection,
+	type SelectableElement,
+	type SelectableElements,
+} from "../selection/element-picker";
 import type {
 	SceneDocPatch,
 	SceneDocStore,
@@ -205,18 +210,13 @@ export class SelectToolSettings {
 	}
 }
 
-export interface SelectToolTemplates {
-	pick(point: MapPoint): string | null;
-	select(id: string | null): void;
-}
-
 export interface SelectToolDeps {
 	engine: SelectToolEngine;
 	store: SelectToolStore;
 	interaction: TokenInteraction;
 	settings: SelectToolSettings;
 	overlay: BoxOverlay;
-	templates?: SelectToolTemplates;
+	elements?: SelectableElements;
 	/** 每次拖动新建一个预览调度器（测试可注入假实现） */
 	createScheduler?: (store: SelectToolStore) => DragPreviewScheduler;
 	/** 拖动路径快捷键解析挂接点（缺省使用 `matchMovePathKeyAction`） */
@@ -339,6 +339,10 @@ export class SelectTool implements MapTool {
 		return visibleTokens(engine, store);
 	}
 
+	private pickElement(point: MapPoint): SelectableElement | null {
+		return this.deps.elements?.pick(point) ?? null;
+	}
+
 	private origin(token: TokenDoc, grid: MapGrid): DragOrigin {
 		const override = this.deps.interaction.get(token.id);
 		return {
@@ -386,13 +390,20 @@ export class SelectTool implements MapTool {
 		this.rightPress = null;
 		const plainClick = isPlainMouseClick(event);
 		if (!plainClick) this.lastClick = null;
+		const picked = this.pickElement(event.world);
 		if (
 			event.pointerType === "mouse" &&
 			event.button === 2 &&
 			event.isPrimary
 		) {
-			const hit = pickTopToken(this.tokens(), this.grid.size, event.world);
+			const hit =
+				picked?.collection === "tokens"
+					? picked
+					: this.deps.elements
+						? undefined
+						: pickTopToken(this.tokens(), this.grid.size, event.world);
 			if (hit) {
+				this.deps.elements?.clear();
 				this.rightPress = {
 					id: hit.id,
 					screen: event.screen,
@@ -406,11 +417,22 @@ export class SelectTool implements MapTool {
 		}
 		const { engine, settings } = this.deps;
 		const grid = this.grid;
-		const hit = pickTopToken(this.tokens(), grid.size, event.world);
-		if (hit) {
+		if (picked && picked.collection !== "tokens" && this.deps.elements) {
+			this.lastClick = null;
+			applyElementSelection(engine, this.deps.elements, picked);
+			return true;
+		}
+		const tokenId =
+			picked?.collection === "tokens"
+				? picked.id
+				: this.deps.elements
+					? undefined
+					: pickTopToken(this.tokens(), grid.size, event.world)?.id;
+		if (tokenId) {
+			this.deps.elements?.clear();
 			const outcome = selectOnPress({
 				current: engine.getSelection(),
-				hitId: hit.id,
+				hitId: tokenId,
 				additive: event.shiftKey,
 			});
 			engine.setSelection(outcome.selection);
@@ -418,7 +440,7 @@ export class SelectTool implements MapTool {
 				kind: "token",
 				pointerId: event.pointerId,
 				pointerType: event.pointerType,
-				hitId: hit.id,
+				hitId: tokenId,
 				startWorld: event.world,
 				startScreen: event.screen,
 				origins: this.movableOrigins(outcome.selection, grid),
@@ -435,16 +457,7 @@ export class SelectTool implements MapTool {
 			};
 			return true;
 		}
-		const templateId = engine.getHiddenLayers().includes("templates")
-			? null
-			: (this.deps.templates?.pick(event.world) ?? null);
-		if (templateId) {
-			this.deps.templates?.select(templateId);
-			engine.setSelection([]);
-			engine.setToolMode("template");
-			return false;
-		}
-		this.deps.templates?.select(null);
+		this.deps.elements?.clear();
 		this.lastClick = null;
 		if (event.pointerType === "mouse" || settings.boxMode || event.shiftKey) {
 			this.gesture = {
@@ -487,9 +500,18 @@ export class SelectTool implements MapTool {
 		if (event.pointerType === "touch") {
 			return;
 		}
-		const hit = pickTopToken(this.tokens(), this.grid.size, event.world);
-		this.hovering = hit !== undefined;
-		this.deps.engine.setHover(hit?.id ?? null);
+		const picked = this.pickElement(event.world);
+		const hoverTokenId =
+			picked?.collection === "tokens"
+				? picked.id
+				: this.deps.elements
+					? null
+					: (pickTopToken(this.tokens(), this.grid.size, event.world)?.id ??
+						null);
+		this.hovering = this.deps.elements
+			? picked !== null
+			: hoverTokenId !== null;
+		this.deps.engine.setHover(hoverTokenId);
 	}
 
 	private moveBox(gesture: BoxGesture, event: MapPointerEvent): void {
@@ -982,6 +1004,9 @@ export class SelectTool implements MapTool {
 			this.deps.engine.getSelection().length > 0
 		) {
 			this.deps.engine.setSelection([]);
+		}
+		if (event.button === 0 && !event.shiftKey) {
+			this.deps.elements?.clear();
 		}
 	}
 

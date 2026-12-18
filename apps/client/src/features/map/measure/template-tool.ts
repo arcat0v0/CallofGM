@@ -21,6 +21,10 @@ import {
 } from "@cogm/shared";
 import type { MapEngine } from "../engine/map-engine";
 import type { MapPointerEvent, MapTool } from "../engine/tools";
+import {
+	applyElementSelection,
+	type SelectableElements,
+} from "../selection/element-picker";
 import type { SceneDocStore } from "../store/scene-doc-store";
 import { createMeasureContext, type MeasureContext } from "./measure-context";
 import { effectiveSnap } from "./ruler-model";
@@ -56,7 +60,7 @@ import type { TemplateSettings } from "./template-settings";
 
 export type TemplateToolEngine = Pick<
 	MapEngine,
-	"config" | "getView" | "setTargets"
+	"config" | "getView" | "setTargets" | "setSelection" | "setToolMode"
 > & { events: Pick<MapEngine["events"], "on"> };
 
 export type TemplateToolStore = Pick<
@@ -81,6 +85,7 @@ export interface TemplateToolDeps {
 	onError: (error: unknown) => void;
 	/** 接收滚轮旋转的元素（画布的宿主）；没有则不监听滚轮 */
 	wheelHost?: EventTarget | null;
+	elements?: SelectableElements;
 }
 
 /** 起点把手的命中半径（屏幕像素） */
@@ -246,6 +251,27 @@ export class TemplateTool implements MapTool {
 		return this.hitTemplate(world, "mouse") ?? this.hitTemplateShape(world);
 	}
 
+	private elementAt(world: MapPoint): boolean {
+		return this.deps.elements
+			? this.deps.elements.pick(world) !== null
+			: this.templateAt(world) !== undefined;
+	}
+
+	private selectElementAt(world: MapPoint): boolean {
+		const { elements, engine } = this.deps;
+		if (!elements) {
+			return false;
+		}
+		const picked = elements.pick(world);
+		if (!picked) {
+			return false;
+		}
+		this.deps.settings.setPending(null);
+		applyElementSelection(engine, elements, picked);
+		this.refresh();
+		return true;
+	}
+
 	private actionDeps(): TemplateActionDeps {
 		return {
 			engine: this.deps.engine,
@@ -262,7 +288,7 @@ export class TemplateTool implements MapTool {
 		if (!this.canPlace) {
 			return "not-allowed";
 		}
-		if (this.hover && this.templateAt(this.hover.world) !== undefined) {
+		if (this.hover && this.elementAt(this.hover.world)) {
 			return "pointer";
 		}
 		return "crosshair";
@@ -304,7 +330,7 @@ export class TemplateTool implements MapTool {
 		} else if (snapshot.pending) {
 			geometry = paramsToGeometry(this.params(), snapshot.pending);
 			handle = true;
-		} else if (this.hover && !this.templateAt(this.hover.world)) {
+		} else if (this.hover && !this.elementAt(this.hover.world)) {
 			geometry = paramsToGeometry(
 				this.params(),
 				this.snapOrigin(this.hover.world, this.hover.shift),
@@ -501,6 +527,9 @@ export class TemplateTool implements MapTool {
 			return;
 		}
 		// place：点一下用面板参数，拖动过则用拖出来的朝向与长度
+		if (!gesture.moved && this.selectElementAt(event.world)) {
+			return;
+		}
 		const geometry = gesture.geometry;
 		const params = this.params();
 		if (gesture.moved) {
@@ -532,6 +561,9 @@ export class TemplateTool implements MapTool {
 			return;
 		}
 		if (event.pointerType === "mouse" || !this.canPlace) {
+			return;
+		}
+		if (this.selectElementAt(event.world)) {
 			return;
 		}
 		settings.select(null);

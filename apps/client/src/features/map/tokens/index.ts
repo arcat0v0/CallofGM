@@ -2,11 +2,8 @@ import type { MapLayerRendererRegistration } from "../engine/layers";
 import type { MapToolRegistration } from "../engine/tools";
 import { PixiBoxOverlay } from "./box-overlay";
 import type { TokenCharacterSource } from "./character-source";
-import {
-	SelectTool,
-	SelectToolSettings,
-	type SelectToolTemplates,
-} from "./select-tool";
+import type { SelectableElements } from "../selection/element-picker";
+import { SelectTool, SelectToolSettings } from "./select-tool";
 import { SharedTargetLayerRenderer } from "./shared-target-renderer";
 import { SharedTargetSettings } from "./shared-targets";
 import { TargetTool } from "./target-tool";
@@ -18,7 +15,7 @@ export interface TokenFeatureDeps {
 	characters: TokenCharacterSource | null;
 	getRule: TokenRendererDeps["getRule"];
 	getSessionRule: TokenRendererDeps["getSessionRule"];
-	templates?: SelectToolTemplates;
+	elements?: SelectableElements;
 	/** 本席位 holderKey（过滤自己的远程目标回显）；缺省为 null */
 	ownHolderKey?: () => string | null;
 }
@@ -81,7 +78,7 @@ export function createTokenFeature(deps: TokenFeatureDeps): TokenFeature {
 					interaction,
 					settings,
 					overlay: new PixiBoxOverlay(engine),
-					templates: deps.templates,
+					elements: deps.elements,
 				}),
 		},
 		targetTool: {
