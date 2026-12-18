@@ -10,9 +10,16 @@
 import type { MapPoint } from "@cogm/shared";
 import { FreehandSampler } from "../drawings/freehand";
 import { isClosingClick } from "../drawings/shapes";
+import type { MapLayerId } from "../engine/layers";
 import type { MapEngine } from "../engine/map-engine";
 import type { MapPointerEvent, MapTool } from "../engine/tools";
 import type { FogSettings } from "../scene-tools/settings";
+import {
+	applyElementSelection,
+	pickFogRevealAt,
+	type SelectableElement,
+	type SelectableElements,
+} from "../selection/element-picker";
 import type { SceneDocStore } from "../store/scene-doc-store";
 import {
 	appendVertex,
@@ -25,10 +32,15 @@ import {
 
 export type FogToolEngine = Pick<
 	MapEngine,
-	"config" | "getView" | "reportCommandError"
->;
+	"config" | "getView" | "reportCommandError" | "setSelection" | "setToolMode"
+> & {
+	getHiddenLayers?(): readonly MapLayerId[];
+};
 
-export type FogToolStore = Pick<SceneDocStore, "create" | "permissions">;
+export type FogToolStore = Pick<
+	SceneDocStore,
+	"create" | "remove" | "getDocs" | "permissions"
+>;
 
 /** 草稿预览（Pixi 实现见 `fog-overlay.ts`）；`null` 清空 */
 export interface FogOverlay {
@@ -52,6 +64,7 @@ export interface FogToolDeps {
 	store: FogToolStore;
 	settings: FogSettings;
 	overlay: FogOverlay;
+	elements?: SelectableElements;
 	now?: () => number;
 }
 
@@ -78,12 +91,14 @@ export class FogTool implements MapTool {
 		this.deps.settings.bind({
 			finish: () => this.finishPolygon(),
 			cancel: () => this.cancelDraft(),
+			remove: () => this.removeSelected(),
 		});
 		this.deps.settings.setPendingVertices(0);
 	}
 
 	deactivate(): void {
 		this.cancelDraft();
+		this.deps.settings.update({ selectedId: null });
 		this.deps.settings.bind(null);
 	}
 
@@ -112,6 +127,36 @@ export class FogTool implements MapTool {
 		);
 	}
 
+	private clearSelected(): void {
+		if (this.deps.settings.selectedId !== null) {
+			this.deps.settings.update({ selectedId: null });
+		}
+	}
+
+	private fogRevealAt(point: MapPoint): SelectableElement | null {
+		if (!this.deps.engine.config.fog.enabled) {
+			return null;
+		}
+		if ((this.deps.engine.getHiddenLayers?.() ?? []).includes("fog")) {
+			return null;
+		}
+		const doc = pickFogRevealAt(this.deps.store.getDocs("fogReveals"), point);
+		return doc ? { collection: "fogReveals", id: doc.id } : null;
+	}
+
+	private selectAt(point: MapPoint): boolean {
+		const { elements, engine } = this.deps;
+		if (!elements) {
+			return false;
+		}
+		const picked = elements.pick(point) ?? this.fogRevealAt(point);
+		if (!picked) {
+			return false;
+		}
+		applyElementSelection(engine, elements, picked);
+		return true;
+	}
+
 	getCursor(): string {
 		return this.canEdit ? "crosshair" : "";
 	}
@@ -124,6 +169,7 @@ export class FogTool implements MapTool {
 		}
 		const { shape } = this.deps.settings;
 		if (shape === "rect") {
+			this.clearSelected();
 			this.gesture = {
 				kind: "rect",
 				pointerId: event.pointerId,
@@ -134,6 +180,7 @@ export class FogTool implements MapTool {
 			return true;
 		}
 		if (shape === "brush") {
+			this.clearSelected();
 			const sampler = new FreehandSampler(Math.max(1, this.brushRadius() / 4));
 			sampler.start(event.world);
 			this.gesture = { kind: "brush", pointerId: event.pointerId, sampler };
@@ -180,9 +227,12 @@ export class FogTool implements MapTool {
 			const dragged =
 				Math.abs(event.world.x - gesture.start.x) >= this.px(MIN_DRAG_PX) &&
 				Math.abs(event.world.y - gesture.start.y) >= this.px(MIN_DRAG_PX);
-			if (dragged) {
-				polygons.push(polygon);
+			if (!dragged) {
+				this.clearPreview();
+				this.selectAt(event.world);
+				return;
 			}
+			polygons.push(polygon);
 		} else {
 			gesture.sampler.add(event.world);
 			polygons.push(
@@ -203,8 +253,10 @@ export class FogTool implements MapTool {
 		}
 		const { shape } = this.deps.settings;
 		if (shape === "polygon") {
+			this.clearSelected();
 			this.addVertex(event);
 		} else if (shape === "brush") {
+			this.clearSelected();
 			// 点按一下 = 一个圆
 			this.commit(brushToPolygons([event.world.x, event.world.y], this.brushRadius()));
 		}
@@ -254,6 +306,21 @@ export class FogTool implements MapTool {
 		this.lastTap = null;
 		this.deps.settings.setPendingVertices(0);
 		this.clearPreview();
+	}
+
+	removeSelected(): void {
+		const { store, settings, engine } = this.deps;
+		const id = settings.selectedId;
+		if (id === null || !this.canEdit) {
+			return;
+		}
+		settings.update({ selectedId: null });
+		if (!store.getDocs("fogReveals").some((doc) => doc.id === id)) {
+			return;
+		}
+		store
+			.remove("fogReveals", [id])
+			.catch((error: unknown) => engine.reportCommandError(error));
 	}
 
 	// ---------- 预览与提交 ----------
@@ -306,24 +373,30 @@ export class FogTool implements MapTool {
 	onKeyDown(event: KeyboardEvent): boolean {
 		const { settings } = this.deps;
 		if (event.key === "Escape") {
-			this.cancelDraft();
+			if (this.gesture || this.vertices.length > 0) {
+				this.cancelDraft();
+			} else {
+				settings.update({ selectedId: null });
+			}
 			return true;
 		}
 		if (event.key === "Enter" && settings.shape === "polygon") {
 			this.finishPolygon();
 			return true;
 		}
-		if (
-			(event.key === "Backspace" || event.key === "Delete") &&
-			settings.shape === "polygon" &&
-			this.vertices.length > 0
-		) {
-			this.vertices = this.vertices.slice(0, -2);
-			settings.setPendingVertices(this.vertices.length / 2);
-			if (this.cursor) {
-				this.preview(this.cursor);
+		if (event.key === "Backspace" || event.key === "Delete") {
+			if (settings.shape === "polygon" && this.vertices.length > 0) {
+				this.vertices = this.vertices.slice(0, -2);
+				settings.setPendingVertices(this.vertices.length / 2);
+				if (this.cursor) {
+					this.preview(this.cursor);
+				}
+				return true;
 			}
-			return true;
+			if (this.canEdit && settings.selectedId !== null) {
+				this.removeSelected();
+				return true;
+			}
 		}
 		return false;
 	}

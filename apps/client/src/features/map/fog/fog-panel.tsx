@@ -1,4 +1,14 @@
-import { Brush, Check, Eraser, Eye, EyeOff, RotateCcw, Square, Pentagon } from "lucide-react";
+import {
+	Brush,
+	Check,
+	Eraser,
+	Eye,
+	EyeOff,
+	RotateCcw,
+	Square,
+	Pentagon,
+	Trash2,
+} from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { SegmentedControl } from "@/components/shared/segmented-control";
@@ -38,6 +48,9 @@ export function FogPanel({ session }: { session: MapSession }) {
 	const { engine, store } = session;
 	const enabled = engine.config.fog.enabled;
 	const operations = store.getDocs("fogReveals").length;
+	const selected = settings.selectedId
+		? store.getDoc("fogReveals", settings.selectedId)
+		: undefined;
 	const [pending, setPending] = useState(false);
 	const [confirmReset, setConfirmReset] = useState(false);
 
@@ -66,6 +79,29 @@ export function FogPanel({ session }: { session: MapSession }) {
 					{t("map.fog.disabledHint")}
 				</p>
 			)}
+
+			{selected ? (
+				<div className="flex flex-col gap-1.5 rounded-lg border border-border p-2">
+					<span className="text-label-medium">
+						{t("map.fog.selected", {
+							mode: t(
+								selected.mode === "reveal" ? "map.fog.reveal" : "map.fog.hide",
+							),
+						})}
+					</span>
+					<ButtonRow>
+						<Button
+							type="button"
+							variant="tonal"
+							size="sm"
+							onClick={() => settings.removeSelected()}
+						>
+							<Trash2 />
+							{t("map.fog.deleteSelected")}
+						</Button>
+					</ButtonRow>
+				</div>
+			) : null}
 
 			<SegmentedControl<FogOperation>
 				aria-label={t("map.fog.operation")}
@@ -163,7 +199,14 @@ export function FogPanel({ session }: { session: MapSession }) {
 					variant="tonal"
 					size="sm"
 					disabled={pending}
-					onClick={() => void run(() => revealAllFog(session))}
+					onClick={() =>
+						void run(async () => {
+							await revealAllFog(session);
+							if (settings.selectedId !== null) {
+								settings.update({ selectedId: null });
+							}
+						})
+					}
 				>
 					<Eraser />
 					{t("map.fog.revealAll")}
@@ -188,7 +231,12 @@ export function FogPanel({ session }: { session: MapSession }) {
 				confirmLabel={t("map.fog.reset")}
 				onConfirm={() => {
 					setConfirmReset(false);
-					void run(() => resetFog(session));
+					void run(async () => {
+						await resetFog(session);
+						if (settings.selectedId !== null) {
+							settings.update({ selectedId: null });
+						}
+					});
 				}}
 			/>
 		</PanelShell>

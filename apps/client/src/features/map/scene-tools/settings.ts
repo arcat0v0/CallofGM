@@ -178,12 +178,17 @@ export class FogSettings extends Observable {
 	brushCells = 2;
 	/** 多边形工具：正在绘制的顶点数 */
 	pendingVertices = 0;
+	/** 从地图上选中的迷雾操作 */
+	selectedId: string | null = null;
 
 	private finishHandler: (() => void) | null = null;
 	private cancelHandler: (() => void) | null = null;
+	private removeHandler: (() => void) | null = null;
 
 	update(
-		patch: Partial<Pick<FogSettings, "operation" | "shape" | "brushCells">>,
+		patch: Partial<
+			Pick<FogSettings, "operation" | "shape" | "brushCells" | "selectedId">
+		>,
 	): void {
 		Object.assign(this, patch);
 		this.changed();
@@ -196,9 +201,16 @@ export class FogSettings extends Observable {
 		}
 	}
 
-	bind(handlers: { finish: () => void; cancel: () => void } | null): void {
+	bind(
+		handlers: {
+			finish: () => void;
+			cancel: () => void;
+			remove: () => void;
+		} | null,
+	): void {
 		this.finishHandler = handlers?.finish ?? null;
 		this.cancelHandler = handlers?.cancel ?? null;
+		this.removeHandler = handlers?.remove ?? null;
 	}
 
 	finishPolygon(): void {
@@ -207,6 +219,10 @@ export class FogSettings extends Observable {
 
 	cancelDraft(): void {
 		this.cancelHandler?.();
+	}
+
+	removeSelected(): void {
+		this.removeHandler?.();
 	}
 }
 

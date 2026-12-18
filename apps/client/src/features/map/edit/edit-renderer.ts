@@ -20,9 +20,11 @@ class EditRenderer implements MapLayerRenderer {
 		ctx.bag.add(state.subscribe(this.schedule));
 		ctx.bag.add(ctx.engine.events.on("tool", this.schedule));
 		ctx.bag.add(ctx.engine.events.on("vision", this.schedule));
+		ctx.bag.add(ctx.engine.events.on("layers", this.schedule));
+		ctx.bag.add(ctx.engine.colors.onChange(this.schedule));
 		ctx.bag.add(ctx.store.subscribe((change) => {
 			if (change.type === "reset") state.set({ start: null, pointer: null, wallDragFrom: null, selected: new Set(), sourceId: null, doorMenu: null });
-			if (change.type !== "docs" || ["walls", "lights", "ambientSounds"].includes(change.collection)) this.schedule();
+			if (change.type !== "docs" || ["walls", "lights", "ambientSounds", "fogReveals"].includes(change.collection)) this.schedule();
 		}));
 		this.schedule();
 	}
@@ -68,6 +70,20 @@ class EditRenderer implements MapLayerRenderer {
 			for (const region of store.getDocs("regions")) {
 				for (const shape of region.shapes) {
 					paintRegionShape(overlay, shape, false, scale);
+				}
+			}
+			if (
+				engine.config.fog.enabled &&
+				!engine.getHiddenLayers().includes("fog")
+			) {
+				for (const doc of store.getDocs("fogReveals")) {
+					const color = engine.colors.get(
+						doc.mode === "reveal" ? "toneSuccess" : "toneDanger",
+					).color;
+					overlay
+						.poly([...doc.polygon], true)
+						.fill({ color, alpha: 0.06 })
+						.stroke({ width: 1.2 * unit, color, alpha: 0.55 });
 				}
 			}
 		}

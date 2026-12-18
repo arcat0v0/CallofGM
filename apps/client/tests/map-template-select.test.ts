@@ -23,6 +23,7 @@ import {
 import { MapEngine } from "../src/features/map/engine/map-engine";
 import { qualityProfile } from "../src/features/map/engine/quality";
 import { gridFromConfig } from "../src/features/map/engine/renderers/grid-lines";
+import { FogTool } from "../src/features/map/fog/fog-tool";
 import { TemplateSettings } from "../src/features/map/measure/template-settings";
 import { TemplateTool } from "../src/features/map/measure/template-tool";
 import { NoteTool } from "../src/features/map/notes/note-tool";
@@ -33,6 +34,7 @@ import {
 import { LocalOverrides } from "../src/features/map/scene-tools/overrides";
 import {
 	DrawingSettings,
+	FogSettings,
 	NoteSettings,
 	TileSettings,
 } from "../src/features/map/scene-tools/settings";
@@ -63,6 +65,7 @@ function createHarness(
 	initialDocs: Partial<
 		Record<SceneDocCollection, Array<Record<string, unknown> & { id: string }>>
 	> = {},
+	options: { fogEnabled?: boolean } = {},
 ) {
 	const canvas = document.createElement("canvas");
 	canvas.tabIndex = 0;
@@ -87,6 +90,7 @@ function createHarness(
 	const config: MapConfig = defaultMapConfig({
 		canvas: { width: 1200, height: 800 },
 		padding: 0,
+		fog: { enabled: options.fogEnabled ?? false },
 	});
 	const docs: Record<
 		string,
@@ -181,6 +185,7 @@ function createHarness(
 	const drawing = new DrawingSettings();
 	const tile = new TileSettings();
 	const note = new NoteSettings();
+	const fog = new FogSettings();
 	const tileOverrides = new LocalOverrides<TileBox>(
 		(a, b) =>
 			a.x === b.x &&
@@ -209,6 +214,7 @@ function createHarness(
 				),
 				point,
 				includeControls: engine.toolMode === "select",
+				fogEnabled: engine.config.fog.enabled,
 			});
 		},
 		clear: () => {
@@ -226,6 +232,9 @@ function createHarness(
 			}
 			if (note.selectedId !== null) {
 				note.update({ selectedId: null });
+			}
+			if (fog.selectedId !== null) {
+				fog.update({ selectedId: null });
 			}
 			const edit = mapEditing(engine).get();
 			if (
@@ -287,6 +296,9 @@ function createHarness(
 						selected: element.id,
 						points: [],
 					});
+					break;
+				case "fogReveals":
+					fog.update({ selectedId: element.id });
 					break;
 				case "tokens":
 					break;
@@ -353,6 +365,17 @@ function createHarness(
 			}),
 	});
 	engine.registerTool({
+		mode: "fog",
+		create: (context) =>
+			new FogTool({
+				engine: context.engine,
+				store: context.store,
+				settings: fog,
+				overlay: { show() {} },
+				elements,
+			}),
+	});
+	engine.registerTool({
 		mode: "select",
 		create: (context) =>
 			new SelectTool({
@@ -400,6 +423,7 @@ function createHarness(
 		drawing,
 		tile,
 		note,
+		fog,
 		click(x: number, y: number) {
 			pointer("pointerdown", x, y);
 			pointer("pointerup", x, y);
@@ -810,5 +834,136 @@ describe("template selection through the real map engine", () => {
 		);
 		await settle();
 		expect(h.removed).toEqual([{ collection: "notes", ids: ["n1"] }]);
+	});
+
+	test("select mode click on a fog operation switches to fog mode and Delete removes it", async () => {
+		const h = createHarness(
+			{
+				templates: [],
+				fogReveals: [
+					{
+						id: "f1",
+						sort: 1,
+						hidden: false,
+						createdBy: "gm",
+						levelId: null,
+						mode: "reveal",
+						polygon: [200, 200, 600, 200, 600, 600, 200, 600],
+					},
+				],
+			},
+			{ fogEnabled: true },
+		);
+		h.click(300, 300);
+		expect(h.engine.toolMode).toBe("fog");
+		expect(h.fog.selectedId).toBe("f1");
+		expect(h.removed).toEqual([]);
+		h.canvas.dispatchEvent(
+			new KeyboardEvent("keydown", {
+				key: "Delete",
+				bubbles: true,
+				cancelable: true,
+			}),
+		);
+		await settle();
+		expect(h.removed).toEqual([{ collection: "fogReveals", ids: ["f1"] }]);
+		expect(h.fog.selectedId).toBeNull();
+	});
+
+	test("fog operation is ignored when fog is disabled", () => {
+		const fogReveal = {
+			id: "f1",
+			sort: 1,
+			hidden: false,
+			createdBy: "gm",
+			levelId: null,
+			mode: "reveal",
+			polygon: [200, 200, 600, 200, 600, 600, 200, 600],
+		};
+		const disabled = createHarness(
+			{ templates: [], fogReveals: [fogReveal] },
+			{ fogEnabled: false },
+		);
+		disabled.click(300, 300);
+		expect(disabled.engine.toolMode).toBe("select");
+		expect(disabled.fog.selectedId).toBeNull();
+	});
+
+	test("hidden fog layer is not pickable in select mode", () => {
+		const h = createHarness(
+			{
+				templates: [],
+				fogReveals: [
+					{
+						id: "f1",
+						sort: 1,
+						hidden: false,
+						createdBy: "gm",
+						levelId: null,
+						mode: "reveal",
+						polygon: [200, 200, 600, 200, 600, 600, 200, 600],
+					},
+				],
+			},
+			{ fogEnabled: true },
+		);
+		h.engine.setLayerVisible("fog", false);
+		h.click(300, 300);
+		expect(h.engine.toolMode).toBe("select");
+		expect(h.fog.selectedId).toBeNull();
+	});
+
+	test("fog rect tool click without drag selects existing operation instead of creating", async () => {
+		const h = createHarness(
+			{
+				templates: [],
+				fogReveals: [
+					{
+						id: "f1",
+						sort: 1,
+						hidden: false,
+						createdBy: "gm",
+						levelId: null,
+						mode: "reveal",
+						polygon: [200, 200, 600, 200, 600, 600, 200, 600],
+					},
+				],
+			},
+			{ fogEnabled: true },
+		);
+		h.engine.setToolMode("fog");
+		h.fog.update({ shape: "rect" });
+		h.click(300, 300);
+		await settle();
+		expect(h.fog.selectedId).toBe("f1");
+		expect(h.created).toEqual([]);
+	});
+
+	test("fog panel removal deletes the selected operation and clears selection", async () => {
+		const h = createHarness(
+			{
+				templates: [],
+				fogReveals: [
+					{
+						id: "f1",
+						sort: 1,
+						hidden: false,
+						createdBy: "gm",
+						levelId: null,
+						mode: "reveal",
+						polygon: [200, 200, 600, 200, 600, 600, 200, 600],
+					},
+				],
+			},
+			{ fogEnabled: true },
+		);
+		h.engine.setToolMode("fog");
+		h.fog.update({ shape: "rect" });
+		h.click(300, 300);
+		await settle();
+		h.fog.removeSelected();
+		await settle();
+		expect(h.removed).toEqual([{ collection: "fogReveals", ids: ["f1"] }]);
+		expect(h.fog.selectedId).toBeNull();
 	});
 });

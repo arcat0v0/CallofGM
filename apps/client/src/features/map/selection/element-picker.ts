@@ -1,8 +1,14 @@
-import { type MapGrid, type MapPoint, regionContainsPoint } from "@cogm/shared";
+import {
+	type MapGrid,
+	type MapPoint,
+	regionContainsPoint,
+	type SceneDoc,
+} from "@cogm/shared";
 import { pickTopDrawing } from "../drawings/shapes";
 import { projectToWall } from "../edit/edit-model";
 import type { MapLayerId } from "../engine/layers";
 import type { MapToolMode } from "../engine/tools";
+import { pointInPolygon } from "../geometry";
 import { pickTemplateShape } from "../measure/template-geometry";
 import { NOTE_RADIUS_PX, pickTopNote } from "../notes/note-geometry";
 import type { SceneDocStore } from "../store/scene-doc-store";
@@ -19,6 +25,7 @@ export const SELECTABLE_ELEMENT_COLLECTIONS = [
 	"lights",
 	"ambientSounds",
 	"regions",
+	"fogReveals",
 ] as const;
 export type SelectableElementCollection =
 	(typeof SELECTABLE_ELEMENT_COLLECTIONS)[number];
@@ -50,6 +57,7 @@ const ELEMENT_TOOL_MODES: Partial<
 	lights: "light",
 	ambientSounds: "sound",
 	regions: "region",
+	fogReveals: "fog",
 };
 
 export function applyElementSelection(
@@ -79,6 +87,7 @@ export interface SelectableElementContext {
 	tokens: readonly TokenDoc[];
 	point: MapPoint;
 	includeControls?: boolean;
+	fogEnabled?: boolean;
 }
 
 const DRAWING_PICK_RADIUS_PX = 10;
@@ -94,6 +103,19 @@ function pickPointSource<T extends { id: string; x: number; y: number }>(
 	for (let index = docs.length - 1; index >= 0; index -= 1) {
 		const doc = docs[index];
 		if (doc && Math.hypot(doc.x - point.x, doc.y - point.y) <= reach) {
+			return doc;
+		}
+	}
+	return undefined;
+}
+
+export function pickFogRevealAt(
+	docs: readonly SceneDoc<"fogReveals">[],
+	point: MapPoint,
+): SceneDoc<"fogReveals"> | undefined {
+	for (let index = docs.length - 1; index >= 0; index -= 1) {
+		const doc = docs[index];
+		if (doc && pointInPolygon(point, doc.polygon)) {
 			return doc;
 		}
 	}
@@ -202,6 +224,12 @@ export function pickSelectableElement(
 				region.shapes.some((shape) => regionContainsPoint(shape, point))
 			) {
 				return { collection: "regions", id: region.id };
+			}
+		}
+		if (context.fogEnabled && !hidden.has("fog")) {
+			const fog = pickFogRevealAt(store.getDocs("fogReveals"), point);
+			if (fog) {
+				return { collection: "fogReveals", id: fog.id };
 			}
 		}
 	}

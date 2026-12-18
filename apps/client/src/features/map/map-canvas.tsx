@@ -197,6 +197,7 @@ function MapCanvas({
 							tokens: visibleTokens(engine, createdStore),
 							point,
 							includeControls: engine.toolMode === "select",
+							fogEnabled: config.fog.enabled,
 						});
 					},
 					clear: () => clearElementSelections(),
@@ -231,6 +232,9 @@ function MapCanvas({
 					}
 					if (sceneTools.settings.note.selectedId !== null) {
 						sceneTools.settings.note.update({ selectedId: null });
+					}
+					if (sceneTools.settings.fog.selectedId !== null) {
+						sceneTools.settings.fog.update({ selectedId: null });
 					}
 					if (engine) {
 						const editing = mapEditing(engine);
@@ -306,6 +310,9 @@ function MapCanvas({
 									points: [],
 								});
 							}
+							break;
+						case "fogReveals":
+							sceneTools.settings.fog.update({ selectedId: element.id });
 							break;
 						case "tokens":
 							break;

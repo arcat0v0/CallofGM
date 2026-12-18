@@ -170,12 +170,23 @@ const region = (id: string) => ({
 	elevation: { min: null, max: null },
 });
 
+const fog = (id: string, mode: "reveal" | "hide" = "reveal") => ({
+	id,
+	sort: 1,
+	hidden: false,
+	createdBy: "gm",
+	levelId: null,
+	mode,
+	polygon: [400, 400, 600, 400, 600, 600, 400, 600],
+});
+
 function pick(
 	docs: Partial<Record<SceneDocCollection, readonly unknown[]>>,
 	options: {
 		actor?: SceneActor;
 		hiddenLayers?: readonly MapLayerId[];
 		includeControls?: boolean;
+		fogEnabled?: boolean;
 	} = {},
 ) {
 	return pickSelectableElement({
@@ -192,6 +203,7 @@ function pick(
 		tokens: (docs.tokens ?? []) as never,
 		point: center,
 		includeControls: options.includeControls,
+		fogEnabled: options.fogEnabled,
 	});
 }
 
@@ -336,6 +348,32 @@ describe("selectable element picking", () => {
 				{ includeControls: true },
 			),
 		).toEqual({ collection: "tokens", id: "token" });
+	});
+
+	test("GM selects fog operations only when fog is visible and below other elements", () => {
+		const docs = { fogReveals: [fog("a"), fog("b", "hide")] };
+		expect(pick(docs, { includeControls: true, fogEnabled: true })).toEqual({
+			collection: "fogReveals",
+			id: "b",
+		});
+		expect(pick(docs, { includeControls: true })).toBeNull();
+		expect(
+			pick(docs, {
+				includeControls: true,
+				fogEnabled: true,
+				hiddenLayers: ["fog"],
+			}),
+		).toBeNull();
+		expect(
+			pick(docs, { includeControls: true, fogEnabled: true, actor: PLAYER }),
+		).toBeNull();
+		expect(pick(docs, { fogEnabled: true })).toBeNull();
+		expect(
+			pick(
+				{ regions: [region("region")], fogReveals: [fog("fog")] },
+				{ includeControls: true, fogEnabled: true },
+			),
+		).toEqual({ collection: "regions", id: "region" });
 	});
 
 	test("returns null when a point is outside every element", () => {

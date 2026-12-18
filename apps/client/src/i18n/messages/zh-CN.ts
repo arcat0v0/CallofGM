@@ -2221,6 +2221,8 @@ export const zhCN: Record<string, string> = {
 	"map.fog.resetTitle": "重置迷雾？",
 	"map.fog.resetDescription": "会清除全部 {count} 条揭开 / 遮蔽记录，整张地图重新被遮住。",
 	"map.fog.failed": "无法修改迷雾",
+	"map.fog.selected": "已选择：{mode}",
+	"map.fog.deleteSelected": "删除所选迷雾",
 	"map.loading": "正在加载地图",
 	"map.loadFailed": "地图无法显示",
 	"map.loadFailedDescription": "地图画布初始化失败，可能是当前浏览器不支持 WebGL。请刷新页面，或在设置中调低地图画质后重试。",
