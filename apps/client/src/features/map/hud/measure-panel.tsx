@@ -1,21 +1,15 @@
-import { ChevronDown, ChevronUp, X } from "lucide-react";
-import { type ReactNode, useState } from "react";
-import { IconButton } from "@/components/ui/icon-button";
+import type { ReactNode } from "react";
 import { t } from "@/i18n";
-import { cn } from "@/lib/utils";
+import { PanelShell } from "../scene-tools/panel-parts";
 
 /**
- * 测量面板的共同外壳：玻璃面板（标尺 / 模板共用），标题 + 折叠 + 关闭 + 内容。
- * 不负责定位——由工具栏的面板宿主（`MapToolbar`）摆在竖条旁边或底部抽屉上方。
- * 关闭回到选择模式。窄屏（手机上地图区域只有屏幕上半部分）可折叠成一行，免得面板盖住整张地图；
- * `footer` 不随折叠隐藏（如触屏上待确认的「放置 / 取消」）。
+ * 测量面板的共同外壳：标尺 / 模板共用，复用场景工具面板的标题栏与返回 / 关闭操作。
+ * `footer` 固定在内容末尾（如触屏上待确认的「放置 / 取消」）。
  */
 export function MeasurePanel({
 	title,
 	onClose,
 	headerExtra,
-	collapsible = false,
-	defaultCollapsed = false,
 	footer,
 	className,
 	children,
@@ -23,52 +17,21 @@ export function MeasurePanel({
 	title: string;
 	onClose: () => void;
 	headerExtra?: ReactNode;
-	collapsible?: boolean;
-	defaultCollapsed?: boolean;
 	footer?: ReactNode;
 	className?: string;
 	children: ReactNode;
 }) {
-	const [collapsed, setCollapsed] = useState(defaultCollapsed);
-	const folded = collapsible && collapsed;
-	const toggleLabel = folded ? t("map.measure.expand") : t("map.measure.collapse");
 	return (
-		<div
-			role="group"
-			aria-label={title}
-			data-slot="measure-panel"
-			className={cn(
-				"stage-glass shadow-overlay text-md-on-surface pointer-events-auto flex max-h-full min-h-0 w-full flex-col gap-3 overflow-y-auto overscroll-contain rounded-xl p-3",
-				className,
-			)}
+		<PanelShell
+			title={title}
+			label={title}
+			actions={headerExtra}
+			onClose={onClose}
+			closeLabel={t("map.measure.exit")}
+			footer={footer}
+			className={className}
 		>
-			<header className="flex items-center gap-2">
-				<h2 className="min-w-0 flex-1 truncate text-title-small-emph">{title}</h2>
-				{headerExtra}
-				{collapsible ? (
-					<IconButton
-						size="xs"
-						variant="text"
-						aria-label={toggleLabel}
-						title={toggleLabel}
-						aria-expanded={!folded}
-						onClick={() => setCollapsed(!collapsed)}
-					>
-						{folded ? <ChevronUp /> : <ChevronDown />}
-					</IconButton>
-				) : null}
-				<IconButton
-					size="xs"
-					variant="text"
-					aria-label={t("map.measure.exit")}
-					title={t("map.measure.exit")}
-					onClick={onClose}
-				>
-					<X />
-				</IconButton>
-			</header>
-			{folded ? null : children}
-			{footer}
-		</div>
+			{children}
+		</PanelShell>
 	);
 }

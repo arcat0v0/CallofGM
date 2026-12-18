@@ -35,9 +35,7 @@ import {
 	canRemoveTemplate,
 } from "../measure/template-permissions";
 import { TEMPLATE_SHAPE_ICONS } from "../measure/template-shape-icons";
-import { isCompactCanvas } from "../measure/panel-layout";
 import {
-	useCanvasSize,
 	useTemplateDocsVersion,
 	useTemplateSettings,
 } from "../measure/use-measure";
@@ -69,7 +67,6 @@ export function TemplatePanel({ session }: { session: MapSession }) {
 	const snapshot = useTemplateSettings(settings);
 	useTemplateDocsVersion(session);
 	const coarse = useMediaQuery(COARSE_POINTER, false);
-	const compact = isCompactCanvas(useCanvasSize(session));
 	const { permissions } = session.store;
 	const config = session.engine.config;
 	const measure = useMemo(
@@ -123,8 +120,6 @@ export function TemplatePanel({ session }: { session: MapSession }) {
 	return (
 		<MeasurePanel
 			title={title}
-			collapsible
-			defaultCollapsed={compact}
 			footer={
 				!selected && snapshot.pending ? (
 					<div className="flex items-center gap-2">

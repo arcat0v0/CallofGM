@@ -38,13 +38,7 @@ import {
 type Layer = "below" | "overhead";
 
 /** 贴图选项（仅 GM）：上传 / 复用素材、层级与屋顶、显隐与吸附；选中贴图时这里的开关直接作用于它 */
-export function TilePanel({
-	session,
-	onBack,
-}: {
-	session: MapSession;
-	onBack: () => void;
-}) {
+export function TilePanel({ session }: { session: MapSession }) {
 	const settings = useObservable(session.sceneTools.tile);
 	const version = useCollectionVersion(session, "tiles", "tokens");
 	const { store } = session;
@@ -102,11 +96,7 @@ export function TilePanel({
 	}
 
 	return (
-		<PanelShell
-			title={t("map.tile.title")}
-			label={t("map.tile.title")}
-			onBack={onBack}
-		>
+		<PanelShell title={t("map.tile.title")} label={t("map.tile.title")}>
 			<ButtonRow>
 				<input
 					ref={fileInput}

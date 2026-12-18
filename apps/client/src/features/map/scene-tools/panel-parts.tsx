@@ -1,6 +1,6 @@
-import { ChevronDown, ChevronLeft, ChevronUp, X } from "lucide-react";
+import { ChevronLeft, X } from "lucide-react";
 import type * as React from "react";
-import { type ReactNode, useState } from "react";
+import { createContext, type ReactNode, useContext } from "react";
 import { IconButton } from "@/components/ui/icon-button";
 import { Label } from "@/components/ui/label";
 import { PopoverContent } from "@/components/ui/popover";
@@ -9,79 +9,94 @@ import { Switch } from "@/components/ui/switch";
 import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 
+export interface PanelNavigation {
+	label: string;
+	onBack: () => void;
+}
+
+const PanelNavigationContext = createContext<PanelNavigation | null>(null);
+
+export function PanelNavigationProvider({
+	value,
+	children,
+}: {
+	value: PanelNavigation | null;
+	children: ReactNode;
+}) {
+	return (
+		<PanelNavigationContext.Provider value={value}>
+			{children}
+		</PanelNavigationContext.Provider>
+	);
+}
+
 /**
  * 场景工具选项面板的外壳：玻璃面板。它不负责定位——由工具栏的面板宿主
  * （`MapToolbar`）摆在竖条旁边或底部抽屉上方，宽度占满宿主给的空间。
- * 传 `onClose` 时标题行带关闭按钮（工具栏入口面板用；工具模式的面板靠切换工具退出）。
+ * 标题行的返回按钮来自宿主工具栏的导航上下文；传 `onClose` 时另带关闭按钮。
  */
 export function PanelShell({
 	title,
 	label,
 	actions,
-	onBack,
 	onClose,
+	closeLabel,
+	footer,
 	className,
 	children,
 }: {
 	title: string;
 	label: string;
 	actions?: ReactNode;
-	onBack?: () => void;
 	onClose?: () => void;
+	closeLabel?: string;
+	footer?: ReactNode;
 	className?: string;
 	children: ReactNode;
 }) {
-	// 窄屏的地图区域很小：面板可以收起，只留标题行，把地图让出来
-	const [collapsed, setCollapsed] = useState(false);
+	const navigation = useContext(PanelNavigationContext);
 	return (
 		<section
 			role="group"
 			aria-label={label}
 			data-slot="scene-tool-panel"
 			className={cn(
-				"stage-glass shadow-overlay text-md-on-surface pointer-events-auto flex max-h-full min-h-0 w-full flex-col gap-3 overflow-y-auto overscroll-contain rounded-xl p-3",
+				"stage-glass shadow-overlay text-md-on-surface pointer-events-auto flex max-h-full min-h-0 w-full flex-col gap-3 overflow-clip rounded-xl p-3",
 				className,
 			)}
 		>
-			<header className="flex items-center gap-2">
-				<h2 className="min-w-0 flex-1 truncate text-title-small-emph">{title}</h2>
-				{actions}
-				{onBack ? (
-					<IconButton
-						size="xs"
-						variant="text"
-						aria-label={t("map.toolbar.backToMore")}
-						title={t("map.toolbar.backToMore")}
-						onClick={onBack}
-					>
-						<ChevronLeft />
-					</IconButton>
-				) : (
-					<IconButton
-						size="xs"
-						variant="text"
-						aria-label={
-							collapsed ? t("map.tools.expand") : t("map.tools.collapse")
-						}
-						aria-expanded={!collapsed}
-						onClick={() => setCollapsed((current) => !current)}
-					>
-						{collapsed ? <ChevronUp /> : <ChevronDown />}
-					</IconButton>
-				)}
-				{onClose ? (
-					<IconButton
-						size="xs"
-						variant="text"
-						aria-label={t("map.tools.closePanel")}
-						title={t("map.tools.closePanel")}
-						onClick={onClose}
-					>
-						<X />
-					</IconButton>
-				) : null}
-			</header>
-			{collapsed ? null : children}
+			<div className="flex min-h-0 flex-1 flex-col gap-[inherit] overflow-y-auto overscroll-contain">
+				<header className="flex items-center gap-2">
+					<h2 className="min-w-0 flex-1 truncate text-title-small-emph">
+						{title}
+					</h2>
+					{actions}
+					{navigation ? (
+						<IconButton
+							size="xs"
+							variant="text"
+							aria-label={navigation.label}
+							title={navigation.label}
+							onClick={navigation.onBack}
+						>
+							<ChevronLeft />
+						</IconButton>
+					) : null}
+					{onClose ? (
+						<IconButton
+							size="xs"
+							variant="text"
+							aria-label={closeLabel ?? t("map.tools.closePanel")}
+							title={closeLabel ?? t("map.tools.closePanel")}
+							onClick={onClose}
+						>
+							<X />
+						</IconButton>
+					) : null}
+				</header>
+				{children}
+				{footer}
+			</div>
 		</section>
 	);
 }

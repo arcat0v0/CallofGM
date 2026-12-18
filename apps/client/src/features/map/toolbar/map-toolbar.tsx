@@ -47,7 +47,10 @@ import { TEMPLATE_SHAPE_ICONS } from "../measure/template-shape-icons";
 import { NotePanel } from "../notes/note-panel";
 import { TilePanel } from "../tiles/tile-panel";
 import { TargetPanel } from "../tokens/target-panel";
-import { PanelShell } from "../scene-tools/panel-parts";
+import {
+	PanelNavigationProvider,
+	PanelShell,
+} from "../scene-tools/panel-parts";
 import { useCollectionVersion, useToolMode } from "../scene-tools/use-observable";
 import { LayersPanel } from "./layers-panel";
 import { PingPanel, PlacePanel, ViewPanel } from "./entry-panels";
@@ -156,6 +159,7 @@ export function MapToolbar({ session, variant, capabilities, floating, className
 		: [];
 	const { shape } = useTemplateSettings(session.measure.templates);
 	const [openPanel, setOpenPanel] = useState<ToolbarPanelId | "more" | null>(null);
+	const [panelParent, setPanelParent] = useState<"more" | null>(null);
 	const [expanded, setExpanded] = useState(true);
 	const [marker, setMarker] = useState<MapPoint | null>(null);
 	useEffect(() => {
@@ -211,12 +215,16 @@ export function MapToolbar({ session, variant, capabilities, floating, className
 	useEffect(() => {
 		if (openPanel && openPanel !== "more" && !resolved.panels.includes(openPanel)) {
 			setOpenPanel(null);
+			setPanelParent(null);
 		}
 	}, [openPanel, resolved.panels]);
 
 	function switchMode(next: MapToolbarMode) {
+		const fromMore = openPanel === "more";
+		const target = mode === next && next !== "select" ? "select" : next;
 		setOpenPanel(null);
-		engine.setToolMode(mode === next && next !== "select" ? "select" : next);
+		engine.setToolMode(target);
+		setPanelParent(fromMore && target !== "select" ? "more" : null);
 		// 选好工具后，键盘手势立即作用于画布，无需先点空地丢掉选择。
 		engine.canvas?.focus({ preventScroll: true });
 	}
@@ -247,9 +255,17 @@ export function MapToolbar({ session, variant, capabilities, floating, className
 	const moreRef = useRef<HTMLButtonElement>(null);
 	const closePanel = () => {
 		setOpenPanel(null);
+		if (openPanel !== "more") setPanelParent(null);
 		const trigger = openPanel === "place" ? placeRef : openPanel === "objects" && rail ? objectsRef : moreRef;
 		trigger.current?.focus({ preventScroll: true });
 	};
+
+	function backToMore() {
+		if (mode !== "select") engine.setToolMode("select");
+		setOpenPanel("more");
+		setPanelParent(null);
+		moreRef.current?.focus({ preventScroll: true });
+	}
 
 	useEffect(() => {
 		if (openPanel && expanded) {
@@ -261,7 +277,14 @@ export function MapToolbar({ session, variant, capabilities, floating, className
 	}, [openPanel, expanded, touch]);
 
 	// 画布快捷键切换工具时，应同步露出新工具的选项。
-	useEffect(() => engine.events.on("tool", () => setOpenPanel(null)), [engine]);
+	useEffect(
+		() =>
+			engine.events.on("tool", () => {
+				setOpenPanel(null);
+				setPanelParent(null);
+			}),
+		[engine],
+	);
 
 	function toolAction(id: MapToolbarMode): ToolAction {
 		return {
@@ -277,8 +300,11 @@ export function MapToolbar({ session, variant, capabilities, floating, className
 			label: t(`map.panels.${id}`),
 			active: openPanel === id,
 			onClick: () => {
+				const fromMore = openPanel === "more";
 				if (id === "place" && mode !== "select") engine.setToolMode("select");
-				setOpenPanel(openPanel === id ? null : id);
+				const next = openPanel === id ? null : id;
+				setOpenPanel(next);
+				setPanelParent(next && fromMore ? "more" : null);
 			},
 		};
 	}
@@ -452,6 +478,7 @@ export function MapToolbar({ session, variant, capabilities, floating, className
 					setMarker(point);
 					if (covered || !rail) {
 						setOpenPanel(null);
+						setPanelParent(null);
 						engine.canvas?.focus({ preventScroll: true });
 					}
 				}} />
@@ -478,15 +505,7 @@ export function MapToolbar({ session, variant, capabilities, floating, className
 	} else if (mode === "drawing" && hasMode("drawing")) {
 		panel = <DrawingPanel session={session} />;
 	} else if (mode === "tile" && hasMode("tile")) {
-		panel = (
-			<TilePanel
-				session={session}
-				onBack={() => {
-					engine.setToolMode("select");
-					setOpenPanel("more");
-				}}
-			/>
-		);
+		panel = <TilePanel session={session} />;
 	} else if (mode === "note" && hasMode("note")) {
 		panel = <NotePanel session={session} />;
 	} else if (mode === "fog" && hasMode("fog")) {
@@ -522,6 +541,10 @@ export function MapToolbar({ session, variant, capabilities, floating, className
 			)}
 		</ToolDock>
 	);
+	const panelNavigation =
+		openPanel !== "more" && panelParent === "more"
+			? { label: t("map.toolbar.backToMore"), onBack: backToMore }
+			: null;
 	const options = expanded && panel ? (
 		<fieldset
 			aria-label={t("map.tools.label")}
@@ -538,7 +561,9 @@ export function MapToolbar({ session, variant, capabilities, floating, className
 				rail ? "absolute inset-y-0 left-0 w-[min(20rem,100%)]" : "max-h-[60%] w-full",
 			)}
 		>
-			{panel}
+			<PanelNavigationProvider value={panelNavigation}>
+				{panel}
+			</PanelNavigationProvider>
 		</fieldset>
 	) : null;
 

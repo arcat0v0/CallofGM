@@ -4,8 +4,11 @@ import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { TypedEmitter } from "../src/features/map/engine/emitter";
 import type { MapEngineEvents } from "../src/features/map/engine/map-engine";
 import type { MapToolMode } from "../src/features/map/engine/tools";
+import { EMPTY_LIST } from "../src/features/map/host/types";
 import type { MapSession } from "../src/features/map/map-session";
-import { TileSettings } from "../src/features/map/scene-tools/settings";
+import { RulerController } from "../src/features/map/measure/ruler-controller";
+import { TemplateSettings } from "../src/features/map/measure/template-settings";
+import { createSceneToolSettings } from "../src/features/map/scene-tools/settings";
 import { emptyTempState } from "../src/features/map/store/map-state";
 import { createScenePermissions, type SceneDocStoreChange } from "../src/features/map/store/scene-doc-store";
 import { SelectToolSettings } from "../src/features/map/tokens/select-tool";
@@ -87,6 +90,60 @@ function fakeSession(
 		host: { kind: options.hostKind ?? "session", getRuleId: () => null },
 	} as unknown as MapSession;
 	return { session, modeCalls, layerCalls, setSelectionCalls, targets: () => targets };
+}
+
+function interactiveSession(actor: SceneActor = GM) {
+	const result = fakeSession(actor);
+	const { session } = result;
+	const config = session.engine.config;
+	Object.assign(session, {
+		sceneTools: createSceneToolSettings(),
+		measure: {
+			ruler: new RulerController({
+				broadcaster: null,
+				canBroadcast: () => false,
+			}),
+			templates: new TemplateSettings(),
+			getPolicy: () => null,
+			onError: () => {},
+		},
+	});
+	Object.assign(session.host, {
+		characters: EMPTY_LIST,
+		tokens: { sessionCharacters: null, moduleId: null },
+		handouts: { catalog: EMPTY_LIST, granted: EMPTY_LIST },
+		config: { save: async () => {} },
+	});
+	Object.assign(session.store, {
+		getSceneName: () => "测试地图",
+		getDoc: () => undefined,
+		getLevelId: () => null,
+		setLevelId: () => {},
+	});
+	Object.assign(session.engine.colors, {
+		get: () => ({ color: "#ffffff", alpha: 1 }),
+	});
+	Object.assign(session.engine, {
+		toolMode: "select",
+		setToolMode(mode: MapToolMode) {
+			Object.assign(session.engine, { toolMode: mode });
+			session.engine.events.emit("tool", { mode });
+		},
+		canvas: document.createElement("canvas"),
+		getView: () => ({ x: 0, y: 0, scale: 1 }),
+		getSelection: () => [],
+		setSelection: () => {},
+		getTargets: () => [],
+		setTargets: () => {},
+		getHiddenLayers: () => [],
+		setLayerVisible: () => {},
+		fitScene: () => {},
+		focusOn: () => {},
+		getVisionPerspective: () => null,
+		setVisionPerspective: () => {},
+		config,
+	});
+	return result;
 }
 
 function openMore(view: ReturnType<typeof render>) {
@@ -269,8 +326,17 @@ describe("MapToolbar", () => {
 		expect(names(view)).toEqual(["浏览与选择", "指定目标", "标尺", "更多工具", "收起工具栏"]);
 		openMore(view);
 		expect(names(view)).toEqual([
-			"浏览与选择", "指定目标", "标尺", "更多工具", "收起工具栏", "收起选项", "关闭面板",
-			"测量模板", "绘图", "指向提示", "图层", "显示与画质",
+			"浏览与选择",
+			"指定目标",
+			"标尺",
+			"更多工具",
+			"收起工具栏",
+			"关闭面板",
+			"测量模板",
+			"绘图",
+			"指向提示",
+			"图层",
+			"显示与画质",
 		]);
 	});
 
@@ -293,7 +359,17 @@ describe("MapToolbar", () => {
 			<MapToolbar session={session} variant="rail" capabilities={capabilities} />,
 		);
 		openMore(view);
-		expect(names(view)).toEqual(["浏览与选择", "标尺", "更多工具", "收起工具栏", "收起选项", "关闭面板", "笔记", "贴图", "场景设置", "图层"]);
+		expect(names(view)).toEqual([
+			"浏览与选择",
+			"标尺",
+			"更多工具",
+			"收起工具栏",
+			"关闭面板",
+			"笔记",
+			"贴图",
+			"场景设置",
+			"图层",
+		]);
 	});
 
 	test("点击模式按钮切换引擎的交互模式", () => {
@@ -305,30 +381,55 @@ describe("MapToolbar", () => {
 		expect(modeCalls).toEqual(["ruler", "fog"]);
 	});
 
+	const morePanels = [
+		"测量模板",
+		"绘图",
+		"贴图",
+		"笔记",
+		"迷雾",
+		"墙体",
+		"光源",
+		"区域",
+		"图层",
+		"场景设置",
+		"指向提示",
+		"显示与画质",
+	] as const;
+
 	for (const variant of ["rail", "drawer"] as const) {
-		test(`${variant} 的贴图面板返回更多工具后可以重新进入`, () => {
-			const { session } = fakeSession(GM);
-			session.sceneTools.tile = new TileSettings();
-			session.engine.setToolMode = (mode) => {
-				Object.assign(session.engine, { toolMode: mode });
-				session.engine.events.emit("tool", { mode });
-			};
-			const view = render(<MapToolbar session={session} variant={variant} />);
-			openMore(view);
-			fireEvent.click(view.getByRole("button", { name: "贴图" }));
-			expect(session.engine.toolMode).toBe("tile");
-			expect(view.getByRole("group", { name: "贴图" })).toBeTruthy();
+		test(`${variant} 的更多工具子面板都返回更多工具而不是折叠`, () => {
+			for (const label of morePanels) {
+				const { session } = interactiveSession();
+				const view = render(<MapToolbar session={session} variant={variant} />);
+				openMore(view);
+				fireEvent.click(view.getByRole("button", { name: label }));
+				const back = view.getByRole("button", { name: "返回更多工具" });
+				expect(view.queryByRole("button", { name: "收起选项" })).toBeNull();
+				expect(view.queryByRole("button", { name: "收起面板" })).toBeNull();
+				expect(view.queryByRole("button", { name: "展开面板" })).toBeNull();
 
-			fireEvent.click(view.getByRole("button", { name: "返回更多工具" }));
-			expect(session.engine.toolMode).toBe("select");
-			expect(view.queryByRole("group", { name: "贴图" })).toBeNull();
-			expect(view.getByRole("group", { name: "更多工具" })).toBeTruthy();
-			expect(view.queryByRole("button", { name: "展开工具栏" })).toBeNull();
+				fireEvent.click(back);
+				expect(view.getByRole("group", { name: "更多工具" })).toBeTruthy();
+				expect(session.engine.toolMode).toBe("select");
 
-			fireEvent.click(view.getByRole("button", { name: "贴图" }));
-			expect(view.getByRole("group", { name: "贴图" })).toBeTruthy();
+				fireEvent.click(view.getByRole("button", { name: label }));
+				expect(view.getByRole("button", { name: "返回更多工具" })).toBeTruthy();
+				view.unmount();
+			}
 		});
 	}
+
+	test("直接打开的工具面板不显示返回更多工具，关闭后回到选择模式", () => {
+		const { session } = interactiveSession();
+		const view = render(<MapToolbar session={session} variant="rail" />);
+		fireEvent.click(view.getByRole("button", { name: "标尺" }));
+		expect(view.getByRole("group", { name: "标尺" })).toBeTruthy();
+		expect(view.queryByRole("button", { name: "返回更多工具" })).toBeNull();
+
+		fireEvent.click(view.getByRole("button", { name: "退出并回到选择" }));
+		expect(session.engine.toolMode).toBe("select");
+		expect(view.queryByRole("group", { name: "标尺" })).toBeNull();
+	});
 
 	test("桌面直接切楼层，抽屉可从更多工具切楼层，玩家不可切换", () => {
 		const config = defaultMapConfig({ levels: [{ id: "up", name: "二楼", bottom: 10, top: 20 }] });
