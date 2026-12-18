@@ -1,5 +1,5 @@
 /**
- * 模板放置的几何（纯函数）：原点吸附、朝向取整、滚轮旋转、拖动定向与定长、起点把手的命中。
+ * 模板放置的几何（纯函数）：原点吸附、朝向取整、滚轮旋转、拖动定向与定长、形状与起点把手的命中。
  * 形状本身的几何（多边形、覆盖判定）在 `@cogm/shared` 的 `template.ts`，这里只负责「指针 → 参数」。
  */
 import {
@@ -7,6 +7,7 @@ import {
 	type MapGrid,
 	type MapPoint,
 	type TemplateGeometry,
+	templateContainsPoint,
 } from "@cogm/shared";
 import {
 	clampNumber,
@@ -178,6 +179,25 @@ export function pickTemplateOrigin<T extends { id: string; x: number; y: number;
 	for (const template of templates) {
 		if (
 			withinRadius(template, point, radius) &&
+			(!best || template.sort >= best.sort)
+		) {
+			best = template;
+		}
+	}
+	return best;
+}
+
+export function pickTemplateShape<
+	T extends TemplateGeometry & { id: string; sort: number },
+>(
+	templates: readonly T[],
+	grid: MapGrid,
+	point: MapPoint,
+): T | undefined {
+	let best: T | undefined;
+	for (const template of templates) {
+		if (
+			templateContainsPoint(grid, template, point) &&
 			(!best || template.sort >= best.sort)
 		) {
 			best = template;

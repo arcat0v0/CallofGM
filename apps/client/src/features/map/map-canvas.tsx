@@ -1,4 +1,5 @@
 import { LevelSceneDocStore } from "./store/level-scene-doc-store";
+import type { MapPoint } from "@cogm/shared";
 import { ImageOff } from "lucide-react";
 import {
 	type ReactNode,
@@ -23,12 +24,14 @@ import {
 	readDeviceSignals,
 	resolveQualityTier,
 } from "./engine/quality";
+import { gridFromConfig } from "./engine/renderers/grid-lines";
 import type { ViewState } from "./engine/view";
 import { createSessionEnvironment } from "./host/session-host";
 import type { MapEnvironment } from "./host/types";
 import { TokenHudHost } from "./hud/token-hud-host";
 import type { MapToolbarVariant } from "./layout/map-layout";
 import { type MapSession, MapSessionProvider } from "./map-session";
+import { pickTemplateShape } from "./measure/template-geometry";
 import { NoteViewerHost } from "./notes/note-viewer-host";
 import { TokenSpeechHost } from "./speech/token-speech-host";
 import type { SceneDocStore } from "./store/scene-doc-store";
@@ -169,13 +172,6 @@ function MapCanvas({
 				if (controller.signal.aborted) {
 					return;
 				}
-				const tokens = createTokenFeature({
-					characters: env.characters,
-					getRule: getRuleComponent,
-					getSessionRule: () => getRuleComponent(env.host.getRuleId()),
-					ownHolderKey: env.sceneTools.ownHolderKey,
-				});
-				disposeTokens = tokens.dispose;
 				const measure = createMeasureFeature({
 					store: createdStore,
 					getPolicy: () =>
@@ -183,6 +179,26 @@ function MapCanvas({
 					onError: (error) => toast.error(errorText(error, "map.template.failed")),
 				});
 				disposeMeasure = measure.dispose;
+				const tokens = createTokenFeature({
+					characters: env.characters,
+					getRule: getRuleComponent,
+					getSessionRule: () => getRuleComponent(env.host.getRuleId()),
+					ownHolderKey: env.sceneTools.ownHolderKey,
+					templates: {
+						pick: (point: MapPoint) => {
+							const config = createdStore.getMapConfig();
+							return config
+								? (pickTemplateShape(
+										createdStore.getDocs("templates"),
+										gridFromConfig(config.grid),
+										point,
+									)?.id ?? null)
+								: null;
+						},
+						select: (id) => measure.handle.templates.select(id),
+					},
+				});
+				disposeTokens = tokens.dispose;
 				const sceneTools = createSceneToolsFeature(env.sceneTools);
 				disposeSceneTools = sceneTools.dispose;
 				const created = await MapEngine.create(host, {

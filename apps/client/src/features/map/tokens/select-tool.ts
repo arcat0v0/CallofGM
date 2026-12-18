@@ -80,6 +80,7 @@ export type SelectToolEngine = Pick<
 	| "isTokenConcealed"
 	| "getSelection"
 	| "setSelection"
+	| "setToolMode"
 	| "getTargets"
 	| "setTargets"
 	| "toggleTarget"
@@ -204,12 +205,18 @@ export class SelectToolSettings {
 	}
 }
 
+export interface SelectToolTemplates {
+	pick(point: MapPoint): string | null;
+	select(id: string | null): void;
+}
+
 export interface SelectToolDeps {
 	engine: SelectToolEngine;
 	store: SelectToolStore;
 	interaction: TokenInteraction;
 	settings: SelectToolSettings;
 	overlay: BoxOverlay;
+	templates?: SelectToolTemplates;
 	/** 每次拖动新建一个预览调度器（测试可注入假实现） */
 	createScheduler?: (store: SelectToolStore) => DragPreviewScheduler;
 	/** 拖动路径快捷键解析挂接点（缺省使用 `matchMovePathKeyAction`） */
@@ -428,6 +435,16 @@ export class SelectTool implements MapTool {
 			};
 			return true;
 		}
+		const templateId = engine.getHiddenLayers().includes("templates")
+			? null
+			: (this.deps.templates?.pick(event.world) ?? null);
+		if (templateId) {
+			this.deps.templates?.select(templateId);
+			engine.setSelection([]);
+			engine.setToolMode("template");
+			return false;
+		}
+		this.deps.templates?.select(null);
 		this.lastClick = null;
 		if (event.pointerType === "mouse" || settings.boxMode || event.shiftKey) {
 			this.gesture = {

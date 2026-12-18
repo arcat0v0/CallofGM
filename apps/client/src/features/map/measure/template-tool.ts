@@ -5,7 +5,7 @@
  * - 悬停显示预览（原点吸附格心 / 格顶点，Shift 临时取反），预览高亮被覆盖的格与 token；
  * - 滚轮旋转朝向（15 度一档，Shift+滚轮 1 度一档；Ctrl+滚轮仍是缩放；圆没有朝向，滚轮照常缩放）；
  * - 左键点一下按面板参数放置；按住拖动则以按下点为原点、拖到的位置定朝向与长度，抬起放置；
- * - 点已有模板的起点把手选中它（面板改为编辑），拖动把手移动原点；Delete 删除选中的模板；右键 / Esc 取消。
+ * - 点已有模板（任意位置或起点把手）选中它（面板改为编辑），拖动可移动模板；Delete 删除选中的模板；右键 / Esc 取消。
  *
  * 触屏：点一下空白处放下待确认的预览，拖动形状远端的圆形把手旋转 / 拉伸，
  * 在面板里点「放置」确认（空白处拖动仍然平移）。
@@ -27,6 +27,7 @@ import { effectiveSnap } from "./ruler-model";
 import {
 	aimTemplate,
 	pickTemplateOrigin,
+	pickTemplateShape,
 	rotateDirection,
 	snapTemplateOrigin,
 	templateTip,
@@ -112,6 +113,7 @@ type Gesture =
 			startScreen: MapPoint;
 			id: string;
 			origin: MapPoint;
+			grab: MapPoint;
 			moved: boolean;
 	  };
 
@@ -232,6 +234,18 @@ export class TemplateTool implements MapTool {
 		);
 	}
 
+	private hitTemplateShape(world: MapPoint): TemplateDoc | undefined {
+		return pickTemplateShape(
+			this.deps.store.getDocs("templates"),
+			this.grid,
+			world,
+		);
+	}
+
+	private templateAt(world: MapPoint): TemplateDoc | undefined {
+		return this.hitTemplate(world, "mouse") ?? this.hitTemplateShape(world);
+	}
+
 	private actionDeps(): TemplateActionDeps {
 		return {
 			engine: this.deps.engine,
@@ -248,10 +262,7 @@ export class TemplateTool implements MapTool {
 		if (!this.canPlace) {
 			return "not-allowed";
 		}
-		if (
-			this.hover &&
-			this.hitTemplate(this.hover.world, "mouse") !== undefined
-		) {
+		if (this.hover && this.templateAt(this.hover.world) !== undefined) {
 			return "pointer";
 		}
 		return "crosshair";
@@ -293,7 +304,7 @@ export class TemplateTool implements MapTool {
 		} else if (snapshot.pending) {
 			geometry = paramsToGeometry(this.params(), snapshot.pending);
 			handle = true;
-		} else if (this.hover && !this.hitTemplate(this.hover.world, "mouse")) {
+		} else if (this.hover && !this.templateAt(this.hover.world)) {
 			geometry = paramsToGeometry(
 				this.params(),
 				this.snapOrigin(this.hover.world, this.hover.shift),
@@ -358,7 +369,8 @@ export class TemplateTool implements MapTool {
 			}
 		}
 
-		const hit = this.hitTemplate(event.world, event.pointerType);
+		const originHit = this.hitTemplate(event.world, event.pointerType);
+		const hit = originHit ?? this.hitTemplateShape(event.world);
 		if (hit) {
 			settings.setPending(null);
 			settings.select(hit.id);
@@ -372,6 +384,9 @@ export class TemplateTool implements MapTool {
 				startScreen: event.screen,
 				id: hit.id,
 				origin: { x: hit.x, y: hit.y },
+				grab: originHit
+					? { x: 0, y: 0 }
+					: { x: event.world.x - hit.x, y: event.world.y - hit.y },
 				moved: false,
 			};
 			return true;
@@ -446,7 +461,13 @@ export class TemplateTool implements MapTool {
 				snap,
 			);
 		} else {
-			gesture.origin = this.snapOrigin(event.world, event.shiftKey);
+			gesture.origin = this.snapOrigin(
+				{
+					x: event.world.x - gesture.grab.x,
+					y: event.world.y - gesture.grab.y,
+				},
+				event.shiftKey,
+			);
 		}
 		this.refresh();
 	}

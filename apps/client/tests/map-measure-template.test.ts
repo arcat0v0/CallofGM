@@ -24,6 +24,7 @@ import {
 	directionBetween,
 	normalizeDirection,
 	pickTemplateOrigin,
+	pickTemplateShape,
 	rotateDirection,
 	sceneDistanceBetween,
 	snapDirection,
@@ -56,7 +57,6 @@ import {
 } from "../src/features/map/measure/template-permissions";
 import { TemplateSettings } from "../src/features/map/measure/template-settings";
 import {
-	HANDLE_HIT_MOUSE_PX,
 	TemplateTool,
 	type TemplateToolEngine,
 	type TemplateToolStore,
@@ -538,6 +538,20 @@ describe("template origin picking", () => {
 	});
 });
 
+describe("template shape picking", () => {
+	const docs = [
+		templateDoc("a", { x: 500, y: 500, distance: 15, sort: 1 }),
+		templateDoc("b", { x: 700, y: 500, distance: 15, sort: 2 }),
+	];
+
+	test("picks the topmost template shape containing the point", () => {
+		const grid = ctxFor().grid;
+		expect(pickTemplateShape(docs, grid, p(250, 500))?.id).toBe("a");
+		expect(pickTemplateShape(docs, grid, p(650, 500))?.id).toBe("b");
+		expect(pickTemplateShape(docs, grid, p(1200, 1200))).toBeUndefined();
+	});
+});
+
 // ---------- 工具 ----------
 
 type TokenLike = ReturnType<typeof token>;
@@ -906,11 +920,39 @@ describe("template tool and permissions", () => {
 		expect(h.tool.onKeyDown(key("Escape"))).toBe(false);
 	});
 
-	test("the handle hit radius is a constant screen size", () => {
-		const own = templateDoc("mine", { x: 500, y: 500 });
+	test("clicking inside a template shape selects it without placing a new template", async () => {
+		const own = templateDoc("mine", { x: 500, y: 500, distance: 15 });
+		const h = harness({ actor: GM, templates: [own] });
+		expect(h.tool.onPointerDown(event(650, 500))).toBe(true);
+		expect(h.settings.getSnapshot().selectedId).toBe("mine");
+		h.tool.onPointerUp(event(650, 500));
+		await h.flush();
+		expect(h.created).toEqual([]);
+		expect(h.updated).toEqual([]);
+	});
+
+	test("dragging a template body moves it while keeping the grabbed offset", async () => {
+		const own = templateDoc("mine", { x: 500, y: 500, distance: 15 });
+		const h = harness({ actor: GM, templates: [own] });
+		expect(h.tool.onPointerDown(event(600, 500))).toBe(true);
+		h.tool.onPointerMove(event(700, 500));
+		h.tool.onPointerUp(event(700, 500));
+		await h.flush();
+		expect(h.updated).toEqual([[{ id: "mine", x: 600, y: 500 }]]);
+	});
+
+	test("hovering a template body shows the pointer cursor and hides the placement preview", () => {
+		const own = templateDoc("mine", { x: 500, y: 500, distance: 15 });
 		const h = harness({ templates: [own] });
-		expect(h.tool.onPointerDown(event(500 + HANDLE_HIT_MOUSE_PX + 6, 500))).toBe(true);
-		// outside the handle a press starts a placement instead of selecting
+		h.tool.onPointerMove(event(650, 500, { buttons: 0 }));
+		expect(h.tool.getCursor()).toBe("pointer");
+		expect(h.lastPreview()).toBeNull();
+	});
+
+	test("clicking outside every template shape still places a new template", () => {
+		const own = templateDoc("mine", { x: 500, y: 500, distance: 3 });
+		const h = harness({ templates: [own] });
+		expect(h.tool.onPointerDown(event(100, 100))).toBe(true);
 		expect(h.settings.getSnapshot().selectedId).toBeNull();
 	});
 });
