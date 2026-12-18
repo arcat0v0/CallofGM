@@ -478,7 +478,15 @@ export function MapToolbar({ session, variant, capabilities, floating, className
 	} else if (mode === "drawing" && hasMode("drawing")) {
 		panel = <DrawingPanel session={session} />;
 	} else if (mode === "tile" && hasMode("tile")) {
-		panel = <TilePanel session={session} />;
+		panel = (
+			<TilePanel
+				session={session}
+				onBack={() => {
+					engine.setToolMode("select");
+					setOpenPanel("more");
+				}}
+			/>
+		);
 	} else if (mode === "note" && hasMode("note")) {
 		panel = <NotePanel session={session} />;
 	} else if (mode === "fog" && hasMode("fog")) {

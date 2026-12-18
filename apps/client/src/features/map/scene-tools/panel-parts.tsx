@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronUp, X } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronUp, X } from "lucide-react";
 import type * as React from "react";
 import { type ReactNode, useState } from "react";
 import { IconButton } from "@/components/ui/icon-button";
@@ -18,6 +18,7 @@ export function PanelShell({
 	title,
 	label,
 	actions,
+	onBack,
 	onClose,
 	className,
 	children,
@@ -25,6 +26,7 @@ export function PanelShell({
 	title: string;
 	label: string;
 	actions?: ReactNode;
+	onBack?: () => void;
 	onClose?: () => void;
 	className?: string;
 	children: ReactNode;
@@ -44,15 +46,29 @@ export function PanelShell({
 			<header className="flex items-center gap-2">
 				<h2 className="min-w-0 flex-1 truncate text-title-small-emph">{title}</h2>
 				{actions}
-				<IconButton
-					size="xs"
-					variant="text"
-					aria-label={collapsed ? t("map.tools.expand") : t("map.tools.collapse")}
-					aria-expanded={!collapsed}
-					onClick={() => setCollapsed((current) => !current)}
-				>
-					{collapsed ? <ChevronUp /> : <ChevronDown />}
-				</IconButton>
+				{onBack ? (
+					<IconButton
+						size="xs"
+						variant="text"
+						aria-label={t("map.toolbar.backToMore")}
+						title={t("map.toolbar.backToMore")}
+						onClick={onBack}
+					>
+						<ChevronLeft />
+					</IconButton>
+				) : (
+					<IconButton
+						size="xs"
+						variant="text"
+						aria-label={
+							collapsed ? t("map.tools.expand") : t("map.tools.collapse")
+						}
+						aria-expanded={!collapsed}
+						onClick={() => setCollapsed((current) => !current)}
+					>
+						{collapsed ? <ChevronUp /> : <ChevronDown />}
+					</IconButton>
+				)}
 				{onClose ? (
 					<IconButton
 						size="xs"

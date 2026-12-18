@@ -5,6 +5,7 @@ import { TypedEmitter } from "../src/features/map/engine/emitter";
 import type { MapEngineEvents } from "../src/features/map/engine/map-engine";
 import type { MapToolMode } from "../src/features/map/engine/tools";
 import type { MapSession } from "../src/features/map/map-session";
+import { TileSettings } from "../src/features/map/scene-tools/settings";
 import { emptyTempState } from "../src/features/map/store/map-state";
 import { createScenePermissions, type SceneDocStoreChange } from "../src/features/map/store/scene-doc-store";
 import { SelectToolSettings } from "../src/features/map/tokens/select-tool";
@@ -303,6 +304,31 @@ describe("MapToolbar", () => {
 		fireEvent.click(view.getByRole("button", { name: "迷雾" }));
 		expect(modeCalls).toEqual(["ruler", "fog"]);
 	});
+
+	for (const variant of ["rail", "drawer"] as const) {
+		test(`${variant} 的贴图面板返回更多工具后可以重新进入`, () => {
+			const { session } = fakeSession(GM);
+			session.sceneTools.tile = new TileSettings();
+			session.engine.setToolMode = (mode) => {
+				Object.assign(session.engine, { toolMode: mode });
+				session.engine.events.emit("tool", { mode });
+			};
+			const view = render(<MapToolbar session={session} variant={variant} />);
+			openMore(view);
+			fireEvent.click(view.getByRole("button", { name: "贴图" }));
+			expect(session.engine.toolMode).toBe("tile");
+			expect(view.getByRole("group", { name: "贴图" })).toBeTruthy();
+
+			fireEvent.click(view.getByRole("button", { name: "返回更多工具" }));
+			expect(session.engine.toolMode).toBe("select");
+			expect(view.queryByRole("group", { name: "贴图" })).toBeNull();
+			expect(view.getByRole("group", { name: "更多工具" })).toBeTruthy();
+			expect(view.queryByRole("button", { name: "展开工具栏" })).toBeNull();
+
+			fireEvent.click(view.getByRole("button", { name: "贴图" }));
+			expect(view.getByRole("group", { name: "贴图" })).toBeTruthy();
+		});
+	}
 
 	test("桌面直接切楼层，抽屉可从更多工具切楼层，玩家不可切换", () => {
 		const config = defaultMapConfig({ levels: [{ id: "up", name: "二楼", bottom: 10, top: 20 }] });

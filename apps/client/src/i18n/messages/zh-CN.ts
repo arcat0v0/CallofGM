@@ -1748,6 +1748,7 @@ export const zhCN: Record<string, string> = {
 	"map.toolbar.locateMine": "定位我的棋子",
 	"map.toolbar.mine": "我的",
 	"map.toolbar.more": "更多工具",
+	"map.toolbar.backToMore": "返回更多工具",
 	"map.toolbar.moreShort": "更多",
 	"map.toolbar.markup": "测量与标注",
 	"map.toolbar.edit": "场景编辑",
