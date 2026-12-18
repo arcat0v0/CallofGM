@@ -11,7 +11,7 @@ import { t, useI18nVersion } from "@/i18n";
 import { usePlayStore } from "@/stores/play-store";
 import { ambientAudition } from "../ambient/ambient-audition";
 import type { MapSession } from "../map-session";
-import { PanelShell, ToggleRow } from "../scene-tools/panel-parts";
+import { ButtonRow, PanelShell, ToggleRow } from "../scene-tools/panel-parts";
 import { useCollectionVersion } from "../scene-tools/use-observable";
 import { WALL_PRESETS, wallPresetKeys, wallTypePatches, type EditMode, type WallPreset } from "./edit-model";
 import { mapEditing, type EditState } from "./edit-state";
@@ -44,7 +44,7 @@ export function EditPanel({ session, mode }: { session: MapSession; mode: EditMo
 				<SelectContent>{wallPresetKeys.map((key, i) => <SelectItem key={key} value={key}>{i + 1} · {WALL_PRESETS[key][0]}</SelectItem>)}</SelectContent>
 			</Select>
 			<ToggleRow label="吸附格心" checked={state.snap === "center"} onCheckedChange={(checked) => editor.set({ snap: checked ? "center" : "vertex" })} />
-			{state.start ? <Button type="button" variant="outline" onClick={() => editor.set({ start: null, pointer: null })}>结束墙链</Button> : null}
+			{state.start ? <Button type="button" size="sm" variant="outline" onClick={() => editor.set({ start: null, pointer: null })}>结束墙链</Button> : null}
 			{state.wallAction === "select" && selected.length > 0 ? <div className="flex flex-wrap gap-1">
 				<Button type="button" size="sm" onClick={() => void store.update("walls", wallTypePatches(selected, state.preset)).catch(editError)}>应用类型</Button>
 				<Button type="button" size="sm" variant="outline" onClick={() => {
@@ -170,8 +170,8 @@ function SoundForm({ sound, session, tracks }: { sound: SceneDoc<"ambientSounds"
 }
 
 function SourceActions({ remove }: { remove(): Promise<void> }) {
-	return <div className="flex flex-wrap gap-2">
-		<Button type="submit">保存</Button>
-		<Button type="button" variant="outline" onClick={() => void remove().catch(editError)}>删除</Button>
-	</div>;
+	return <ButtonRow>
+		<Button type="submit" size="sm">保存</Button>
+		<Button type="button" size="sm" variant="outline" onClick={() => void remove().catch(editError)}>删除</Button>
+	</ButtonRow>;
 }

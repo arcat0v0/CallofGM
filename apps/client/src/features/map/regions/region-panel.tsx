@@ -16,7 +16,7 @@ import { LevelSelect } from "../toolbar/level-select";
 import { getRuleComponent } from "@/rules/registry";
 import { t, useI18nVersion } from "@/i18n";
 import type { MapSession } from "../map-session";
-import { PanelShell, ToggleRow } from "../scene-tools/panel-parts";
+import { ButtonRow, PanelShell, ToggleRow } from "../scene-tools/panel-parts";
 import { useCollectionVersion } from "../scene-tools/use-observable";
 import { editError } from "../edit/edit-tool";
 import { NumberField } from "../edit/source-fields";
@@ -116,10 +116,10 @@ function RegionForm({ session, region }: { session: MapSession; region: SceneDoc
 				set({ ...draft, behaviors: [...draft.behaviors, { type: "changeLevel", levelId: levels[0]!.id }] })}>添加楼梯</Button>}
 			<Button type="button" variant="outline" size="sm" onClick={() => set({ ...draft, behaviors: [...draft.behaviors, { type: "suppressWeather" }] })}>添加天气屏蔽</Button>
 		</div>
-		<div className="flex gap-2">
-			<Button type="submit">保存区域</Button>
-			<Button type="button" variant="outline" onClick={() => void session.store.remove("regions", [region.id]).catch(editError)}>删除区域</Button>
-		</div>
+		<ButtonRow>
+			<Button type="submit" size="sm">保存区域</Button>
+			<Button type="button" size="sm" variant="outline" onClick={() => void session.store.remove("regions", [region.id]).catch(editError)}>删除区域</Button>
+		</ButtonRow>
 	</form>;
 }
 

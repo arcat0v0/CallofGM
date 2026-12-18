@@ -135,6 +135,7 @@ export function ToggleRow({
 				) : null}
 			</div>
 			<Switch
+				size="sm"
 				aria-label={label}
 				checked={checked}
 				disabled={disabled}

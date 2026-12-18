@@ -36,7 +36,7 @@ export function TokenSensesDialog({ token, session, onClose }: { token: SceneDoc
 				<SightFields value={sight} set={setSight} senses={senses} detections={detections} setDetections={setDetections} />
 				{senses?.vision.some(({ revealsIllusions }) => revealsIllusions) && <ToggleRow label="幻象棋子" checked={illusory} onCheckedChange={setIllusory} />}
 				<LightFields value={light} set={setLight} />
-				<Button disabled={saving} type="submit">保存</Button>
+				<Button disabled={saving} type="submit" size="sm">保存</Button>
 			</form>
 		</DialogContent>
 	</Dialog>;
